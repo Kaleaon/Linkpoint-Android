@@ -112,6 +112,10 @@ internal class OfflineBuildStudioScreenState(
         statusBanner = BuildStudioStatus(message = msg, isError = isError)
     }
 
+    fun resetExternalImportState() {
+        importedFromExternalPfs = false
+    }
+
     fun pinMeasurePoint(point: Vec3) {
         when {
             measurePointA == null -> measurePointA = point
@@ -161,7 +165,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val showOutboxQueueDialogState = rememberSaveable { mutableStateOf(false) }
     val pendingOutboxProjectState = remember { mutableStateOf<PrimforgeProject?>(null) }
     val isQueueingToOutboxState = remember { mutableStateOf(false) }
-    val importedFromExternalPfsState = rememberSaveable { mutableStateOf(false) }
+    val importedFromExternalPfsState = rememberSaveable(state) { mutableStateOf(false) }
     val gizmoModeState = rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     val measurePointAState = remember(state) { mutableStateOf<Vec3?>(null) }
     val measurePointBState = remember(state) { mutableStateOf<Vec3?>(null) }
@@ -183,6 +187,7 @@ internal fun rememberOfflineBuildStudioScreenState(
         accountScope,
         gridKey,
         faceDropperActiveState,
+        importedFromExternalPfsState,
         measurePointAState,
         measurePointBState,
         cameraStateHolder,

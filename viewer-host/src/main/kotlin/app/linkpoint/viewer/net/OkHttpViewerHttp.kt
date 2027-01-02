@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.net
 
 import android.annotation.SuppressLint
+import android.os.Looper
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -10,7 +11,11 @@ import app.linkpoint.core.net.Socks5ProxyEndpoint
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
@@ -308,14 +313,21 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         return wrapped
     }
 
-    private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
-        val pinnedFingerprint = if (isHttps && !endpointPolicy.allowInsecureTls) {
+    internal fun clientFor(
+        isHttps: Boolean,
+        host: String?,
+        timeoutMs: Int,
+        connectWriteTimeoutMs: Int,
+    ): OkHttpClient {
+        val isTrustedHost = EndpointPolicy.isTrustedGridHost(host)
+        val allowInsecureTls = !isTrustedHost && endpointPolicy.allowInsecureTls
+        val pinnedFingerprint = if (isHttps && !isTrustedHost && !allowInsecureTls) {
             endpointPolicy.tlsFingerprintSha256
         } else {
             null
         }
         val rawBase = when {
-            isHttps && endpointPolicy.allowInsecureTls -> insecureTlsPolicyClient
+            isHttps && allowInsecureTls -> insecureTlsPolicyClient
             pinnedFingerprint != null -> pinnedTlsPolicyClientFor(pinnedFingerprint) ?: httpsPolicyClient
             isHttps -> httpsPolicyClient
             else -> policyClient
@@ -339,7 +351,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     }
 
     override fun evictIdleConnections() {
-        policyClient.connectionPool.evictAll()
+        evictConnectionPoolOffMainThread(policyClient.connectionPool)
     }
 
     override suspend fun get(
@@ -460,6 +472,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                 endpointPolicy.validateHostLiteral(currentUri.host)
                 val client = clientFor(
                     isHttps = currentUri.scheme.equals("https", ignoreCase = true),
+                    host = currentUri.host,
                     timeoutMs = timeoutMs,
                     connectWriteTimeoutMs = connectWriteTimeoutMs,
                 )
@@ -667,5 +680,38 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             }
             return bytes
         }
+    }
+}
+
+private val httpPoolEvictionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+internal fun isAndroidMainThread(): Boolean {
+    val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull() ?: return false
+    val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+    return currentLooper === mainLooper
+}
+
+/**
+ * Evicts idle connections from [pool], offloading to [ioDispatcher] when invoked on the Android
+ * main thread so `Socket.close()` inside `ConnectionPool.evictAll()` cannot trigger
+ * `NetworkOnMainThreadException` during `Application.onTrimMemory()` / `onLowMemory()`.
+ */
+internal fun evictConnectionPoolOffMainThread(
+    pool: ConnectionPool,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    if (isAndroidMainThread()) {
+        val _ = httpPoolEvictionScope.launch(ioDispatcher) {
+            val _ = runCatching { pool.evictAll() }
+        }
+    } else {
+        val _ = runCatching { pool.evictAll() }
+    }
+}
+
+internal suspend fun awaitPendingHttpPoolEvictionsForTesting() {
+    val job = httpPoolEvictionScope.coroutineContext[kotlinx.coroutines.Job] ?: return
+    for (child in job.children.toList()) {
+        child.join()
     }
 }

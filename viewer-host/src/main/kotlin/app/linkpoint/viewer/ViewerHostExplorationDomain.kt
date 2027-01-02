@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.Application
 import app.linkpoint.core.tools.ContiguousRoute
 import app.linkpoint.viewer.data.ExplorationPassportStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,11 +18,13 @@ interface ViewerHostExplorationDomain {
 }
 
 internal class ViewerHostExplorationDomainImpl(
-    app: Application,
+    runtime: ViewerHostRuntime,
 ) : ViewerHostExplorationDomain {
     override val explorationPassportStore: ExplorationPassportStore = ExplorationPassportStore(
-        rootDir = File(app.filesDir, ExplorationPassportStore.DIRECTORY_NAME),
-    )
+        rootDir = File(runtime.app.filesDir, ExplorationPassportStore.DIRECTORY_NAME),
+        maxEntriesPerAccount = runtime.prefs.deviceTierDefaults.explorationPassportMaxEntriesPerAccount,
+        maxTotalBytes = runtime.prefs.deviceTierDefaults.explorationPassportMaxBytes,
+    ).also { runtime.explorationPassportStoreRef = it }
 
     private val _activeContiguousRoute = MutableStateFlow<ContiguousRoute?>(null)
 

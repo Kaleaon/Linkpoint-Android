@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1343,7 +1344,9 @@ private fun RuleGuardConditionsAccordion(
     onStartAddGuard: () -> Unit,
 ) {
     val contentCs = MaterialTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isRoutinesAndRulesSectionDefaultExpanded(RoutinesAndRulesSectionIds.RULE_GUARD_CONDITIONS))
+    }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_guards_section_title),
         expanded = expanded,
@@ -1514,7 +1517,9 @@ private fun RuleDebounceCooldownAccordion(
 ) {
     val debounceTitle = stringResource(UiComponentsR.string.automation_debounce_section_title)
     val cooldownTitle = stringResource(UiComponentsR.string.automation_cooldown_section_title)
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isRoutinesAndRulesSectionDefaultExpanded(RoutinesAndRulesSectionIds.RULE_DEBOUNCE_COOLDOWN))
+    }
     ThemedAccordionSection(
         title = "$debounceTitle / $cooldownTitle",
         expanded = expanded,

@@ -33,7 +33,6 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -118,6 +117,25 @@ fun resolveAvatarComplexityColors(
         ceilingMarkerColor = ceilingMarkerColor,
     )
 }
+
+/**
+ * [ResolvedLook]-aware overload of [resolveAvatarComplexityColors] deriving
+ * `brutalist = look.usesWireframeChromePolicy`, `textFloor = look.textFloor`, and
+ * `chromeFloor = look.chromeFloor`.
+ */
+fun resolveAvatarComplexityColors(
+    colorScheme: ColorScheme,
+    isAboveLimit: Boolean,
+    look: ResolvedLook,
+    containerSurface: Color = colorScheme.surfaceContainer,
+): AvatarComplexityColors = resolveAvatarComplexityColors(
+    colorScheme = colorScheme,
+    isAboveLimit = isAboveLimit,
+    containerSurface = containerSurface,
+    brutalist = look.usesWireframeChromePolicy,
+    textFloor = look.textFloor,
+    chromeFloor = look.chromeFloor,
+)
 
 fun formatArcInteger(
     value: Int,
@@ -205,6 +223,27 @@ fun resolveAvatarComplexitySeverityColors(
 }
 
 /**
+ * [ResolvedLook]-aware overload of [resolveAvatarComplexitySeverityColors] deriving
+ * `brutalist = look.usesWireframeChromePolicy`, `textFloor = look.textFloor`, and
+ * `chromeFloor = look.chromeFloor`.
+ */
+fun resolveAvatarComplexitySeverityColors(
+    colorScheme: ColorScheme,
+    lpColors: LinkpointColors,
+    severity: AvatarComplexitySeverity,
+    look: ResolvedLook,
+    containerSurface: Color = colorScheme.surfaceContainer,
+): AvatarComplexityColors = resolveAvatarComplexitySeverityColors(
+    colorScheme = colorScheme,
+    lpColors = lpColors,
+    severity = severity,
+    containerSurface = containerSurface,
+    brutalist = look.usesWireframeChromePolicy,
+    textFloor = look.textFloor,
+    chromeFloor = look.chromeFloor,
+)
+
+/**
  * Resolves WCAG 2.2 Level AA contrast-safe colors for projected 2D X-Ray ARC badges composited
  * over translucent [pillFill] above arbitrary 3D scene pixels (enforcing `>= 4.5:1` text and
  * `>= 3.0:1` border under worst-case pure-black and pure-white 3D bleed-through).
@@ -241,7 +280,7 @@ fun resolveOverlayArcBadgeColors(
     }
     val textFloor = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT
     val chromeFloor = look?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
-    val forceOpaqueContainer = look?.chromeProfile == ChromeProfile.BRUTALIST || containerAlpha >= 1f
+    val forceOpaqueContainer = look?.usesWireframeChromePolicy == true || containerAlpha >= 1f
     val opaqueBaseFill = ColorContrast.blend(
         a = colorScheme.surfaceContainer,
         b = rawAccent,
@@ -366,10 +405,8 @@ fun SelfAvatarComplexityMetricsContent(
     val complexityColors = resolveAvatarComplexityColors(
         colorScheme = cs,
         isAboveLimit = isAboveLimit,
+        look = look,
         containerSurface = containerSurface,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
     )
 
     val subtitle = when {
@@ -487,10 +524,8 @@ fun RadarAvatarArcBadge(
         colorScheme = cs,
         lpColors = lp,
         severity = severity,
+        look = look,
         containerSurface = containerSurface,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
     )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
@@ -540,10 +575,8 @@ fun AvatarComplexityTriageSection(
         colorScheme = cs,
         lpColors = lp,
         severity = severity,
+        look = look,
         containerSurface = cs.surfaceContainer,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
     )
     val statusText = when (severity) {
         AvatarComplexitySeverity.JELLYDOLL -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_jellydoll_active"))

@@ -511,8 +511,12 @@ fun resolveDesktopInlineChatInputBorder(
  * `null`) return `0.dp` so taskbar controls stay borderless and rely on tonal container fills,
  * focus dots, check indicators, and keyboard focus rings. Sharp [CardStyle.BOX] and
  * [CardStyle.FLAT] layouts (such as Brutalist, Terminal, and Metro) keep their canonical
- * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
- * layouts emphasize active controls with a thicker `2.dp` border.
+ * [ResolvedLook.controlBorderWidth] across both active and inactive states. In High Contrast mode,
+ * other active controls (including sharp [CardStyle.RULE] packs like Swiss Grid and Art Deco)
+ * step up to `maxOf(3.dp, look.controlBorderWidth + 1.dp)` so active controls stand out from `2.dp`
+ * inactive borders. In standard mode, sharp [CardStyle.RULE] layouts keep their `1.dp` hairline
+ * [ResolvedLook.controlBorderWidth], while other layouts emphasize active controls with a thicker
+ * `2.dp` border.
  */
 fun resolveDesktopTaskbarControlBorderWidth(
     look: ResolvedLook,
@@ -523,8 +527,12 @@ fun resolveDesktopTaskbarControlBorderWidth(
     }
     val isSharpFlatOrBox = (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT) &&
         look.cornerProfile == CornerProfile.SHARP
+    val isSharpRule = look.look.card == CardStyle.RULE &&
+        look.cornerProfile == CornerProfile.SHARP
     return when {
         isSharpFlatOrBox -> look.controlBorderWidth
+        isActive && look.highContrast -> maxOf(3.dp, look.controlBorderWidth + 1.dp)
+        isSharpRule -> look.controlBorderWidth
         isActive -> maxOf(2.dp, look.controlBorderWidth)
         else -> look.controlBorderWidth
     }

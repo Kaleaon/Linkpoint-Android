@@ -109,11 +109,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 Reel</string>
     <string name="enum_weather_preset_blizzard">Blizzard</string>
     <string name="hud_layout_cluster_perf_lag">Performance &amp; Lag</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">Drag any handle to place freely inside the safe area</string>
     <string name="hud_layout_edit_2d_button">Edit 2D HUD Layout</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">Cannot move %1$s further left</string>
     <string name="hud_layout_edit_2d_nudge_moved">Moved %1$s to grid column %2$d, row %3$d</string>
     <string name="hud_layout_edit_2d_reset_button">Reset %1$s Positions</string>
     <string name="hud_layout_edit_2d_reset_undo">Reset %1$s 2D HUD positions to defaults</string>
+    <string name="hud_layout_grid_density_cd">Grid density %1$d by %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">Grid Density</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">2D HUD Snap Grid</string>
     <string name="hud_layout_one_handed_custom_positions_paused">Saved portrait custom positions are paused while one-handed mode is active and restore when turned off.</string>
     <string name="hud_layout_one_handed_label">One-Handed Thumb Arc</string>
     <string name="hud_layout_one_handed_off">Off</string>
@@ -125,6 +133,8 @@
     <string name="hud_layout_reset_button">Reset All Scales, Padding &amp; Positions</string>
     <string name="hud_layout_reset_undo">Reset all HUD scales, padding, and portrait &amp; landscape positions to defaults</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
+    <string name="hud_layout_snap_to_grid_summary">Align dragged 2D HUD clusters to grid intersections; turn off for freeform placement</string>
+    <string name="hud_layout_snap_to_grid_title">Snap to Grid</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Quick camera preset and graphics readout strip</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline CAM / GFX Strip</string>
     <string name="hud_visibility_show_all_button">Show Primary HUD</string>
@@ -529,7 +539,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Near limit</string>
     <string name="world_action_arc_triage_over_limit">Over limit</string>
-    <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_backup_object_chip">Export Object</string>
     <string name="world_action_block_particle_owner">Block Particle Owner</string>
@@ -574,7 +583,6 @@
     <string name="world_action_stand_blocked_rlva">Stand blocked by RLVa</string>
     <string name="world_action_standing_up">Standing up</string>
     <string name="world_action_status_beacon_set">3D Beacon set</string>
-    <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
@@ -2208,6 +2216,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR, and FXAA require OpenGL ES 3.0+; 4x MSAA remains available on OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO, and SSR are active on OpenGL ES 3.0; TAA requires Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA, and SSR are paused while the frame governor is in Conserve mode.</string>
     <string name="world_phototools_quality_overrides">Snapshot Quality Overrides</string>
     <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
@@ -2664,8 +2673,19 @@
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
     <string name="world_radial_resident_fallback_id">Resident #%1$d</string>
+    <string name="world_render_metadata_lod">LOD %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (High)</string>
+    <string name="world_render_metadata_lod_low">1 (Low)</string>
+    <string name="world_render_metadata_lod_med">2 (Med)</string>
+    <string name="world_render_metadata_lod_min">0 (Min)</string>
     <string name="world_render_metadata_range_label">Metadata Range</string>
     <string name="world_render_metadata_section_title">Render Metadata</string>
+    <string name="world_render_metadata_texture_density">%1$d px/m</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d tri</item>
+        <item quantity="other">%1$d tris</item>
+    </plurals>
+    <string name="world_render_metadata_tris_k">%1$sk tris</string>
     <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>
     <string name="world_rlva_location_locked_message">Region location details are currently hidden by an active RLVa session.</string>
     <string name="world_rlva_location_locked_title">Location Hidden</string>

@@ -1,5 +1,6 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitObject
 import app.linkpoint.core.createTestViewerSession
@@ -43,6 +44,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -898,6 +900,418 @@ class LocalGridLinksetSnapshotTest {
             assertXmlRoundTripPrimFieldsPreserved(iarLinkset[0], recoveredIarRoot, isRoot = true)
             assertXmlRoundTripPrimFieldsPreserved(iarLinkset[1], recoveredIarChildren[0], isRoot = false)
             assertXmlRoundTripPrimFieldsPreserved(iarLinkset[2], recoveredIarChildren[1], isRoot = false)
+        } finally {
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun customMaxSavedLinksetSnapshotsEnforcesLruCapAndRecoversEvictedFromXml(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-custom-cap-rez").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = LocalGridServerConfig(maxSavedLinksetSnapshots = 3),
+        ).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Cap Tester", "local", deviceId = "custom-cap"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val objectsFolderId = login.inventorySkeleton.first { it.typeDefault == 6 }.id
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            val firstLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 3000L,
+                rootName = "Custom Cap Evicted Linkset",
+                rootPos = Vec3(132f, 134f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                ownerId = agentId,
+            )
+            server.replaceSceneObjects(firstLinkset)
+            val firstTx = UUID.randomUUID()
+            val _ = sendUdp(
+                Messages.deRezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    localIds = listOf(firstLinkset[0].localId),
+                    destination = Messages.DEST_TAKE_TO_INVENTORY,
+                    destFolderId = objectsFolderId,
+                    transactionId = firstTx,
+                ),
+            )
+            var takenFirst: InventoryItem? = null
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.BulkUpdateInventory) {
+                    val bulk = Messages.parse(msgId, body) as Incoming.BulkUpdateInventory
+                    if (bulk.transactionId == firstTx) takenFirst = bulk.items.singleOrNull()
+                }
+                takenFirst != null && server.sceneObjectsSnapshot().isEmpty()
+            }
+            val firstItem = requireNotNull(takenFirst)
+            assertEquals(1, server.savedLinksetSnapshotCount)
+
+            val fillers = (0 until 4).map { idx ->
+                LocalScenePrim(
+                    localId = 3100L + idx,
+                    name = "Cap Filler $idx",
+                    x = 128f,
+                    y = 128f,
+                    z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                )
+            }
+            server.replaceSceneObjects(fillers)
+            val fillerTx = UUID.randomUUID()
+            val _ = sendUdp(
+                Messages.deRezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    localIds = fillers.map { it.localId },
+                    destination = Messages.DEST_TAKE_COPY,
+                    destFolderId = objectsFolderId,
+                    transactionId = fillerTx,
+                ),
+            )
+            var fillerAcked = false
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.DeRezAck) {
+                    val ack = Messages.parse(msgId, body) as Incoming.DeRezAck
+                    if (ack.transactionId == fillerTx && ack.success) fillerAcked = true
+                }
+                fillerAcked
+            }
+            assertTrue("Expected DeRezAck for filler batch", fillerAcked)
+            assertEquals(3, server.savedLinksetSnapshotCount)
+
+            server.replaceSceneObjects(emptyList())
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = firstItem.id,
+                    folderId = firstItem.parentId,
+                    assetId = requireNotNull(firstItem.assetId),
+                    invType = firstItem.invType,
+                    assetType = firstItem.assetType,
+                    rayStart = Vec3(120f, 120f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(124f, 126f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = firstItem.name,
+                    description = firstItem.description,
+                ),
+            )
+            val _ = receiveUntil(socket) { _, _ -> server.sceneObjectsSnapshot().size == 3 }
+            val recovered = server.sceneObjectsSnapshot()
+            assertEquals(3, recovered.size)
+            val recoveredRoot = recovered.first { it.parentId == 0L }
+            val recoveredChildren = recovered.filter { it.parentId == recoveredRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, recoveredChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(firstLinkset[0], recoveredRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(firstLinkset[1], recoveredChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(firstLinkset[2], recoveredChildren[1], isRoot = false)
+            assertEquals(3, server.savedLinksetSnapshotCount)
+        } finally {
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun trimMemoryEvictsXmlBackedSnapshotsByTierAndRecoversFromXml(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-trim-snapshots").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Trim Snapshots", "local", deviceId = "trim-snap"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val objectsFolderId = login.inventorySkeleton.first { it.typeDefault == 6 }.id
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            val linksets = (0 until 4).map { idx ->
+                buildRichThreePrimLinkset(
+                    baseLocalId = 4000L + idx * 10L,
+                    rootName = "Trim Linkset $idx",
+                    rootPos = Vec3(128f + idx, 130f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    ownerId = agentId,
+                )
+            }
+            val takenItems = ArrayList<InventoryItem>(linksets.size)
+            for (linkset in linksets) {
+                server.replaceSceneObjects(linkset)
+                val tx = UUID.randomUUID()
+                val _ = sendUdp(
+                    Messages.deRezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localIds = listOf(linkset[0].localId),
+                        destination = Messages.DEST_TAKE_TO_INVENTORY,
+                        destFolderId = objectsFolderId,
+                        transactionId = tx,
+                    ),
+                )
+                var taken: InventoryItem? = null
+                val _ = receiveUntil(socket) { msgId, body ->
+                    if (msgId == Msg.BulkUpdateInventory) {
+                        val bulk = Messages.parse(msgId, body) as Incoming.BulkUpdateInventory
+                        if (bulk.transactionId == tx) taken = bulk.items.singleOrNull()
+                    }
+                    taken != null && server.sceneObjectsSnapshot().isEmpty()
+                }
+                takenItems += requireNotNull(taken)
+            }
+            assertEquals(4, server.savedLinksetSnapshotCount)
+
+            server.trimMemory(MemoryTrimTier.MODERATE)
+            assertEquals("MODERATE trim must preserve cached snapshots", 4, server.savedLinksetSnapshotCount)
+
+            server.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals("NORMAL trim must evict oldest half of XML-backed snapshots", 2, server.savedLinksetSnapshotCount)
+
+            // Rezzing the oldest evicted linkset recovers its full 3-prim graph from XML and repopulates the cache.
+            server.replaceSceneObjects(emptyList())
+            val oldestItem = takenItems[0]
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = oldestItem.id,
+                    folderId = oldestItem.parentId,
+                    assetId = requireNotNull(oldestItem.assetId),
+                    invType = oldestItem.invType,
+                    assetType = oldestItem.assetType,
+                    rayStart = Vec3(120f, 120f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(125f, 125f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = oldestItem.name,
+                    description = oldestItem.description,
+                ),
+            )
+            val _ = receiveUntil(socket) { _, _ -> server.sceneObjectsSnapshot().size == 3 }
+            val recoveredNormal = server.sceneObjectsSnapshot()
+            assertEquals(3, recoveredNormal.size)
+            val normalRoot = recoveredNormal.first { it.parentId == 0L }
+            val normalChildren = recoveredNormal.filter { it.parentId == normalRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, normalChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[0][0], normalRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[0][1], normalChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[0][2], normalChildren[1], isRoot = false)
+            assertEquals(3, server.savedLinksetSnapshotCount)
+
+            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals("AGGRESSIVE trim must evict all XML-backed snapshots", 0, server.savedLinksetSnapshotCount)
+
+            // Rezzing after AGGRESSIVE trim recovers full linkset from XML.
+            server.replaceSceneObjects(emptyList())
+            val newestItem = takenItems[3]
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = newestItem.id,
+                    folderId = newestItem.parentId,
+                    assetId = requireNotNull(newestItem.assetId),
+                    invType = newestItem.invType,
+                    assetType = newestItem.assetType,
+                    rayStart = Vec3(120f, 120f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(129f, 129f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = newestItem.name,
+                    description = newestItem.description,
+                ),
+            )
+            val _ = receiveUntil(socket) { _, _ -> server.sceneObjectsSnapshot().size == 3 }
+            val recoveredAggressive = server.sceneObjectsSnapshot()
+            assertEquals(3, recoveredAggressive.size)
+            val aggRoot = recoveredAggressive.first { it.parentId == 0L }
+            val aggChildren = recoveredAggressive.filter { it.parentId == aggRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, aggChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[3][0], aggRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[3][1], aggChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(linksets[3][2], aggChildren[1], isRoot = false)
+            assertEquals(1, server.savedLinksetSnapshotCount)
+        } finally {
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun trimMemoryPreservesUnbackedSnapshotsSkippedByImportedAssetBudget(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-trim-unbacked").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = LocalGridServerConfig(maxImportedAssetCount = 1),
+        ).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Unbacked Tester", "local", deviceId = "unbacked"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val objectsFolderId = login.inventorySkeleton.first { it.typeDefault == 6 }.id
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            // 1. De-rez first linkset: admitted into importedAssets (fills maxImportedAssetCount = 1).
+            val backedLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 5000L,
+                rootName = "XML Backed Linkset",
+                rootPos = Vec3(132f, 132f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                ownerId = agentId,
+            )
+            server.replaceSceneObjects(backedLinkset)
+            val backedTx = UUID.randomUUID()
+            val _ = sendUdp(
+                Messages.deRezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    localIds = listOf(backedLinkset[0].localId),
+                    destination = Messages.DEST_TAKE_TO_INVENTORY,
+                    destFolderId = objectsFolderId,
+                    transactionId = backedTx,
+                ),
+            )
+            var backedTaken: InventoryItem? = null
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.BulkUpdateInventory) {
+                    val bulk = Messages.parse(msgId, body) as Incoming.BulkUpdateInventory
+                    if (bulk.transactionId == backedTx) backedTaken = bulk.items.singleOrNull()
+                }
+                backedTaken != null && server.sceneObjectsSnapshot().isEmpty()
+            }
+            val backedItem = requireNotNull(backedTaken)
+            assertNotNull(server.importedAssetBytes(requireNotNull(backedItem.assetId)))
+            assertEquals(1, server.importedAssetCount)
+
+            // 2. De-rez second linkset: skipped by putRecordsWithinBudget, so only in savedLinksetSnapshotsByAssetId.
+            val unbackedLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 5100L,
+                rootName = "Unbacked Budget Linkset",
+                rootPos = Vec3(140f, 140f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                ownerId = agentId,
+            )
+            server.replaceSceneObjects(unbackedLinkset)
+            val unbackedTx = UUID.randomUUID()
+            val _ = sendUdp(
+                Messages.deRezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    localIds = listOf(unbackedLinkset[0].localId),
+                    destination = Messages.DEST_TAKE_TO_INVENTORY,
+                    destFolderId = objectsFolderId,
+                    transactionId = unbackedTx,
+                ),
+            )
+            var unbackedTaken: InventoryItem? = null
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.BulkUpdateInventory) {
+                    val bulk = Messages.parse(msgId, body) as Incoming.BulkUpdateInventory
+                    if (bulk.transactionId == unbackedTx) unbackedTaken = bulk.items.singleOrNull()
+                }
+                unbackedTaken != null && server.sceneObjectsSnapshot().isEmpty()
+            }
+            val unbackedItem = requireNotNull(unbackedTaken)
+            assertNull(
+                "Expected second linkset XML to be skipped when importedAssets is at maxImportedAssetCount",
+                server.importedAssetBytes(requireNotNull(unbackedItem.assetId)),
+            )
+            assertEquals(1, server.importedAssetCount)
+            assertEquals(2, server.savedLinksetSnapshotCount)
+
+            // NORMAL trim evicts the XML-backed entry while keeping the unbacked snapshot.
+            server.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(1, server.savedLinksetSnapshotCount)
+
+            // AGGRESSIVE trim also preserves the unbacked snapshot.
+            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(1, server.savedLinksetSnapshotCount)
+
+            // Rez the unbacked linkset and verify its full 3-prim graph was preserved rather than falling back to a cube.
+            server.replaceSceneObjects(emptyList())
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = unbackedItem.id,
+                    folderId = unbackedItem.parentId,
+                    assetId = requireNotNull(unbackedItem.assetId),
+                    invType = unbackedItem.invType,
+                    assetType = unbackedItem.assetType,
+                    rayStart = Vec3(120f, 120f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(136f, 136f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = unbackedItem.name,
+                    description = unbackedItem.description,
+                ),
+            )
+            val _ = receiveUntil(socket) { _, _ -> server.sceneObjectsSnapshot().size == 3 }
+            val rezzedUnbacked = server.sceneObjectsSnapshot()
+            assertEquals(3, rezzedUnbacked.size)
+            val unbackedRoot = rezzedUnbacked.first { it.parentId == 0L }
+            val unbackedChildren = rezzedUnbacked.filter { it.parentId == unbackedRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, unbackedChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(unbackedLinkset[0], unbackedRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(unbackedLinkset[1], unbackedChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(unbackedLinkset[2], unbackedChildren[1], isRoot = false)
         } finally {
             socket.close()
             server.close()

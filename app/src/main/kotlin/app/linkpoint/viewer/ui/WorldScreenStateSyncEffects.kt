@@ -1093,12 +1093,19 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
         host.consumeHud2dEditLayoutRequest(reqId)
     }
     val currentOnHud2dEditLayoutModeChanged by rememberUpdatedState(onHud2dEditLayoutModeChanged)
+    val currentOnSuppressWorldFloatingOverlaysChanged by rememberUpdatedState(
+        onSuppressWorldFloatingOverlaysChanged,
+    )
+    val suppressWorldFloatingOverlays =
+        isActive && !viewportOverlayIsolationState.allows(ViewportOverlayTier.SHELL_FLOATING_MEDIA_BAR)
     SideEffect {
         currentOnHud2dEditLayoutModeChanged?.invoke(hud2dEditLayoutMode)
+        currentOnSuppressWorldFloatingOverlaysChanged?.invoke(suppressWorldFloatingOverlays)
     }
     DisposableEffect(Unit) {
         onDispose {
             currentOnHud2dEditLayoutModeChanged?.invoke(false)
+            currentOnSuppressWorldFloatingOverlaysChanged?.invoke(false)
         }
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()

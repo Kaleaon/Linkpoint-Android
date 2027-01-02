@@ -503,7 +503,6 @@ fun CustomThemeStudioFooter(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val buttonShape = MaterialTheme.shapes.small
     val isCompactViewport = rememberIsCompactViewport()
     var overflowExpanded by remember { mutableStateOf(false) }
 
@@ -534,7 +533,6 @@ fun CustomThemeStudioFooter(
                             onSave()
                         },
                         variant = ThemedButtonVariant.PRIMARY,
-                        shape = buttonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = contentCs.primary,
                             contentColor = contentCs.onPrimary,
@@ -635,7 +633,6 @@ fun CustomThemeStudioFooter(
                             onSave()
                         },
                         variant = ThemedButtonVariant.PRIMARY,
-                        shape = buttonShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = contentCs.primary,
                             contentColor = contentCs.onPrimary,

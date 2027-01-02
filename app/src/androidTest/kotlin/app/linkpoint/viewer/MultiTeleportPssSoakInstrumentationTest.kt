@@ -821,13 +821,23 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 crossingResult.completedCrossingCount >= cycle,
                             )
                             markStage("crossing-cycle-$cycle-settled")
-                            if (!useGles) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                )
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament before enabling the next neighbour simulator so SwiftShader
                                 // never retains two regions' worth of native allocations simultaneously.
                                 val departedRegion = localGrid.regions[cycle - 1]
-                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
-                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                                filamentRenderer?.let { renderer ->
+                                    val framesBeforeEvict = renderer.renderedFrameCount
+                                    renderer.evictTextures(departedRegion.primTextureIds)
+                                    renderer.evictMeshes(departedRegion.meshAssetIds)
+                                    val _ = awaitCondition(timeoutMs = 2_000L) {
+                                        renderer.renderedFrameCount > framesBeforeEvict
+                                    }
+                                }
                             }
                         } else {
                             runBlocking {
@@ -845,15 +855,26 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 baseDeviceTier = app.deviceTier,
                             )
                             markStage("teleport-cycle-$cycle-settled")
-                            if (!useGles && localGrid != null) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                ) &&
+                                localGrid != null
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament after settling in the target region so SwiftShader never
                                 // retains departed regions' native allocations across 10+ teleports,
                                 // while keeping the active target region's assets resident for
                                 // pre-trim and trim-reclamation assertions.
                                 val departedRegion = localGrid.regions[cycle - 1]
-                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
-                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                                filamentRenderer?.let { renderer ->
+                                    val framesBeforeEvict = renderer.renderedFrameCount
+                                    renderer.evictTextures(departedRegion.primTextureIds)
+                                    renderer.evictMeshes(departedRegion.meshAssetIds)
+                                    val _ = awaitCondition(timeoutMs = 2_000L) {
+                                        renderer.renderedFrameCount > framesBeforeEvict
+                                    }
+                                }
                             }
                         }
                         android.util.Log.i(

@@ -54,6 +54,7 @@ object AppWorldHostBridge {
                     runCatching { Prefs(context) }.getOrNull()
                 },
                 stringProvider = WorldStringResourceProvider(::resolveStringRes),
+                pluralProvider = WorldPluralResourceProvider(::resolvePluralRes),
                 appVersionTokenProvider = { context: Context? ->
                     val info = AppVersion.read(context)
                     RenderBackendProbe.formatAppVersionToken(info.versionName, info.versionCode)
@@ -189,6 +190,13 @@ object AppWorldHostBridge {
         WorldStringKey.WORLD_A11Y_ROLE_OBJECT -> R.string.world_a11y_role_object
         WorldStringKey.WORLD_A11Y_ROLE_RESIDENT -> R.string.world_a11y_role_resident
         WorldStringKey.WORLD_A11Y_TARGET_LABEL -> R.string.world_a11y_target_label
+        WorldStringKey.WORLD_RENDER_METADATA_LOD -> R.string.world_render_metadata_lod
+        WorldStringKey.WORLD_RENDER_METADATA_LOD_HIGH -> R.string.world_render_metadata_lod_high
+        WorldStringKey.WORLD_RENDER_METADATA_LOD_LOW -> R.string.world_render_metadata_lod_low
+        WorldStringKey.WORLD_RENDER_METADATA_LOD_MED -> R.string.world_render_metadata_lod_med
+        WorldStringKey.WORLD_RENDER_METADATA_LOD_MIN -> R.string.world_render_metadata_lod_min
+        WorldStringKey.WORLD_RENDER_METADATA_TEXTURE_DENSITY -> R.string.world_render_metadata_texture_density
+        WorldStringKey.WORLD_RENDER_METADATA_TRIS_K -> R.string.world_render_metadata_tris_k
         WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_DRAIN_FAILED -> R.string.world_video_error_encoder_drain_failed
         WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_FAILED -> R.string.world_video_error_encoder_failed
         WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_INIT_FAILED -> R.string.world_video_error_encoder_init_failed
@@ -203,6 +211,10 @@ object AppWorldHostBridge {
         WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_RECORD -> R.string.world_video_error_storage_record
         WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_SAVE_REPLAY -> R.string.world_video_error_storage_save_replay
         WorldStringKey.WORLD_VIEWPORT_3D_CD -> R.string.world_viewport_3d_cd
+    }
+
+    private fun resolvePluralRes(key: WorldPluralKey): Int = when (key) {
+        WorldPluralKey.WORLD_RENDER_METADATA_TRIS -> R.plurals.world_render_metadata_tris
     }
 
     private fun resolveContractStringRes(key: ViewerContractStringKey): Int = when (key) {

@@ -213,8 +213,8 @@ internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache =
 internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearcoatIridescenceCache = FilamentClearcoatIridescenceCache(
     engine = engine,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuOrmRepackCacheEntries,
-    maxBytes = lastResolvedBudget.gpuOrmRepackCacheBytes,
+    maxEntries = lastResolvedBudget.gpuClearcoatIridescenceCacheEntries,
+    maxBytes = lastResolvedBudget.gpuClearcoatIridescenceCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->
@@ -242,8 +242,8 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
     supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
     supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-    maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    maxEntries = lastResolvedBudget.gpuDiffuseTransmissionCacheEntries,
+    maxBytes = lastResolvedBudget.gpuDiffuseTransmissionCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->
@@ -314,6 +314,7 @@ internal fun WorldRenderer.initializeWorldRenderer() {
         .build(engine, sunEntity)
     scene.addEntity(sunEntity)
     gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
+    gpuTextures.collectActiveTextureIdsInto = ::collectActiveTextureIdsInto
     gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8 ->
         materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)
         environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
@@ -322,34 +323,24 @@ internal fun WorldRenderer.initializeWorldRenderer() {
         rebindParticleBatchTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
         if (replacement == null) {
             invalidateEvictedTexture(textureId)
-            if (ormRepackGpuCacheLazy.isInitialized()) {
-                val _ = ormRepackGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = ormRepackPackCache.evictBySourceTextureId(textureId)
-            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
-                val _ = clearcoatIridescenceGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = clearcoatIridescencePackCache.evictBySourceTextureId(textureId)
-            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
-                val _ = diffuseTransmissionGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = diffuseTransmissionPackCache.evictBySourceTextureId(textureId)
-            if (splitSpecularGpuCacheLazy.isInitialized()) {
-                val _ = splitSpecularGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitSpecularPackCache.evictBySourceTextureId(textureId)
-            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
-                val _ = splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)
-            if (splitClearcoatGpuCacheLazy.isInitialized()) {
-                val _ = splitClearcoatGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitClearcoatPackCache.evictBySourceTextureId(textureId)
-            if (splitSheenGpuCacheLazy.isInitialized()) {
-                val _ = splitSheenGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitSheenPackCache.evictBySourceTextureId(textureId)
+            val _ = evictFilamentDerivedPbrCachesOnTextureDestroy(
+                textureId = textureId,
+                replacement = replacement,
+                ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                ormRepackPackCache = ormRepackPackCache,
+                clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                splitSpecularPackCache = splitSpecularPackCache,
+                splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                splitClearcoatPackCache = splitClearcoatPackCache,
+                splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                splitSheenPackCache = splitSheenPackCache,
+            )
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }
@@ -414,13 +405,33 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
         // A positive resize can follow a failed native creation or deferred hot-unplug.
         // It must not resurrect readiness when this target has no active/queued SwapChain.
         if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
+            val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+                previousWidth = externalViewportWidth,
+                previousHeight = externalViewportHeight,
+                nextWidth = 0,
+                nextHeight = 0,
+            )
             externalViewportWidth = 0
             externalViewportHeight = 0
+            if (sizeChanged) {
+                sunShadowsDirty = true
+                lastEnv = 0L
+            }
             onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
             return
         }
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = width,
+            nextHeight = height,
+        )
         externalViewportWidth = width
         externalViewportHeight = height
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         if (externalDisplayOnlyMode) {
             syncMonoOffscreenTargetSize(width, height)
             displayPowerMonitor.updateDisplay(externalDisplay ?: externalSurfaceView?.display)
@@ -432,8 +443,18 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = 0,
+            nextHeight = 0,
+        )
         externalViewportWidth = 0
         externalViewportHeight = 0
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
         secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
         externalDisplayMirrorPacer.reset()

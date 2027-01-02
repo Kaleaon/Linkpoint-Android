@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -63,20 +65,20 @@ fun AvatarMarkColorPickerStrip(
     onClearColor: () -> Unit,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    embeddedInAccordion: Boolean = false,
 ) {
     val density = LocalLinkpointDensity.current
     val cs = MaterialTheme.colorScheme
     val stripSurface = cs.surfaceContainerLowest
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_picker_strip"),
-        role = ThemedSurfaceRole.TILE,
-        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
-        contentPadding = PaddingValues(horizontal = density.microSpacing, vertical = 2.dp),
-    ) {
+    val stripContainerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface)
+    val stripPadding = PaddingValues(horizontal = density.microSpacing, vertical = 2.dp)
+    val stripModifier = modifier
+        .fillMaxWidth()
+        .testTag("${testTagPrefix}_picker_strip")
+    val stripBody: @Composable (Modifier) -> Unit = { contentModifier ->
         val contentCs = MaterialTheme.colorScheme
         ThemedFlowActionRow(
+            modifier = contentModifier,
             horizontalSpacing = 2.dp,
             verticalSpacing = 2.dp,
         ) {
@@ -143,6 +145,24 @@ fun AvatarMarkColorPickerStrip(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("${testTagPrefix}_clear_button"),
             )
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            modifier = stripModifier,
+            containerColor = stripContainerColor,
+            boxedContentPadding = stripPadding,
+        ) { contentPadding ->
+            stripBody(Modifier.padding(contentPadding))
+        }
+    } else {
+        ThemedSurface(
+            modifier = stripModifier,
+            role = ThemedSurfaceRole.TILE,
+            containerColor = stripContainerColor,
+            contentPadding = stripPadding,
+        ) {
+            stripBody(Modifier)
         }
     }
 }

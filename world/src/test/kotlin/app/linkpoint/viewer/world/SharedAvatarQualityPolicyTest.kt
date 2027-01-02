@@ -9,10 +9,12 @@ import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.viewer.world.gles.isGlesClearcoatSheenAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -190,14 +192,162 @@ class SharedAvatarQualityPolicyTest {
         assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, thermalResolved.effectiveAvatarLodFactor, 1e-4f)
         assertTrue(thermalResolved.lodClampedBySafetyCeiling)
 
+        val safetyConserveProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
         val conserveCeilingResolved = SharedAvatarQualityPolicy.resolve(
             tierPolicy = standardPolicy,
-            budget = conserveProtectAvatars,
+            budget = safetyConserveProtectAvatars,
             worldLodFactor = 3.0f,
             userAvatarLodFactor = 3.0f,
         )
         assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, conserveCeilingResolved.effectiveAvatarLodFactor, 1e-4f)
         assertTrue(conserveCeilingResolved.lodClampedBySafetyCeiling)
+    }
+
+    @Test
+    fun `PROTECT_AVATARS under frame-time CONSERVE preserves High and Ultra LOD, attachments above 12, and avatar secondary maps while shedding world maps`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val frameConserveProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val frameConserveBalanced = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val safetyConserveProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            batterySaverEnabled = true,
+        )
+
+        // 1. High (2.0f) and Ultra (3.0f) LOD remain differentiated strictly above 1.25f, while 4.0f clamps to 3.0f.
+        val highProtect = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            worldLodFactor = 2.0f,
+            userAvatarLodFactor = 2.0f,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            userMaxAttachmentsPerAvatar = 20,
+        )
+        val ultraProtect = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            userMaxAttachmentsPerAvatar = 32,
+        )
+        val maxProtect = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            worldLodFactor = 4.0f,
+            userAvatarLodFactor = 4.0f,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            userMaxAttachmentsPerAvatar = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
+        )
+        assertEquals(2.0f * 0.85f, highProtect.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(3.0f * 0.85f, ultraProtect.effectiveAvatarLodFactor, 1e-4f)
+        assertEquals(RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_AVATAR_LOD_FACTOR, maxProtect.effectiveAvatarLodFactor, 1e-4f)
+        assertTrue(highProtect.effectiveAvatarLodFactor > RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR)
+        assertTrue(ultraProtect.effectiveAvatarLodFactor > highProtect.effectiveAvatarLodFactor)
+        assertFalse(highProtect.lodClampedBySafetyCeiling)
+        assertFalse(ultraProtect.lodClampedBySafetyCeiling)
+        assertTrue(maxProtect.lodClampedBySafetyCeiling)
+
+        // 2. Attachments above 12 are allowed under PROTECT_AVATARS frame-time CONSERVE up to PROTECT_AVATARS ceiling (24).
+        assertEquals(20, highProtect.maxAttachmentsPerAvatar)
+        assertFalse(highProtect.attachmentsClampedBySafetyCeiling)
+        assertEquals(RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_ATTACHMENTS_PER_AVATAR, ultraProtect.maxAttachmentsPerAvatar)
+        assertTrue(ultraProtect.maxAttachmentsPerAvatar > RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR)
+        assertTrue(ultraProtect.attachmentsClampedBySafetyCeiling)
+        assertEquals(RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_ATTACHMENTS_PER_AVATAR, maxProtect.maxAttachmentsPerAvatar)
+
+        // 3. Avatar secondary maps & extended PBR passes stay enabled while world prims shed secondary maps.
+        assertTrue(ultraProtect.avatarSecondaryMapsAllowed)
+        assertTrue(ultraProtect.avatarPbrExtendedPassesAllowed)
+        assertFalse(ultraProtect.secondaryMapsClampedBySafetyCeiling)
+
+        val avatarSecondary = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            avatarQuality = ultraProtect,
+            isAvatarAttachment = true,
+            baseTargetDimension = 1024,
+            distanceMeters = 5f,
+        )
+        val worldSecondary = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            avatarQuality = ultraProtect,
+            isAvatarAttachment = false,
+            baseTargetDimension = 1024,
+            distanceMeters = 5f,
+        )
+        assertTrue(avatarSecondary.allowSecondaryMaps)
+        assertTrue(avatarSecondary.targetMaxDimension > 0)
+        assertFalse(worldSecondary.allowSecondaryMaps)
+        assertEquals(0, worldSecondary.targetMaxDimension)
+
+        // 4. Predictive preload policy keeps worldSecondaryMapsAllowed=false and avatarSecondaryMapsAllowed=true.
+        val preloadPolicy = SharedPredictivePreloadCoordinator.buildPolicy(
+            scene = SceneStore(),
+            tierPolicy = standardPolicy,
+            budget = frameConserveProtectAvatars,
+            avatarQuality = ultraProtect,
+            worldPbrEnabled = true,
+            renderFriendsOnly = false,
+            friendAvatarIds = emptySet(),
+            isAvatarJellyDolled = { false },
+        )
+        assertFalse(preloadPolicy.worldSecondaryMapsAllowed)
+        assertTrue(preloadPolicy.avatarSecondaryMapsAllowed)
+
+        // 5. BALANCED frame-time CONSERVE and hardware safety CONSERVE still clamp to strict 1.25f / 12 / no secondary maps.
+        val balancedResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = frameConserveBalanced,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            userMaxAttachmentsPerAvatar = 32,
+        )
+        val safetyResolved = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = safetyConserveProtectAvatars,
+            worldLodFactor = 3.0f,
+            userAvatarLodFactor = 3.0f,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            userMaxAttachmentsPerAvatar = 32,
+        )
+        for (strict in listOf(balancedResolved, safetyResolved)) {
+            assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, strict.effectiveAvatarLodFactor, 1e-4f)
+            assertEquals(RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR, strict.maxAttachmentsPerAvatar)
+            assertFalse(strict.avatarSecondaryMapsAllowed)
+            assertFalse(strict.avatarPbrExtendedPassesAllowed)
+            assertTrue(strict.lodClampedBySafetyCeiling)
+            assertTrue(strict.attachmentsClampedBySafetyCeiling)
+            assertTrue(strict.secondaryMapsClampedBySafetyCeiling)
+        }
+        val safetyPreloadPolicy = SharedPredictivePreloadCoordinator.buildPolicy(
+            scene = SceneStore(),
+            tierPolicy = standardPolicy,
+            budget = safetyConserveProtectAvatars,
+            avatarQuality = safetyResolved,
+            worldPbrEnabled = true,
+            renderFriendsOnly = false,
+            friendAvatarIds = emptySet(),
+            isAvatarJellyDolled = { false },
+        )
+        assertFalse(safetyPreloadPolicy.worldSecondaryMapsAllowed)
+        assertFalse(safetyPreloadPolicy.avatarSecondaryMapsAllowed)
     }
 
     @Test

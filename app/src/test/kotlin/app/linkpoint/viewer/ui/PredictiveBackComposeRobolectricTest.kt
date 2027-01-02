@@ -929,4 +929,244 @@ class PredictiveBackComposeRobolectricTest {
         assertEquals(1, cancelCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
     }
+
+    @Test
+    fun sheetContainerEmitsSingleBackSoundOnSoftKeyAndPredictiveBackAndStaysQuietOnCancelOrNull() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        val emitted = mutableListOf<UiInteractionSound>()
+        var backSound: UiInteractionSound? by mutableStateOf(UiInteractionSound.DRAWER_CLOSE)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+                LocalUiAudioFeedback provides { emitted += it },
+            ) {
+                PredictiveBackSheetContainer(
+                    onDismiss = { dismissCount++ },
+                    backSound = backSound,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text("Audio Sheet")
+                }
+            }
+        }
+
+        // Right soft key emits exactly one DRAWER_CLOSE and zero BUTTON_TAP.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
+
+        // Cancelled predictive swipe emits zero audio cues.
+        emitted.clear()
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_RIGHT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(30f, 100f, 0.5f, BackEventCompat.EDGE_RIGHT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertTrue("Cancelled predictive back must emit zero audio", emitted.isEmpty())
+
+        // Completed predictive swipe emits exactly one DRAWER_CLOSE.
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_RIGHT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(80f, 100f, 0.85f, BackEventCompat.EDGE_RIGHT),
+            )
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, dismissCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
+
+        // Explicit backSound = null stays silent on both right soft key and predictive back.
+        emitted.clear()
+        composeRule.runOnUiThread {
+            backSound = null
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(4, dismissCount)
+        assertTrue("backSound = null must emit zero audio on both input paths", emitted.isEmpty())
+    }
+
+    @Test
+    fun contentHostEmitsSingleBackSoundOnSoftKeyAndPredictiveBackAndStaysQuietOnCancelOrNull() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        val emitted = mutableListOf<UiInteractionSound>()
+        var backSound: UiInteractionSound? by mutableStateOf(UiInteractionSound.BUTTON_TAP)
+        var backCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+                LocalUiAudioFeedback provides { emitted += it },
+            ) {
+                PredictiveBackContentHost(
+                    enabled = true,
+                    onBack = { backCount++ },
+                    backSound = backSound,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text("Audio Sub-screen")
+                }
+            }
+        }
+
+        // Right soft key emits exactly one BUTTON_TAP.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, backCount)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emitted)
+
+        // Cancelled predictive swipe emits zero audio cues.
+        emitted.clear()
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(40f, 100f, 0.5f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, backCount)
+        assertTrue("Cancelled predictive back must emit zero audio", emitted.isEmpty())
+
+        // Completed predictive swipe emits exactly one BUTTON_TAP.
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(80f, 100f, 0.85f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, backCount)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emitted)
+
+        // Explicit backSound = null stays silent on both right soft key and predictive back.
+        emitted.clear()
+        composeRule.runOnUiThread {
+            backSound = null
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(4, backCount)
+        assertTrue("backSound = null must emit zero audio on both input paths", emitted.isEmpty())
+    }
+
+    @Test
+    fun moreScreenEmitsTabSwitchOnReturnToDestinationAndButtonTapOnIntraStackBack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        val emitted = mutableListOf<UiInteractionSound>()
+        var returnDestination by mutableStateOf<NavDestination?>(null)
+        val returnedDestinations = mutableListOf<NavDestination>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+                LocalUiAudioFeedback provides { emitted += it },
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MoreScreen(
+                        host = host,
+                        returnDestination = returnDestination,
+                        onReturnToDestination = { destination ->
+                            returnedDestinations += destination
+                            val _ = selectShellDestinationWithAudio(
+                                tapped = destination,
+                                currentDestination = NavDestination.MORE,
+                                currentSplitPane = SplitCockpitPane.CHAT,
+                                isSplitCockpitOpen = false,
+                                performUiAudio = { emitted += it },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Intra-stack back via right soft key emits BUTTON_TAP once.
+        host.openSettingsRequested.value = true
+        composeRule.waitForIdle()
+        emitted.clear()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emitted)
+        assertTrue(returnedDestinations.isEmpty())
+
+        // Intra-stack back via predictive back emits BUTTON_TAP once.
+        host.openSettingsRequested.value = true
+        composeRule.waitForIdle()
+        emitted.clear()
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emitted)
+        assertTrue(returnedDestinations.isEmpty())
+
+        // Return-to-destination via right soft key emits only TAB_SWITCH (zero BUTTON_TAP).
+        composeRule.runOnUiThread {
+            returnDestination = NavDestination.WORLD
+        }
+        composeRule.waitForIdle()
+        host.openSettingsRequested.value = true
+        composeRule.waitForIdle()
+        emitted.clear()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), emitted)
+        assertEquals(listOf(NavDestination.WORLD), returnedDestinations)
+
+        // Return-to-destination via predictive back emits only TAB_SWITCH (zero BUTTON_TAP).
+        host.openSettingsRequested.value = true
+        composeRule.waitForIdle()
+        emitted.clear()
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), emitted)
+        assertEquals(listOf(NavDestination.WORLD, NavDestination.WORLD), returnedDestinations)
+    }
 }

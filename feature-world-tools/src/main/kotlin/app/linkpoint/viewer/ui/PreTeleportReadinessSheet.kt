@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -99,7 +100,12 @@ fun PreTeleportReadinessSheet(host: ViewerHost) {
 
     ThemedBottomSheet(
         onDismissRequest = host::cancelPreTeleportReadiness,
+        title = active.displayTitle,
+        titleTestTag = "pre_teleport_readiness_title",
+        subtitle = active.formattedLocation,
+        subtitleTestTag = "pre_teleport_readiness_location",
         paneTitleText = paneTitle,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("pre_teleport_readiness_sheet"),
@@ -155,39 +161,20 @@ fun PreTeleportReadinessSheetContent(
             .testTag("pre_teleport_readiness_content"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
-        // Header block: warning kicker, destination title, monospace coordinates
-        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-            Text(
-                text = stringResource(
-                    if (isCrowded) {
-                        FeatureWorldToolsR.string.teleport_readiness_kicker_crowded
-                    } else {
-                        FeatureWorldToolsR.string.teleport_readiness_kicker_busy
-                    },
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = kickerColor,
-                modifier = Modifier.testTag("pre_teleport_readiness_kicker"),
-            )
-            Text(
-                text = prompt.displayTitle,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("pre_teleport_readiness_title"),
-            )
-            Text(
-                text = prompt.formattedLocation,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("pre_teleport_readiness_location"),
-            )
-        }
+        // Warning kicker
+        Text(
+            text = stringResource(
+                if (isCrowded) {
+                    FeatureWorldToolsR.string.teleport_readiness_kicker_crowded
+                } else {
+                    FeatureWorldToolsR.string.teleport_readiness_kicker_busy
+                },
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = kickerColor,
+            modifier = Modifier.testTag("pre_teleport_readiness_kicker"),
+        )
 
         // Maturity + Crowd readiness badges
         ThemedFlowActionRow(
@@ -252,8 +239,7 @@ fun PreTeleportReadinessSheetContent(
         )
 
         // Safe Arrival protections summary card
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedCard(
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
@@ -263,8 +249,7 @@ fun PreTeleportReadinessSheetContent(
             val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(

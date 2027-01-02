@@ -34,7 +34,7 @@ import app.linkpoint.viewer.ui.HingeSafeOverlayHorizontalAnchor
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.ModalSafePanePx
-import app.linkpoint.viewer.ui.resolveHingeSafeOverlayConsumedBottomInsetPx
+import app.linkpoint.viewer.ui.resolveHingeSafeModalConsumedInsetsPx
 import app.linkpoint.viewer.ui.resolveHingeSafeOverlayPane
 import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import kotlin.math.roundToInt
@@ -47,11 +47,19 @@ data class HingeSafeOverlayPaneMetrics(
     val safePanePx: ModalSafePanePx,
     val paneWidthDp: Dp,
     val paneHeightDp: Dp,
+    val consumedLeftInsetPx: Int = 0,
+    val consumedTopInsetPx: Int = 0,
+    val consumedRightInsetPx: Int = 0,
     val consumedBottomInsetPx: Int = 0,
 ) {
     val isConstrained: Boolean get() = safePanePx.isConstrained
     val postureKind: DevicePostureKind get() = safePanePx.postureKind
     val isRelocatedAboveHinge: Boolean get() = safePanePx.isRelocatedAboveHinge
+    val hasConsumedInsets: Boolean
+        get() = consumedLeftInsetPx > 0 ||
+            consumedTopInsetPx > 0 ||
+            consumedRightInsetPx > 0 ||
+            consumedBottomInsetPx > 0
 }
 
 /**
@@ -72,7 +80,9 @@ fun rememberHingeSafeOverlayPaneMetrics(
     val posture = LocalWindowPosture.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val windowWidthPx = windowContainerSize.width.toFloat()
+    val windowHeightPx = windowContainerSize.height.toFloat()
     return remember(
         posture,
         density,
@@ -83,6 +93,7 @@ fun rememberHingeSafeOverlayPaneMetrics(
         containerHeightPx,
         containerOriginX,
         containerOriginY,
+        windowWidthPx,
         windowHeightPx,
         rawWindowImeBottomPx,
     ) {
@@ -109,18 +120,23 @@ fun rememberHingeSafeOverlayPaneMetrics(
             minUsableImePaneHeightPx = minUsableImePaneHeightPx,
             imeActive = rawWindowImeBottomPx > 0,
         )
-        val consumedBottomInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
+        val consumedInsetsPx = resolveHingeSafeModalConsumedInsetsPx(
             safePanePx = safePanePx,
-            verticalAnchor = verticalAnchor,
+            containerWidthPx = containerWidthPx,
             containerHeightPx = containerHeightPx,
+            containerOriginX = containerOriginX,
             containerOriginY = containerOriginY,
+            windowWidthPx = windowWidthPx,
             windowHeightPx = windowHeightPx,
         )
         HingeSafeOverlayPaneMetrics(
             safePanePx = safePanePx,
             paneWidthDp = with(density) { safePanePx.widthPx.toDp() },
             paneHeightDp = with(density) { safePanePx.heightPx.toDp() },
-            consumedBottomInsetPx = consumedBottomInsetPx,
+            consumedLeftInsetPx = consumedInsetsPx.leftPx,
+            consumedTopInsetPx = consumedInsetsPx.topPx,
+            consumedRightInsetPx = consumedInsetsPx.rightPx,
+            consumedBottomInsetPx = consumedInsetsPx.bottomPx,
         )
     }
 }
@@ -176,9 +192,14 @@ fun HingeSafeOverlayFrame(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (activeMetrics.consumedBottomInsetPx > 0) {
+                        if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
                             Modifier.consumeWindowInsets(
-                                WindowInsets(bottom = activeMetrics.consumedBottomInsetPx),
+                                WindowInsets(
+                                    left = activeMetrics.consumedLeftInsetPx,
+                                    top = activeMetrics.consumedTopInsetPx,
+                                    right = activeMetrics.consumedRightInsetPx,
+                                    bottom = activeMetrics.consumedBottomInsetPx,
+                                ),
                             )
                         } else {
                             Modifier

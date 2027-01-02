@@ -41,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose semantics tests verifying [ThemedRadioChipGroup] and
@@ -49,6 +50,7 @@ import org.robolectric.RobolectricTestRunner
  * (`METRO`) look packs.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedRadioAndToggleChipPrimitivesRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

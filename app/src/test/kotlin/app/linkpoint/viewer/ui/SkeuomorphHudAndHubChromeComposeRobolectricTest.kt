@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -58,6 +61,7 @@ import app.linkpoint.viewer.theme.resolveCardShadowElevation
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
@@ -71,6 +75,7 @@ import app.linkpoint.viewer.ui.components.resolveHudSurfaceOverrideCornerRadii
 import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelPalette
 import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceUniformCornerRadius
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1167,50 +1172,87 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
     fun skeuomorphDesktopChromeControlsDepressOnPressAndPreserveRetroBevels() {
         var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
         var useLight by mutableStateOf(true)
+        var themeHighContrast by mutableStateOf(false)
+        var localHighContrastOverride by mutableStateOf(false)
         var triggerExpanded by mutableStateOf(false)
         var pillFocused by mutableStateOf(false)
         var toggleActive by mutableStateOf(false)
         var disabledToggleClicks by mutableIntStateOf(0)
+        var statusActive by mutableStateOf(false)
+        var disabledStatusClicks by mutableIntStateOf(0)
+        var capturedNavIndicatorShape: Shape? = null
 
         composeRule.setContent {
             val palette = if (useLight) lightPalette() else darkPalette()
-            LinkpointTheme(palette = palette, layout = pack) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DesktopMenuBarTrigger(
-                        label = "World",
-                        expanded = triggerExpanded,
-                        containerColor = if (triggerExpanded) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        onClick = { triggerExpanded = !triggerExpanded },
-                        modifier = Modifier.testTag("press_desktop_trigger"),
-                    )
-                    DesktopTaskbarWindowPill(
-                        title = "Inventory",
-                        isFocused = pillFocused,
-                        isMinimized = false,
-                        onClick = { pillFocused = !pillFocused },
-                        modifier = Modifier.testTag("press_desktop_pill"),
-                    )
-                    DesktopTaskbarToggleButton(
-                        accessibleLabel = "Camera",
-                        active = toggleActive,
-                        enabled = true,
-                        onClick = { toggleActive = !toggleActive },
-                        modifier = Modifier.testTag("press_desktop_toggle_enabled"),
-                    ) {
-                        Text("CAM")
-                    }
-                    DesktopTaskbarToggleButton(
-                        accessibleLabel = "Locked",
-                        active = false,
-                        enabled = false,
-                        onClick = { disabledToggleClicks += 1 },
-                        modifier = Modifier.testTag("press_desktop_toggle_disabled"),
-                    ) {
-                        Text("OFF")
+            LinkpointTheme(palette = palette, layout = pack, highContrastOverride = themeHighContrast) {
+                val effectiveLocalHighContrast = localHighContrastOverride || LocalHighContrastEnabled.current
+                val overflowScrollState = rememberScrollState()
+                CompositionLocalProvider(LocalHighContrastEnabled provides effectiveLocalHighContrast) {
+                    capturedNavIndicatorShape = LocalLinkpointLook.current.navIndicatorShape
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DesktopMenuBarTrigger(
+                            label = "World",
+                            expanded = triggerExpanded,
+                            containerColor = if (triggerExpanded) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            onClick = { triggerExpanded = !triggerExpanded },
+                            modifier = Modifier.testTag("press_desktop_trigger"),
+                        )
+                        DesktopTaskbarWindowPill(
+                            title = "Inventory",
+                            isFocused = pillFocused,
+                            isMinimized = false,
+                            onClick = { pillFocused = !pillFocused },
+                            modifier = Modifier.testTag("press_desktop_pill"),
+                        )
+                        DesktopTaskbarToggleButton(
+                            accessibleLabel = "Camera",
+                            active = toggleActive,
+                            enabled = true,
+                            onClick = { toggleActive = !toggleActive },
+                            modifier = Modifier.testTag("press_desktop_toggle_enabled"),
+                        ) {
+                            Text("CAM")
+                        }
+                        DesktopTaskbarToggleButton(
+                            accessibleLabel = "Locked",
+                            active = false,
+                            enabled = false,
+                            onClick = { disabledToggleClicks += 1 },
+                            modifier = Modifier.testTag("press_desktop_toggle_disabled"),
+                        ) {
+                            Text("OFF")
+                        }
+                        DesktopStatusActionButton(
+                            onClick = { statusActive = !statusActive },
+                            active = statusActive,
+                            enabled = true,
+                            modifier = Modifier.testTag("press_desktop_status_enabled"),
+                        ) {
+                            Text("L$ 500")
+                        }
+                        DesktopStatusActionButton(
+                            onClick = { disabledStatusClicks += 1 },
+                            active = false,
+                            enabled = false,
+                            modifier = Modifier.testTag("press_desktop_status_disabled"),
+                        ) {
+                            Text("OFF")
+                        }
+                        DesktopOverflowChevronButton(
+                            isStart = false,
+                            isRtl = false,
+                            scrollState = overflowScrollState,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            useFlatWireframeOverflowChrome = false,
+                            ruleWidth = 1.dp,
+                            surfaceBackground = MaterialTheme.colorScheme.surfaceContainer,
+                            testTag = "press_desktop_overflow_chevron",
+                            modifier = Modifier.size(48.dp),
+                        )
                     }
                 }
             }
@@ -1220,20 +1262,50 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             composeRule.runOnUiThread {
                 pack = LayoutPacks.SKEUOMORPH
                 useLight = light
+                themeHighContrast = false
+                localHighContrastOverride = false
                 triggerExpanded = false
                 pillFocused = false
                 toggleActive = false
                 disabledToggleClicks = 0
+                statusActive = false
+                disabledStatusClicks = 0
             }
             composeRule.waitForIdle()
 
-            for (tag in listOf("press_desktop_trigger", "press_desktop_pill", "press_desktop_toggle_enabled")) {
+            val expectedNavIndicatorRadius = resolveThemedSurfaceUniformCornerRadius(
+                requireNotNull(capturedNavIndicatorShape),
+            )
+
+            for (
+            tag in listOf(
+                "press_desktop_trigger",
+                "press_desktop_pill",
+                "press_desktop_toggle_enabled",
+                "press_desktop_status_enabled",
+                "press_desktop_overflow_chevron",
+            )
+            ) {
                 val node = composeRule.onNodeWithTag(tag)
                 val _ = node.assertExists().assertIsDisplayed()
                 val idleMods = subtreeModifiersForTag(tag)
                 assertTrue("Skeuomorph $tag must attach zero Bevel3DFrameElements (light=$light)", idleMods.none { it is Bevel3DFrameElement })
                 val idleBevel = idleMods.filterIsInstance<RoundedTactileBevelElement>().single()
                 assertTrue("Skeuomorph $tag must start raised (light=$light)", idleBevel.raised)
+                if (tag == "press_desktop_overflow_chevron") {
+                    assertEquals(
+                        "Skeuomorph DesktopOverflowChevronButton must match navIndicatorShape radius (light=$light)",
+                        expectedNavIndicatorRadius,
+                        idleBevel.cornerRadius,
+                    )
+                    assertTrue(
+                        "Skeuomorph DesktopOverflowChevronButton must clip to navIndicatorShape (light=$light)",
+                        idleMods.any { mod ->
+                            val text = mod.toString()
+                            text.contains("clip=true") && text.contains(capturedNavIndicatorShape.toString())
+                        },
+                    )
+                }
 
                 val _ = node.performTouchInput { down(center) }
                 composeRule.waitForIdle()
@@ -1248,23 +1320,78 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             assertTrue("Releasing DesktopMenuBarTrigger toggles expanded (light=$light)", triggerExpanded)
             assertTrue("Releasing DesktopTaskbarWindowPill toggles focused (light=$light)", pillFocused)
             assertTrue("Releasing DesktopTaskbarToggleButton toggles active (light=$light)", toggleActive)
+            assertTrue("Releasing DesktopStatusActionButton toggles active (light=$light)", statusActive)
 
-            val disabledToggleNode = composeRule.onNodeWithTag("press_desktop_toggle_disabled")
-            val disabledIdleBevel = subtreeModifiersForTag("press_desktop_toggle_disabled")
+            val activeStatusBevel = subtreeModifiersForTag("press_desktop_status_enabled")
                 .filterIsInstance<RoundedTactileBevelElement>()
                 .single()
-            assertTrue("Disabled DesktopTaskbarToggleButton must start raised (light=$light)", disabledIdleBevel.raised)
+            assertFalse("Active DesktopStatusActionButton must stay depressed (light=$light)", activeStatusBevel.raised)
 
-            val _ = disabledToggleNode.performTouchInput { down(center) }
-            composeRule.waitForIdle()
-            val disabledPressedBevel = subtreeModifiersForTag("press_desktop_toggle_disabled")
+            val releasedOverflowBevel = subtreeModifiersForTag("press_desktop_overflow_chevron")
                 .filterIsInstance<RoundedTactileBevelElement>()
                 .single()
-            assertTrue("Disabled DesktopTaskbarToggleButton must not depress on pointer down (light=$light)", disabledPressedBevel.raised)
+            assertTrue("Released DesktopOverflowChevronButton must return to raised (light=$light)", releasedOverflowBevel.raised)
 
-            val _ = disabledToggleNode.performTouchInput { up() }
-            composeRule.waitForIdle()
+            for (disabledTag in listOf("press_desktop_toggle_disabled", "press_desktop_status_disabled")) {
+                val disabledNode = composeRule.onNodeWithTag(disabledTag)
+                val disabledIdleBevel = subtreeModifiersForTag(disabledTag)
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Disabled $disabledTag must start raised (light=$light)", disabledIdleBevel.raised)
+                assertFalse("Disabled $disabledTag must pass enabled=false to bevel (light=$light)", disabledIdleBevel.enabled)
+
+                val _ = disabledNode.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val disabledPressedBevel = subtreeModifiersForTag(disabledTag)
+                    .filterIsInstance<RoundedTactileBevelElement>()
+                    .single()
+                assertTrue("Disabled $disabledTag must not depress on pointer down (light=$light)", disabledPressedBevel.raised)
+
+                val _ = disabledNode.performTouchInput { up() }
+                composeRule.waitForIdle()
+            }
             assertEquals("Disabled DesktopTaskbarToggleButton must not fire clicks (light=$light)", 0, disabledToggleClicks)
+            assertEquals("Disabled DesktopStatusActionButton must not fire clicks (light=$light)", 0, disabledStatusClicks)
+        }
+
+        // High-contrast mode (via either LinkpointTheme.highContrast or LocalHighContrastEnabled)
+        // suppresses Skeuomorph RoundedTactileBevelElement attachment on telemetry and overflow buttons.
+        for ((themeHc, localHc) in listOf(true to false, false to true)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = true
+                themeHighContrast = themeHc
+                localHighContrastOverride = localHc
+                statusActive = false
+                disabledStatusClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            for (
+            tag in listOf(
+                "press_desktop_status_enabled",
+                "press_desktop_status_disabled",
+                "press_desktop_overflow_chevron",
+            )
+            ) {
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists().assertIsDisplayed()
+                val mods = subtreeModifiersForTag(tag)
+                assertTrue(
+                    "High-contrast Skeuomorph $tag must attach zero RoundedTactileBevelElements (themeHc=$themeHc, localHc=$localHc)",
+                    mods.none { it is RoundedTactileBevelElement },
+                )
+                assertTrue(
+                    "High-contrast Skeuomorph $tag must attach zero Bevel3DFrameElements (themeHc=$themeHc, localHc=$localHc)",
+                    mods.none { it is Bevel3DFrameElement },
+                )
+            }
+            val _ = composeRule.onNodeWithTag("press_desktop_status_enabled").performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "High-contrast Skeuomorph DesktopStatusActionButton must remain interactive (themeHc=$themeHc, localHc=$localHc)",
+                statusActive,
+            )
         }
 
         // Win95 and Winamp sink enabled Bevel3DFrameElement controls on press, attach zero
@@ -1273,14 +1400,26 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             composeRule.runOnUiThread {
                 pack = retroPack
                 useLight = true
+                themeHighContrast = false
+                localHighContrastOverride = false
                 triggerExpanded = false
                 pillFocused = false
                 toggleActive = false
                 disabledToggleClicks = 0
+                statusActive = false
+                disabledStatusClicks = 0
             }
             composeRule.waitForIdle()
 
-            for (tag in listOf("press_desktop_trigger", "press_desktop_pill", "press_desktop_toggle_enabled")) {
+            for (
+            tag in listOf(
+                "press_desktop_trigger",
+                "press_desktop_pill",
+                "press_desktop_toggle_enabled",
+                "press_desktop_status_enabled",
+                "press_desktop_overflow_chevron",
+            )
+            ) {
                 val node = composeRule.onNodeWithTag(tag)
                 val idleMods = subtreeModifiersForTag(tag)
                 assertTrue(
@@ -1311,29 +1450,38 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             assertTrue("${retroPack.key} releasing DesktopMenuBarTrigger toggles expanded", triggerExpanded)
             assertTrue("${retroPack.key} releasing DesktopTaskbarWindowPill toggles focused", pillFocused)
             assertTrue("${retroPack.key} releasing DesktopTaskbarToggleButton toggles active", toggleActive)
+            assertTrue("${retroPack.key} releasing DesktopStatusActionButton toggles active", statusActive)
 
-            val disabledToggleNode = composeRule.onNodeWithTag("press_desktop_toggle_disabled")
-            val disabledIdleMods = subtreeModifiersForTag("press_desktop_toggle_disabled")
-            assertTrue(
-                "${retroPack.key} disabled DesktopTaskbarToggleButton must attach zero RoundedTactileBevelElements",
-                disabledIdleMods.none { it is RoundedTactileBevelElement },
-            )
-            val disabledIdleSharp = disabledIdleMods.filterIsInstance<Bevel3DFrameElement>().single()
-            assertFalse("${retroPack.key} disabled DesktopTaskbarToggleButton must start raised", disabledIdleSharp.sunken)
-
-            val _ = disabledToggleNode.performTouchInput { down(center) }
-            composeRule.waitForIdle()
-            val disabledPressedSharp = subtreeModifiersForTag("press_desktop_toggle_disabled")
+            val activeRetroStatus = subtreeModifiersForTag("press_desktop_status_enabled")
                 .filterIsInstance<Bevel3DFrameElement>()
                 .single()
-            assertFalse(
-                "${retroPack.key} disabled DesktopTaskbarToggleButton must stay raised on pointer down",
-                disabledPressedSharp.sunken,
-            )
+            assertTrue("${retroPack.key} active DesktopStatusActionButton must stay sunken", activeRetroStatus.sunken)
 
-            val _ = disabledToggleNode.performTouchInput { up() }
-            composeRule.waitForIdle()
+            for (disabledTag in listOf("press_desktop_toggle_disabled", "press_desktop_status_disabled")) {
+                val disabledNode = composeRule.onNodeWithTag(disabledTag)
+                val disabledIdleMods = subtreeModifiersForTag(disabledTag)
+                assertTrue(
+                    "${retroPack.key} disabled $disabledTag must attach zero RoundedTactileBevelElements",
+                    disabledIdleMods.none { it is RoundedTactileBevelElement },
+                )
+                val disabledIdleSharp = disabledIdleMods.filterIsInstance<Bevel3DFrameElement>().single()
+                assertFalse("${retroPack.key} disabled $disabledTag must start raised", disabledIdleSharp.sunken)
+
+                val _ = disabledNode.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val disabledPressedSharp = subtreeModifiersForTag(disabledTag)
+                    .filterIsInstance<Bevel3DFrameElement>()
+                    .single()
+                assertFalse(
+                    "${retroPack.key} disabled $disabledTag must stay raised on pointer down",
+                    disabledPressedSharp.sunken,
+                )
+
+                val _ = disabledNode.performTouchInput { up() }
+                composeRule.waitForIdle()
+            }
             assertEquals("${retroPack.key} disabled DesktopTaskbarToggleButton must not fire clicks", 0, disabledToggleClicks)
+            assertEquals("${retroPack.key} disabled DesktopStatusActionButton must not fire clicks", 0, disabledStatusClicks)
         }
     }
 

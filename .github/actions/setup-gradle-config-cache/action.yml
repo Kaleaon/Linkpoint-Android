@@ -84,7 +84,7 @@ runs:
         INPUT_EXTRA_KEY_HASH: ${{ inputs.extra-key-hash }}
         INPUT_TASK_SIGNATURE: ${{ inputs.task-signature }}
         INPUT_ENCRYPTION_KEY: ${{ inputs.encryption-key }}
-        BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'tools/ci/gradle-cache-retention.init.gradle.kts', 'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', 'app/google-services.json') }}
+        BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'tools/ci/gradle-cache-retention.init.gradle.kts', 'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys') }}
         COMPOSE_STABILITY_HASH: ${{ inputs.compose-stability-scope == 'none' && '' || (inputs.compose-stability-scope == 'core' && hashFiles('config/compose-stability/core.conf') || hashFiles('config/compose-stability/*.conf')) }}
         IMPORT_BUILD_SCRIPTS_HASH: ${{ inputs.include-import-build-scripts == 'true' && hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') || '' }}
         SHARD_TIMINGS_HASH: ${{ inputs.include-shard-timings == 'true' && hashFiles('tools/ci/app_test_shard_timings.json') || '' }}

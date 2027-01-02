@@ -727,7 +727,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(AntiAliasingSummaryKey.GLES, gles2Standard.antiAliasingSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Standard.volumetricCloudsBadgeKey)
 
-        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
+        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: preload and Projectors gated; Sun / Moon stays enabled (1 cascade) with CONSTRAINED_TIER badge.
         val gles3Constrained = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -735,14 +735,15 @@ class RenderBackendCapabilitiesTest {
         )
         assertFalse(gles3Constrained.predictivePreloadEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.predictivePreloadBadgeKey)
-        assertFalse(gles3Constrained.sunMoonShadowEnabled)
+        assertTrue(gles3Constrained.sunMoonShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowSummaryKey)
         assertFalse(gles3Constrained.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowSummaryKey)
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(2))
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(2))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(0, gles3Constrained.effectiveShadowDetail(0))
 
         // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on both Sun / Moon and Projectors.
         val gles3BatteryConstrained = resolveGraphicsControlCapabilities(
@@ -1215,6 +1216,77 @@ class RenderBackendCapabilitiesTest {
         assertFalse(allThree.stereoPreviewEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, allThree.stereoPreviewBadgeKey)
         assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, allThree.stereoPreviewSummaryKey(true))
+
+        // Governor CONSERVE on STANDARD and HIGH_END across Filament and GLES3:
+        // disabled, unchecked, GOVERNOR_CONSERVE badge and summary regardless of raw preference.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (status in listOf(filamentStatus, gles3Status)) {
+                val conserve = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                    governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                )
+                assertFalse(conserve.stereoPreviewEnabled)
+                assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserve.stereoPreviewBadgeKey)
+                assertFalse(conserve.effectiveStereoPreviewChecked(true))
+                assertFalse(conserve.effectiveStereoPreviewChecked(false))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(true))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(false))
+            }
+        }
+
+        // Governor BALANCED and FULL passthrough: stereo preview restores from stored preference.
+        for (budgetTier in listOf(AdaptiveFrameGovernor.BudgetTier.BALANCED, AdaptiveFrameGovernor.BudgetTier.FULL)) {
+            val passthrough = resolveGraphicsControlCapabilities(
+                status = filamentStatus,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                governorBudgetTier = budgetTier,
+            )
+            assertTrue(passthrough.stereoPreviewEnabled)
+            assertNull(passthrough.stereoPreviewBadgeKey)
+            assertTrue(passthrough.effectiveStereoPreviewChecked(true))
+            assertFalse(passthrough.effectiveStereoPreviewChecked(false))
+            assertEquals(StereoPreviewSummaryKey.ENABLED, passthrough.stereoPreviewSummaryKey(true))
+            assertEquals(StereoPreviewSummaryKey.DISABLED, passthrough.stereoPreviewSummaryKey(false))
+        }
+
+        // Precedence with CONSERVE: BATTERY_SAVER > THERMAL_THROTTLING > CONSTRAINED_TIER > GOVERNOR_CONSERVE.
+        val constrainedConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(constrainedConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewSummaryKey(true))
+
+        val thermalConserve = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(thermalConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewSummaryKey(true))
+
+        val batteryConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(batteryConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, batteryConserve.stereoPreviewSummaryKey(true))
     }
 
     @Test
@@ -1355,7 +1427,7 @@ class RenderBackendCapabilitiesTest {
             viewportHeight = 1920,
         )
         assertEquals(1024, filamentDetail1Half.maxShadowMapSize)
-        assertEquals(976, filamentDetail1Half.effectiveShadowMapSize)
+        assertEquals(1024, filamentDetail1Half.effectiveShadowMapSize)
         assertFalse(filamentDetail1Half.isCapped)
         assertEquals(ShadowResolutionCapReason.DETAIL_LEVEL_CAP, filamentDetail1Half.capReason)
 
@@ -1379,15 +1451,15 @@ class RenderBackendCapabilitiesTest {
         assertEquals(1024, filamentDetail1Max.effectiveShadowMapSize)
         assertTrue(filamentDetail1Max.isCapped)
 
-        // Detail 2 (Sun/Moon + Projectors) caps at 1536px on a 1080x1920 viewport.
+        // Detail 2 (Sun/Moon + Projectors) caps at 2048px on a 1080x1920 viewport.
         val filamentDetail2Half = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 0.5f,
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2Half.maxShadowMapSize)
-        assertEquals(976, filamentDetail2Half.effectiveShadowMapSize)
+        assertEquals(2048, filamentDetail2Half.maxShadowMapSize)
+        assertEquals(1024, filamentDetail2Half.effectiveShadowMapSize)
         assertFalse(filamentDetail2Half.isCapped)
 
         val filamentDetail2One = filamentStandard.resolveShadowResolution(
@@ -1396,9 +1468,9 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2One.maxShadowMapSize)
-        assertEquals(1536, filamentDetail2One.effectiveShadowMapSize)
-        assertTrue(filamentDetail2One.isCapped)
+        assertEquals(2048, filamentDetail2One.maxShadowMapSize)
+        assertEquals(2048, filamentDetail2One.effectiveShadowMapSize)
+        assertFalse(filamentDetail2One.isCapped)
 
         val filamentDetail2Max = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
@@ -1406,19 +1478,19 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2Max.maxShadowMapSize)
-        assertEquals(1536, filamentDetail2Max.effectiveShadowMapSize)
+        assertEquals(2048, filamentDetail2Max.maxShadowMapSize)
+        assertEquals(2048, filamentDetail2Max.effectiveShadowMapSize)
         assertTrue(filamentDetail2Max.isCapped)
 
-        // OpenGL ES clamps baseDim to maxSize before scaling: 0.5x of 1536 -> 784, 1.0x/1.5x -> 1536 capped.
+        // OpenGL ES clamps baseDim to maxSize before scaling: 0.5x of 1920 -> 976, 1.0x -> 1936, 1.5x -> 2048 capped.
         val glesDetail2Half = glesStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 0.5f,
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2Half.maxShadowMapSize)
-        assertEquals(784, glesDetail2Half.effectiveShadowMapSize)
+        assertEquals(2048, glesDetail2Half.maxShadowMapSize)
+        assertEquals(976, glesDetail2Half.effectiveShadowMapSize)
         assertFalse(glesDetail2Half.isCapped)
 
         val glesDetail2One = glesStandard.resolveShadowResolution(
@@ -1427,9 +1499,9 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2One.maxShadowMapSize)
-        assertEquals(1536, glesDetail2One.effectiveShadowMapSize)
-        assertTrue(glesDetail2One.isCapped)
+        assertEquals(2048, glesDetail2One.maxShadowMapSize)
+        assertEquals(1936, glesDetail2One.effectiveShadowMapSize)
+        assertFalse(glesDetail2One.isCapped)
 
         val glesDetail2Max = glesStandard.resolveShadowResolution(
             shadowDetail = 2,
@@ -1437,18 +1509,18 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2Max.maxShadowMapSize)
-        assertEquals(1536, glesDetail2Max.effectiveShadowMapSize)
+        assertEquals(2048, glesDetail2Max.maxShadowMapSize)
+        assertEquals(2048, glesDetail2Max.effectiveShadowMapSize)
         assertTrue(glesDetail2Max.isCapped)
 
-        // Smaller 720p viewport stays uncapped at 1.0x on Detail 2 and clamps at 1.5x.
+        // Smaller 720p viewport quantizes to 1024 at 1.0x and 2048 at 1.5x on Detail 2.
         val filament720One = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 1.0f,
             viewportWidth = 720,
             viewportHeight = 1280,
         )
-        assertEquals(1296, filament720One.effectiveShadowMapSize)
+        assertEquals(1024, filament720One.effectiveShadowMapSize)
         assertFalse(filament720One.isCapped)
 
         val filament720Max = filamentStandard.resolveShadowResolution(
@@ -1457,8 +1529,8 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 720,
             viewportHeight = 1280,
         )
-        assertEquals(1536, filament720Max.effectiveShadowMapSize)
-        assertTrue(filament720Max.isCapped)
+        assertEquals(2048, filament720Max.effectiveShadowMapSize)
+        assertFalse(filament720Max.isCapped)
 
         // DeviceTier.CONSTRAINED enforces 1024px ceiling even for Detail 2.
         val constrainedCap = resolveGraphicsControlCapabilities(
@@ -1529,8 +1601,75 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 0,
             viewportHeight = 0,
         )
-        assertEquals(1536, unavailableViewport.maxShadowMapSize)
+        assertEquals(2048, unavailableViewport.maxShadowMapSize)
         assertNull(unavailableViewport.effectiveShadowMapSize)
         assertFalse(unavailableViewport.isCapped)
+    }
+
+    @Test
+    fun openGlEs3DepthPostFxFallbackDisablesMsaaAndMapsDedicatedSummaryResource() {
+        val gles3Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val filamentCap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val gles2Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        // SSAO, SSR (with dynamicSkyIbl), and DoF activate the ES 3.0 fallback; SSR without IBL does not.
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.MEDIUM, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = false))
+        assertFalse(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = true))
+
+        assertFalse(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertTrue(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK,
+            gles3Cap.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+        assertEquals(
+            app.linkpoint.viewer.uicomponents.R.string.settings_graphics_aa_summary_gles3_depth_fallback,
+            antiAliasingSummaryRes(AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK),
+        )
+
+        // Filament and ES 2.0 remain unaffected.
+        assertFalse(filamentCap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            filamentCap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.AVAILABLE, filamentCap.antiAliasingSummaryKey(depthPostFxActive = true))
+
+        assertFalse(gles2Cap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles2Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.GLES, gles2Cap.antiAliasingSummaryKey(depthPostFxActive = true))
     }
 }

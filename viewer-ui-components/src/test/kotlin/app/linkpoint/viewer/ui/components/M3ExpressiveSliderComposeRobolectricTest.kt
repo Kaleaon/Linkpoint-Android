@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -186,6 +187,54 @@ class M3ExpressiveSliderComposeRobolectricTest {
                 composeRule.waitForIdle()
                 val _ = composeRule.onNodeWithTag("skin_slider_track", useUnmergedTree = true).assertExists()
                 val _ = composeRule.onNodeWithTag("skin_slider_thumb_m3_expressive", useUnmergedTree = true).assertExists()
+            }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveDiscreteSliderRendersTicksAcrossStepsInLtrAndRtl() {
+        var value by mutableFloatStateOf(0f)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides direction,
+                LocalHighContrastEnabled provides highContrast,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Box(modifier = Modifier.width(220.dp)) {
+                        SkinSlider(
+                            value = value,
+                            onValueChange = { value = it },
+                            valueRange = 0f..5f,
+                            steps = 4,
+                            modifier = Modifier.testTag("m3_expressive_discrete_slider"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                for (v in listOf(0f, 1f, 3f, 5f)) {
+                    composeRule.runOnUiThread {
+                        highContrast = hc
+                        direction = dir
+                        value = v
+                    }
+                    composeRule.waitForIdle()
+                    val trackNode = composeRule.onNodeWithTag("skin_slider_track", useUnmergedTree = true)
+                    val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_m3_expressive", useUnmergedTree = true)
+                    val _ = trackNode.assertExists()
+                    val _ = thumbNode.assertExists()
+                    assertTrue(trackNode.getBoundsInRoot().width > 0.dp)
+                    assertTrue(thumbNode.getBoundsInRoot().width > 0.dp)
+                }
             }
         }
     }

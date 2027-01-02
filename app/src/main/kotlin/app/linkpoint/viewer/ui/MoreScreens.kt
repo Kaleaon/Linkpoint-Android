@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -853,6 +854,7 @@ fun MoreScreen(
     PredictiveBackContentHost(
         enabled = true,
         onBack = navigateBack,
+        backSound = if (returnDestination != null && routeStack.size == 1) null else UiInteractionSound.BUTTON_TAP,
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -1040,7 +1042,6 @@ private fun MoreSectionCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
-    val densityTokens = look.densityTokens
     val sectionSurfaceColor = hubChrome.sectionSurfaceColor
     val cardBorder = hubChrome.sectionCardBorder
     val sectionElevation =
@@ -1050,6 +1051,11 @@ private fun MoreSectionCard(
             0.dp
         }
     val suppressSectionTopRule = look.look.head == HeadStyle.STACK
+    val drawsSectionTopRule = shouldMoreSectionDrawTopHairlineRule(
+        hasCardBorder = cardBorder != null,
+        topRuleWidth = hubChrome.topRuleWidth,
+        headStyle = look.look.head,
+    )
     val sectionDecor =
         when {
             isFrosted -> Modifier
@@ -1072,11 +1078,7 @@ private fun MoreSectionCard(
                 )
             }
 
-            shouldMoreSectionDrawTopHairlineRule(
-                hasCardBorder = cardBorder != null,
-                topRuleWidth = hubChrome.topRuleWidth,
-                headStyle = look.look.head,
-            ) -> {
+            drawsSectionTopRule -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
@@ -1115,7 +1117,12 @@ private fun MoreSectionCard(
                 navChrome = navChrome,
                 hubChrome = hubChrome,
             ),
-            contentPadding = densityTokens.cardContentPadding,
+            contentPadding = resolveMoreSectionContentPadding(
+                look = look,
+                hubChrome = hubChrome,
+                isFrosted = isFrosted,
+                drawsSectionTopRule = drawsSectionTopRule,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(sectionDecor)

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.util.Log
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.viewer.world.ArSpatialInspectorRenderer.Companion.TAG
 import com.google.android.filament.Renderer
 import com.google.android.filament.View
@@ -52,6 +53,7 @@ internal fun ArSpatialInspectorRenderer.drainPendingDeviceTier() {
     }
     textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
     subjectGeometryDirty = true
+    scheduleExtendedPbrMaterialAttachment()
     if (upgraded && swapChainCoordinator.windowSwapChain != null && started && !paused) {
         enqueueSubjectTextures()
     }
@@ -76,8 +78,10 @@ internal fun ArSpatialInspectorRenderer.syncViewQuality(
     viewQualityDirty = false
     appliedRenderProfile = nextProfile
 
+    val resProfile = nextProfile.resolutionProfile
+    val spatialUpscalingActive = resProfile.spatialUpscalingActive
     activeView.isScreenSpaceRefractionEnabled = nextProfile.screenSpaceRefractionEnabled
-    activeView.antiAliasing = if (nextProfile.antiAliasingEnabled) {
+    activeView.antiAliasing = if (nextProfile.antiAliasingEnabled && !spatialUpscalingActive) {
         View.AntiAliasing.FXAA
     } else {
         View.AntiAliasing.NONE
@@ -85,15 +89,15 @@ internal fun ArSpatialInspectorRenderer.syncViewQuality(
     applyFilamentViewBufferAndDithering(
         view = activeView,
         hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
-        dithering = nextProfile.dithering,
+        dithering = if (spatialUpscalingActive) FilamentDithering.NONE else nextProfile.dithering,
     )
-    val resProfile = nextProfile.resolutionProfile
     activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
         enabled = resProfile.enabled
         minScale = resProfile.minScale
         maxScale = resProfile.maxScale
         homogeneousScaling = resProfile.homogeneousScaling
-        quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()
+        sharpness = resProfile.upscalingSharpness
     }
     applyStudioViewShadowAndSsao(
         view = activeView,

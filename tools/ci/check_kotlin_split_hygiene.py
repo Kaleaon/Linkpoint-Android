@@ -3,16 +3,8 @@
 
 Designed to be run right after extracting a Compose section or Kotlin file:
   1. Checks (or with ``--fix``, prunes) unused imports in the scoped Kotlin files.
-  2. Validates literal ``>= 4.dp`` ``Spacer(...)`` counts in scoped UI/widget
-     files against ``legacy_literal_spacer_allowlist`` in
-     ``tools/ci/ui_ratcheted_token_allowlists.json``:
-       - Reports unallowlisted literal spacers (never auto-adds new files to
-         the legacy allowlist; extracted files must use
-         ``LocalLinkpointDensity.current`` spacing tokens).
-       - Reports over-budget counts (never auto-raises budgets).
-       - Reports over-sized or zero-hit stale allowlist entries for scoped
-         files, and with ``--fix`` ratchets them down (or removes 0-hit entries)
-         deterministically.
+  2. Rejects literal ``>= 4.dp`` ``Spacer(...)`` calls in scoped UI/widget files
+     (extracted files must use ``LocalLinkpointDensity.current`` spacing tokens).
 
 Only inspects explicitly specified files, ``--staged`` files, ``--base-ref``
 changed files, or working-tree modified/untracked Kotlin files so unrelated
@@ -24,7 +16,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-import json
 from pathlib import Path
 import subprocess
 import sys
@@ -39,11 +30,9 @@ from check_unused_kotlin_imports import (  # noqa: E402
 )
 from ui_semantic_token_invariants import (  # noqa: E402
     DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
-    UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     WIDGETS_KOTLIN_REL_PATH,
     find_literal_spacer_violations,
-    load_ui_ratcheted_token_allowlists,
     load_ui_token_exemption_manifest,
 )
 
@@ -54,7 +43,6 @@ _PRESENCE_WIDGET_REL = (WIDGETS_KOTLIN_REL_PATH / "PresenceGlanceWidget.kt").as_
 class SplitHygieneResult:
     files_scanned: int
     imports_removed: int
-    allowlist_ratchets: tuple[str, ...]
     violations: tuple[str, ...]
 
 
@@ -173,7 +161,7 @@ def resolve_spacer_allowlist_key(
     repo_rel_path: str,
     ui_source_roots: Sequence[str],
 ) -> str | None:
-    """Return the legacy_literal_spacer_allowlist key for *repo_rel_path*, or None if not guarded."""
+    """Return the UI/widget spacer-guarded key for *repo_rel_path*, or None if not guarded."""
     normalized = repo_rel_path.replace("\\", "/")
     if normalized == _PRESENCE_WIDGET_REL:
         return "widgets/PresenceGlanceWidget.kt"
@@ -184,63 +172,26 @@ def resolve_spacer_allowlist_key(
     return None
 
 
-def _ratchet_spacer_allowlist_file(
-    allowlists_path: Path,
-    updates: dict[str, int],
-) -> list[str]:
-    """Apply downward ratchets (or 0-hit deletions) to legacy_literal_spacer_allowlist."""
-    raw = json.loads(allowlists_path.read_text(encoding="utf-8"))
-    spacer_map = dict(raw.get("legacy_literal_spacer_allowlist", {}))
-    actions: list[str] = []
-    for key, new_count in sorted(updates.items()):
-        old_budget = spacer_map.get(key)
-        if old_budget is None or new_count >= old_budget:
-            continue
-        if new_count == 0:
-            del spacer_map[key]
-            actions.append(
-                f"removed stale legacy_literal_spacer_allowlist entry '{key}' (was {old_budget})"
-            )
-        else:
-            spacer_map[key] = new_count
-            actions.append(
-                f"ratcheted legacy_literal_spacer_allowlist '{key}': {old_budget} -> {new_count}"
-            )
-    if actions:
-        raw["legacy_literal_spacer_allowlist"] = dict(sorted(spacer_map.items()))
-        allowlists_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
-    return actions
-
-
 def run_split_hygiene(
     repo_root: Path,
     files: Sequence[Path],
     *,
     fix: bool = False,
 ) -> SplitHygieneResult:
-    """Run unused-import and literal-spacer allowlist hygiene on *files*."""
+    """Run unused-import and strict zero-allowlist literal-spacer hygiene on *files*."""
     resolved_root = repo_root.resolve()
     target_files = _resolve_explicit_kotlin_files(resolved_root, files)
     if not target_files:
         return SplitHygieneResult(
             files_scanned=0,
             imports_removed=0,
-            allowlist_ratchets=(),
             violations=(),
         )
 
     violations: list[str] = []
     imports_removed = 0
-    allowlist_ratchets: list[str] = []
 
     ui_source_roots = _load_ui_source_roots(resolved_root)
-    allowlists_path = resolved_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
-    allowlists, allowlist_errors = load_ui_ratcheted_token_allowlists(allowlists_path)
-    if allowlists_path.is_file() and allowlist_errors:
-        violations.extend(allowlist_errors)
-
-    spacer_allowlist = allowlists.legacy_literal_spacer_allowlist
-    pending_ratchets: dict[str, int] = {}
 
     for kt_file in target_files:
         try:
@@ -260,50 +211,15 @@ def run_split_hygiene(
         else:
             violations.extend(find_unused_import_violations(source, rel_path))
 
-        # 2. Literal >= 4.dp Spacer(...) allowlist validation / downward ratcheting.
-        allowlist_key = resolve_spacer_allowlist_key(rel_path, ui_source_roots)
-        if allowlist_key is None:
+        # 2. Strict zero-allowlist literal >= 4.dp Spacer(...) check.
+        if resolve_spacer_allowlist_key(rel_path, ui_source_roots) is None:
             continue
 
-        spacer_hits = find_literal_spacer_violations(source, rel_path)
-        actual = len(spacer_hits)
-        budget = spacer_allowlist.get(allowlist_key)
-
-        if budget is None:
-            if actual > 0:
-                violations.extend(spacer_hits)
-        elif actual > budget:
-            violations.append(
-                f"{rel_path}:1: literal >= 4.dp Spacer(...) count exceeded "
-                f"legacy_literal_spacer_allowlist budget ({budget} -> {actual}; "
-                f"replace moved/new spacers with LocalLinkpointDensity.current spacing tokens)"
-            )
-            violations.extend(spacer_hits)
-        elif actual < budget:
-            if fix and allowlists_path.is_file() and not allowlist_errors:
-                pending_ratchets[allowlist_key] = actual
-            elif actual == 0:
-                violations.append(
-                    f"{rel_path}:1: stale legacy_literal_spacer_allowlist entry "
-                    f"(0 remaining literal >= 4.dp Spacer(...) sites, budget was {budget}; "
-                    f"remove entry from {UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-            else:
-                violations.append(
-                    f"{rel_path}:1: over-sized legacy_literal_spacer_allowlist budget "
-                    f"(actual {actual} < budget {budget}; ratchet down in "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-
-    if pending_ratchets:
-        allowlist_ratchets.extend(
-            _ratchet_spacer_allowlist_file(allowlists_path, pending_ratchets)
-        )
+        violations.extend(find_literal_spacer_violations(source, rel_path))
 
     return SplitHygieneResult(
         files_scanned=len(target_files),
         imports_removed=imports_removed,
-        allowlist_ratchets=tuple(allowlist_ratchets),
         violations=tuple(violations),
     )
 
@@ -312,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Scoped split hygiene helper: prune unused imports in touched Kotlin files "
-            "and validate/ratchet legacy_literal_spacer_allowlist counts."
+            "and enforce zero literal >= 4.dp Spacer(...) calls."
         )
     )
     parser.add_argument(
@@ -324,10 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fix",
         action="store_true",
-        help=(
-            "Prune unused imports in-place and ratchet down stale/over-sized "
-            "legacy_literal_spacer_allowlist entries for scoped files."
-        ),
+        help="Prune unused imports in-place for scoped files.",
     )
     scope_group = parser.add_mutually_exclusive_group()
     scope_group.add_argument(
@@ -368,14 +281,11 @@ def main(argv: list[str] | None = None) -> int:
 
     result = run_split_hygiene(repo_root, target_files, fix=args.fix)
 
-    if args.fix and (result.imports_removed or result.allowlist_ratchets):
-        if result.imports_removed:
-            print(
-                f"[check_kotlin_split_hygiene] Removed {result.imports_removed} unused import(s) "
-                f"across {result.files_scanned} Kotlin file(s)."
-            )
-        for action in result.allowlist_ratchets:
-            print(f"[check_kotlin_split_hygiene] {action}")
+    if args.fix and result.imports_removed:
+        print(
+            f"[check_kotlin_split_hygiene] Removed {result.imports_removed} unused import(s) "
+            f"across {result.files_scanned} Kotlin file(s)."
+        )
 
     if result.violations:
         for err in result.violations:

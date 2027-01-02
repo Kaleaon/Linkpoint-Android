@@ -2,12 +2,14 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -149,5 +151,41 @@ class ThemedTextFieldBorderThicknessTest {
 
         assertEquals(3.dp, resting)
         assertEquals(3.5.dp, focused)
+    }
+
+    @Test
+    fun retroTextFieldEnforcesSolidFocusStrokeInHighContrast() {
+        assertTrue(
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = false,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = false,
+            ),
+        )
+        assertFalse(
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = false,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = true,
+            ),
+        )
+        assertFalse(
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = true,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = false,
+            ),
+        )
+        assertFalse(
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = false,
+                isFocused = false,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = false,
+            ),
+        )
     }
 }

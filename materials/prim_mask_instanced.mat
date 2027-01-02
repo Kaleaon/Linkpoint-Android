@@ -29,15 +29,15 @@ material {
         { type : float,  name : uUseTexture },
         { type : float,  name : uFullbright },
         { type : float4, name : uUvXform },
-        { type : float,  name : uRotation },
+        { type : float2, name : uRotation, default : [1.0, 0.0] },
         { type : float4, name : uKhrXform, default : [0.0, 0.0, 1.0, 1.0] },
-        { type : float,  name : uKhrRotation, default : 0.0 },
+        { type : float2, name : uKhrRotation, default : [1.0, 0.0] },
         { type : float,  name : uOutputLinear, default : 1.0 },
         { type : sampler2d, name : uTexture },
         { type : float3, name : uEmissive, default : [0.0, 0.0, 0.0] },
         { type : float,  name : uUseEmissiveMap, default : 0.0 },
         { type : float4, name : uKhrEmissiveXform, default : [0.0, 0.0, 1.0, 1.0] },
-        { type : float,  name : uKhrEmissiveRotation, default : 0.0 },
+        { type : float2, name : uKhrEmissiveRotation, default : [1.0, 0.0] },
         { type : sampler2d, name : uEmissiveMap }
     ],
     requires : [ uv0, tangents ]
@@ -98,7 +98,7 @@ fragment {
             emissive *= emissiveTex;
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);

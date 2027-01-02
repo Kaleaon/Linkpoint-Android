@@ -4,6 +4,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ResolvedLandmark
+import kotlinx.coroutines.Job
 import java.util.UUID
 
 /**
@@ -378,6 +379,141 @@ private fun ViewerSession.trimMetadataAndNameCaches(
     if (displayNamesEvicted) {
         avatarNamesDirty.set(false)
         _avatarNames.value = displayNameCache.snapshot()
+    }
+
+    when (tier) {
+        MemoryTrimTier.MODERATE -> {
+            val half = (avatarAgeDaysCache.capacity / 2).coerceAtLeast(1)
+            val _ = avatarAgeDaysCache.trimToSize(half) { id, _ -> id in protectedResidentIds }
+        }
+
+        MemoryTrimTier.NORMAL -> {
+            val _ = avatarAgeDaysCache.removeWhere { id, _ -> id !in protectedResidentIds }
+        }
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            avatarAgeDaysCache.clear()
+        }
+    }
+
+    val radarAgeJobToCancel: Job? = synchronized(avatarAgeRequestLock) {
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val half = (avatarAgeRequestedIds.capacity / 2).coerceAtLeast(1)
+                if (avatarAgePendingQueue.isNotEmpty()) {
+                    val retained = ArrayList<UUID>(avatarAgePendingQueue.size)
+                    while (avatarAgePendingQueue.isNotEmpty()) {
+                        val id = avatarAgePendingQueue.removeFirst()
+                        if (id in protectedResidentIds) {
+                            val _ = retained.add(id)
+                        } else {
+                            val _ = avatarAgeRequestedIds.remove(id)
+                        }
+                    }
+                    for (id in retained) {
+                        avatarAgePendingQueue.addLast(id)
+                    }
+                    while (avatarAgePendingQueue.size > half) {
+                        val dropped = avatarAgePendingQueue.removeFirst()
+                        val _ = avatarAgeRequestedIds.remove(dropped)
+                    }
+                }
+                val _ = avatarAgeRequestedIds.trimToSize(half) { id -> id in protectedResidentIds }
+                if (avatarAgePendingQueue.isEmpty()) {
+                    avatarAgeRequestJob.also { avatarAgeRequestJob = null }
+                } else {
+                    null
+                }
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                if (avatarAgePendingQueue.isNotEmpty()) {
+                    val retained = ArrayList<UUID>(avatarAgePendingQueue.size)
+                    while (avatarAgePendingQueue.isNotEmpty()) {
+                        val id = avatarAgePendingQueue.removeFirst()
+                        if (id in protectedResidentIds) {
+                            val _ = retained.add(id)
+                        }
+                    }
+                    for (id in retained) {
+                        avatarAgePendingQueue.addLast(id)
+                    }
+                }
+                val _ = avatarAgeRequestedIds.removeWhere { id -> id !in protectedResidentIds }
+                if (avatarAgePendingQueue.isEmpty()) {
+                    avatarAgeRequestJob.also { avatarAgeRequestJob = null }
+                } else {
+                    null
+                }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                avatarAgePendingQueue.clear()
+                avatarAgeRequestedIds.clear()
+                avatarAgeRequestJob.also { avatarAgeRequestJob = null }
+            }
+        }
+    }
+    radarAgeJobToCancel?.cancel()
+
+    when (tier) {
+        MemoryTrimTier.MODERATE -> {
+            val nowMs = clock()
+            val _ = meanCollisionCooldowns.removeWhere { _, lastAlertAt ->
+                nowMs - lastAlertAt >= meanCollisionCooldownMs
+            }
+            val half = (meanCollisionCooldowns.capacity / 2).coerceAtLeast(1)
+            val _ = meanCollisionCooldowns.trimToSize(half) { (perpetratorId, _), _ ->
+                perpetratorId in protectedResidentIds || perpetratorId in activeSceneObjectIds
+            }
+        }
+
+        MemoryTrimTier.NORMAL -> {
+            val nowMs = clock()
+            val _ = meanCollisionCooldowns.removeWhere { (perpetratorId, _), lastAlertAt ->
+                nowMs - lastAlertAt >= meanCollisionCooldownMs ||
+                    (perpetratorId !in protectedResidentIds && perpetratorId !in activeSceneObjectIds)
+            }
+        }
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            meanCollisionCooldowns.clear()
+        }
+    }
+
+    when (tier) {
+        MemoryTrimTier.MODERATE -> {
+            val half = (lastFetchedMediaVersion.capacity / 2).coerceAtLeast(1)
+            val _ = lastFetchedMediaVersion.trimToSize(half) { id, _ -> id in activeSceneObjectIds }
+        }
+
+        MemoryTrimTier.NORMAL -> {
+            val _ = lastFetchedMediaVersion.removeWhere { id, _ -> id !in activeSceneObjectIds }
+        }
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            lastFetchedMediaVersion.clear()
+        }
+    }
+
+    when (tier) {
+        MemoryTrimTier.MODERATE -> {
+            val monoNowMs = monotonicClock()
+            val _ = mediaFetchCooldownUntil.removeWhere { _, untilMs -> monoNowMs >= untilMs }
+            val half = (mediaFetchCooldownUntil.capacity / 2).coerceAtLeast(1)
+            val _ = mediaFetchCooldownUntil.trimToSize(half) { id, _ -> id in activeSceneObjectIds }
+        }
+
+        MemoryTrimTier.NORMAL -> {
+            val monoNowMs = monotonicClock()
+            val _ = mediaFetchCooldownUntil.removeWhere { id, untilMs ->
+                monoNowMs >= untilMs || id !in activeSceneObjectIds
+            }
+        }
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            mediaFetchCooldownUntil.clear()
+        }
     }
 }
 

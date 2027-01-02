@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority.</string>
     <string name="friend_presence_alerts_desc">Control how friend login and logout alerts appear. Contact Set rules still override muted or highlighted friends.</string>
     <string name="friend_presence_alerts_title">Friend Presence Alerts</string>
+    <string name="friend_presence_clear_history_action">Clear presence history</string>
+    <string name="friend_presence_clear_history_done">Stored presence history cleared.</string>
+    <string name="friend_presence_history_desc">Store friend online hours strictly on this device for the meetup heatmap. Turning this off clears stored history.</string>
+    <string name="friend_presence_history_title">Local presence history</string>
     <string name="friend_presence_local_chat_desc">Post friend online and offline notices to Local Chat</string>
     <string name="friend_presence_local_chat_preview">System: Aria Linden is now online</string>
     <string name="friend_presence_local_chat_title">Local chat notices</string>
@@ -441,6 +445,9 @@
     <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">Chat logs, IMs, group drafts</string>
     <string name="settings_backup_store_chat_social_title">Chat &amp; Social Logs</string>
     <string name="settings_backup_store_economy_summary">L$ ledger, rent &amp; tenant leases</string>
@@ -457,16 +464,25 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Could not unlock vault: incorrect passphrase or modified archive.</string>
     <string name="settings_backup_vault_export_desc">Protect viewer settings and local resident data with a passphrase before saving.</string>
     <string name="settings_backup_vault_export_title">Export Encrypted Vault</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d files · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d file · %2$s</item>
+        <item quantity="other">%1$d files · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Minimum 8 characters. Saved passwords and device keys are never exported.</string>
     <string name="settings_backup_vault_passphrase_label">Vault Passphrase</string>
     <string name="settings_backup_vault_passphrase_mismatch">Passphrases do not match.</string>
     <string name="settings_backup_vault_restore_desc">Review detected resident stores and viewer settings, then choose what to apply.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Restored resident store backup successfully.</string>
-    <string name="settings_backup_vault_restore_success">Restored %1$d settings and %2$d resident store files.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Restored %1$d setting and %2$d resident store files.</item>
+        <item quantity="other">Restored %1$d settings and %2$d resident store files.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restore Encrypted Vault</string>
     <string name="settings_backup_vault_save_button">Save Vault (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Viewer Settings (%1$d of %2$d categories selected · %3$d entries)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Viewer Settings (%1$d of %2$d category selected · %3$d entries)</item>
+        <item quantity="other">Viewer Settings (%1$d of %2$d categories selected · %3$d entries)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Resident Data Stores</string>
     <string name="settings_backup_vault_unlock_button">Unlock Vault</string>
     <string name="settings_backup_vault_unlock_desc">Enter the vault passphrase to inspect and selectively restore its contents.</string>
@@ -651,6 +667,13 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_chat_typing_sound_customize">Customize</string>
+    <string name="settings_chat_typing_sound_preview">Preview</string>
+    <string name="settings_chat_typing_sound_status_custom">Typing sound: Custom sound</string>
+    <string name="settings_chat_typing_sound_status_default">Typing sound: Default chime</string>
+    <string name="settings_chat_typing_sound_summary_off">Off — stay silent when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_summary_on">Enabled — play a soft cue when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_title">Play nearby chat typing sound</string>
     <string name="settings_clear_history_cancel">Cancel</string>
     <string name="settings_clear_history_cat_chat_logs">Chat &amp; IM Logs</string>
     <string name="settings_clear_history_cat_linden_tx">Linden Transaction History</string>
@@ -706,6 +729,13 @@
     <string name="settings_connection_open_cache_manager">Open advanced cache manager</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_connection_web_browser_in_app_all">In-app (all links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-app (SL links)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Opens web links in an in-app browser tab so the 3D viewer stays active.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Opens Second Life and grid links in an in-app browser tab; other links use your external browser.</string>
+    <string name="settings_connection_web_browser_summary_system">Opens all web links in your default external browser app.</string>
+    <string name="settings_connection_web_browser_system">External browser</string>
+    <string name="settings_connection_web_browser_title">Web browser</string>
     <string name="settings_controller_action_short_crouch_fly_down">Crouch / Dn</string>
     <string name="settings_controller_action_short_focus_chat">Local Chat</string>
     <string name="settings_controller_action_short_interact_reticle">Interact</string>
@@ -908,6 +938,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Paused while Battery Saver is active to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Disabled on constrained devices to avoid dual-eye GPU load</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Off</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_pbr_materials_title">PBR Materials &amp; Terrain</string>
@@ -915,6 +946,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Paused while Battery Saver is active to reduce background texture uploads</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Disabled on constrained devices to keep background texture uploads within budget</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Paused while the frame governor is in Conserve mode to reduce background texture uploads</string>
     <string name="settings_graphics_predictive_preload_summary_off">Off — textures load only after objects enter the active viewport</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Paused while thermal protection is active to reduce background texture uploads</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Preset slider and chips apply all world and avatar settings together.</string>
@@ -923,6 +955,13 @@
     <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
     <string name="settings_graphics_preset_low_mid">Low-Mid</string>
     <string name="settings_graphics_preset_mid_high">Mid-High</string>
+    <string name="settings_graphics_preset_scope_all">All</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Avatar Only</string>
+    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, load priority, and avatar settings together.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Preset slider and chips update avatar settings only, keeping world quality and load priority unchanged.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality and load priority only, keeping custom avatar settings.</string>
+    <string name="settings_graphics_preset_scope_title">Preset Apply Scope</string>
+    <string name="settings_graphics_preset_scope_world_only">World Only</string>
     <string name="settings_graphics_preset_texture_cap_notice">Textures remain capped at %1$dpx on this device.</string>
     <string name="settings_graphics_preset_ultra">Ultra</string>
     <string name="settings_graphics_progressive_avatar_summary">Streams your avatar, nearby residents, and worn attachments ahead of world scenery</string>
@@ -955,6 +994,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sun / Moon + Projectors</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot projector shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot projector shadows are disabled on constrained devices to protect framerate</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Spot projector shadows are paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot projector shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx cap</string>
     <string name="settings_graphics_shadow_scale_label">Shadow Map Resolution Scale</string>
@@ -969,6 +1009,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sun/Moon shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Sun/Moon shadows are paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Sun/Moon shadows are paused while thermal protection is active</string>
     <string name="settings_graphics_shadows_title">Shadows</string>
     <string name="settings_graphics_sky_aurora">Night &amp; Twilight Sky Aurora</string>
@@ -990,6 +1031,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Telemetry verbosity</string>
     <string name="settings_graphics_vram_budget_label">GPU Texture Memory (VRAM Budget)</string>
     <string name="settings_graphics_vram_budget_summary">Caps decoded GPU texture memory with LRU eviction for smooth mobile performance</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">World settings differ from %1$s preset.</string>
+    <string name="settings_graphics_world_differs_from_tier">World settings differ from %1$s tier.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Keeps Linkpoint locked in Guest Mode without invoking Android screen pinning.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Starts Android screen pinning when Guest Mode activates and releases it on verified unlock.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Pin app to screen during Guest Mode</string>
@@ -1017,6 +1060,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">giveaway, raffle, subscribe</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
     <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Clear your keyword alert lists and restore default alert settings for %1$s on %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Reset keyword alerts?</string>
     <string name="settings_keyword_alerts_subtitle">Highlight mentions and bypass muted channels</string>
     <string name="settings_keyword_alerts_title">Keyword Alerts</string>
     <string name="settings_keyword_alerts_watch_channels_label">Watch channels</string>
@@ -1225,6 +1270,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Allows RLVa @commands from your own objects and from trusted residents listed below.</string>
     <string name="settings_rlva_owner_verification_title">Command Owner Verification</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Reset RLVa rules, trust policies, and trusted owners to defaults for %1$s on %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Reset RLVa settings?</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Search for a resident or paste an avatar UUID above to allow their objects.</string>
     <string name="settings_rlva_trusted_owner_invalid">Select a resident from the list or enter a valid non-zero UUID.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">Removed %1$s from RLVa trusted owners</string>
@@ -1245,12 +1292,11 @@
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
     <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc colors colour text colors timestamps anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
-    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders</string>
+    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders browser web links custom tabs external</string>
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing avatar complexity impostor impostors preset presets thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
     <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>
@@ -1372,6 +1418,9 @@
     <string name="shell_bug_report_crash_announcement">Crash detected from previous session: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
+    <string name="shell_bug_report_delete_confirm_action">Delete</string>
+    <string name="shell_bug_report_delete_confirm_message">Permanently delete \"%1$s\" from this device? This cannot be undone.</string>
+    <string name="shell_bug_report_delete_confirm_title">Delete saved bug report?</string>
     <string name="shell_bug_report_delete_report_cd">Delete report</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D Scene Report</string>
     <string name="shell_bug_report_detail_stack_trace">Stack Trace</string>
@@ -1533,6 +1582,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">Pin %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Pinned</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Remove %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Removed %1$s from Hypergrid Passport</string>
     <string name="shell_help_hypergrid_passport_reset">Reset Passport</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Reset</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Remove all recorded Hypergrid passport stamps for this account?</string>
@@ -1609,6 +1659,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_handoff_banner_local">Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.</string>
     <string name="shell_login_handoff_banner_region">Continuing handoff to %1$s (%2$s tab).</string>
     <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
+    <string name="shell_login_hide_options">Hide sign-in options</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
     <string name="shell_login_idle_status_last_session">Last: %1$s · %2$s · %3$s · %4$s</string>
@@ -1629,6 +1680,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
     <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_more_options">More sign-in options</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>

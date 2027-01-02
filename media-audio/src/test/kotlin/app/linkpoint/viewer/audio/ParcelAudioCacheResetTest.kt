@@ -975,4 +975,145 @@ class ParcelAudioCacheResetTest {
             harness.close()
         }
     }
+
+    @Test
+    fun offlineCustomRadioPermanentFocusLossAndNoisyDisconnectClearContinuityWhileTransientLossRetainsIt() {
+        val harness = createParcelHarness(musicVolume = 0.8f)
+        try {
+            // Starts DISCONNECTED with offline custom radio playing.
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+            assertFalse(harness.coordinator.mediaFocusLostPermanently.value)
+
+            // Transient focus loss pauses output but retains mediaContinuityActive.
+            val token1 = harness.bridge.activeMediaTokens.keys.single()
+            harness.bridge.activeMediaTokens.getValue(token1).invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            harness.drainMain()
+            assertFalse(harness.coordinator.mediaFocusLostPermanently.value)
+            assertTrue(
+                "Transient AUDIOFOCUS_LOSS_TRANSIENT must retain mediaContinuityActive in offline radio mode",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // Focus gain resumes offline radio cleanly.
+            harness.bridge.activeMediaTokens.getValue(token1).invoke(AudioManager.AUDIOFOCUS_GAIN)
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // Noisy disconnect (headphones unplugged) sets permanent loss and clears mediaContinuityActive.
+            harness.coordinator.onMediaAudioBecomingNoisy()
+            harness.drainMain()
+            assertTrue(harness.coordinator.mediaFocusLostPermanently.value)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertFalse(
+                "Noisy disconnect in offline radio mode must clear mediaContinuityActive",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // Explicit user Play resets permanent loss, re-acquires focus, and restores continuity.
+            val requestsBeforePlay = harness.bridge.mediaRequestCount
+            harness.player.playFromMediaControls()
+            harness.drainMain()
+            assertFalse(harness.coordinator.mediaFocusLostPermanently.value)
+            assertEquals(requestsBeforePlay + 1, harness.bridge.mediaRequestCount)
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // External permanent AUDIOFOCUS_LOSS sets permanent loss and clears mediaContinuityActive.
+            val token2 = harness.bridge.activeMediaTokens.keys.single()
+            harness.bridge.activeMediaTokens.getValue(token2).invoke(AudioManager.AUDIOFOCUS_LOSS)
+            harness.drainMain()
+            assertTrue(harness.coordinator.mediaFocusLostPermanently.value)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertFalse(
+                "External AUDIOFOCUS_LOSS in offline radio mode must clear mediaContinuityActive",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // Explicit reconnect restores playback and continuity.
+            val requestsBeforeReconnect = harness.bridge.mediaRequestCount
+            harness.player.reconnectMusic()
+            harness.drainMain()
+            assertFalse(harness.coordinator.mediaFocusLostPermanently.value)
+            assertEquals(requestsBeforeReconnect + 1, harness.bridge.mediaRequestCount)
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun connectedPermanentFocusLossDoesNotStealFocusOnParcelChangeAndClearsOnDisconnect() {
+        val harness = createParcelHarness(musicVolume = 0.8f, customMusicUrl = "")
+        try {
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            val sessionParcelField = ViewerSession::class.java.getDeclaredField("_parcel").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionParcel = sessionParcelField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ParcelInfo?>
+
+            val parcelA = app.linkpoint.core.model.ParcelInfo(
+                localId = 10,
+                name = "Club Alpha",
+                description = "",
+                areaSqm = 512,
+                ownerId = java.util.UUID.randomUUID(),
+                maxPrims = 117,
+                totalPrims = 10,
+                musicUrl = "https://parcel.example/alpha.mp3",
+                mediaUrl = "",
+            )
+            val parcelB = parcelA.copy(
+                localId = 11,
+                name = "Club Beta",
+                musicUrl = "https://parcel.example/beta.mp3",
+            )
+
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+            sessionParcel.value = parcelA
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // External permanent focus loss while connected pauses audio but retains continuity.
+            val token = harness.bridge.activeMediaTokens.keys.single()
+            harness.bridge.activeMediaTokens.getValue(token).invoke(AudioManager.AUDIOFOCUS_LOSS)
+            harness.drainMain()
+            assertTrue(harness.coordinator.mediaFocusLostPermanently.value)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // Teleporting to another parcel with a new music URL must NOT steal audio focus back.
+            val requestsBeforeTeleport = harness.bridge.mediaRequestCount
+            sessionParcel.value = parcelB
+            harness.drainMain()
+            assertEquals(
+                "Parcel music URL change during permanent focus loss must not request audio focus",
+                requestsBeforeTeleport,
+                harness.bridge.mediaRequestCount,
+            )
+            assertTrue(harness.coordinator.mediaFocusLostPermanently.value)
+            assertEquals(MediaFocusState.PAUSED, harness.coordinator.mediaFocusState.value)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // Disconnecting clears continuity immediately.
+            harness.player.clearReconnectMediaContinuity()
+            assertFalse(
+                "clearReconnectMediaContinuity must clear mediaContinuityActive while permanently focus-lost",
+                harness.player.state.value.mediaContinuityActive,
+            )
+            sessionState.value = app.linkpoint.core.model.ConnectionState.DISCONNECTED
+            harness.drainMain()
+            assertFalse(harness.player.state.value.mediaContinuityActive)
+        } finally {
+            harness.close()
+        }
+    }
 }

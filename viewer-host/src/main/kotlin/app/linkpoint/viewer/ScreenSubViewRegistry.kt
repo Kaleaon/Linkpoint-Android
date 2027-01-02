@@ -162,6 +162,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_ROUTINES_AND_RULES = "ROUTINES_AND_RULES"
         const val SCREEN_SOUND = "SOUND"
         const val SCREEN_DESTINATIONS = "DESTINATIONS"
+        const val SCREEN_GESTURES = "GESTURES"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -220,6 +221,7 @@ class ScreenSubViewRegistry(
             SCREEN_ROUTINES_AND_RULES,
             SCREEN_SOUND,
             SCREEN_DESTINATIONS,
+            SCREEN_GESTURES,
         )
 
         /** Returns true when [screenKey] has an active screen consumer for shell/cockpit sub-views. */
@@ -673,46 +675,52 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_SEARCH to listOf(
                 SubViewEntry(
+                    id = "web",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_WEB_SHORT),
+                    code = "01",
+                ),
+                SubViewEntry(
                     id = "destinations",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_PLACES_TAB_DESTINATIONS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_DESTINATIONS_SHORT),
-                    code = "01",
+                    code = "02",
                 ),
                 SubViewEntry(
                     id = "places",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PLACES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PLACES_SHORT),
-                    code = "02",
+                    code = "03",
                 ),
                 SubViewEntry(
                     id = "land_sales",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_LAND_SALES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_LAND_SHORT),
-                    code = "03",
+                    code = "04",
                 ),
                 SubViewEntry(
                     id = "events",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_EVENTS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_EVENTS_SHORT),
-                    code = "04",
+                    code = "05",
                 ),
                 SubViewEntry(
                     id = "groups",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_GROUPS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GROUPS_SHORT),
-                    code = "05",
+                    code = "06",
                 ),
                 SubViewEntry(
                     id = "people",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PEOPLE),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PEOPLE_SHORT),
-                    code = "06",
+                    code = "07",
                 ),
                 SubViewEntry(
                     id = "classifieds",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_CLASSIFIEDS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_CLASSIFIEDS_SHORT),
-                    code = "07",
+                    code = "08",
                 ),
             ),
             SCREEN_BUILD to listOf(
@@ -856,6 +864,20 @@ class ScreenSubViewRegistry(
                     id = "categories",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_CATEGORIES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_CATEGORIES),
+                    code = "02",
+                ),
+            ),
+            SCREEN_GESTURES to listOf(
+                SubViewEntry(
+                    id = "list",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_LIST),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_LIST),
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "editor",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_EDITOR),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_EDITOR),
                     code = "02",
                 ),
             ),

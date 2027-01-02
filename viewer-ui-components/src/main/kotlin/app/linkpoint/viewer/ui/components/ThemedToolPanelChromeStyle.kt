@@ -17,7 +17,6 @@ import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -32,7 +31,7 @@ enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 typealias PanelLeadingBadge = ToolPanelLeadingBadge
 
-enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE }
+enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE, PIP_BOY_TELEMETRY_RULE }
 
 enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
@@ -203,6 +202,7 @@ fun panelChromeStyle(
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         ScreenHeaderDividerStyle.ART_DECO_RULE -> PanelDividerStyle.ART_DECO_RULE
         ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> PanelDividerStyle.STARGATE_TACTICAL_RULE
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> PanelDividerStyle.PIP_BOY_TELEMETRY_RULE
         ScreenHeaderDividerStyle.NONE -> PanelDividerStyle.NONE
         ScreenHeaderDividerStyle.SINGLE -> PanelDividerStyle.SINGLE
     }
@@ -222,6 +222,25 @@ fun panelChromeStyle(
     val orbitalPanelEnvelope = if (isOrbitalFrosted) {
         frostedPanelCompositeEnvelope(
             baseSurface = orbitalBaseSurface,
+            colorScheme = colorScheme,
+            extra = extra,
+            minTextContrast = resolved.textFloor,
+        )
+    } else {
+        emptyList()
+    }
+    val isPspFrosted = pack.navChrome == NavChrome.PSP_XMB &&
+        resolved.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        !resolved.highContrast
+    val pspBaseSurface = if (isPspFrosted) {
+        colorScheme.surfaceContainerLow
+    } else {
+        resolved.panelSurface.copy(alpha = 1f)
+    }
+    val pspPanelEnvelope = if (isPspFrosted) {
+        frostedPanelCompositeEnvelope(
+            baseSurface = pspBaseSurface,
             colorScheme = colorScheme,
             extra = extra,
             minTextContrast = resolved.textFloor,
@@ -267,12 +286,32 @@ fun panelChromeStyle(
             minTextContrast = resolved.textFloor,
         )
 
+        pack.navChrome == NavChrome.PSP_XMB -> if (resolved.highContrast || !isPspFrosted) {
+            colorScheme.surfaceContainerLow
+        } else {
+            val pspIsLight = extra?.isLight ?: ColorContrast.isLightSurface(pspBaseSurface)
+            val specularColor = extra?.specularHighlight ?: if (pspIsLight) colorScheme.surfaceBright else colorScheme.onSurface
+            clampFrostedHeaderTintAlpha(
+                accentColor = specularColor,
+                requestedAlpha = 0.10f,
+                panelEnvelope = pspPanelEnvelope,
+                isLight = pspIsLight,
+                minTextContrast = resolved.textFloor,
+            )
+        }
+
         else -> Color.Transparent
     }
     val titleStyle = LookResolver.resolveHeadStyleTitleTypography(
         layout = pack,
         typography = typography,
         lcarsSweepTitleLetterSpacing = resolved.lcars.sweepTitleLetterSpacing,
+    )
+    val subtitleStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+        layout = pack,
+        typography = typography,
+        useEditorialMastheadStyle = true,
+        lcarsSubtitleLetterSpacing = resolved.lcars.headerTitleLetterSpacing,
     )
     val titleCasing = LookResolver.resolveHeadStyleTitleCasing(pack)
     val formatTitle: (String) -> String = { s -> titleCasing.format(s) }
@@ -300,6 +339,22 @@ fun panelChromeStyle(
     }
     val orbitalHeaderEnvelope = if (isOrbitalFrosted) {
         listOf(orbitalHeaderBg) + orbitalPanelEnvelope + orbitalPanelEnvelope.map { bg ->
+            ColorContrast.compositeOver(headerBackground, bg)
+        }
+    } else {
+        emptyList()
+    }
+    val pspHeaderBg = if (pack.navChrome == NavChrome.PSP_XMB) {
+        if (headerBackground.alpha < 1f) {
+            ColorContrast.compositeOver(headerBackground, pspBaseSurface)
+        } else {
+            headerBackground
+        }
+    } else {
+        pspBaseSurface
+    }
+    val pspHeaderEnvelope = if (isPspFrosted) {
+        listOf(pspHeaderBg) + pspPanelEnvelope + pspPanelEnvelope.map { bg ->
             ColorContrast.compositeOver(headerBackground, bg)
         }
     } else {
@@ -338,6 +393,18 @@ fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             headerFg,
             orbitalHeaderBg,
+            resolved.textFloor,
+        )
+
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            headerFg,
+            pspHeaderBg,
             resolved.textFloor,
         )
 
@@ -390,6 +457,18 @@ fun panelChromeStyle(
             ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, resolved.textFloor)
         }
 
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurfaceVariant,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            colorScheme.onSurfaceVariant,
+            pspHeaderBg,
+            resolved.textFloor,
+        )
+
         else -> colorScheme.onSurfaceVariant
     }
     val headerSubtitleColor = when {
@@ -434,6 +513,18 @@ fun panelChromeStyle(
             look.card == CardStyle.FLAT || look.head == HeadStyle.EDITORIAL -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> subtitleColor
+
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurfaceVariant,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            colorScheme.onSurfaceVariant,
+            pspHeaderBg,
+            resolved.textFloor,
+        )
 
         else -> colorScheme.onSurfaceVariant
     }
@@ -499,11 +590,7 @@ fun panelChromeStyle(
         titleColor = titleColor,
         formatTitle = formatTitle,
         subtitlePlacement = subtitlePlacement,
-        subtitleStyle = when {
-            look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
-            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = resolved.lcars.headerTitleLetterSpacing)
-            else -> typography.labelSmall
-        },
+        subtitleStyle = subtitleStyle,
         subtitleColor = subtitleColor,
         headerSubtitleColor = headerSubtitleColor,
         formatSubtitle = formatSubtitle,

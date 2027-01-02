@@ -65,6 +65,21 @@ internal fun ViewerHost.applyRuntimeDeviceTierStoreAndControllerLimits(
     merchantReplyTemplateStore.updateLimits(
         maxTotalBytes = nextDefaults.merchantReplyTemplateMaxBytes,
     )
+    incidentEvidenceLockerStore.updateLimits(
+        maxDossiersPerAccount = nextDefaults.incidentEvidenceLockerMaxDossiersPerAccount,
+        maxTotalBytes = nextDefaults.incidentEvidenceLockerMaxBytes,
+    )
+    explorationPassportStore.updateLimits(
+        maxEntriesPerAccount = nextDefaults.explorationPassportMaxEntriesPerAccount,
+        maxTotalBytes = nextDefaults.explorationPassportMaxBytes,
+    )
+    groupTitleRegionRuleStore.updateLimits(
+        maxTotalBytes = nextDefaults.groupTitleRegionRulesMaxBytes,
+    )
+    imInboxTriage.updateLimits(
+        maxBookmarksPerAccount = nextDefaults.imInboxTriageMaxBookmarksPerAccount,
+        maxTotalBytes = nextDefaults.imInboxTriageMaxBytes,
+    )
     SafPendingActionStore.updateMaxTotalBytes(
         maxTotalBytes = nextDefaults.safPendingActionMaxBytes,
         cacheDir = app.cacheDir,
@@ -324,6 +339,7 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     volumetricCloudsEnabled = volumetricCloudsEnabled.value,
     softShadowPcssEnabled = softShadowPcssEnabled.value,
     effectsBudgetTier = effectsBudgetTier.value,
+    governorDegradationPriority = governorDegradationPriority.value,
 )
 
 internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQualitySnapshot> = combine(
@@ -361,6 +377,7 @@ internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQ
         volumetricCloudsEnabled,
         softShadowPcssEnabled,
         effectsBudgetTier,
+        governorDegradationPriority,
     ),
 ) {
     currentGraphicsSnapshotImpl()
@@ -402,6 +419,7 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
         setVolumetricCloudsEnabled(s.volumetricCloudsEnabled)
         setSoftShadowPcssEnabled(s.softShadowPcssEnabled)
         setEffectsBudgetTier(s.effectsBudgetTier)
+        setGovernorDegradationPriority(s.governorDegradationPriority)
     }
     if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
         setGpuSkinningEnabled(s.gpuSkinningEnabled)

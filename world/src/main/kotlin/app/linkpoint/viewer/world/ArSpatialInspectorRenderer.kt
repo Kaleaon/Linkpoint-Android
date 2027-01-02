@@ -13,8 +13,10 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -30,7 +32,6 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -39,6 +40,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.max
 
 /**
@@ -239,6 +243,8 @@ class ArSpatialInspectorRenderer(
     internal val textureLoadQueue = BuildStudioTextureLoadQueue()
     internal val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
     internal var textureLoadJob: Job? = null
+    internal var extendedPbrMaterialsJob: Job? = null
+    internal var activeRequiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap()
 
     @Volatile
     internal var attachedSurface: SurfaceView? = null
@@ -270,6 +276,7 @@ class ArSpatialInspectorRenderer(
     init {
         val targetApi = activeFilamentApi.toMaterialTargetApi()
         coreHandles.createAll(engine)
+        applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
             context = context,
@@ -283,9 +290,7 @@ class ArSpatialInspectorRenderer(
             this.camera = this@ArSpatialInspectorRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
             if (postProcessingSupported) {
-                colorGrading = ColorGrading.Builder()
-                    .toneMapper(ToneMapper.ACES())
-                    .build(engine)
+                colorGrading = buildStudioColorGrading(engine)
                 this.colorGrading = this@ArSpatialInspectorRenderer.colorGrading
             }
         }
@@ -294,6 +299,50 @@ class ArSpatialInspectorRenderer(
         buildFloorGrid()
         build3dFallbackBoundsWireframe()
         enqueueSubjectTextures()
+        scheduleExtendedPbrMaterialAttachment()
+    }
+
+    internal fun scheduleExtendedPbrMaterialAttachment() {
+        if (destroyed) return
+        val mats = materials ?: return
+        val loaded = buildSet {
+            if (mats.isPrimLitExtReady) {
+                val _ = add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)
+            }
+            if (mats.isPrimLitExtMaskReady) {
+                val _ = add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)
+            }
+            if (mats.isPrimLitExtBlendReady) {
+                val _ = add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)
+            }
+        }
+        val missing = selectBuildStudioExtendedPbrMaterialNames(
+            deviceTier = deviceTier,
+            allowLit = litMaterialSupported,
+            loadedMaterialNames = loaded,
+        )
+        if (missing.isEmpty()) return
+        extendedPbrMaterialsJob?.cancel()
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
+        extendedPbrMaterialsJob = loadScope.launch {
+            for (name in missing) {
+                val payload = MobileMaterialCompiler.prepareOptionalMaterialPayload(
+                    context = context,
+                    name = name,
+                    targetApi = targetApi,
+                )
+                withContext(Dispatchers.Main) {
+                    if (destroyed) return@withContext
+                    val currentMats = materials ?: return@withContext
+                    if (currentMats.attachOptionalMaterial(name, payload)) {
+                        subjectGeometryDirty = true
+                        if (started && !paused && swapChainCoordinator.windowSwapChain != null) {
+                            scheduleNextFrame()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun attach(surfaceView: SurfaceView) {
@@ -680,6 +729,8 @@ class ArSpatialInspectorRenderer(
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
+        extendedPbrMaterialsJob?.cancel()
+        extendedPbrMaterialsJob = null
         loadScope.cancel()
         stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)

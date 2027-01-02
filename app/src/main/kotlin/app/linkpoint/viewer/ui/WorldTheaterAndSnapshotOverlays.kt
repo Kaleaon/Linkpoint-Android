@@ -156,9 +156,11 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     vehicleCockpitState = vehicleCockpitState,
                     vehicleTelemetry = currentVehicleTelemetrySnapshot(),
                     regionBorderGuard = regionBorderGuard,
+                    movementPadScale = hudOverlayLayout.movementPadScale,
                 ),
                 driveCallbacks = cockpitDriveCallbacks,
                 driveInteractions = cockpitInteractions,
+                hudScale = hudOverlayLayout.topEssentialsScale,
                 phototoolsContent = {
                     WorldPhototoolsDrawer(
                         onOpenVisualLens = {

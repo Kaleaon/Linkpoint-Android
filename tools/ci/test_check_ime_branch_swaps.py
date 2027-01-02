@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
 from pathlib import Path
 import sys
 import tempfile
@@ -202,7 +204,7 @@ fun handleKey(imeVisible: Boolean): Boolean {
         findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/KeyDispatch.kt")
         self.assertEqual(findings, [])
 
-    def test_ratcheted_allowlist_passes_fails_on_new_and_fails_on_stale_entry(self) -> None:
+    def test_enforces_zero_allowlist_on_single_module_fixture(self) -> None:
         bad_kt = """
 package app.linkpoint.viewer.ui
 
@@ -219,43 +221,41 @@ fun LegacyScreen(unifiedScroll: Boolean) {
             root = Path(tmpdir)
             ui_dir = root / "app/src/main/kotlin/app/linkpoint/viewer/ui"
             ui_dir.mkdir(parents=True)
-            ci_dir = root / "tools/ci"
-            ci_dir.mkdir(parents=True)
-            legacy_file = ui_dir / "LegacyScreen.kt"
-            legacy_file.write_text(bad_kt, encoding="utf-8")
-            allowlist = ci_dir / "ime_branch_swaps_allowlist.txt"
-            allowlist.write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
-                encoding="utf-8",
-            )
+            screen_file = ui_dir / "LegacyScreen.kt"
+            screen_file.write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
 
-            # Baseline matches cleanly.
-            errors, findings = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
+            # Clean fixture passes with zero findings and no allowlist file.
+            errors, findings = checker.check_ime_branch_swaps(root)
             self.assertEqual(errors, [])
+            self.assertEqual(findings, [])
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                exit_code = checker.main(["--repo-root", str(root)])
+            self.assertEqual(exit_code, 0)
+            self.assertIn("0 unguarded IME/compact-scroll branch swaps", stdout.getvalue())
+
+            # Any unguarded branch swap fails immediately with file:line diagnostic.
+            screen_file.write_text(bad_kt, encoding="utf-8")
+            errors, findings = checker.check_ime_branch_swaps(root)
             self.assertEqual(len(findings), 1)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("LegacyScreen.kt:6:", errors[0])
 
-            # --no-allowlist mode reports the legacy site.
-            no_allow_errors, _ = checker.check_ime_branch_swaps(
-                root, allowlist_path=allowlist, use_allowlist=False
-            )
-            self.assertEqual(len(no_allow_errors), 1)
-            self.assertIn("LegacyScreen.kt:6:", no_allow_errors[0])
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                exit_code = checker.main(["--repo-root", str(root)])
+            self.assertEqual(exit_code, 1)
+            self.assertIn("LegacyScreen.kt:6:", stderr.getvalue())
 
-            # Adding a new unguarded file fails with file:line diagnostic.
-            new_file = ui_dir / "NewScreen.kt"
-            new_file.write_text(bad_kt, encoding="utf-8")
-            new_errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
-            self.assertEqual(len(new_errors), 1)
-            self.assertIn("NewScreen.kt:6:", new_errors[0])
-            new_file.unlink()
+            # Removed allowlist CLI flags are rejected by argparse.
+            for removed_flag in ("--allowlist", "--no-allowlist", "--write-allowlist"):
+                with redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as ctx:
+                        checker.main(["--repo-root", str(root), removed_flag])
+                self.assertNotEqual(ctx.exception.code, 0)
 
-            # Fixing the legacy file without removing the allowlist entry fails the downward ratchet.
-            legacy_file.write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
-            stale_errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
-            self.assertEqual(len(stale_errors), 1)
-            self.assertIn("stale allowlist entry", stale_errors[0])
-
-    def test_scans_extracted_compose_modules_and_enforces_module_relative_allowlist(self) -> None:
+    def test_scans_extracted_compose_modules_and_reports_all_unguarded_swaps(self) -> None:
         settings_bad_kt = """
 package app.linkpoint.viewer.ui
 
@@ -317,25 +317,21 @@ fun BuildStudioInspector(imeVisible: Boolean) {
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
 
-            ci_dir = root / "tools/ci"
-            ci_dir.mkdir(parents=True)
-            allowlist = ci_dir / "ime_branch_swaps_allowlist.txt"
-            allowlist.write_text(
-                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1\n",
-                encoding="utf-8",
-            )
-
             findings = checker.scan_repository(root)
             self.assertEqual(
                 [f.rel_path for f in findings],
                 sorted(files.keys()),
             )
 
-            errors, _ = checker.check_ime_branch_swaps(root, allowlist_path=allowlist)
-            self.assertEqual(len(errors), 3, msg=errors)
+            errors, _ = checker.check_ime_branch_swaps(root)
+            self.assertEqual(len(errors), 4, msg=errors)
             joined = "\n".join(errors)
             self.assertIn(
                 "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt:6:",
+                joined,
+            )
+            self.assertIn(
+                "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt:6:",
                 joined,
             )
             self.assertIn(
@@ -346,7 +342,6 @@ fun BuildStudioInspector(imeVisible: Boolean) {
                 "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioInspector.kt:6:",
                 joined,
             )
-            self.assertNotIn("ControllerMappingDiagram.kt", joined)
 
     def test_detects_unguarded_else_if_branch_swap(self) -> None:
         source = """
@@ -1037,6 +1032,190 @@ fun SafeSearchAndInlineForms(
 """
         findings = checker.analyze_kotlin_source(
             source, "feature-social/src/main/kotlin/SafeSearchAndInlineForms.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_detects_expanded_ime_predicates_in_if_else_and_complementary_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ExpandedImeIfScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+) {
+    if (imeOpen) {
+        CompactInventoryBody()
+    } else {
+        FullInventoryBody()
+    }
+
+    if (imeActive) {
+        ActiveImeComposer()
+    }
+    if (!imeActive) {
+        IdleComposer()
+    }
+
+    if (imeBottomPx > 0) {
+        Column { ContactsList() }
+    } else {
+        Box { ContactsList() }
+    }
+
+    if (imeBottomInsetPx > 0) {
+        CompactTranscript()
+    } else {
+        FullTranscript()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/ExpandedImeIfScreen.kt"
+        )
+        self.assertEqual(len(findings), 4)
+        self.assertEqual(
+            [f.kind for f in findings],
+            ["if-else", "complementary-if", "if-else", "if-else"],
+        )
+        self.assertEqual(
+            [f.condition for f in findings],
+            [
+                "imeOpen",
+                "imeActive / !imeActive",
+                "imeBottomPx > 0",
+                "imeBottomInsetPx > 0",
+            ],
+        )
+
+    def test_detects_subject_and_subjectless_when_branch_swaps_without_any_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun WhenOnlyImeScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+    items: List<String>,
+) {
+    when (imeOpen) {
+        true -> Column {
+            items.forEach { entry ->
+                Row { Text(entry) }
+            }
+        }
+        false -> Box {
+            FullHeader()
+            items.forEach { entry ->
+                Row { Text(entry) }
+            }
+        }
+    }
+
+    when (imeActive) {
+        true -> {
+            CompactActivePane()
+        }
+        false -> {
+            ExpandedIdlePane()
+        }
+    }
+
+    when {
+        imeBottomPx > 0 -> CompactContactsPane()
+        else -> ExpandedContactsPane()
+    }
+
+    when {
+        imeBottomInsetPx > 0 -> {
+            CompactInsetPane()
+        }
+        else -> {
+            FullInsetPane()
+        }
+    }
+}
+"""
+        self.assertNotIn("if", source)
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/WhenOnlyImeScreen.kt"
+        )
+        self.assertEqual(len(findings), 4)
+        self.assertEqual([f.kind for f in findings], ["when", "when", "when", "when"])
+        self.assertEqual(
+            [f.condition for f in findings],
+            ["imeOpen", "imeActive", "imeBottomPx > 0", "imeBottomInsetPx > 0"],
+        )
+
+    def test_allows_movable_content_of_guarded_when_and_ignores_value_context_and_non_ui_when(
+        self,
+    ) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun SafeWhenScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+    body: @Composable () -> Unit,
+) {
+    val latestBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf { latestBody() }
+    }
+    val movableSlot = rememberMovableSlot {
+        ThemedTextField(value = "", onValueChange = {})
+    }
+
+    val bottomPadding = when {
+        imeBottomInsetPx > 0 -> PaddingValues(0.dp)
+        imeBottomPx > 0 -> PaddingValues(4.dp)
+        else -> PaddingValues(16.dp)
+    }
+
+    val label = when (imeOpen) {
+        true -> "Open"
+        false -> "Closed"
+    }
+
+    when (imeOpen) {
+        true -> Column { movableBody() }
+        false -> Box { movableBody() }
+    }
+
+    when {
+        imeActive -> {
+            Column { movableSlot() }
+        }
+        else -> {
+            Row { movableSlot() }
+        }
+    }
+
+    Text(label)
+}
+
+fun resolveClearance(
+    imeActive: Boolean,
+    imeBottomPx: Float,
+    imeBottomInsetPx: Int,
+): Int {
+    val isImeOpen = imeActive || imeBottomPx > 0f
+    return when {
+        isImeOpen -> 0
+        imeBottomInsetPx > 0 -> 4
+        else -> 16
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/SafeWhenScreen.kt"
         )
         self.assertEqual(findings, [])
 

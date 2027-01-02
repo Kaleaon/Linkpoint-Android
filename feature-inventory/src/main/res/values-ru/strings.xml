@@ -280,7 +280,12 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Разместите одну папку Stock прямо внутри папки версии без подпапок.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Неверное расположение папки Stock</string>
     <string name="inventory_marketplace_check_loading">Проверка папки товара…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Проверка остановлена на глубине %1$d уровней; упростите структуру папок.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Проверка остановлена на глубине %1$d уровня; упростите структуру папок.</item>
+        <item quantity="few">Проверка остановлена на глубине %1$d уровней; упростите структуру папок.</item>
+        <item quantity="many">Проверка остановлена на глубине %1$d уровней; упростите структуру папок.</item>
+        <item quantity="other">Проверка остановлена на глубине %1$d уровней; упростите структуру папок.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Достигнут предел вложенности</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Некопируемые предметы вне папки Stock: %1$d (%2$s); поместите их в папку Stock для ограниченного запаса.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Проверка не копируемых предметов</string>
@@ -380,6 +385,13 @@
     <string name="inventory_settings_use_shared">Использовать общее окружение</string>
     <string name="inventory_settings_use_shared_desc">Сбросить локальное переопределение и вернуть освещение региона/участка</string>
     <string name="inventory_sheet_edit_material">Редактировать материал</string>
+    <string name="inventory_sheet_quick_actions_cd">Быстрые действия</string>
+    <string name="inventory_sheet_quick_move">Переместить</string>
+    <string name="inventory_sheet_quick_share">Поделиться</string>
+    <string name="inventory_sheet_section_create">Создать</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Грид и две панели</string>
+    <string name="inventory_sheet_section_organize">Организовать</string>
+    <string name="inventory_sheet_section_share_and_links">Общий доступ и ссылки</string>
     <string name="inventory_sheet_view_material">Просмотр материала</string>
     <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="link_manager_affected_folders">Затронутые наряды и папки (%1$d)</string>

@@ -1278,6 +1278,35 @@ class AccessibleControlsTest {
             "Waypoint navigation ended",
             waypointTracker.onTransition(AutoPilotAnnouncementHelper.snapshotForWaypoint(null, AutoPilotState.Idle)),
         )
+
+        // Label-less waypoint with hideLocation=true must mask raw coordinates in key and announcement
+        val hiddenWp = WaypointTarget(x = 142f, y = 198f, z = 25f, label = null)
+        val hiddenSnap = AutoPilotAnnouncementHelper.snapshotForWaypoint(
+            waypoint = hiddenWp,
+            autoPilotState = AutoPilotState.Idle,
+            hideLocation = true,
+            hiddenLocationLabel = "Location Hidden",
+        )
+        assertFalse("Transition key must not leak X coordinate when hideLocation=true", hiddenSnap.key.contains("142"))
+        assertFalse("Transition key must not leak Y coordinate when hideLocation=true", hiddenSnap.key.contains("198"))
+        assertEquals("Walking to waypoint Location Hidden", hiddenSnap.activeAnnouncement)
+
+        // Toggling hideLocation from false -> true triggers a transition that clears raw coordinates
+        val toggleTracker = AutoPilotAnnouncementTracker()
+        assertEquals(
+            "Walking to waypoint (142, 198)",
+            toggleTracker.onTransition(
+                AutoPilotAnnouncementHelper.snapshotForWaypoint(
+                    waypoint = hiddenWp,
+                    autoPilotState = AutoPilotState.Idle,
+                    hideLocation = false,
+                ),
+            ),
+        )
+        assertEquals(
+            "Walking to waypoint Location Hidden",
+            toggleTracker.onTransition(hiddenSnap),
+        )
     }
 
     @Test

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -23,6 +24,9 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
+import app.linkpoint.core.model.GiftBundleDeliveryResult
+import app.linkpoint.core.model.GiftBundleRecipientOutcome
+import app.linkpoint.core.model.GiftBundleStagingFolderDisposition
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
@@ -157,8 +161,9 @@ class InventoryGiftBundleComposerUiTest {
         val _ = composeRule.onNodeWithTag("gift_bundle_exclude_blocked").performClick()
         composeRule.onNodeWithTag("gift_bundle_item_row_${blockedItem.id}").assertDoesNotExist()
 
-        // No-copy badge and single-recipient limit banner are shown.
+        // No-copy badge, single-recipient limit banner, and staging retention note are shown.
         val _ = composeRule.onNodeWithTag("gift_bundle_nocopy_badge_${noCopyItem.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gift_bundle_nocopy_staging_note").performScrollTo().assertIsDisplayed()
 
         // Select first recipient -> allowed; attempting second recipient is ignored while no-copy is included.
         val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().performClick()
@@ -213,6 +218,7 @@ class InventoryGiftBundleComposerUiTest {
 
         // Uncheck the no-copy item so only copyableItem remains included.
         val _ = composeRule.onNodeWithTag("gift_bundle_item_row_${noCopyItem.id}").performClick()
+        composeRule.onNodeWithTag("gift_bundle_nocopy_staging_note").assertDoesNotExist()
 
         // Edit folder name, enable greeting notecard, and toggle keep local copy.
         composeRule.onNodeWithTag("gift_bundle_folder_name").performScrollTo().performTextClearance()
@@ -271,6 +277,96 @@ class InventoryGiftBundleComposerUiTest {
         val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun formatGiftBundleSuccessSummaryCommunicatesTrashMoveAndNoCopyRetention() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val outcome = GiftBundleRecipientOutcome(
+            recipientId = friendA.id,
+            recipientName = friendA.displayName,
+            succeeded = true,
+        )
+
+        val trashSummary = formatGiftBundleSuccessSummary(
+            ctx = ctx,
+            folderName = "Tea Pack",
+            result = GiftBundleDeliveryResult(
+                stagingFolderId = UUID.randomUUID(),
+                stagingFolderCleanedUp = true,
+                stagingFolderDisposition = GiftBundleStagingFolderDisposition.MOVED_TO_TRASH,
+                outcomes = listOf(outcome),
+            ),
+        )
+        assertTrue("Expected Trash move message, got: $trashSummary", trashSummary.contains("Trash"))
+
+        val noCopySummary = formatGiftBundleSuccessSummary(
+            ctx = ctx,
+            folderName = "Rare Key Pack",
+            result = GiftBundleDeliveryResult(
+                stagingFolderId = UUID.randomUUID(),
+                stagingFolderCleanedUp = false,
+                stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION,
+                outcomes = listOf(outcome),
+            ),
+        )
+        assertTrue("Expected no-copy protection message, got: $noCopySummary", noCopySummary.contains("no-copy"))
+
+        val noTrashSummary = formatGiftBundleSuccessSummary(
+            ctx = ctx,
+            folderName = "No Trash Pack",
+            result = GiftBundleDeliveryResult(
+                stagingFolderId = UUID.randomUUID(),
+                stagingFolderCleanedUp = false,
+                stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH,
+                outcomes = listOf(outcome),
+            ),
+        )
+        assertTrue("Expected no-Trash message, got: $noTrashSummary", noTrashSummary.contains("no Trash"))
+    }
+
+    @Test
+    fun inlineSuccessResultBannerDisplaysNoCopyRetentionDisposition() {
+        val preflight = samplePreflight(listOf(InventoryTarget.Item(noCopyItem)))
+        val successResult = GiftBundleDeliveryResult(
+            stagingFolderId = UUID.randomUUID(),
+            stagingFolderCleanedUp = false,
+            stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION,
+            outcomes = listOf(
+                GiftBundleRecipientOutcome(
+                    recipientId = friendA.id,
+                    recipientName = friendA.displayName,
+                    succeeded = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var searchQuery by remember { mutableStateOf("") }
+                InventoryGiftBundleComposerContent(
+                    preflight = preflight,
+                    initialFolderName = "Rare Key Gift",
+                    initialNotecardTitle = "Gift Note",
+                    friendOptions = listOf(friendA),
+                    nearbyOptions = emptyList(),
+                    directoryOptions = emptyList(),
+                    fallbackUuidOption = null,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    deliveryResult = successResult,
+                    onCancel = {},
+                    onSendBundle = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_success_result")
+            .assertIsDisplayed()
+            .assertTextContains("no-copy", substring = true)
     }
 
     private fun createHost(prefsName: String): ViewerHost {

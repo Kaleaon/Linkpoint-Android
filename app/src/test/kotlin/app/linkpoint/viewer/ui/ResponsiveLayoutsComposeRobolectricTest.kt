@@ -148,6 +148,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -165,6 +166,7 @@ import java.util.UUID
  *    other destinations.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ResponsiveLayoutsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -275,7 +277,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
-
         val rowTags = listOf(
             "more_item_outfits",
             "more_item_teleport",
@@ -349,7 +350,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertNodeWidthAtMost("outfits_screen_content", 520f)
         assertNodeWidthAtMost("outfits_content_grid", 520f)
-
         composeRule.runOnIdle {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         }
@@ -4766,8 +4766,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Wide rail renders on portrait tablets (>= 720dp)
-        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        // Wide rail is deferred below 840dp on flat portrait tablets (768dp / 800dp)
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
         // Header actions stay uncollapsed at 1.0x font scale: the three
         // consolidated slots render inline, with no overflow trigger.
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
@@ -4775,12 +4776,13 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue("Portrait tablet should allow split cockpit", observedWindowClass?.allowSplitCockpit == true)
 
         // Raising font scale to 1.5x keeps the consolidated Account Hub slot
-        // (secondary actions live in its sheet) while preserving the wide rail
+        // (secondary actions live in its sheet) while keeping the compact dock below 840dp
         composeRule.runOnUiThread {
             fontScaleOverride = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_polished_dock").assertExists()
+        composeRule.onNodeWithTag("shell_polished_rail").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 

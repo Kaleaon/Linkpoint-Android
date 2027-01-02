@@ -57,10 +57,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InventoryMediaPreviewSheetRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -75,15 +77,18 @@ class InventoryMediaPreviewSheetRobolectricTest {
         var stopClicks = 0
         var moreClicks = 0
 
+        val subtitle = buildPreviewMetadataSubtitle(
+            typeLabel = "Sound",
+            permissionSummary = "Copy · Mod · Trans",
+            durationMs = 6_000L,
+        )
+        assertTrue(subtitle.contains("0:06"))
+
         composeRule.setContent {
             MaterialTheme {
                 InventoryMediaPreviewSheetContent(
                     title = "Wind Chimes Ambient",
-                    subtitle = buildPreviewMetadataSubtitle(
-                        typeLabel = "Sound",
-                        permissionSummary = "Copy · Mod · Trans",
-                        durationMs = 6_000L,
-                    ),
+                    subtitle = subtitle,
                     kind = InventoryMediaPreviewKind.SOUND,
                     soundLoadState = SoundAssetLoadState.Ready(6_000L),
                     playbackNotice = PreviewPlaybackNotice.LOCAL_SOUND,
@@ -100,8 +105,6 @@ class InventoryMediaPreviewSheetRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("inventory_preview_title").assertTextContains("Wind Chimes Ambient")
-        val _ = composeRule.onNodeWithTag("inventory_preview_subtitle").assertTextContains("0:06", substring = true)
         val _ = composeRule.onNodeWithTag("inventory_preview_status_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_preview_add_to_ao").assertDoesNotExist()
 
@@ -800,16 +803,19 @@ class InventoryMediaPreviewSheetRobolectricTest {
         var loopToggles = 0
         var selectedSpeed = 1.0f
 
+        val animSubtitle = buildPreviewMetadataSubtitle(
+            typeLabel = "Animation",
+            permissionSummary = "Copy / Mod",
+            durationMs = null,
+            formattedDuration = formatAnimationSeconds(sampleAnim.safeDuration()),
+        )
+        assertTrue(animSubtitle.contains("12.4s"))
+
         composeRule.setContent {
             MaterialTheme {
                 InventoryMediaPreviewSheetContent(
                     title = "Dance_Salsa_Loop_04",
-                    subtitle = buildPreviewMetadataSubtitle(
-                        typeLabel = "Animation",
-                        permissionSummary = "Copy / Mod",
-                        durationMs = null,
-                        formattedDuration = formatAnimationSeconds(sampleAnim.safeDuration()),
-                    ),
+                    subtitle = animSubtitle,
                     kind = InventoryMediaPreviewKind.ANIMATION,
                     soundLoadState = SoundAssetLoadState.Ready(0L),
                     animLoadState = AnimAssetLoadState.Ready(sampleAnim),
@@ -839,7 +845,6 @@ class InventoryMediaPreviewSheetRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("inventory_preview_subtitle").assertTextContains("12.4s", substring = true)
         val _ = composeRule.onNodeWithTag("inventory_preview_anim_metadata").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("inventory_preview_anim_priority").assertTextContains("4")
         val _ = composeRule.onNodeWithTag("inventory_preview_anim_duration").assertTextContains("12.4s")

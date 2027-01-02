@@ -79,6 +79,57 @@ class WearDataLayerContractTest {
     }
 
     @Test
+    fun `snapshot round-trips highContrast and colorVisionMode and defaults cleanly for legacy payloads`() {
+        for (mode in WearColorVisionMode.entries) {
+            val connected = WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                paletteKey = "amber",
+                highContrast = true,
+                colorVisionMode = mode,
+                updatedAtMs = 5_000L,
+            )
+            val encoded = connected.toPayloadMap()
+            assertEquals(true, encoded[WearPresenceKeys.KEY_HIGH_CONTRAST])
+            assertEquals(mode.storageKey, encoded[WearPresenceKeys.KEY_COLOR_VISION_MODE])
+
+            val decoded = WearPresenceSnapshot.fromPayloadMap(encoded)
+            assertTrue(decoded.highContrast)
+            assertEquals(mode, decoded.colorVisionMode)
+        }
+
+        // Disconnected snapshots still retain accessibility preferences.
+        val offlineWithPrefs = WearPresenceSnapshot(
+            connected = false,
+            paletteKey = "cobalt",
+            highContrast = true,
+            colorVisionMode = WearColorVisionMode.TRITANOPIA,
+            updatedAtMs = 6_000L,
+        )
+        val decodedOffline = WearPresenceSnapshot.fromPayloadMap(offlineWithPrefs.toPayloadMap())
+        assertFalse(decodedOffline.connected)
+        assertTrue(decodedOffline.highContrast)
+        assertEquals(WearColorVisionMode.TRITANOPIA, decodedOffline.colorVisionMode)
+
+        // Legacy payload omitting highContrast and colorVisionMode defaults safely.
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "Morris",
+            WearPresenceKeys.KEY_PALETTE_KEY to "cobalt",
+        )
+        val decodedLegacy = WearPresenceSnapshot.fromPayloadMap(legacyPayload)
+        assertFalse(decodedLegacy.highContrast)
+        assertEquals(WearColorVisionMode.OFF, decodedLegacy.colorVisionMode)
+
+        // Unknown color vision mode string falls back to OFF.
+        val unknownModePayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.KEY_COLOR_VISION_MODE to "unknown_cvd_mode",
+        )
+        assertEquals(WearColorVisionMode.OFF, WearPresenceSnapshot.fromPayloadMap(unknownModePayload).colorVisionMode)
+    }
+
+    @Test
     fun `wear commands encode and decode cleanly`() {
         val commands = listOf(
             WearCommand.ToggleVoiceMute,
@@ -529,6 +580,35 @@ class WearDataLayerContractTest {
             WearPresenceKeys.REGION_NAME to "LegacySim",
         )
         assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).paletteKey)
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).layoutPackKey)
+    }
+
+    @Test
+    fun `presence snapshot round-trips layoutPackKey and defaults to blank when missing`() {
+        val online = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            paletteKey = "deco",
+            layoutPackKey = "  rule_rail  ",
+        )
+        val roundTripped = WearPresenceSnapshot.fromPayloadMap(online.toPayloadMap())
+        assertEquals("rule_rail", roundTripped.layoutPackKey)
+        assertEquals("deco", roundTripped.paletteKey)
+
+        val offline = WearPresenceSnapshot(
+            connected = false,
+            paletteKey = "deco",
+            layoutPackKey = "rule_rail",
+        )
+        val offlineRoundTripped = WearPresenceSnapshot.fromPayloadMap(offline.toPayloadMap())
+        assertEquals("rule_rail", offlineRoundTripped.layoutPackKey)
+
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "LegacySim",
+            WearPresenceKeys.KEY_PALETTE_KEY to "deco",
+        )
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).layoutPackKey)
     }
 
     @Test
@@ -642,5 +722,146 @@ class WearDataLayerContractTest {
                 """{"itemId":"not-a-uuid"}""".toByteArray(),
             ),
         )
+    }
+
+    @Test
+    fun `camera status snapshot round-trips activePreset and normalizes bounds`() {
+        val longPreset = "  " + "p".repeat(60) + "  "
+        val original = WearCameraStatusSnapshot(
+            state = WearCameraCaptureState.IDLE,
+            activePreset = longPreset,
+            updatedAtMs = 77_000L,
+        )
+        val decoded = WearCameraStatusSnapshot.fromPayloadBytes(original.toPayloadBytes())
+        assertEquals(WearCameraCaptureState.IDLE, decoded.state)
+        assertEquals(WearSyncBounds.MAX_CAMERA_PRESET_CHARS, decoded.activePreset?.length)
+        assertEquals(77_000L, decoded.updatedAtMs)
+        assertTrue(decoded.contentEquals(WearCameraStatusSnapshot(activePreset = "p".repeat(32))))
+        assertFalse(decoded.contentEquals(WearCameraStatusSnapshot(activePreset = "front")))
+
+        val blankPreset = WearCameraStatusSnapshot(activePreset = "   ").normalized()
+        assertNull(blankPreset.activePreset)
+
+        // Legacy payload without activePreset decodes with null activePreset.
+        val legacy = WearCameraStatusSnapshot.fromJsonString("""{"state":"SAVED","fileName":"shot.jpg","updatedAtMs":10}""")
+        assertEquals(WearCameraCaptureState.SAVED, legacy.state)
+        assertEquals("shot.jpg", legacy.fileName)
+        assertNull(legacy.activePreset)
+    }
+
+    @Test
+    fun `offer teleport, cycle camera preset, and mark thread read commands round-trip and reject malformed payloads`() {
+        val validUuid = "11111111-2222-3333-4444-555555555555"
+        val validOpaqueToken = "${WearOpaquePeerToken.PREFIX}0123456789abcdef0123456789abcdef"
+
+        val commands = listOf(
+            WearCommand.OfferTeleport(peerId = validUuid, peerName = "Alice Resident"),
+            WearCommand.OfferTeleport(peerId = validUuid, peerName = null),
+            WearCommand.CycleCameraPreset,
+            WearCommand.MarkThreadRead(peerId = validUuid),
+            WearCommand.MarkThreadRead(peerId = validOpaqueToken),
+        )
+        for (command in commands) {
+            val (path, payload) = command.toPathAndPayload()
+            assertEquals(command, WearCommand.fromPathAndPayload(path, payload))
+        }
+
+        // CycleCameraPreset accepts empty or null payload.
+        assertEquals(
+            WearCommand.CycleCameraPreset,
+            WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET, null),
+        )
+        assertEquals(
+            WearCommand.CycleCameraPreset,
+            WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET, ByteArray(0)),
+        )
+
+        // Malformed OfferTeleport payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_OFFER_TELEPORT, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_OFFER_TELEPORT, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_OFFER_TELEPORT,
+                """{"peerId":"redacted-avatar-1","peerName":"Resident"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_OFFER_TELEPORT,
+                """{"peerId":""}""".toByteArray(),
+            ),
+        )
+
+        // Malformed MarkThreadRead payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_MARK_THREAD_READ, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_MARK_THREAD_READ, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_MARK_THREAD_READ,
+                """{"peerId":"not-a-uuid"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_MARK_THREAD_READ,
+                """{"peerId":"opaque-im-short"}""".toByteArray(),
+            ),
+        )
+    }
+
+    @Test
+    fun `outfits snapshot round-trips switch state and status message, enforces bounds, and defaults legacy payloads`() {
+        val outfitId = "44444444-4444-4444-4444-444444444444"
+        val pendingId = "55555555-5555-5555-5555-555555555555"
+        val longMessage = "  " + "e".repeat(220) + "  "
+        val original = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = outfitId,
+            activeOutfitTitle = "Casual",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = outfitId, name = "Casual"),
+                WearSavedOutfitItem(folderId = pendingId, name = "Formal"),
+            ),
+            updatedAtMs = 88_000L,
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = " $pendingId ",
+            statusMessage = longMessage,
+        )
+        val decoded = WearOutfitsSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(WearOutfitSwitchState.FAILED, decoded.switchState)
+        assertEquals(pendingId, decoded.pendingOutfitId)
+        assertEquals(WearSyncBounds.MAX_STATUS_MESSAGE_CHARS, decoded.statusMessage?.length)
+        assertEquals(88_000L, decoded.updatedAtMs)
+
+        // contentEquals is sensitive to switchState, pendingOutfitId, and statusMessage.
+        assertTrue(decoded.contentEquals(original.copy(updatedAtMs = 99_000L)))
+        assertFalse(decoded.contentEquals(original.copy(switchState = WearOutfitSwitchState.APPLIED)))
+        assertFalse(decoded.contentEquals(original.copy(pendingOutfitId = outfitId)))
+        assertFalse(decoded.contentEquals(original.copy(statusMessage = "Different error")))
+
+        // IDLE normalization clears pendingOutfitId and statusMessage.
+        val idle = original.copy(switchState = WearOutfitSwitchState.IDLE).normalized()
+        assertEquals(WearOutfitSwitchState.IDLE, idle.switchState)
+        assertNull(idle.pendingOutfitId)
+        assertNull(idle.statusMessage)
+
+        // Disconnected normalization clears outfits and switch status fields.
+        val offline = original.copy(connected = false).normalized()
+        assertFalse(offline.connected)
+        assertTrue(offline.outfits.isEmpty())
+        assertEquals(WearOutfitSwitchState.IDLE, offline.switchState)
+        assertNull(offline.pendingOutfitId)
+        assertNull(offline.statusMessage)
+
+        // Legacy payload without switchState/pendingOutfitId/statusMessage decodes safely.
+        val legacy = WearOutfitsSnapshot.fromJsonString(
+            """{"connected":true,"activeOutfitId":"$outfitId","activeOutfitTitle":"Casual","updatedAtMs":42,"outfits":[{"folderId":"$outfitId","name":"Casual"}]}""",
+        )
+        assertTrue(legacy.connected)
+        assertEquals(WearOutfitSwitchState.IDLE, legacy.switchState)
+        assertNull(legacy.pendingOutfitId)
+        assertNull(legacy.statusMessage)
     }
 }

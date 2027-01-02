@@ -8,6 +8,7 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
 import app.linkpoint.core.inventory.AisTransport
@@ -8336,7 +8337,8 @@ class AppearanceBakingPipelineTest {
                 assertNotNull("Expected EYES baked RGBA to be cached locally", cachedEyes)
                 assertEquals(512, cachedHead!!.width)
                 assertEquals(512, cachedHead.height)
-                assertFalse(cachedHead.isTopDown)
+                assertTrue(cachedHead.isTopDown)
+                assertEquals(TextureUsage.SRGB_COLOR, cachedHead.usage)
                 assertEquals(128, cachedEyes!!.width)
                 assertEquals(128, cachedEyes.height)
                 assertTrue(
@@ -8369,8 +8371,17 @@ class AppearanceBakingPipelineTest {
                     bakedTextureResolver = { session.resolveLocalBakedTextureData(it) },
                 )
                 assertTrue(fetcher.hasAny(headBakedId))
-                assertEquals(cachedHead, fetcher.peek(headBakedId))
-                assertEquals(cachedHead, fetcher.awaitTexture(headBakedId))
+                assertEquals(null, fetcher.peek(headBakedId))
+                assertTrue(fetcher.request(headBakedId, highPriority = true, usage = TextureUsage.SRGB_COLOR))
+                fakeSim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "local baked TextureLocalPrep") {
+                    fetcher.peek(headBakedId, TextureUsage.SRGB_COLOR) != null
+                }
+                val preparedHead = fetcher.peek(headBakedId, TextureUsage.SRGB_COLOR)
+                assertNotNull(preparedHead)
+                assertTrue(preparedHead!!.isTopDown)
+                assertEquals(TextureUsage.SRGB_COLOR, preparedHead.usage)
+                assertTrue("Expected off-thread sRGB mip chain", preparedHead.levels.size > 1)
+                assertEquals(preparedHead, fetcher.awaitTexture(headBakedId))
                 assertEquals("TextureFetcher must avoid HTTP GETs for locally baked textures", 0, fetcherHttpGets.get())
 
                 // Session reset/logout must clear the local baked RGBA cache alongside lastBakedTextures.

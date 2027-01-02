@@ -65,6 +65,7 @@ data class OfflineBuildStudioPersistenceState(
     val lastAutosaveTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
     val hasUnsavedChanges: Boolean = false,
+    val isExternallyImportedProject: Boolean = false,
 )
 
 /**
@@ -159,6 +160,7 @@ class OfflineBuildStudioController(
     private val dirty = AtomicBoolean(false)
     private val userEditedBeforeInit = AtomicBoolean(false)
     private val initialized = AtomicBoolean(false)
+    private val restoringProjectIntoState = AtomicBoolean(false)
     private val autosaveJobLock = Any()
     private val journalStateLock = Any()
     private val nextPendingJournalOrdinal = AtomicLong(0L)
@@ -200,6 +202,11 @@ class OfflineBuildStudioController(
             setDirtyAndPublish(true)
             enqueueEditJournalDeltas()
             scheduleDebouncedAutosave()
+        }
+        state.setOnSceneReplacedListener {
+            if (!restoringProjectIntoState.get()) {
+                setImportedFromExternalPfsAndPublish(false)
+            }
         }
     }
 
@@ -244,6 +251,7 @@ class OfflineBuildStudioController(
                         )
                         val project = replayed.project
                         if (project != null && !userEditedBeforeInit.get()) {
+                            importedFromExternalPfs = false
                             retainProjectMetadata(project)
                             val applied = restoreProjectIntoState(project, guardUserEdits = true)
                             if (applied && replayed.appliedEntries.isNotEmpty()) {
@@ -428,6 +436,7 @@ class OfflineBuildStudioController(
                             RECOVERY_UNSAVED_EDITS_MESSAGE
                         }
                         retainProjectMetadata(project)
+                        importedFromExternalPfs = false
                         replayedDirty = replayed.appliedEntries.isNotEmpty()
                         setDirtyAndPublish(replayedDirty)
                     } else if (discardSessionEdits) {
@@ -436,6 +445,7 @@ class OfflineBuildStudioController(
                             pendingJournalEntries.clear()
                         }
                         userEditedBeforeInit.set(false)
+                        importedFromExternalPfs = false
                     }
                     if (discardSessionEdits) {
                         val _ = store.pruneJournalEntriesForSession(sessionId)
@@ -505,10 +515,44 @@ class OfflineBuildStudioController(
     }
 
     /**
+     * Resets the active offline studio session to a fresh local project with a newly generated
+     * [PfsManifest.projectId], clearing retained external metadata and resetting external-import
+     * taint tracking.
+     */
+    suspend fun startNewLocalProject(projectName: String = DEFAULT_PROJECT_NAME) {
+        cancelPendingDebounce()
+        ioMutex.withLock {
+            withContext(ioDispatcher) {
+                val freshProject = PrimforgeProject(
+                    manifest = PfsManifest(projectName = projectName),
+                    regionName = projectName,
+                )
+                importedFromExternalPfs = false
+                retainProjectMetadata(freshProject)
+                val _ = restoreProjectIntoState(
+                    project = freshProject,
+                    guardUserEdits = false,
+                    resetSessionEditTracking = true,
+                )
+                synchronized(journalStateLock) {
+                    pendingJournalEntries.clear()
+                }
+                setDirtyAndPublish(false) { current ->
+                    current.copy(
+                        isInitialized = true,
+                        lastErrorMessage = null,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * Imports a `.pfs` archive from [input] enforcing the active device tier's
-     * [app.linkpoint.core.sim.PfsReadLimits], re-registers extracted local textures into
-     * [studioLocalAssetStore], restores prims into [state], and atomically persists the opened
-     * project as the active studio autosave.
+     * [app.linkpoint.core.sim.PfsReadLimits], rotates `manifest.projectId` to a fresh local UUID
+     * to isolate untrusted archives from existing live manifests, re-registers extracted local
+     * textures into [studioLocalAssetStore], restores prims into [state], and atomically persists
+     * the opened project as the active studio autosave.
      */
     suspend fun importPfs(input: InputStream): PfsImportResult {
         cancelPendingDebounce()
@@ -517,7 +561,8 @@ class OfflineBuildStudioController(
             try {
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
-                    val imported = StudioPlanCodec.readProjectResult(input = input, limits = limits)
+                    val parsed = StudioPlanCodec.readProjectResult(input = input, limits = limits)
+                    val imported = isolateExternalPfsImport(parsed)
                     importedFromExternalPfs = true
                     retainProjectMetadata(imported.project)
                     val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
@@ -578,11 +623,19 @@ class OfflineBuildStudioController(
         publishPersistenceState(transform)
     }
 
+    private fun setImportedFromExternalPfsAndPublish(isExternal: Boolean) {
+        importedFromExternalPfs = isExternal
+        publishPersistenceState { it }
+    }
+
     private fun publishPersistenceState(
         transform: (OfflineBuildStudioPersistenceState) -> OfflineBuildStudioPersistenceState,
     ) {
         _persistenceState.update { current ->
-            transform(current).copy(hasUnsavedChanges = dirty.get())
+            transform(current).copy(
+                hasUnsavedChanges = dirty.get(),
+                isExternallyImportedProject = importedFromExternalPfs,
+            )
         }
     }
 
@@ -992,18 +1045,23 @@ class OfflineBuildStudioController(
             if ((!guardUserEdits || !userEditedBeforeInit.get()) &&
                 (!guardSessionEdits || !hasActiveSessionJournalEdits())
             ) {
-                state.replaceSceneObjects(
-                    prims = restored.objects,
-                    clearHistory = true,
-                    notifyMutation = false,
-                    inspectInfoByLocalId = restored.inspectInfoByLocalId,
-                    taskInventoryByLocalId = restored.taskInventoryByLocalId,
-                    faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
-                    faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
-                    linkOrderByLocalId = restored.linkOrderByLocalId,
-                    primNameByLocalId = restored.primNameByLocalId,
-                    taskAssetTextByAssetId = restoredTaskAssetTexts,
-                )
+                restoringProjectIntoState.set(true)
+                try {
+                    state.replaceSceneObjects(
+                        prims = restored.objects,
+                        clearHistory = true,
+                        notifyMutation = false,
+                        inspectInfoByLocalId = restored.inspectInfoByLocalId,
+                        taskInventoryByLocalId = restored.taskInventoryByLocalId,
+                        faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                        linkOrderByLocalId = restored.linkOrderByLocalId,
+                        primNameByLocalId = restored.primNameByLocalId,
+                        taskAssetTextByAssetId = restoredTaskAssetTexts,
+                    )
+                } finally {
+                    restoringProjectIntoState.set(false)
+                }
                 state.restoreWorkspaceSettings(project.workspaceSettings)
                 syncJournalBaseline(
                     prims = project.prims,
@@ -1111,6 +1169,19 @@ class OfflineBuildStudioController(
             "Recovery cannot replace unsaved edits. Export the current scene separately before reopening the saved project."
         private const val DEFAULT_PERSISTENCE_ERROR_MESSAGE =
             "Could not load or save the offline studio project."
+
+        fun isolateExternalPfsImport(imported: PfsImportResult): PfsImportResult {
+            val originalProjectId = imported.project.manifest.projectId
+            var isolatedProjectId = UUID.randomUUID().toString()
+            while (isolatedProjectId == originalProjectId) {
+                isolatedProjectId = UUID.randomUUID().toString()
+            }
+            return imported.copy(
+                project = imported.project.copy(
+                    manifest = imported.project.manifest.copy(projectId = isolatedProjectId),
+                ),
+            )
+        }
 
         fun projectDir(filesDir: File): File = File(filesDir, ACTIVE_PROJECT_SUBDIR)
 

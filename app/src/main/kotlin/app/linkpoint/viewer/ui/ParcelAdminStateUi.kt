@@ -41,6 +41,7 @@ import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelUpdateFlags
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
@@ -56,8 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -84,6 +84,11 @@ internal class ParcelAdminScreenState(
 ) {
     var p: ParcelInfo? = null
     var canManage: Boolean = false
+    var rlvaLandEditBlockReason by mutableStateOf<SessionNoticeReason?>(null)
+
+    internal fun parcelMutationErrorMessage(): String = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+        ?.formatLocalized(ctx)
+        ?: ctx.getString(R.string.settings_parcel_admin_not_authorized)
 
     var draft by draftState
     var autoReturnError by mutableStateOf<String?>(null)
@@ -190,7 +195,7 @@ internal class ParcelAdminScreenState(
         }
         if (!canManage || !host.session.canManageParcel(liveParcel)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
             return
         }
         val revBefore = host.session.parcelPropertiesRevision.value
@@ -259,10 +264,12 @@ internal class ParcelAdminScreenState(
                     liveParcel.snapshotId ?: Messages.NULL_UUID
                 },
                 seeAvatars = if (action == ParcelSaveAction.FLAGS) currentDraft.seeAvatars else liveParcel.seeAvatars,
+                anyAvSounds = if (action == ParcelSaveAction.MEDIA) currentDraft.anyAvSounds else liveParcel.anyAvSounds,
+                groupAvSounds = if (action == ParcelSaveAction.MEDIA) currentDraft.groupAvSounds else liveParcel.groupAvSounds,
             )
         if (!sent) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
             return
         }
         awaitParcelConfirmation(
@@ -303,7 +310,7 @@ internal class ParcelAdminScreenState(
         }
         if (!canManage || !host.session.canManageParcel(liveParcel)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
             return
         }
         val minutes = currentDraft.autoReturnText.trim().toIntOrNull()?.takeIf { it >= 0 }
@@ -315,7 +322,7 @@ internal class ParcelAdminScreenState(
         val revBefore = host.session.parcelPropertiesRevision.value
         if (!host.session.setParcelAutoReturn(minutes)) {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
             return
         }
         awaitParcelConfirmation(
@@ -365,7 +372,7 @@ internal class ParcelAdminScreenState(
             }
         } else {
             retryAction = null
-            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
         }
     }
 
@@ -428,7 +435,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                     retryAction = null
                     actionFeedback =
                         AsyncActionFeedback.Error(
-                            ctx.getString(R.string.settings_parcel_admin_not_authorized),
+                            parcelMutationErrorMessage(),
                         )
                 }
             },
@@ -501,7 +508,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                 } else {
                     retryAction = null
                     actionFeedback =
-                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                        AsyncActionFeedback.Error(parcelMutationErrorMessage())
                 }
             },
             onDismiss = { pendingReturnType = null },
@@ -532,7 +539,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                 } else {
                     retryAction = null
                     actionFeedback =
-                        AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                        AsyncActionFeedback.Error(parcelMutationErrorMessage())
                 }
             },
             onDismiss = { pendingReturnSelectedIds = null },
@@ -626,7 +633,10 @@ internal fun ParcelAccessResidentSuggestions(
                                 ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, displaySuggestionName),
                             )
                         } else {
-                            onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                            val errMsg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                                ?.formatLocalized(ctx)
+                                ?: ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                            onAccessMutationResult(false, errMsg)
                         }
                     },
                     enabled = canManage,
@@ -783,8 +793,7 @@ internal fun ParcelGroupAccessCard(
     onApply: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier
@@ -794,8 +803,7 @@ internal fun ParcelGroupAccessCard(
         Column(
             modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSwitchRow(

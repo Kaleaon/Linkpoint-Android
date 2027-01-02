@@ -8,8 +8,15 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,8 +33,10 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.text.BidiFormatter
 import app.linkpoint.core.TestTimeoutRule
@@ -45,6 +54,7 @@ import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceSnapshot
@@ -54,15 +64,26 @@ import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.wear.data.WearCommandResult
+import app.linkpoint.wear.ui.GeneratedWearDesignTokens
+import app.linkpoint.wear.ui.LocalWearFeedback
+import app.linkpoint.wear.ui.WEAR_LAYOUT_PACK_LCARS
+import app.linkpoint.wear.ui.WEAR_LAYOUT_PACK_RULE_RAIL
+import app.linkpoint.wear.ui.WEAR_LAYOUT_PACK_SWEEP_ALIAS
+import app.linkpoint.wear.ui.WearChromeStyle
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
+import app.linkpoint.wear.ui.WearFeedbackCue
+import app.linkpoint.wear.ui.WearLayoutPackMode
+import app.linkpoint.wear.ui.WearSpacingTokens
+import app.linkpoint.wear.ui.WearStatusPalette
 import app.linkpoint.wear.ui.buildImReplyRemoteInputIntent
 import app.linkpoint.wear.ui.buildLocalChatRemoteInputIntent
 import app.linkpoint.wear.ui.extractImReplyText
 import app.linkpoint.wear.ui.extractLocalChatText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -666,6 +687,86 @@ class WearCompanionScreenComposeTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(WearCommand.WearSavedOutfit(folderId = formalId, replace = true), commands.last())
+    }
+
+    @Test
+    fun `outfits screen disables buttons while switching, announces failures assertively, and emits feedback cues`() {
+        val activeId = "44444444-4444-4444-4444-444444444444"
+        val formalId = "55555555-5555-5555-5555-555555555555"
+        val emittedCues = mutableListOf<WearFeedbackCue>()
+        val baseOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = activeId,
+            activeOutfitTitle = "Casual Denim",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = activeId, name = "Casual Denim"),
+                WearSavedOutfitItem(folderId = formalId, name = "Formal Suit"),
+            ),
+        )
+        var outfitsState by mutableStateOf(
+            baseOutfits.copy(
+                switchState = WearOutfitSwitchState.SWITCHING,
+                pendingOutfitId = formalId,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearFeedback provides { cue -> emittedCues += cue }) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    savedOutfits = outfitsState,
+                    initialDestination = WearDestination.OUTFITS,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        // Switching status card is visible and all outfit buttons are disabled.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OUTFITS_STATUS_CARD))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD).assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Polite,
+            composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD)
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId").assertIsNotEnabled()
+        assertTrue(emittedCues.isEmpty())
+
+        // Transition to FAILED shows error message, uses assertive live region, re-enables button, and emits ERROR cue.
+        outfitsState = baseOutfits.copy(
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = formalId,
+            statusMessage = "Blocked by RLVa lock",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OUTFITS_STATUS_CARD))
+        val failedCard = composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD)
+        failedCard.assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            failedCard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        composeRule.onNodeWithText("Blocked by RLVa lock").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId").assertIsEnabled()
+        assertEquals(listOf(WearFeedbackCue.ERROR), emittedCues)
+
+        // Transition to APPLIED emits SUCCESS cue.
+        outfitsState = baseOutfits.copy(
+            activeOutfitId = formalId,
+            activeOutfitTitle = "Formal Suit",
+            switchState = WearOutfitSwitchState.APPLIED,
+            pendingOutfitId = formalId,
+            statusMessage = "Applied outfit",
+        )
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearFeedbackCue.ERROR, WearFeedbackCue.SUCCESS), emittedCues)
     }
 
     @Test
@@ -1298,6 +1399,195 @@ class WearCompanionScreenComposeTest {
                 "but accept=$acceptBounds decline=$declineBounds",
             declineBounds.top >= acceptBounds.bottom - 0.5.dp,
         )
+    }
+
+    @Test
+    fun `rule_rail layoutPackKey renders tracked uppercase section headers and 1dp hairline dividers`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "deco",
+            layoutPackKey = "rule_rail",
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("PRESENCE & VOICE").assertIsDisplayed()
+    }
+
+    @Test
+    fun `blank layoutPackKey retains default Material 3 section headers without rule_rail hairlines`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "deco",
+            layoutPackKey = "",
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithText("Presence & Voice").assertIsDisplayed()
+    }
+
+    @Test
+    fun `WearChromeStyle resolve maps lcars, sweep, rule_rail, and fallback keys cleanly`() {
+        val palette = WearStatusPalette.resolve("lcars")
+
+        listOf(
+            WEAR_LAYOUT_PACK_LCARS,
+            WEAR_LAYOUT_PACK_SWEEP_ALIAS,
+            "  LCARS  ",
+            "  SwEeP\t",
+        ).forEach { rawKey ->
+            val resolved = WearChromeStyle.resolve(rawKey, palette)
+            assertEquals("Expected LCARS mode for '$rawKey'", WearLayoutPackMode.LCARS, resolved.mode)
+            assertTrue("Expected isLcars=true for '$rawKey'", resolved.isLcars)
+            assertFalse("Expected isRuleRail=false for '$rawKey'", resolved.isRuleRail)
+            assertTrue("Expected uppercaseTrackedHeaders=true for '$rawKey'", resolved.uppercaseTrackedHeaders)
+            assertEquals("Expected 1.5sp header tracking for '$rawKey'", 1.5.sp, resolved.headerLetterSpacing)
+            assertEquals("Expected 0dp hairlineWidth for '$rawKey'", WearSpacingTokens.ZeroDp, resolved.hairlineWidth)
+            assertEquals(
+                "Expected pill containerCornerRadius for '$rawKey'",
+                WearSpacingTokens.DefaultContainerCornerRadius,
+                resolved.containerCornerRadius,
+            )
+            assertEquals(
+                "Expected pill tileCornerRadiusDp for '$rawKey'",
+                GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP,
+                resolved.tileCornerRadiusDp,
+                0.001f,
+            )
+        }
+
+        val ruleRail = WearChromeStyle.resolve("  ${WEAR_LAYOUT_PACK_RULE_RAIL.uppercase(Locale.ROOT)} ", palette)
+        assertEquals(WearLayoutPackMode.RULE_RAIL, ruleRail.mode)
+        assertTrue(ruleRail.isRuleRail)
+        assertFalse(ruleRail.isLcars)
+        assertTrue(ruleRail.uppercaseTrackedHeaders)
+        assertEquals(1.5.sp, ruleRail.headerLetterSpacing)
+        assertEquals(WearSpacingTokens.RuleRailHairlineWidth, ruleRail.hairlineWidth)
+        assertEquals(WearSpacingTokens.RuleRailContainerCornerRadius, ruleRail.containerCornerRadius)
+        assertEquals(
+            GeneratedWearDesignTokens.TILE_RULE_RAIL_CORNER_RADIUS_DP,
+            ruleRail.tileCornerRadiusDp,
+            0.001f,
+        )
+
+        listOf("", "   ", "unknown_pack").forEach { rawKey ->
+            val fallback = WearChromeStyle.resolve(rawKey, palette)
+            assertEquals("Expected DEFAULT mode for '$rawKey'", WearLayoutPackMode.DEFAULT, fallback.mode)
+            assertFalse(fallback.isRuleRail)
+            assertFalse(fallback.isLcars)
+            assertFalse(fallback.uppercaseTrackedHeaders)
+            assertEquals(TextUnit.Unspecified, fallback.headerLetterSpacing)
+            assertEquals(WearSpacingTokens.ZeroDp, fallback.hairlineWidth)
+            assertEquals(WearSpacingTokens.DefaultContainerCornerRadius, fallback.containerCornerRadius)
+        }
+    }
+
+    @Test
+    fun `lcars layoutPackKey renders tracked uppercase section headers and pill-capped accent bar without rule_rail hairlines`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "lcars",
+            layoutPackKey = WEAR_LAYOUT_PACK_LCARS,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.LCARS_HEADER_ACCENT_BAR_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        )
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithText("PRESENCE & VOICE").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sweep alias layoutPackKey renders LCARS tracked uppercase section headers and pill-capped accent bar`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "lcars_tng",
+            layoutPackKey = WEAR_LAYOUT_PACK_SWEEP_ALIAS,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.LCARS_HEADER_ACCENT_BAR_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        )
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithText("PRESENCE & VOICE").assertIsDisplayed()
     }
 
     private fun assertWearBoundsWithinViewportWidth(

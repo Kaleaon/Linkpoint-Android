@@ -206,6 +206,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
         renderMetadataMask: Int = 0,
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        renderMetadataStrings: RenderMetadataOverlayStrings = RenderMetadataOverlayStrings.DEFAULT,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         voiceParticipants: Map<UUID, VoiceParticipant> = if (session.voice.state.value == VoiceSessionState.CONNECTED) {
@@ -272,6 +273,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs = briefRevealTimestampsMs,
         renderMetadataMask = renderMetadataMask,
         renderMetadataRangeMeters = renderMetadataRangeMeters,
+        renderMetadataStrings = renderMetadataStrings,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         voiceParticipants = voiceParticipants,
@@ -332,6 +334,7 @@ object WorldLabelProjector {
         briefRevealTimestampsMs: Map<UUID, Long> = emptyMap(),
         renderMetadataMask: Int = 0,
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
+        renderMetadataStrings: RenderMetadataOverlayStrings = RenderMetadataOverlayStrings.DEFAULT,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
@@ -966,12 +969,11 @@ object WorldLabelProjector {
                     obj = obj,
                     effectiveMask = renderMetadataLabelMask,
                     distanceMeters = distMeters,
+                    strings = renderMetadataStrings,
                 ) ?: continue
-                val anchor = Vec3(
-                    worldPos.x,
-                    worldPos.y,
-                    worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET,
-                )
+                val anchorX = worldPos.x
+                val anchorY = worldPos.y
+                val anchor = Vec3(anchorX, anchorY, worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET)
                 val projected = projectPointWithBasis(
                     worldPoint = anchor,
                     eye = pose.eye,

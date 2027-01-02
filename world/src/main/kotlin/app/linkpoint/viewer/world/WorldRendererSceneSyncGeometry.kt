@@ -22,7 +22,10 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import com.google.android.filament.*
 import java.util.UUID
 
-internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
+internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(
+    nowMs: Long,
+    activeHeight: Int = host.viewportHeight,
+) {
     with(host) {
         val sample = latestEnvSample
         val eye = Vec3(camPos[0], camPos[1], camPos[2])
@@ -30,7 +33,7 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             waterPrimSyncCache.clear()
             waterHiddenLocalIds = emptySet()
             environmentRenderer.setRegionWaterDisplacers(emptyList())
-            val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+            val pixelAngle = resolveSkyPixelAngleRadians(activeHeight)
             waterPrimRenderer.sync(emptyList(), emptyList(), sample, camPos, elapsedSeconds, pixelAngle, lighting)
             return
         }
@@ -80,7 +83,7 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
                 }
                 waterHiddenLocalIds = result.hiddenLocalIds
                 environmentRenderer.setRegionWaterDisplacers(result.displacers)
-                val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+                val pixelAngle = resolveSkyPixelAngleRadians(activeHeight)
                 waterPrimRenderer.sync(
                     entries = entries,
                     displacers = result.displacers,

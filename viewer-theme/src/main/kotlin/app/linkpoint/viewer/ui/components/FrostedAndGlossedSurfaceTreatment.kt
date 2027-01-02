@@ -73,9 +73,17 @@ data class FrostedSurfaceTreatmentSpec(
     val onSurface: Color,
     val onSurfaceVariant: Color,
     val primary: Color,
+    val onPrimary: Color,
     val secondary: Color,
+    val onSecondary: Color,
     val tertiary: Color,
+    val onTertiary: Color,
     val error: Color,
+    val onError: Color,
+    val onPrimaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val onTertiaryContainer: Color,
+    val onErrorContainer: Color,
     val outline: Color = rimBorderColor,
     val outlineVariant: Color = rimBorderColor,
     val linkpointColors: LinkpointColors? = null,
@@ -140,8 +148,10 @@ fun calibrateFrostedLinkpointColors(
  * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
  * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
  * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
- * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, `outline`,
- * `outlineVariant`, and optional [linkpointColors] against the full frosted composite envelope.
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, their paired
+ * `onPrimary`/`onSecondary`/`onTertiary`/`onError` tokens, role-matched `on*Container` tokens,
+ * `outline`, `outlineVariant`, and optional [linkpointColors] against the full frosted composite
+ * envelope.
  */
 fun resolveFrostedSurfaceTreatment(
     resolvedContainer: Color,
@@ -188,6 +198,87 @@ fun resolveFrostedSurfaceTreatment(
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
     )
+    val calibratedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedSecondary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.secondary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedTertiary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.tertiary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedError = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.error,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnPrimary = ColorContrast.bestOnColor(
+        container = calibratedPrimary,
+        preferred = colorScheme.onPrimary,
+        alternate = if (ColorContrast.isLightSurface(calibratedPrimary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnSecondary = ColorContrast.bestOnColor(
+        container = calibratedSecondary,
+        preferred = colorScheme.onSecondary,
+        alternate = if (ColorContrast.isLightSurface(calibratedSecondary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnTertiary = ColorContrast.bestOnColor(
+        container = calibratedTertiary,
+        preferred = colorScheme.onTertiary,
+        alternate = if (ColorContrast.isLightSurface(calibratedTertiary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnError = ColorContrast.bestOnColor(
+        container = calibratedError,
+        preferred = colorScheme.onError,
+        alternate = if (ColorContrast.isLightSurface(calibratedError)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val isRealContainer = resolvedContainer != Color.Unspecified && resolvedContainer != Color.Transparent
+    val calibratedOnPrimaryContainer = if (isRealContainer && opaqueContainer == colorScheme.primaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onPrimaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onPrimaryContainer
+    }
+    val calibratedOnSecondaryContainer = if (isRealContainer && opaqueContainer == colorScheme.secondaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSecondaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onSecondaryContainer
+    }
+    val calibratedOnTertiaryContainer = if (isRealContainer && opaqueContainer == colorScheme.tertiaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onTertiaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onTertiaryContainer
+    }
+    val calibratedOnErrorContainer = if (isRealContainer && opaqueContainer == colorScheme.errorContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onErrorContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onErrorContainer
+    }
     return FrostedSurfaceTreatmentSpec(
         tint = calibratedTint,
         highlight = highlight,
@@ -213,26 +304,18 @@ fun resolveFrostedSurfaceTreatment(
             backgrounds = envelope,
             minRatio = effectiveTextContrast,
         ),
-        primary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.primary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        secondary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.secondary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        tertiary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.tertiary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        error = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.error,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
+        primary = calibratedPrimary,
+        onPrimary = calibratedOnPrimary,
+        secondary = calibratedSecondary,
+        onSecondary = calibratedOnSecondary,
+        tertiary = calibratedTertiary,
+        onTertiary = calibratedOnTertiary,
+        error = calibratedError,
+        onError = calibratedOnError,
+        onPrimaryContainer = calibratedOnPrimaryContainer,
+        onSecondaryContainer = calibratedOnSecondaryContainer,
+        onTertiaryContainer = calibratedOnTertiaryContainer,
+        onErrorContainer = calibratedOnErrorContainer,
         outline = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outline,
             backgrounds = envelope,
@@ -264,16 +347,119 @@ data class GlossedSurfaceTreatmentSpec(
     val secondary: Color,
     val tertiary: Color,
     val error: Color,
+    val linkpointColors: LinkpointColors? = null,
 )
+
+/**
+ * Calibrates the semantic foreground tokens on [linkpointColors] (`ok`, `warn`, `info`,
+ * `mutedOnSurface`, and `mutedTabOnBackground`) against every stop in [compositeEnvelope] so
+ * direct `LocalLinkpoint.current` consumers inside glossed hosts satisfy [minTextContrast].
+ * Keeps `warn` distinct from `ok` via [ColorContrast.ensureStatusDistinctFromAnchor] with
+ * [ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG], and updates `onOk`, `onWarn`, and `onInfo`
+ * via [ColorContrast.bestOnColor] when their corresponding status fill changes.
+ */
+fun calibrateGlossedLinkpointColors(
+    linkpointColors: LinkpointColors,
+    compositeEnvelope: List<Color>,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): LinkpointColors {
+    if (compositeEnvelope.isEmpty()) return linkpointColors
+    val calibratedOk = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.ok,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedWarnRaw = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.warn,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedWarn = ColorContrast.ensureStatusDistinctFromAnchor(
+        status = calibratedWarnRaw,
+        anchor = calibratedOk,
+        backgrounds = compositeEnvelope,
+        minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+        minRatio = minTextContrast,
+    )
+    val calibratedInfo = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.info,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedOnSurface,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedTabOnBackground,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedOnOk = if (calibratedOk != linkpointColors.ok) {
+        ColorContrast.bestOnColor(
+            container = calibratedOk,
+            preferred = linkpointColors.onOk,
+            alternate = if (ColorContrast.isLightSurface(calibratedOk)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onOk
+    }
+    val calibratedOnWarn = if (calibratedWarn != linkpointColors.warn) {
+        ColorContrast.bestOnColor(
+            container = calibratedWarn,
+            preferred = linkpointColors.onWarn,
+            alternate = if (ColorContrast.isLightSurface(calibratedWarn)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onWarn
+    }
+    val calibratedOnInfo = if (calibratedInfo != linkpointColors.info) {
+        ColorContrast.bestOnColor(
+            container = calibratedInfo,
+            preferred = linkpointColors.onInfo,
+            alternate = if (ColorContrast.isLightSurface(calibratedInfo)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onInfo
+    }
+    return if (
+        calibratedOk != linkpointColors.ok ||
+        calibratedWarn != linkpointColors.warn ||
+        calibratedInfo != linkpointColors.info ||
+        calibratedMutedOnSurface != linkpointColors.mutedOnSurface ||
+        calibratedMutedTabOnBackground != linkpointColors.mutedTabOnBackground ||
+        calibratedOnOk != linkpointColors.onOk ||
+        calibratedOnWarn != linkpointColors.onWarn ||
+        calibratedOnInfo != linkpointColors.onInfo
+    ) {
+        linkpointColors.copy(
+            ok = calibratedOk,
+            warn = calibratedWarn,
+            info = calibratedInfo,
+            onOk = calibratedOnOk,
+            onWarn = calibratedOnWarn,
+            onInfo = calibratedOnInfo,
+            mutedOnSurface = calibratedMutedOnSurface,
+            mutedTabOnBackground = calibratedMutedTabOnBackground,
+        )
+    } else {
+        linkpointColors
+    }
+}
 
 /**
  * Pure, JVM-testable resolver for Frutiger Aero glossed ([SurfaceTreatment.GLOSS]) containers.
  * Builds the full specular gloss composite envelope via [ColorContrast.aeroGlossCompositeEnvelope]
  * (covering both AGSL sRGB `mix()` and Compose Oklab compositing, plus `#000000`/`#FFFFFF`
  * backdrop compositing when [containerAlpha] is below `1f`) and calibrates primary content,
- * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors to at
- * least [minTextContrast], keeping `error` distinct from `primary` via
- * [ColorContrast.ensureStatusDistinctFromAnchor].
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, and optional
+ * [linkpointColors] (`ok`, `warn`, `info`, `mutedOnSurface`, `mutedTabOnBackground`, plus
+ * `onOk`/`onWarn`/`onInfo`) to at least [minTextContrast], keeping `error` distinct from `primary`
+ * and `warn` distinct from `ok` via [ColorContrast.ensureStatusDistinctFromAnchor].
  */
 fun resolveGlossedSurfaceTreatment(
     resolvedContainer: Color,
@@ -282,6 +468,7 @@ fun resolveGlossedSurfaceTreatment(
     rawContentColor: Color = colorScheme.onSurface,
     containerAlpha: Float = resolvedContainer.alpha,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    linkpointColors: LinkpointColors? = null,
 ): GlossedSurfaceTreatmentSpec {
     val isFallbackContainer = resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent
     val effectiveContainer = if (isFallbackContainer) {
@@ -345,6 +532,13 @@ fun resolveGlossedSurfaceTreatment(
             minRatio = minTextContrast,
         ),
         error = calibratedError,
+        linkpointColors = linkpointColors?.let { lp ->
+            calibrateGlossedLinkpointColors(
+                linkpointColors = lp,
+                compositeEnvelope = envelope,
+                minTextContrast = minTextContrast,
+            )
+        },
     )
 }
 
@@ -372,6 +566,7 @@ fun Modifier.themedSurfaceTreatment(
     enabled: Boolean = true,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
     minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    bevelInset: Dp = 0.dp,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
@@ -388,6 +583,7 @@ fun Modifier.themedSurfaceTreatment(
                 thickness = bevelThickness,
                 doubleBevel = doubleBevel,
                 isLightSurface = isLightBackdrop,
+                outerInset = bevelInset,
             )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->

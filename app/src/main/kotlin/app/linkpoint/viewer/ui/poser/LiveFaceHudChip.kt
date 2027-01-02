@@ -202,7 +202,6 @@ fun LiveFaceHudChip(
         checked = streaming,
         active = streaming,
         accent = if (streaming) cs.error else cs.primary,
-        playInteractionSound = false,
         scale = scale,
         onClick = onToggle,
         modifier = modifier

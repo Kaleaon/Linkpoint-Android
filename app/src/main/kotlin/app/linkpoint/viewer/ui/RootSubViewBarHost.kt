@@ -235,6 +235,7 @@ internal fun resolveSubViewBarWidthPolicy(
     hasInventoryContent: Boolean = false,
     isParcelTerraformBoundsActive: Boolean = false,
     hasSearchDestinationsUrl: Boolean = false,
+    hasSearchWebUrl: Boolean = false,
     isOutfitsGridMode: Boolean = true,
     isRadarTwoPaneActive: Boolean = false,
     isFriendsTwoPaneActive: Boolean = false,
@@ -263,8 +264,8 @@ internal fun resolveSubViewBarWidthPolicy(
     }
 
     ScreenSubViewRegistry.SCREEN_SEARCH -> if (
-        activeSubView == "destinations" &&
-        hasSearchDestinationsUrl
+        (activeSubView == "destinations" && hasSearchDestinationsUrl) ||
+        (activeSubView == "web" && hasSearchWebUrl)
     ) {
         PanelContentWidthPolicy.FULL_WORKSPACE
     } else {
@@ -288,6 +289,12 @@ internal fun resolveSubViewBarWidthPolicy(
         PanelContentWidthPolicy.WIDE_GRID
     } else {
         PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_GESTURES -> if (activeSubView == "editor") {
+        PanelContentWidthPolicy.READING
+    } else {
+        PanelContentWidthPolicy.WIDE_GRID
     }
 
     else -> PanelContentWidthPolicy.READING
@@ -348,7 +355,7 @@ internal fun SubViewBarHost(
                 .distinctUntilChanged()
         }
         hasInventoryFlow.collectAsStateWithLifecycle(
-            initialValue = host.session.inventory.value.rootId != null,
+            initialValue = false,
         ).value
     } else {
         false
@@ -362,12 +369,15 @@ internal fun SubViewBarHost(
         false
     }
     val isSearchScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_SEARCH, ignoreCase = true)
-    val hasSearchDestinationsUrl = if (isSearchScreen) {
-        val activeGrid = host.activeGrid.collectAsStateWithLifecycle().value
-        PlacesUiLogic.destinationsUrlForGrid(activeGrid).isNotBlank()
+    val activeSearchGrid = if (isSearchScreen) {
+        host.activeGrid.collectAsStateWithLifecycle().value
     } else {
-        false
+        null
     }
+    val hasSearchDestinationsUrl = activeSearchGrid != null &&
+        PlacesUiLogic.destinationsUrlForGrid(activeSearchGrid).isNotBlank()
+    val hasSearchWebUrl = activeSearchGrid != null &&
+        PlacesUiLogic.searchUrlForGrid(activeSearchGrid).isNotBlank()
     val isOutfitsScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_OUTFITS, ignoreCase = true)
     val isOutfitsGridMode = if (isOutfitsScreen) {
         val outfitsGridModes = host.subViews.outfitsGridModes.collectAsStateWithLifecycle().value
@@ -401,6 +411,7 @@ internal fun SubViewBarHost(
             hasInventoryContent = hasInventoryContent,
             isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
             hasSearchDestinationsUrl = hasSearchDestinationsUrl,
+            hasSearchWebUrl = hasSearchWebUrl,
             isOutfitsGridMode = isOutfitsGridMode,
             isRadarTwoPaneActive = isRadarTwoPaneActive,
             isFriendsTwoPaneActive = isFriendsTwoPaneActive,
@@ -542,6 +553,8 @@ internal fun SubViewBarHost(
 
                             ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
 
+                            ScreenSubViewRegistry.SCREEN_GESTURES -> "gestures_tab_${entry.id}"
+
                             else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                         }
                     },
@@ -618,6 +631,7 @@ internal fun resolveSubViewKey(
         "SOUND" -> ScreenSubViewRegistry.SCREEN_SOUND
         "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
         "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
+        "GESTURES" -> ScreenSubViewRegistry.SCREEN_GESTURES
         else -> null
     }
 }

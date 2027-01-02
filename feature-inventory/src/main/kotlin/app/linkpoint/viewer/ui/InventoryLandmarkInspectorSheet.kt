@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,13 +8,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,9 +44,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -168,6 +170,63 @@ private fun localizedParcelMaturityLabel(maturityLabel: String): String = when (
     "Adult" -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_adult)
     "Moderate" -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_moderate)
     else -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_general)
+}
+
+@Composable
+private fun LandmarkParcelSnapshotCard(
+    host: ViewerHost,
+    snapshotId: UUID,
+    snapshotCd: String,
+    localizedMaturity: String,
+    maturityCd: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        modifier = modifier
+            .viewportBoundedAspectRatio(ratio = 16f / 9f, compactHeightFraction = 0.42f, minHeight = 140.dp)
+            .testTag("inventory_landmark_inspector_parcel_snapshot_card"),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            InventoryThumbnailPreview(
+                host = host,
+                textureId = snapshotId,
+                contentDescription = snapshotCd,
+                fallbackIcon = LinkpointIcons.World.LocationPlace,
+                modifier = Modifier.matchParentSize(),
+                imageTestTag = "inventory_landmark_inspector_parcel_snapshot_image",
+                placeholderTestTag = "inventory_landmark_inspector_parcel_snapshot_placeholder",
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = badgeBg,
+                contentColor = badgeFg,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(LocalLinkpointDensity.current.cardPadding)
+                    .semantics(mergeDescendants = true) { contentDescription = maturityCd }
+                    .testTag("inventory_landmark_inspector_maturity_badge"),
+            ) {
+                Text(
+                    text = localizedMaturity,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.controlHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -432,48 +491,16 @@ fun InventoryLandmarkInspectorSheet(
                         FeatureInventoryR.string.inventory_landmark_parcel_snapshot_cd,
                         info.name.ifBlank { savedName },
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .clip(look.cardShape)
-                            .background(contentCs.surfaceContainerHigh)
-                            .testTag("inventory_landmark_inspector_parcel_snapshot_card"),
-                    ) {
-                        InventoryThumbnailPreview(
-                            host = host,
-                            textureId = info.snapshotId,
-                            contentDescription = snapshotCd,
-                            fallbackIcon = LinkpointIcons.World.LocationPlace,
-                            modifier = Modifier.matchParentSize(),
-                            imageTestTag = "inventory_landmark_inspector_parcel_snapshot_image",
-                            placeholderTestTag = "inventory_landmark_inspector_parcel_snapshot_placeholder",
-                        )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.badgeShape,
-                            containerColor = badgeBg,
-                            contentColor = badgeFg,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(LocalLinkpointDensity.current.cardPadding)
-                                .semantics(mergeDescendants = true) { contentDescription = maturityCd }
-                                .testTag("inventory_landmark_inspector_maturity_badge"),
-                        ) {
-                            Text(
-                                text = localizedMaturity,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.controlHorizontalPadding,
-                                    vertical = LocalLinkpointDensity.current.microSpacing,
-                                ),
-                            )
-                        }
-                    }
+                    LandmarkParcelSnapshotCard(
+                        host = host,
+                        snapshotId = info.snapshotId,
+                        snapshotCd = snapshotCd,
+                        localizedMaturity = localizedMaturity,
+                        maturityCd = maturityCd,
+                        badgeBg = badgeBg,
+                        badgeFg = badgeFg,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                     if (info.description.isNotBlank()) {
                         Text(
                             text = info.description,
@@ -531,16 +558,11 @@ fun InventoryLandmarkInspectorSheet(
                         .testTag("inventory_landmark_inspector_edit_form"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
+                    val nameEmptyError = stringResource(FeatureInventoryR.string.inventory_landmark_edit_name_empty_error)
                     ThemedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    ViewerResourceBridge.stringResByName("world_map_bookmark_name_label", "Landmark name"),
-                                ),
-                            )
-                        },
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_map_bookmark_name_label", "Landmark name"))) },
                         singleLine = true,
                         isError = sanitizedDraftName.isEmpty(),
                         enabled = !isSavingEdit,
@@ -548,16 +570,16 @@ fun InventoryLandmarkInspectorSheet(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(nameEmptyError.takeIf { sanitizedDraftName.isEmpty() })
                             .testTag("inventory_landmark_inspector_name_input"),
                     )
                     if (sanitizedDraftName.isEmpty()) {
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.inventory_landmark_edit_name_empty_error),
+                        ThemedInlineStatusText(
+                            text = nameEmptyError,
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.error,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("inventory_landmark_inspector_name_error"),
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.fillMaxWidth().testTag("inventory_landmark_inspector_name_error"),
                         )
                     }
                     ThemedTextField(

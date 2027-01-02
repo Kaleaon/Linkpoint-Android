@@ -724,10 +724,34 @@ data class GiftBundleRecipientOutcome(
     val error: String? = null,
 )
 
+/** Final disposition of the temporary staging folder created during gift bundle delivery. */
+enum class GiftBundleStagingFolderDisposition {
+    /** Staging folder was moved to Trash over the simulator UDP circuit after delivery. */
+    MOVED_TO_TRASH,
+
+    /** Staging folder was kept in inventory because the user enabled `keepLocalCopy`. */
+    RETAINED_LOCAL_COPY,
+
+    /** Staging folder was kept in inventory to protect no-copy items during simulator delivery. */
+    RETAINED_NO_COPY_PROTECTION,
+
+    /** Staging folder was kept in inventory because the grid has no Trash folder. */
+    RETAINED_NO_TRASH,
+
+    /** Staging folder was kept in inventory because assembly, delivery, or cleanup failed. */
+    RETAINED_ON_FAILURE,
+}
+
 /** Aggregated result of a gift bundle assembly and multi-recipient delivery. */
 data class GiftBundleDeliveryResult(
     val stagingFolderId: UUID? = null,
     val stagingFolderCleanedUp: Boolean = false,
+    val stagingFolderDisposition: GiftBundleStagingFolderDisposition =
+        if (stagingFolderCleanedUp) {
+            GiftBundleStagingFolderDisposition.MOVED_TO_TRASH
+        } else {
+            GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE
+        },
     val outcomes: List<GiftBundleRecipientOutcome> = emptyList(),
     val assemblyError: String? = null,
     val cleanupError: String? = null,

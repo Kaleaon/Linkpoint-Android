@@ -91,6 +91,24 @@ class GlesSplitMaterialCacheBudgetTest {
         val sheen = GlesSplitSheenCache()
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES, sheen.maxEntries)
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES, sheen.maxBytes)
+
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+            GlesDiffuseTransmissionCache.DEFAULT_MAX_ENTRIES,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+            GlesDiffuseTransmissionCache.DEFAULT_MAX_BYTES,
+        )
+        val diffuseTransmission = GlesDiffuseTransmissionCache()
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+            diffuseTransmission.maxEntries,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+            diffuseTransmission.maxBytes,
+        )
     }
 
     @Test
@@ -204,8 +222,8 @@ class GlesSplitMaterialCacheBudgetTest {
             maxBytes = highEndBudget.gpuSplitTransmissionThicknessCacheBytes,
         )
         val diffuseTransmissionGpuCache = GlesDiffuseTransmissionCache(
-            maxEntries = highEndBudget.gpuSplitSpecularCacheEntries,
-            maxBytes = highEndBudget.gpuSplitSpecularCacheBytes,
+            maxEntries = highEndBudget.gpuDiffuseTransmissionCacheEntries,
+            maxBytes = highEndBudget.gpuDiffuseTransmissionCacheBytes,
         )
 
         val t = TextureTransform()
@@ -245,6 +263,14 @@ class GlesSplitMaterialCacheBudgetTest {
         assertEquals(constrainedBudget.gpuSplitClearcoatCacheBytes, splitClearcoatGpuCache.maxBytes)
         assertEquals(constrainedBudget.gpuSplitSheenCacheEntries, splitSheenGpuCache.maxEntries)
         assertEquals(constrainedBudget.gpuSplitSheenCacheBytes, splitSheenGpuCache.maxBytes)
+        assertEquals(
+            constrainedBudget.gpuDiffuseTransmissionCacheEntries,
+            diffuseTransmissionGpuCache.maxEntries,
+        )
+        assertEquals(
+            constrainedBudget.gpuDiffuseTransmissionCacheBytes,
+            diffuseTransmissionGpuCache.maxBytes,
+        )
 
         assertTrue(
             "Clearcoat cache residency must respect constrained byte budget",
@@ -272,5 +298,101 @@ class GlesSplitMaterialCacheBudgetTest {
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES, splitClearcoatGpuCache.maxBytes)
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES, splitSheenGpuCache.maxEntries)
         assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES, splitSheenGpuCache.maxBytes)
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+            diffuseTransmissionGpuCache.maxEntries,
+        )
+        assertEquals(
+            RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+            diffuseTransmissionGpuCache.maxBytes,
+        )
+
+        // Verify diffuseTransmissionGpuCache follows its own dedicated budget fields independently of splitSpecular.
+        val distinctDiffuseTransmissionBudget = highEndBudget.copy(
+            gpuSplitSpecularCacheEntries = 30,
+            gpuSplitSpecularCacheBytes = 15L * 1024L * 1024L,
+            gpuDiffuseTransmissionCacheEntries = 11,
+            gpuDiffuseTransmissionCacheBytes = 5L * 1024L * 1024L,
+        )
+        resizeGlesSplitMaterialGpuCaches(
+            budget = distinctDiffuseTransmissionBudget,
+            splitSpecularGpuCache = splitSpecularGpuCache,
+            splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+            splitClearcoatGpuCache = splitClearcoatGpuCache,
+            splitSheenGpuCache = splitSheenGpuCache,
+            diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+        )
+        assertEquals(30, splitSpecularGpuCache.maxEntries)
+        assertEquals(15L * 1024L * 1024L, splitSpecularGpuCache.maxBytes)
+        assertEquals(11, diffuseTransmissionGpuCache.maxEntries)
+        assertEquals(5L * 1024L * 1024L, diffuseTransmissionGpuCache.maxBytes)
+    }
+
+    @Test
+    fun `lowering vramBudgetMb from 256 to 64 MiB shrinks all five GLES auxiliary PBR GPU caches while preserving minimum floor`() {
+        val mib = 1024L * 1024L
+        val gib = 1024L * mib
+        val budget256 = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * mib,
+            totalDeviceRamBytes = 4L * gib,
+            vramBudgetMb = 256,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val budget64 = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * mib,
+            totalDeviceRamBytes = 4L * gib,
+            vramBudgetMb = 64,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+
+        val splitSpecularGpuCache = GlesSplitSpecularCache(
+            maxEntries = budget256.gpuSplitSpecularCacheEntries,
+            maxBytes = budget256.gpuSplitSpecularCacheBytes,
+        )
+        val splitTransmissionThicknessGpuCache = GlesSplitTransmissionThicknessCache(
+            maxEntries = budget256.gpuSplitTransmissionThicknessCacheEntries,
+            maxBytes = budget256.gpuSplitTransmissionThicknessCacheBytes,
+        )
+        val splitClearcoatGpuCache = GlesSplitClearcoatCache.fromBudget(budget256)
+        val splitSheenGpuCache = GlesSplitSheenCache.fromBudget(budget256)
+        val diffuseTransmissionGpuCache = GlesDiffuseTransmissionCache(
+            maxEntries = budget256.gpuDiffuseTransmissionCacheEntries,
+            maxBytes = budget256.gpuDiffuseTransmissionCacheBytes,
+        )
+
+        resizeGlesSplitMaterialGpuCaches(
+            budget = budget64,
+            splitSpecularGpuCache = splitSpecularGpuCache,
+            splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+            splitClearcoatGpuCache = splitClearcoatGpuCache,
+            splitSheenGpuCache = splitSheenGpuCache,
+            diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+        )
+
+        assertTrue(splitSpecularGpuCache.maxBytes < budget256.gpuSplitSpecularCacheBytes)
+        assertTrue(splitTransmissionThicknessGpuCache.maxBytes < budget256.gpuSplitTransmissionThicknessCacheBytes)
+        assertTrue(splitClearcoatGpuCache.maxBytes < budget256.gpuSplitClearcoatCacheBytes)
+        assertTrue(splitSheenGpuCache.maxBytes < budget256.gpuSplitSheenCacheBytes)
+        assertTrue(diffuseTransmissionGpuCache.maxBytes < budget256.gpuDiffuseTransmissionCacheBytes)
+
+        val resizedBytes = listOf(
+            splitSpecularGpuCache.maxBytes,
+            splitTransmissionThicknessGpuCache.maxBytes,
+            splitClearcoatGpuCache.maxBytes,
+            splitSheenGpuCache.maxBytes,
+            diffuseTransmissionGpuCache.maxBytes,
+        )
+        val resizedEntries = listOf(
+            splitSpecularGpuCache.maxEntries,
+            splitTransmissionThicknessGpuCache.maxEntries,
+            splitClearcoatGpuCache.maxEntries,
+            splitSheenGpuCache.maxEntries,
+            diffuseTransmissionGpuCache.maxEntries,
+        )
+        assertTrue(resizedBytes.all { it >= MemoryBudgetProfile.MIN_GPU_AUXILIARY_PBR_CACHE_BYTES })
+        assertTrue(resizedEntries.all { it >= MemoryBudgetProfile.MIN_GPU_AUXILIARY_PBR_CACHE_ENTRIES })
+        assertTrue(budget64.totalGpuAuxiliaryPbrCacheBytes <= (budget64.gpuTextureBudgetBytes * 25L) / 100L)
     }
 }

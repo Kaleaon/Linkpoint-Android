@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.Assert.assertEquals
@@ -269,6 +270,67 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertTrue(constrainedAuto.isBatterySaverControlEnabled)
         assertNull(constrainedAuto.batterySaverBadgeKey)
         assertEquals(BatterySaverSummaryKey.OFF, constrainedAuto.batterySaverSummaryKey(rawEnabled = false))
+
+        // Low unplugged battery surfaces LOW_BATTERY badge on Frame Rate Cap without forcing Battery Saver.
+        val lowBatteryOnly = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            lowBatteryActive = true,
+        )
+        assertTrue(lowBatteryOnly.lowBatteryActive)
+        assertFalse(lowBatteryOnly.batterySaverEnabled)
+        assertTrue(lowBatteryOnly.glowBloomEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.AUTO))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.FPS_60))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.FPS_30))
+
+        // Low battery outranks CONSTRAINED_TIER AUTO cap.
+        val constrainedLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, constrainedLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, constrainedLowBattery.frameRateCapBadgeKey(FrameRateCap.FPS_60))
+
+        // Higher-priority thermal, OS Power Saver, Game Mode Battery, and in-app Battery Saver outrank lowBatteryActive.
+        val thermalOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            thermalProtectionActive = true,
+            osPowerSaveMode = true,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val osSaverOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            osPowerSaveMode = true,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.OS_POWER_SAVER, osSaverOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val gameModeOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY, gameModeOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val appSaverOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, appSaverOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
     }
 
     @Test
@@ -601,5 +663,605 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertFalse(gles2Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingBadgeKey)
         assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingSummaryKey)
+    }
+
+    @Test
+    fun `governor CONSERVE disables shed visual toggles and emits GOVERNOR_CONSERVE badges and summary keys across backends`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        // Filament HIGH_END in CONSERVE: all shed toggles disabled with GOVERNOR_CONSERVE badges and summaries.
+        val filamentHighConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertFalse(filamentHighConserve.predictivePreloadEnabled)
+        assertFalse(filamentHighConserve.effectivePredictivePreloadChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.predictivePreloadBadgeKey)
+        assertEquals(PredictivePreloadSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.predictivePreloadSummaryKey(true))
+
+        assertFalse(filamentHighConserve.sunMoonShadowEnabled)
+        assertFalse(filamentHighConserve.projectorsShadowEnabled)
+        assertEquals(0, filamentHighConserve.effectiveShadowDetail(2))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.sunMoonShadowBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.projectorsShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.sunMoonShadowSummaryKey)
+        assertEquals(ProjectorsShadowSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.projectorsShadowSummaryKey)
+
+        assertFalse(filamentHighConserve.optionalPostFxEnabled)
+        assertFalse(filamentHighConserve.glowBloomEnabled)
+        assertFalse(filamentHighConserve.effectiveGlowBloomChecked(true))
+        assertFalse(filamentHighConserve.isBloomStrengthEnabled(true))
+        assertFalse(filamentHighConserve.isFilamentBloomOptionsEnabled(true))
+        assertFalse(filamentHighConserve.effectiveBloomLensFlareChecked(true, true))
+        assertFalse(filamentHighConserve.godRaysEnabled)
+        assertFalse(filamentHighConserve.effectiveGodRaysChecked(true))
+        assertFalse(filamentHighConserve.skyAuroraEnabled)
+        assertFalse(filamentHighConserve.effectiveSkyAuroraChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.optionalPostFxBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.glowBloomBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.bloomStrengthBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.filamentBloomOptionsBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.godRaysBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.skyAuroraBadgeKey)
+        assertEquals(GlowBloomSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.glowBloomSummaryKey(true))
+        assertEquals(BloomStrengthSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.bloomStrengthSummaryKey(true))
+        assertEquals(OptionalPostFxSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.godRaysSummaryKey)
+        assertEquals(OptionalPostFxSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.skyAuroraSummaryKey)
+        assertEquals(PhototoolsPostFxNoticeKey.GOVERNOR_CONSERVE, filamentHighConserve.phototoolsPostFxNoticeKey)
+
+        assertFalse(filamentHighConserve.auroraWeatherEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.auroraWeatherSummaryKey)
+
+        assertFalse(filamentHighConserve.heavyPostAndAaEnabled)
+        assertTrue(filamentHighConserve.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertTrue(filamentHighConserve.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(filamentHighConserve.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertFalse(filamentHighConserve.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.FXAA, filamentHighConserve.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
+        assertEquals(AntiAliasingMode.NONE, filamentHighConserve.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+        assertEquals(AntiAliasingMode.NONE, filamentHighConserve.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.antiAliasingSummaryKey)
+
+        assertFalse(filamentHighConserve.ssaoEnabled)
+        assertEquals(SsaoQuality.OFF, filamentHighConserve.effectiveSsaoQuality(SsaoQuality.HIGH))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.ssaoBadgeKey)
+        assertEquals(SsaoSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.ssaoSummaryKey)
+
+        assertFalse(filamentHighConserve.isSsrEnabled(dynamicSkyIbl = true))
+        assertFalse(filamentHighConserve.effectiveSsrChecked(rawSsrEnabled = true, dynamicSkyIbl = true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.ssrBadgeKey)
+        assertEquals(SsrSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.ssrSummaryKey(true, dynamicSkyIbl = true))
+        assertEquals(PhototoolsQualityNoteKey.GOVERNOR_CONSERVE, filamentHighConserve.phototoolsQualityNoteKey)
+
+        assertFalse(filamentHighConserve.anisotropyEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.anisotropyBadgeKey)
+        assertFalse(filamentHighConserve.terrainTriplanarEnabled)
+        assertFalse(filamentHighConserve.effectiveTerrainTriplanarChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.terrainTriplanarBadgeKey)
+        assertFalse(filamentHighConserve.volumetricCloudsEnabled)
+        assertFalse(filamentHighConserve.effectiveVolumetricCloudsChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.volumetricCloudsBadgeKey)
+        assertFalse(filamentHighConserve.softShadowPcssEnabled)
+        assertFalse(filamentHighConserve.effectiveSoftShadowPcssChecked(true, effectiveShadowDetail = 2))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.softShadowPcssBadgeKey)
+
+        assertFalse(filamentHighConserve.adaptiveExposureEnabled)
+        assertFalse(filamentHighConserve.effectiveAdaptiveExposureChecked(true))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentHighConserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.GOVERNOR_CONSERVE, filamentHighConserve.adaptiveExposureSummaryKey(true))
+
+        // Filament STANDARD in CONSERVE: PCSS keeps HIGH_END_TIER badge; other shed controls emit GOVERNOR_CONSERVE.
+        val filamentStandardConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.HIGH_END_TIER, filamentStandardConserve.softShadowPcssBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentStandardConserve.volumetricCloudsBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, filamentStandardConserve.sunMoonShadowBadgeKey)
+
+        // OpenGL ES 3.x STANDARD in CONSERVE: FXAA, TAA, and MSAA_4X are gated; Filament-only keeps FILAMENT_ONLY.
+        val gles3Conserve = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertTrue(gles3Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertFalse(gles3Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(gles3Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertFalse(gles3Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.NONE, gles3Conserve.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
+        assertEquals(AntiAliasingMode.NONE, gles3Conserve.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+        assertEquals(AntiAliasingMode.NONE, gles3Conserve.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, gles3Conserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GOVERNOR_CONSERVE, gles3Conserve.antiAliasingSummaryKey)
+        assertEquals(PhototoolsQualityNoteKey.GOVERNOR_CONSERVE, gles3Conserve.phototoolsQualityNoteKey)
+        assertFalse(gles3Conserve.sunMoonShadowEnabled)
+        assertFalse(gles3Conserve.adaptiveExposureEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, gles3Conserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.GOVERNOR_CONSERVE, gles3Conserve.adaptiveExposureSummaryKey(true))
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Conserve.volumetricCloudsBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Conserve.softShadowPcssBadgeKey)
+
+        // OpenGL ES 2.0 STANDARD in CONSERVE: hardware ES 3.0+ limits take precedence over GOVERNOR_CONSERVE,
+        // while ES 2.0 MSAA_4X and software-supported toggles gate on CONSERVE.
+        val gles2Conserve = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertTrue(gles2Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertFalse(gles2Conserve.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, gles2Conserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GOVERNOR_CONSERVE, gles2Conserve.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Conserve.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2Conserve.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Conserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.UNSUPPORTED_ES2, gles2Conserve.adaptiveExposureSummaryKey(true))
+        assertEquals(PhototoolsQualityNoteKey.UNSUPPORTED_ES2, gles2Conserve.phototoolsQualityNoteKey)
+    }
+
+    @Test
+    fun `governor BALANCED and FULL keep visual toggles active so saved preferences restore after CONSERVE`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        for (tier in listOf(BudgetTier.BALANCED, BudgetTier.FULL)) {
+            val filamentCap = resolveGraphicsControlCapabilities(
+                status = filamentStatus,
+                deviceTier = DeviceTier.HIGH_END,
+                governorBudgetTier = tier,
+            )
+            assertTrue(filamentCap.predictivePreloadEnabled)
+            assertTrue(filamentCap.effectivePredictivePreloadChecked(true))
+            assertNull(filamentCap.predictivePreloadBadgeKey)
+            assertEquals(PredictivePreloadSummaryKey.ENABLED, filamentCap.predictivePreloadSummaryKey(true))
+
+            assertTrue(filamentCap.sunMoonShadowEnabled)
+            assertTrue(filamentCap.projectorsShadowEnabled)
+            assertEquals(2, filamentCap.effectiveShadowDetail(2))
+            assertNull(filamentCap.sunMoonShadowBadgeKey)
+            assertNull(filamentCap.projectorsShadowBadgeKey)
+            assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentCap.sunMoonShadowSummaryKey)
+            assertEquals(ProjectorsShadowSummaryKey.AVAILABLE, filamentCap.projectorsShadowSummaryKey)
+
+            assertTrue(filamentCap.optionalPostFxEnabled)
+            assertTrue(filamentCap.glowBloomEnabled)
+            assertTrue(filamentCap.effectiveGlowBloomChecked(true))
+            assertTrue(filamentCap.godRaysEnabled)
+            assertTrue(filamentCap.skyAuroraEnabled)
+            assertTrue(filamentCap.auroraWeatherEnabled)
+            assertNull(filamentCap.optionalPostFxBadgeKey)
+            assertNull(filamentCap.auroraWeatherBadgeKey)
+            assertNull(filamentCap.phototoolsPostFxNoticeKey)
+            assertEquals(GlowBloomSummaryKey.ENABLED, filamentCap.glowBloomSummaryKey(true))
+            assertEquals(BloomStrengthSummaryKey.ENABLED, filamentCap.bloomStrengthSummaryKey(true))
+            assertEquals(OptionalPostFxSummaryKey.AVAILABLE, filamentCap.godRaysSummaryKey)
+            assertEquals(OptionalPostFxSummaryKey.AVAILABLE, filamentCap.skyAuroraSummaryKey)
+            assertEquals(AuroraWeatherSummaryKey.AVAILABLE, filamentCap.auroraWeatherSummaryKey)
+
+            assertTrue(filamentCap.heavyPostAndAaEnabled)
+            assertTrue(filamentCap.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+            assertTrue(filamentCap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+            assertEquals(AntiAliasingMode.TAA, filamentCap.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+            assertTrue(filamentCap.ssaoEnabled)
+            assertEquals(SsaoQuality.HIGH, filamentCap.effectiveSsaoQuality(SsaoQuality.HIGH))
+            assertTrue(filamentCap.isSsrEnabled(dynamicSkyIbl = true))
+            assertTrue(filamentCap.effectiveSsrChecked(true, dynamicSkyIbl = true))
+            assertNull(filamentCap.antiAliasingBadgeKey)
+            assertNull(filamentCap.ssaoBadgeKey)
+            assertNull(filamentCap.ssrBadgeKey)
+            assertNull(filamentCap.phototoolsQualityNoteKey)
+            assertEquals(AntiAliasingSummaryKey.AVAILABLE, filamentCap.antiAliasingSummaryKey)
+            assertEquals(SsaoSummaryKey.AVAILABLE, filamentCap.ssaoSummaryKey)
+            assertEquals(SsrSummaryKey.ENABLED, filamentCap.ssrSummaryKey(true, dynamicSkyIbl = true))
+
+            assertTrue(filamentCap.anisotropyEnabled)
+            assertTrue(filamentCap.terrainTriplanarEnabled)
+            assertTrue(filamentCap.volumetricCloudsEnabled)
+            assertTrue(filamentCap.softShadowPcssEnabled)
+            assertTrue(filamentCap.adaptiveExposureEnabled)
+            assertTrue(filamentCap.effectiveAdaptiveExposureChecked(true))
+            assertNull(filamentCap.anisotropyBadgeKey)
+            assertNull(filamentCap.terrainTriplanarBadgeKey)
+            assertNull(filamentCap.volumetricCloudsBadgeKey)
+            assertNull(filamentCap.softShadowPcssBadgeKey)
+            assertNull(filamentCap.adaptiveExposureBadgeKey)
+            assertEquals(AdaptiveExposureSummaryKey.ENABLED, filamentCap.adaptiveExposureSummaryKey(true))
+
+            val gles3Cap = resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                governorBudgetTier = tier,
+            )
+            assertTrue(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+            assertTrue(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+            assertEquals(AntiAliasingSummaryKey.GLES, gles3Cap.antiAliasingSummaryKey)
+            assertEquals(PhototoolsQualityNoteKey.GLES, gles3Cap.phototoolsQualityNoteKey)
+            assertTrue(gles3Cap.adaptiveExposureEnabled)
+        }
+    }
+
+    @Test
+    fun `battery saver, thermal throttling, and constrained tier outrank GOVERNOR_CONSERVE`() {
+        val batteryAndConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndConserve.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.BATTERY_SAVER, batteryAndConserve.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndConserve.optionalPostFxBadgeKey)
+        assertEquals(PhototoolsPostFxNoticeKey.BATTERY_SAVER, batteryAndConserve.phototoolsPostFxNoticeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndConserve.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.BATTERY_SAVER, batteryAndConserve.auroraWeatherSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndConserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.BATTERY_SAVER, batteryAndConserve.antiAliasingSummaryKey)
+        assertEquals(PhototoolsQualityNoteKey.BATTERY_SAVER, batteryAndConserve.phototoolsQualityNoteKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryAndConserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.BATTERY_SAVER, batteryAndConserve.adaptiveExposureSummaryKey(true))
+
+        val thermalAndConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            thermalProtectionActive = true,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalAndConserve.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.THERMAL_THROTTLING, thermalAndConserve.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalAndConserve.optionalPostFxBadgeKey)
+        assertEquals(PhototoolsPostFxNoticeKey.THERMAL_THROTTLING, thermalAndConserve.phototoolsPostFxNoticeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalAndConserve.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.THERMAL_THROTTLING, thermalAndConserve.auroraWeatherSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalAndConserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, thermalAndConserve.antiAliasingSummaryKey)
+        assertEquals(PhototoolsQualityNoteKey.THERMAL_THROTTLING, thermalAndConserve.phototoolsQualityNoteKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalAndConserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.THERMAL_THROTTLING, thermalAndConserve.adaptiveExposureSummaryKey(true))
+
+        val constrainedAndConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertFalse(constrainedAndConserve.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.sunMoonShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.projectorsShadowSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.predictivePreloadBadgeKey)
+        assertEquals(PredictivePreloadSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.predictivePreloadSummaryKey(true))
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.optionalPostFxBadgeKey)
+        assertEquals(PhototoolsPostFxNoticeKey.CONSTRAINED_TIER, constrainedAndConserve.phototoolsPostFxNoticeKey)
+        assertFalse(constrainedAndConserve.auroraWeatherEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.auroraWeatherSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.ssaoBadgeKey)
+        assertEquals(SsaoSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.ssaoSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.ssrBadgeKey)
+        assertEquals(SsrSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.ssrSummaryKey(true, dynamicSkyIbl = true))
+        assertEquals(PhototoolsQualityNoteKey.CONSTRAINED_TIER, constrainedAndConserve.phototoolsQualityNoteKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.anisotropyBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.terrainTriplanarBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.volumetricCloudsBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.softShadowPcssBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureBadgeKey)
+        assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureSummaryKey(true))
+    }
+
+    @Test
+    fun `OpenGL ES 3_0 depth post-FX falls back MSAA_4X to FXAA without overriding higher-priority gates or Filament and ES 2_0`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        val gles3Standard = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                dofEnabled = false,
+            ),
+        )
+        // SSR without dynamicSkyIbl is ineffective and must not trigger fallback.
+        assertFalse(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = false,
+                dofEnabled = false,
+            ),
+        )
+        // Each depth post-FX consumer (SSAO, SSR with IBL, DoF) triggers fallback on ES 3.0.
+        for (ssao in listOf(SsaoQuality.LOW, SsaoQuality.MEDIUM, SsaoQuality.HIGH)) {
+            assertTrue(
+                gles3Standard.isGles3DepthPostFxActive(
+                    ssaoQuality = ssao,
+                    ssrEnabled = false,
+                    dynamicSkyIbl = false,
+                    dofEnabled = false,
+                ),
+            )
+        }
+        assertTrue(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = false,
+            ),
+        )
+        assertTrue(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = false,
+                dynamicSkyIbl = false,
+                dofEnabled = true,
+            ),
+        )
+
+        // With depth post-FX active on ES 3.0: MSAA_4X is disabled and resolves to FXAA; summary discloses fallback.
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE, depthPostFxActive = true))
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive = true))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.NONE,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.NONE, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK,
+            gles3Standard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+
+        // Clearing depth post-FX restores MSAA_4X and standard GLES summary without mutating preference.
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = false))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = false),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES,
+            gles3Standard.antiAliasingSummaryKey(depthPostFxActive = false),
+        )
+
+        // Higher-priority gates outrank GLES3_DEPTH_POSTFX_FALLBACK and disable depth post-FX.
+        val gatedCases = listOf(
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            ) to AntiAliasingSummaryKey.BATTERY_SAVER,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                thermalProtectionActive = true,
+            ) to AntiAliasingSummaryKey.THERMAL_THROTTLING,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) to AntiAliasingSummaryKey.CONSTRAINED_TIER,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                governorBudgetTier = BudgetTier.CONSERVE,
+            ) to AntiAliasingSummaryKey.GOVERNOR_CONSERVE,
+        )
+        for ((gatedCap, expectedSummary) in gatedCases) {
+            assertFalse(
+                gatedCap.isGles3DepthPostFxActive(
+                    ssaoQuality = SsaoQuality.HIGH,
+                    ssrEnabled = true,
+                    dynamicSkyIbl = true,
+                    dofEnabled = true,
+                ),
+            )
+            assertEquals(expectedSummary, gatedCap.antiAliasingSummaryKey(depthPostFxActive = true))
+            assertEquals(
+                AntiAliasingMode.NONE,
+                gatedCap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+            )
+        }
+
+        // Filament regression check: MSAA_4X stays active with SSAO, SSR, and DoF.
+        val filamentStandard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            filamentStandard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = true,
+            ),
+        )
+        assertTrue(filamentStandard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            filamentStandard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.AVAILABLE,
+            filamentStandard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+
+        // OpenGL ES 2.0 regression check: window MSAA_4X stays unaffected and never emits ES 3.0 fallback.
+        val gles2Standard = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            gles2Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = true,
+            ),
+        )
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES,
+            gles2Standard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+    }
+
+    @Test
+    fun `Filament spatial upscaling suppresses FXAA reporting without affecting MSAA_4X, TAA, CONSTRAINED, or GLES`() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        val standard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(standard.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = false))
+        assertTrue(standard.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        // When dynamic resolution activates spatial upscaling on Filament STANDARD, FXAA is suppressed.
+        assertFalse(standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.NONE,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = true),
+        )
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE, spatialUpscalingActive = true))
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA, spatialUpscalingActive = true))
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.TAA,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA, spatialUpscalingActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, spatialUpscalingActive = true),
+        )
+
+        // When spatial upscaling is inactive, FXAA remains enabled and effective.
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = false))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = false),
+        )
+
+        // BALANCED governor forces spatial upscaling active even when dynamic resolution pref is off.
+        val standardBalanced = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.BALANCED,
+        )
+        assertTrue(standardBalanced.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = false))
+        assertEquals(
+            AntiAliasingMode.NONE,
+            standardBalanced.effectiveAntiAliasingMode(
+                AntiAliasingMode.FXAA,
+                spatialUpscalingActive = standardBalanced.isFilamentSpatialUpscalingActive(false),
+            ),
+        )
+
+        // CONSERVE, Battery Saver, Thermal Protection, and CONSTRAINED disable spatial upscaling (bilinear LOW).
+        val standardConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertFalse(standardConserve.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val standardBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+        )
+        assertFalse(standardBattery.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val standardThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            thermalProtectionActive = true,
+        )
+        assertFalse(standardThermal.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+        assertTrue(
+            constrained.isAntiAliasingModeEnabled(
+                AntiAliasingMode.FXAA,
+                spatialUpscalingActive = constrained.isFilamentSpatialUpscalingActive(true),
+            ),
+        )
+
+        // OpenGL ES does not run Filament spatial upscaling and keeps FXAA available.
+        val gles3 = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(gles3.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+        assertTrue(gles3.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = true),
+        )
     }
 }

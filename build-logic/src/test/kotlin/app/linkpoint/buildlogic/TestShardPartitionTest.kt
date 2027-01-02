@@ -988,6 +988,10 @@ class TestShardPartitionTest {
         val configuredRegistration =
             validProject.gradle.sharedServices.registrations.getByName("appKotlinCompileLimiter")
         assertEquals(2, configuredRegistration.maxParallelUsages.orNull)
+        assertTrue(
+            "Expected no static kotlinCompileSlot* BuildServices to be registered",
+            validProject.gradle.sharedServices.registrations.names.none { it.startsWith("kotlinCompileSlot") },
+        )
 
         val nonIntProject = projectWithGradleProperties(
             mapOf("linkpoint.maxConcurrentKotlinCompileModules" to "two"),
@@ -1011,143 +1015,243 @@ class TestShardPartitionTest {
     }
 
     @Test
-    fun kotlinCompileLimiterSerializesAppExclusivelyWhileAllowingConcurrentLibraries() {
-        val fixture = tempFolder.newFolder("kotlin-compile-limiter-exclusive-app")
-        val descriptors = tempFolder.newFolder("kotlin-compile-limiter-descriptors")
-        val pluginDescriptors = File(descriptors, "META-INF/gradle-plugins").apply { check(mkdirs()) }
-        File(pluginDescriptors, "linkpoint.kotlin-compile-limiter.properties").writeText(
-            "implementation-class=${KotlinCompileLimiterPlugin::class.java.name}\n",
+    fun kotlinCompileLimiterDynamicallyBalancesLibrariesWithinConfiguredCap() {
+        val fixture = tempFolder.newFolder("kotlin-compile-limiter-dynamic-pool")
+        val descriptors = createKotlinCompileLimiterDescriptors("kotlin-compile-limiter-pool-descriptors")
+
+        // :world, :viewer-ui-components, and :viewer-contracts previously hashed into the same
+        // static slot at cap=2; with one shared dynamic pool of maxParallelUsages=2, short modules
+        // run on the second permit while the long module occupies the first, and peak concurrency
+        // never exceeds 2.
+        File(fixture, "settings.gradle").writeText(
+            """
+            rootProject.name = 'kotlin-compile-limiter-dynamic-pool'
+            include ':world', ':viewer-ui-components', ':viewer-contracts'
+            """.trimIndent() + "\n",
+        )
+        File(fixture, "build.gradle").writeText(
+            """
+            tasks.register('compileAllLibraries') {
+                dependsOn ':world:compileDebugKotlin',
+                    ':viewer-ui-components:compileDebugKotlin',
+                    ':viewer-contracts:compileDebugKotlin'
+            }
+            """.trimIndent() + "\n",
         )
 
-        // Pick two library module names guaranteed to map to distinct slots at cap=2.
-        val slot0Lib = "lib-slot-a"
-        val slot1Lib =
-            (1..20)
-                .map { "lib-slot-$it" }
-                .first { candidate ->
-                    KotlinCompileLimiterPlugin.slotIndexForProjectPath(":$candidate", 2) !=
-                        KotlinCompileLimiterPlugin.slotIndexForProjectPath(":$slot0Lib", 2)
-                }
+        writeTimedKotlinCompileModule(fixture, "viewer-contracts", listOf("compileDebugKotlin"), 1_500L)
+        writeTimedKotlinCompileModule(fixture, "viewer-ui-components", listOf("compileDebugKotlin"), 500L)
+        writeTimedKotlinCompileModule(fixture, "world", listOf("compileDebugKotlin"), 500L)
+
+        val result =
+            runKotlinCompileLimiterFixture(
+                fixture = fixture,
+                descriptors = descriptors,
+                taskName = "compileAllLibraries",
+                extraArgs = listOf("-Plinkpoint.maxConcurrentKotlinCompileModules=2"),
+            )
+        assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
+
+        val worldSpan = readCompileSpan(fixture, "world", "compileDebugKotlin")
+        val uiComponentsSpan = readCompileSpan(fixture, "viewer-ui-components", "compileDebugKotlin")
+        val contractsSpan = readCompileSpan(fixture, "viewer-contracts", "compileDebugKotlin")
+        val allSpans = listOf(worldSpan, uiComponentsSpan, contractsSpan)
+        val peakConcurrency = maxConcurrentCompileSpans(allSpans)
+
+        assertEquals(
+            "Shared dynamic pool at cap=2 must run 2 library compiles concurrently without exceeding cap=2",
+            2,
+            peakConcurrency,
+        )
+    }
+
+    @Test
+    fun kotlinCompileLimiterDefaultCapKeepsAppAndLibrariesMutuallyExclusive() {
+        val fixture = tempFolder.newFolder("kotlin-compile-limiter-default-exclusive")
+        val descriptors = createKotlinCompileLimiterDescriptors("kotlin-compile-limiter-default-descriptors")
 
         File(fixture, "settings.gradle").writeText(
             """
-            rootProject.name = 'kotlin-compile-limiter-scheduling'
-            include ':app', ':$slot0Lib', ':$slot1Lib'
+            rootProject.name = 'kotlin-compile-limiter-default-exclusive'
+            include ':app', ':world', ':viewer-data'
             """.trimIndent() + "\n",
         )
         File(fixture, "build.gradle").writeText(
             """
             tasks.register('compileAll') {
-                dependsOn ':$slot0Lib:compileDebugKotlin',
-                    ':$slot1Lib:compileDebugKotlin',
+                dependsOn ':world:compileDebugKotlin',
+                    ':viewer-data:compileDebugKotlin',
                     ':app:compileDebugKotlin',
                     ':app:compileDebugUnitTestKotlin'
             }
             """.trimIndent() + "\n",
         )
 
-        fun writeModule(
-            name: String,
-            tasksToRegister: List<String>,
-            durationMs: Long,
-        ) {
-            val modDir = File(fixture, name).apply { check(mkdirs()) }
-            val taskListGroovy = tasksToRegister.joinToString(", ") { "'$it'" }
-            File(modDir, "build.gradle").writeText(
-                """
-                plugins {
-                    id 'linkpoint.kotlin-compile-limiter'
-                }
-                abstract class TimedCompileTask extends DefaultTask {
-                    @Input abstract Property<Long> getDurationMs()
-                    @OutputFile abstract RegularFileProperty getSpanFile()
-                    @TaskAction void record() {
-                        long begin = System.nanoTime()
-                        Thread.sleep(durationMs.get())
-                        long end = System.nanoTime()
-                        spanFile.get().asFile.parentFile.mkdirs()
-                        spanFile.get().asFile.text = begin + ' ' + end
-                    }
-                }
-                [$taskListGroovy].each { taskName ->
-                    tasks.register(taskName, TimedCompileTask) {
-                        durationMs.set(${durationMs}L)
-                        spanFile.set(layout.buildDirectory.file(taskName + '.txt'))
-                    }
-                }
-                """.trimIndent() + "\n",
+        writeTimedKotlinCompileModule(fixture, "world", listOf("compileDebugKotlin"), 350L)
+        writeTimedKotlinCompileModule(fixture, "viewer-data", listOf("compileDebugKotlin"), 350L)
+        writeTimedKotlinCompileModule(fixture, "app", listOf("compileDebugKotlin", "compileDebugUnitTestKotlin"), 350L)
+
+        val result =
+            runKotlinCompileLimiterFixture(
+                fixture = fixture,
+                descriptors = descriptors,
+                taskName = "compileAll",
             )
-        }
+        assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
 
-        writeModule(slot0Lib, listOf("compileDebugKotlin"), 450L)
-        writeModule(slot1Lib, listOf("compileDebugKotlin"), 450L)
-        writeModule("app", listOf("compileDebugKotlin", "compileDebugUnitTestKotlin"), 350L)
+        val worldSpan = readCompileSpan(fixture, "world", "compileDebugKotlin")
+        val dataSpan = readCompileSpan(fixture, "viewer-data", "compileDebugKotlin")
+        val appMainSpan = readCompileSpan(fixture, "app", "compileDebugKotlin")
+        val appTestSpan = readCompileSpan(fixture, "app", "compileDebugUnitTestKotlin")
+        val allSpans = listOf(worldSpan, dataSpan, appMainSpan, appTestSpan)
 
-        val classpath =
+        assertEquals(
+            "Default cap=1 must keep :app and all library Kotlin compile tasks strictly serialized",
+            1,
+            maxConcurrentCompileSpans(allSpans),
+        )
+    }
+
+    @Test
+    fun kotlinCompileLimiterSerializesAppTasksAtCapTwo() {
+        val fixture = tempFolder.newFolder("kotlin-compile-limiter-app-serialized-cap2")
+        val descriptors = createKotlinCompileLimiterDescriptors("kotlin-compile-limiter-app-cap2-descriptors")
+
+        File(fixture, "settings.gradle").writeText(
+            """
+            rootProject.name = 'kotlin-compile-limiter-app-cap2'
+            include ':app'
+            """.trimIndent() + "\n",
+        )
+        File(fixture, "build.gradle").writeText(
+            """
+            tasks.register('compileApp') {
+                dependsOn ':app:compileDebugKotlin',
+                    ':app:compileDebugUnitTestKotlin'
+            }
+            """.trimIndent() + "\n",
+        )
+
+        writeTimedKotlinCompileModule(fixture, "app", listOf("compileDebugKotlin", "compileDebugUnitTestKotlin"), 400L)
+
+        val result =
+            runKotlinCompileLimiterFixture(
+                fixture = fixture,
+                descriptors = descriptors,
+                taskName = "compileApp",
+                extraArgs = listOf("-Plinkpoint.maxConcurrentKotlinCompileModules=2"),
+            )
+        assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
+
+        val appMainSpan = readCompileSpan(fixture, "app", "compileDebugKotlin")
+        val appTestSpan = readCompileSpan(fixture, "app", "compileDebugUnitTestKotlin")
+        assertFalse(
+            "Expected :app:compileDebugKotlin and :app:compileDebugUnitTestKotlin never to overlap at cap=2",
+            compileSpansOverlap(appMainSpan, appTestSpan),
+        )
+    }
+
+    private fun createKotlinCompileLimiterDescriptors(folderName: String): File {
+        val descriptors = tempFolder.newFolder(folderName)
+        val pluginDescriptors = File(descriptors, "META-INF/gradle-plugins").apply { check(mkdirs()) }
+        File(pluginDescriptors, "linkpoint.kotlin-compile-limiter.properties").writeText(
+            "implementation-class=${KotlinCompileLimiterPlugin::class.java.name}\n",
+        )
+        return descriptors
+    }
+
+    private fun writeTimedKotlinCompileModule(
+        fixture: File,
+        name: String,
+        tasksToRegister: List<String>,
+        durationMs: Long,
+    ) {
+        val modDir = File(fixture, name).apply { check(mkdirs()) }
+        val taskListGroovy = tasksToRegister.joinToString(", ") { "'$it'" }
+        File(modDir, "build.gradle").writeText(
+            """
+            plugins {
+                id 'linkpoint.kotlin-compile-limiter'
+            }
+            abstract class TimedCompileTask extends DefaultTask {
+                @Input abstract Property<Long> getDurationMs()
+                @OutputFile abstract RegularFileProperty getSpanFile()
+                @TaskAction void record() {
+                    long begin = System.nanoTime()
+                    Thread.sleep(durationMs.get())
+                    long end = System.nanoTime()
+                    spanFile.get().asFile.parentFile.mkdirs()
+                    spanFile.get().asFile.text = begin + ' ' + end
+                }
+            }
+            [$taskListGroovy].each { taskName ->
+                tasks.register(taskName, TimedCompileTask) {
+                    durationMs.set(${durationMs}L)
+                    spanFile.set(layout.buildDirectory.file(taskName + '.txt'))
+                }
+            }
+            """.trimIndent() + "\n",
+        )
+    }
+
+    private fun runKotlinCompileLimiterFixture(
+        fixture: File,
+        descriptors: File,
+        taskName: String,
+        extraArgs: List<String> = emptyList(),
+    ) = GradleRunner
+        .create()
+        .withProjectDir(fixture)
+        .withPluginClasspath(
             listOf(
                 File(KotlinCompileLimiterPlugin::class.java.protectionDomain.codeSource.location.toURI()),
                 descriptors,
-            ).distinct()
-        val result =
-            GradleRunner
-                .create()
-                .withProjectDir(fixture)
-                .withPluginClasspath(classpath)
-                .withArguments(
-                    "compileAll",
-                    "--offline",
-                    "--configuration-cache",
-                    "--parallel",
-                    "--max-workers=4",
-                    "-Dorg.gradle.unsafe.isolated-projects=true",
-                    "-Dorg.gradle.jvmargs=-Xmx384m",
-                    "-Plinkpoint.maxConcurrentKotlinCompileModules=2",
-                    "--rerun-tasks",
-                    "--console=plain",
-                ).build()
-        assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
+            ).distinct(),
+        ).withArguments(
+            listOf(
+                taskName,
+                "--offline",
+                "--configuration-cache",
+                "--parallel",
+                "--max-workers=4",
+                "-Dorg.gradle.unsafe.isolated-projects=true",
+                "-Dorg.gradle.jvmargs=-Xmx384m",
+            ) + extraArgs + listOf("--rerun-tasks", "--console=plain"),
+        ).build()
 
-        fun readSpan(
-            module: String,
-            task: String,
-        ): Pair<Long, Long> {
-            val parts =
-                File(fixture, "$module/build/$task.txt")
-                    .readBytes()
-                    .toString(Charsets.UTF_8)
-                    .trim()
-                    .split(" ")
-                    .map(String::toLong)
-            return parts[0] to parts[1]
+    private fun readCompileSpan(
+        fixture: File,
+        module: String,
+        task: String,
+    ): Pair<Long, Long> {
+        val parts =
+            File(fixture, "$module/build/$task.txt")
+                .readBytes()
+                .toString(Charsets.UTF_8)
+                .trim()
+                .split(" ")
+                .map(String::toLong)
+        return parts[0] to parts[1]
+    }
+
+    private fun compileSpansOverlap(
+        a: Pair<Long, Long>,
+        b: Pair<Long, Long>,
+    ): Boolean = maxOf(a.first, b.first) < minOf(a.second, b.second)
+
+    private fun maxConcurrentCompileSpans(spans: List<Pair<Long, Long>>): Int {
+        val events =
+            spans
+                .flatMap { listOf(it.first to 1, it.second to -1) }
+                .sortedWith(compareBy<Pair<Long, Int>> { it.first }.thenBy { it.second })
+        var active = 0
+        var peak = 0
+        for ((_, delta) in events) {
+            active += delta
+            if (active > peak) {
+                peak = active
+            }
         }
-
-        fun overlaps(
-            a: Pair<Long, Long>,
-            b: Pair<Long, Long>,
-        ): Boolean = maxOf(a.first, b.first) < minOf(a.second, b.second)
-
-        val lib0Span = readSpan(slot0Lib, "compileDebugKotlin")
-        val lib1Span = readSpan(slot1Lib, "compileDebugKotlin")
-        val appMainSpan = readSpan("app", "compileDebugKotlin")
-        val appTestSpan = readSpan("app", "compileDebugUnitTestKotlin")
-
-        assertTrue(
-            "Expected library modules in distinct slots to compile concurrently at cap=2",
-            overlaps(lib0Span, lib1Span),
-        )
-        assertFalse(
-            "Expected :app:compileDebugKotlin and :app:compileDebugUnitTestKotlin never to overlap",
-            overlaps(appMainSpan, appTestSpan),
-        )
-        for (appSpan in listOf(appMainSpan, appTestSpan)) {
-            assertFalse(
-                "Expected :app Kotlin compile tasks never to overlap with $slot0Lib",
-                overlaps(appSpan, lib0Span),
-            )
-            assertFalse(
-                "Expected :app Kotlin compile tasks never to overlap with $slot1Lib",
-                overlaps(appSpan, lib1Span),
-            )
-        }
+        return peak
     }
 }

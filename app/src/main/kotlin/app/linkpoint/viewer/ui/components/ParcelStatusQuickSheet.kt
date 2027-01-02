@@ -29,6 +29,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.LocalRecompositionObserver
 import app.linkpoint.viewer.ui.ParcelRestrictionFlag
 import app.linkpoint.viewer.ui.ParcelStatusSnapshot
 
@@ -47,6 +48,7 @@ fun ParcelStatusQuickSheet(
     onAddLandmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LocalRecompositionObserver.current?.invoke("ParcelStatusQuickSheet")
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
@@ -131,10 +133,9 @@ fun ParcelStatusQuickSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                Text(
-                    text = stringResource(R.string.shell_topbar_parcel_restrictions_heading),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = sheetCs.onSurface,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.shell_topbar_parcel_restrictions_heading),
+                    modifier = Modifier.testTag("parcel_status_restrictions_heading"),
                 )
                 if (snapshot.activeRestrictions.isEmpty()) {
                     Text(

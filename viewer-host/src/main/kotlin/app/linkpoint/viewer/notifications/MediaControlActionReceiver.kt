@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.clearBackgroundMediaPromotion
+import app.linkpoint.viewer.handleNotificationMediaPlayPause
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.stopSessionForegroundService
 
@@ -23,10 +25,11 @@ class MediaControlActionReceiver : BroadcastReceiver() {
         val host = ViewerHostBridge.hostOrNull(context)
         when (action) {
             ViewerService.ACTION_MEDIA_PLAY_PAUSE -> {
-                host?.parcelAudio?.togglePlayPause()
+                host?.handleNotificationMediaPlayPause()
             }
 
             ViewerService.ACTION_MEDIA_STOP -> {
+                host?.clearBackgroundMediaPromotion()
                 host?.parcelAudio?.stopFromMediaControls()
                 val nm = context.getSystemService(NotificationManager::class.java)
                 val _ = runCatching { nm?.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }

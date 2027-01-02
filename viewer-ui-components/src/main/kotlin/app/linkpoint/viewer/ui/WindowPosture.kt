@@ -57,21 +57,23 @@ const val ADAPTIVE_TWO_COLUMN_METRIC_COLLAPSE_FONT_SCALE: Float = 1.6f
 
 /**
  * Remembers the leading (logical start) book-pane width in dp for floating shells using
- * [LocalWindowPosture], [LocalDensity], and [LocalLayoutDirection].
+ * [LocalWindowPosture], [LocalDensity], [LocalLayoutDirection], and [LocalBookSplitCollapsed].
  */
 @Composable
 fun rememberBookLeadingPaneWidthDp(
     viewportWidthDp: Dp?,
     posture: WindowPostureState = LocalWindowPosture.current,
     layoutDirection: LayoutDirection = LocalLayoutDirection.current,
+    isBookSplitCollapsed: Boolean = LocalBookSplitCollapsed.current,
 ): Dp? {
     val density = LocalDensity.current
-    return remember(posture, viewportWidthDp, density, layoutDirection) {
+    return remember(posture, viewportWidthDp, density, layoutDirection, isBookSplitCollapsed) {
         resolveBookLeadingPaneWidthDp(
             posture = posture,
             viewportWidthDp = viewportWidthDp,
             density = density,
             layoutDirection = layoutDirection,
+            isBookSplitCollapsed = isBookSplitCollapsed,
         )
     }
 }

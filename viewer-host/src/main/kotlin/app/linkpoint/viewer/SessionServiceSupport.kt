@@ -836,12 +836,13 @@ fun shouldRetainSessionForegroundService(
     hasActiveCompanionSessions: Boolean = false,
     hasCompanionAutoReconnect: Boolean = false,
     mediaActive: Boolean = false,
+    mediaForegroundPromotionAllowed: Boolean = true,
 ): Boolean = primaryConnectionState != ConnectionState.DISCONNECTED ||
     primaryLoginInProgress ||
     primaryAutoReconnectActive ||
     hasActiveCompanionSessions ||
     hasCompanionAutoReconnect ||
-    mediaActive
+    (mediaActive && mediaForegroundPromotionAllowed)
 
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_REASON = "background_keepalive"
 const val BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS = PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS

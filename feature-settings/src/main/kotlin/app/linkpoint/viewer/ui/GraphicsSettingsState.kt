@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 internal enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -22,13 +23,13 @@ internal enum class GraphicsSettingsTab(val label: String, @param:StringRes val 
 @Stable
 internal class GraphicsSettingsState(
     selectedTabState: MutableState<GraphicsSettingsTab>,
-    preserveAvatarSettingsState: MutableState<Boolean>,
+    presetApplyScopeState: MutableState<GraphicsPresetApplyScope>,
     showSavePresetDialogState: MutableState<Boolean>,
     newPresetNameState: MutableState<String>,
     pendingDeletePresetNameState: MutableState<String?>,
 ) {
     var selectedTab by selectedTabState
-    var preserveAvatarSettings by preserveAvatarSettingsState
+    var presetApplyScope by presetApplyScopeState
     var showSavePresetDialog by showSavePresetDialogState
     var newPresetName by newPresetNameState
     var pendingDeletePresetName by pendingDeletePresetNameState
@@ -37,7 +38,7 @@ internal class GraphicsSettingsState(
 @Composable
 internal fun rememberGraphicsSettingsState(): GraphicsSettingsState {
     val selectedTabState = rememberSaveable { mutableStateOf(GraphicsSettingsTab.GENERAL) }
-    val preserveAvatarSettingsState = rememberSaveable { mutableStateOf(true) }
+    val presetApplyScopeState = rememberSaveable { mutableStateOf(GraphicsPresetApplyScope.WORLD_ONLY) }
     val showSavePresetDialogState = remember { mutableStateOf(false) }
     val newPresetNameState = remember { mutableStateOf("") }
     val pendingDeletePresetNameState = remember { mutableStateOf<String?>(null) }
@@ -45,7 +46,7 @@ internal fun rememberGraphicsSettingsState(): GraphicsSettingsState {
     return remember {
         GraphicsSettingsState(
             selectedTabState = selectedTabState,
-            preserveAvatarSettingsState = preserveAvatarSettingsState,
+            presetApplyScopeState = presetApplyScopeState,
             showSavePresetDialogState = showSavePresetDialogState,
             newPresetNameState = newPresetNameState,
             pendingDeletePresetNameState = pendingDeletePresetNameState,

@@ -699,8 +699,13 @@ class BackgroundNotificationManager constructor(
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() {
         flushOverdueOpenBubbleGroupDigests(clock())
-        clearAllPendingGroupDigests()
+        clearPrimaryPendingGroupDigests()
         foregroundCleanup.schedule()
+    }
+
+    /** Called when Linkpoint moves to the background so deferred companion digests flush or reschedule. */
+    fun onAppBackgrounded() {
+        flushPendingGroupDigests()
     }
 
     /**
@@ -967,8 +972,14 @@ class BackgroundNotificationManager constructor(
         } else {
             session.doNotDisturb.value
         }
-        if (blockedByForeground || doNotDisturb || !notifyGroupChat.value) {
+        if (doNotDisturb || !notifyGroupChat.value) {
             clearPendingGroupDigest(key)
+            return false
+        }
+        if (blockedByForeground) {
+            if (accountScope == null) {
+                clearPendingGroupDigest(key)
+            }
             return false
         }
         val rule = if (accountScope != null) {
@@ -1016,6 +1027,7 @@ class BackgroundNotificationManager constructor(
             bucket.entries.toList()
         }
         if (drained.isEmpty()) return false
+        val resolvedAccountScope = accountScope?.let(companionNotificationScopeResolver) ?: activeAccountScopeProvider()
         var latestSnapshot: UnreadConversationSnapshot? = null
         var anyOpenInBubble = currentlyOpenInBubble
         for (item in drained) {
@@ -1031,6 +1043,7 @@ class BackgroundNotificationManager constructor(
                 entryKey = item.entryKey,
                 senderName = item.senderName,
                 countAsUnread = !(item.isOpenInBubble || currentlyOpenInBubble),
+                accountScope = resolvedAccountScope,
             )
             if (snapshot != null) {
                 latestSnapshot = snapshot
@@ -1041,7 +1054,6 @@ class BackgroundNotificationManager constructor(
         val postSnapshot = finalSnapshot.copy(
             suppressBubbleNotification = anyOpenInBubble || finalSnapshot.suppressBubbleNotification,
             allowReply = if (accountScope != null) false else lastItem.allowReply,
-            accountScope = accountScope?.let(companionNotificationScopeResolver),
         )
         postIncomingConversation(
             snapshot = postSnapshot,

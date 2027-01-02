@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Limita los FPS de la vista de forma independiente al Ahorro de batería sin reducir la resolución ni los efectos visuales. Los límites de energía más bajos siguen teniendo prioridad.</string>
     <string name="friend_presence_alerts_desc">Controla cómo aparecen las alertas de inicio y cierre de sesión de amigos. Las reglas de Conjuntos de Contactos siguen anulando a amigos silenciados o destacados.</string>
     <string name="friend_presence_alerts_title">Alertas de presencia de amigos</string>
+    <string name="friend_presence_clear_history_action">Borrar historial de presencia</string>
+    <string name="friend_presence_clear_history_done">Historial de presencia guardado borrado.</string>
+    <string name="friend_presence_history_desc">Guarda las horas en línea de tus amigos solo en este dispositivo para el mapa de encuentros. Desactivarlo borra el historial.</string>
+    <string name="friend_presence_history_title">Historial local de presencia</string>
     <string name="friend_presence_local_chat_desc">Publicar avisos de conexión y desconexión de amigos en el chat local</string>
     <string name="friend_presence_local_chat_preview">Sistema: Aria Linden está ahora en línea</string>
     <string name="friend_presence_local_chat_title">Avisos en chat local</string>
@@ -441,6 +445,9 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">Registros de chat, IMs, borradores de grupo</string>
     <string name="settings_backup_store_chat_social_title">Chat y registros sociales</string>
     <string name="settings_backup_store_economy_summary">Libro L$, alquileres y contratos de inquilinos</string>
@@ -457,16 +464,28 @@
     <string name="settings_backup_vault_error_wrong_passphrase">No se pudo desbloquear la bóveda: frase de contraseña incorrecta o archivo modificado.</string>
     <string name="settings_backup_vault_export_desc">Protege la configuración del visor y los datos locales del residente con una frase de contraseña antes de guardar.</string>
     <string name="settings_backup_vault_export_title">Exportar bóveda cifrada</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d archivos · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d archivo · %2$s</item>
+        <item quantity="many">%1$d archivos · %2$s</item>
+        <item quantity="other">%1$d archivos · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Mínimo 8 caracteres. Las contraseñas guardadas y claves del dispositivo nunca se exportan.</string>
     <string name="settings_backup_vault_passphrase_label">Frase de contraseña de la bóveda</string>
     <string name="settings_backup_vault_passphrase_mismatch">Las frases de contraseña no coinciden.</string>
     <string name="settings_backup_vault_restore_desc">Revisa los almacenes de residente y ajustes detectados y elige qué aplicar.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Se restauró la copia de los almacenes de residente correctamente.</string>
-    <string name="settings_backup_vault_restore_success">Se restauraron %1$d ajustes y %2$d archivos de almacenes de residente.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Se restauró %1$d ajuste y %2$d archivos de almacenes de residente.</item>
+        <item quantity="many">Se restauraron %1$d ajustes y %2$d archivos de almacenes de residente.</item>
+        <item quantity="other">Se restauraron %1$d ajustes y %2$d archivos de almacenes de residente.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restaurar bóveda cifrada</string>
     <string name="settings_backup_vault_save_button">Guardar bóveda (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Ajustes del visor (%1$d de %2$d categorías seleccionadas · %3$d entradas)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Ajustes del visor (%1$d de %2$d categoría seleccionada · %3$d entradas)</item>
+        <item quantity="many">Ajustes del visor (%1$d de %2$d categorías seleccionadas · %3$d entradas)</item>
+        <item quantity="other">Ajustes del visor (%1$d de %2$d categorías seleccionadas · %3$d entradas)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Almacenes de datos del residente</string>
     <string name="settings_backup_vault_unlock_button">Desbloquear bóveda</string>
     <string name="settings_backup_vault_unlock_desc">Introduce la frase de contraseña de la bóveda para inspeccionar y restaurar su contenido.</string>
@@ -648,6 +667,13 @@
     <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
     <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Personalizar</string>
+    <string name="settings_chat_typing_sound_preview">Probar</string>
+    <string name="settings_chat_typing_sound_status_custom">Sonido de escritura: sonido personalizado</string>
+    <string name="settings_chat_typing_sound_status_default">Sonido de escritura: tono predeterminado</string>
+    <string name="settings_chat_typing_sound_summary_off">Desactivado — permanece en silencio cuando residentes cercanos empiezan a escribir en el chat local</string>
+    <string name="settings_chat_typing_sound_summary_on">Activado — reproduce un aviso suave cuando residentes cercanos empiezan a escribir en el chat local</string>
+    <string name="settings_chat_typing_sound_title">Reproducir sonido de escritura en el chat cercano</string>
     <string name="settings_clear_history_cancel">Cancelar</string>
     <string name="settings_clear_history_cat_chat_logs">Registros de chat y MI</string>
     <string name="settings_clear_history_cat_linden_tx">Historial de transacciones Linden</string>
@@ -702,6 +728,13 @@
     <string name="settings_connection_open_cache_manager">Abrir gestor avanzado de caché</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>
+    <string name="settings_connection_web_browser_in_app_all">En la app (todos los enlaces)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">En la app (enlaces de SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Abre los enlaces web en una pestaña integrada para que el visor 3D siga activo.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Abre los enlaces de Second Life y de la cuadrícula en la app; otros enlaces usan el navegador externo.</string>
+    <string name="settings_connection_web_browser_summary_system">Abre todos los enlaces web en tu navegador externo predeterminado.</string>
+    <string name="settings_connection_web_browser_system">Navegador externo</string>
+    <string name="settings_connection_web_browser_title">Navegador web</string>
     <string name="settings_controller_action_short_crouch_fly_down">Agacharse / Bajar</string>
     <string name="settings_controller_action_short_focus_chat">Chat local</string>
     <string name="settings_controller_action_short_interact_reticle">Interactuar</string>
@@ -904,6 +937,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Entorno: %1$s · Activo (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pausa con el ahorro de batería activo para evitar la carga de GPU de doble ojo</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Desactivado en dispositivos limitados para evitar la carga de GPU de doble ojo</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para evitar la carga de GPU de doble ojo</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Entorno: %1$s · Desactivado</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_pbr_materials_title">Materiales y terreno PBR</string>
@@ -911,6 +945,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Activo — precarga mipmaps de baja resolución (32–128px) en el frustum ampliado antes de que los objetos entren en vista%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Desactivado en dispositivos con recursos limitados para mantener las cargas de texturas dentro del presupuesto</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desactivado — las texturas solo se cargan después de que los objetos entran en la vista activa</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pausa mientras la protección térmica está activa para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_preserve_avatar_summary_off">El control deslizante y los chips de preajuste aplican juntos todos los ajustes del mundo y de avatar.</string>
@@ -919,6 +954,13 @@
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low_mid">Bajo-Medio</string>
     <string name="settings_graphics_preset_mid_high">Medio-Alto</string>
+    <string name="settings_graphics_preset_scope_all">Todo</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">El control deslizante y los chips de perfil aplican juntos todos los ajustes de mundo, prioridad de carga y avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">El control deslizante y los chips de perfil actualizan solo los ajustes de avatar, sin cambiar la calidad del mundo ni la prioridad de carga.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">El control deslizante y los chips de perfil actualizan solo la calidad del mundo y la prioridad de carga, manteniendo tus ajustes personalizados de avatar.</string>
+    <string name="settings_graphics_preset_scope_title">Alcance del perfil</string>
+    <string name="settings_graphics_preset_scope_world_only">Solo mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Las texturas permanecen limitadas a %1$dpx en este dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carga tu avatar, residentes cercanos y adjuntos antes que el escenario</string>
@@ -951,6 +993,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sol / Luna + proyectores</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Las sombras de proyectores focales están en pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Las sombras de proyectores se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Las sombras de proyectores focales están en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Límite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
@@ -964,6 +1007,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna se pausan mientras el Ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Las sombras de Sol/Luna se limitan a 1 cascada en dispositivos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Las sombras de Sol/Luna se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Las sombras de Sol/Luna se pausan mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadows_title">Sombras</string>
     <string name="settings_graphics_sky_aurora">Aurora nocturna y crepuscular</string>
@@ -985,6 +1029,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Detalle de telemetría</string>
     <string name="settings_graphics_vram_budget_label">Memoria de texturas GPU (Presupuesto VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Limita la memoria de texturas GPU decodificadas con expulsión LRU para un rendimiento móvil fluido</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Los ajustes del mundo difieren del perfil %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Los ajustes del mundo difieren del nivel %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Mantiene Linkpoint en Modo invitado sin activar la fijación de pantalla de Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Inicia la fijación de pantalla de Android al activar el Modo invitado y la libera tras desbloquear.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Fijar aplicación en pantalla en Modo invitado</string>
@@ -1012,6 +1058,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">sorteo, rifa, suscribirse</string>
     <string name="settings_keyword_alerts_preview_body">¡Hola Kalea, el evento de música en vivo empieza en la plaza en cinco minutos!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">¿Borrar tus listas de alertas de palabras clave y restaurar los ajustes predeterminados para %1$s en %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">¿Restablecer alertas de palabras clave?</string>
     <string name="settings_keyword_alerts_subtitle">Resalta menciones y omite canales silenciados</string>
     <string name="settings_keyword_alerts_title">Alertas de palabras clave</string>
     <string name="settings_keyword_alerts_watch_channels_label">Canales supervisados</string>
@@ -1216,6 +1264,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Permite comandos @ de RLVa desde tus propios objetos y desde los residentes de confianza enumerados abajo.</string>
     <string name="settings_rlva_owner_verification_title">Verificación del Propietario del Comando</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Eliminar el propietario de confianza %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">¿Restablecer las reglas de RLVa, políticas de confianza y propietarios de confianza a los valores predeterminados para %1$s en %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">¿Restablecer ajustes de RLVa?</string>
     <string name="settings_rlva_trusted_owner_empty">Todavía no se han añadido propietarios de confianza. Busca un residente o pega un UUID de avatar arriba para permitir sus objetos.</string>
     <string name="settings_rlva_trusted_owner_invalid">Selecciona un residente de la lista o introduce un UUID válido distinto de cero.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">Se eliminó a %1$s de los propietarios de confianza de RLVa</string>
@@ -1236,12 +1286,11 @@
     <string name="settings_search_keywords_chat_ai">chat ia resumen respuestas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_behavior">chat comportamiento entrada dictado escritura escribir animación indicador burbujas flotantes autorreemplazo comando pose ooc colores de texto marcas de tiempo anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat traducción traducir sin conexión paquete idioma</string>
-    <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red conectividad ancho de banda caché alarmas recordatorios bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red conectividad ancho de banda caché alarmas recordatorios bandwidth cache alarms navegador web enlaces externo</string>
     <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración</string>
     <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
     <string name="settings_search_keywords_display_accessibility">pantalla accesibilidad densidad compacto texto grande ventanas flotantes escritorio reducir movimiento tamaño fuente</string>
     <string name="settings_search_keywords_display_name">nombre visible nombre de usuario heredado avatar formato</string>
-    <string name="settings_search_keywords_firebase_account">firebase cuenta correo google iniciar sesion nube perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos calidad fotogramas distancia dibujado sombras detalle ahorro batería memoria avatar complejidad impostor preajuste térmico complexity preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interfaz superposición diseño escala relleno área segura margen</string>
     <string name="settings_search_keywords_keyword_alerts">palabras clave alertas chat resaltar mención tono aviso</string>
@@ -1363,6 +1412,9 @@
     <string name="shell_bug_report_crash_announcement">Fallo detectado de la sesión anterior: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Fallo detectado — Enviar informe de error</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Los sombreadores personalizados .mat compilan nativamente en el dispositivo en binarios OpenGL ES .filamat móvil y persisten en el caché.</string>
+    <string name="shell_bug_report_delete_confirm_action">Eliminar</string>
+    <string name="shell_bug_report_delete_confirm_message">¿Eliminar permanentemente \"%1$s\" de este dispositivo? Esta acción no se puede deshacer.</string>
+    <string name="shell_bug_report_delete_confirm_title">¿Eliminar informe de error guardado?</string>
     <string name="shell_bug_report_delete_report_cd">Eliminar informe</string>
     <string name="shell_bug_report_detail_3d_scene_report">Informe de escena 3D</string>
     <string name="shell_bug_report_detail_stack_trace">Traza de pila</string>
@@ -1523,6 +1575,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">Fijar %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Fijado</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Eliminar %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Se eliminó %1$s del pasaporte Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">Restablecer pasaporte</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Restablecer</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">¿Eliminar todos los sellos de pasaporte Hypergrid registrados para esta cuenta?</string>
@@ -1599,6 +1652,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_handoff_banner_local">Traspaso listo — al iniciar sesión se pedirá a tu otro dispositivo en esta red Wi-Fi que cierre sesión limpiamente primero.</string>
     <string name="shell_login_handoff_banner_region">Continuando traspaso a %1$s (pestaña %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
+    <string name="shell_login_hide_options">Ocultar opciones de inicio de sesión</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>
@@ -1618,6 +1672,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_mfa_required_label">Código de autenticación (obligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Espera al siguiente código de 6 dígitos en tu aplicación de autenticación e inténtalo de nuevo.</string>
     <string name="shell_login_mode_grid">Acceso a la red</string>
+    <string name="shell_login_more_options">Más opciones de inicio de sesión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
     <string name="shell_login_offline_build_studio">Estudio de construcción sin conexión</string>
     <string name="shell_login_password_not_saved_disclosure">Las contraseñas solo se envían al servicio de inicio de sesión de la red y no se guardan en este dispositivo.</string>

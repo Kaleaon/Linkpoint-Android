@@ -3199,4 +3199,49 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun regionCrossingResetReArmsFlightTransitionGraceAgainstTransientStandAnimation() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(10_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
+            )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setFlying(true)
+                assertTrue("Flight should be active prior to crossing", s.isFlying.value)
+
+                // Expire the initial setFlying() grace window before the border crossing occurs.
+                nowMs.addAndGet(FLY_TRANSITION_GRACE_MS + 5_000L)
+
+                // Simulate CrossedRegion handoff reset (clearFlight = false, clearSeatedState = false).
+                s.resetNavigationAndSitState(clearFlight = false, clearSeatedState = false)
+                assertTrue("resetNavigationAndSitState(clearFlight=false) must preserve isFlying", s.isFlying.value)
+
+                // A transient grounded STAND_ID animation arriving during destination settlement
+                // must be ignored while the re-armed crossing grace window is active.
+                val standUuid = AvatarAnimations.STAND_ID
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                delay(80)
+                assertTrue(
+                    "Flight must remain active during re-armed CrossedRegion grace window despite transient STAND_ID",
+                    s.isFlying.value,
+                )
+
+                // Once the re-armed grace window expires, an authoritative destination STAND_ID clears flight.
+                nowMs.addAndGet(FLY_TRANSITION_GRACE_MS + 100L)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s.isFlying.awaitState(what = "isFlying false after re-armed crossing grace expires") { !it }
+                assertFalse("Authoritative STAND_ID after crossing grace must clear isFlying", s.isFlying.value)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

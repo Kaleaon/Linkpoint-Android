@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPose
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.NameplateAccentKind
@@ -54,6 +55,10 @@ class SharedProjectedWorldLabelCoordinator {
     @Volatile private var lastRenderFriendsOnly: Boolean = false
 
     @Volatile private var lastFriendAvatarIds: Set<UUID> = emptySet()
+
+    @Volatile private var lastAvatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap()
+
+    @Volatile var renderMetadataStringsProvider: (() -> RenderMetadataOverlayStrings)? = null
 
     @Volatile var showWorldHoverTextLabels: Boolean = true
         set(value) {
@@ -365,6 +370,7 @@ class SharedProjectedWorldLabelCoordinator {
         lastIsolatedLocalId = null
         lastRenderFriendsOnly = false
         lastFriendAvatarIds = emptySet()
+        lastAvatarOverrides = emptyMap()
         if (_projectedWorldLabels.value.isNotEmpty()) {
             _projectedWorldLabels.value = emptyList()
         }
@@ -416,6 +422,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        renderMetadataStrings: RenderMetadataOverlayStrings? = null,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -474,6 +481,7 @@ class SharedProjectedWorldLabelCoordinator {
             isolatedLocalId = isolatedLocalId,
             avatarVisibilityFilter = avatarVisibilityFilter,
             voiceParticipants = activeVoiceParticipants,
+            renderMetadataStrings = renderMetadataStrings,
         )
     }
 
@@ -523,6 +531,7 @@ class SharedProjectedWorldLabelCoordinator {
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
         voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
+        renderMetadataStrings: RenderMetadataOverlayStrings? = null,
     ) {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
@@ -603,12 +612,14 @@ class SharedProjectedWorldLabelCoordinator {
         if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters ||
             effectiveIsolatedLocalId != lastIsolatedLocalId ||
             effectiveVisibilityFilter.renderFriendsOnly != lastRenderFriendsOnly ||
-            effectiveVisibilityFilter.friendAvatarIds != lastFriendAvatarIds
+            effectiveVisibilityFilter.friendAvatarIds != lastFriendAvatarIds ||
+            effectiveVisibilityFilter.avatarOverrides != lastAvatarOverrides
         ) {
             lastMaxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters
             lastIsolatedLocalId = effectiveIsolatedLocalId
             lastRenderFriendsOnly = effectiveVisibilityFilter.renderFriendsOnly
             lastFriendAvatarIds = effectiveVisibilityFilter.friendAvatarIds
+            lastAvatarOverrides = effectiveVisibilityFilter.avatarOverrides
             lastProjectedLabelsNanos = 0L
         }
         val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)
@@ -689,6 +700,12 @@ class SharedProjectedWorldLabelCoordinator {
                 briefRevealTimestampsMs = briefRevealSnapshot,
                 renderMetadataMask = activeRenderMetadataMask,
                 renderMetadataRangeMeters = activeRenderMetadataRange,
+                renderMetadataStrings = renderMetadataStrings
+                    ?: if (includeRenderMetadata) {
+                        renderMetadataStringsProvider?.invoke() ?: RenderMetadataOverlayStrings.DEFAULT
+                    } else {
+                        RenderMetadataOverlayStrings.DEFAULT
+                    },
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
                 isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,

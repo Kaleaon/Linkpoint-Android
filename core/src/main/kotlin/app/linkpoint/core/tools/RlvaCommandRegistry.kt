@@ -94,6 +94,8 @@ val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "setcam_fovmin",
     "setcam_fovmax",
     "setcam_unlock",
+    "setcam_avdist",
+    "setcam_textures",
     // World & environment
     "permissive",
     "setgroup",
@@ -309,6 +311,8 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "setcam_fovmin",
     "setcam_fovmax",
     "setcam_unlock",
+    "setcam_avdist",
+    "setcam_textures",
     "setsphere",
     "setsphere_distmin",
     "setsphere_distmax",

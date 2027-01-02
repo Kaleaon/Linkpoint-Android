@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlin.math.abs
 
 @StringRes
@@ -274,8 +277,14 @@ internal fun PhototoolsEnvironmentTabContent(
                         PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
                             R.string.settings_graphics_phototools_postfx_thermal_notice
 
+                        PhototoolsPostFxNoticeKey.THERMAL_PRE_THROTTLE ->
+                            R.string.phototools_offscreen_disabled_thermal_pre_throttle
+
                         PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
                             R.string.settings_graphics_phototools_postfx_constrained_notice
+
+                        PhototoolsPostFxNoticeKey.GOVERNOR_CONSERVE ->
+                            R.string.settings_graphics_phototools_postfx_governor_conserve_notice
                     },
                 ),
                 tone = StatusBadgeTone.NEUTRAL,
@@ -304,11 +313,16 @@ internal fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_god_rays_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_god_rays_summary_constrained)
+
+                OptionalPostFxSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_god_rays_summary_governor_conserve)
 
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
@@ -335,11 +349,16 @@ internal fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
+
+                OptionalPostFxSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_sky_aurora_summary_governor_conserve)
 
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
@@ -379,11 +398,16 @@ internal fun PhototoolsEnvironmentTabContent(
                 BloomStrengthSummaryKey.BATTERY_SAVER ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
 
-                BloomStrengthSummaryKey.THERMAL_THROTTLING ->
+                BloomStrengthSummaryKey.THERMAL_THROTTLING,
+                BloomStrengthSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_thermal)
 
                 BloomStrengthSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
+
+                BloomStrengthSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_bloom_strength_summary_governor_conserve)
 
                 BloomStrengthSummaryKey.NEEDS_GLOW ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_needs_glow)
@@ -432,12 +456,31 @@ internal fun PhototoolsEnvironmentTabContent(
         }
     }
 
+    PhototoolsDynamicWeatherAccordion(
+        host = host,
+        weatherSettings = weatherSettings,
+        controlCap = controlCap,
+        envLockedByRlva = envLockedByRlva,
+        expanded = "env_weather" in expandedAccordions,
+        onToggle = { onToggleAccordion("env_weather") },
+    )
+}
+
+@Composable
+private fun PhototoolsDynamicWeatherAccordion(
+    host: ViewerHost,
+    weatherSettings: WeatherSettings,
+    controlCap: GraphicsControlCapabilities,
+    envLockedByRlva: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     val weatherControlsEnabled = controlCap.auroraWeatherEnabled && !envLockedByRlva
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_aurora_dynamic_weather),
         icon = LinkpointIcons.World.Compass,
-        expanded = "env_weather" in expandedAccordions,
-        onToggle = { onToggleAccordion("env_weather") },
+        expanded = expanded,
+        onToggle = onToggle,
         hasActiveOverride = weatherSettings.preset != WeatherPreset.CLEAR,
         activeBadgeTestTag = "phototools_accordion_active_env_weather",
         headerAccessory = controlCap.auroraWeatherBadgeKey?.let { badgeKey ->
@@ -465,10 +508,14 @@ internal fun PhototoolsEnvironmentTabContent(
                 stringResource(R.string.settings_graphics_phototools_weather_thermal_notice)
 
             AuroraWeatherSummaryKey.CONSTRAINED_TIER ->
-                stringResource(
-                    R.string.settings_graphics_phototools_weather_constrained_notice,
+                pluralStringResource(
+                    R.plurals.settings_graphics_phototools_weather_constrained_notice,
+                    controlCap.auroraWeatherMaxDrops,
                     controlCap.auroraWeatherMaxDrops,
                 )
+
+            AuroraWeatherSummaryKey.GOVERNOR_CONSERVE ->
+                stringResource(R.string.settings_graphics_phototools_weather_governor_conserve_notice)
 
             AuroraWeatherSummaryKey.AVAILABLE -> null
         }
@@ -591,11 +638,15 @@ private fun PhototoolsWaterPresetSection(
                 .weight(1f)
                 .defaultMinSize(minHeight = 40.dp),
             contentPadding = PaddingValues(
-                horizontal = densityTokens.cardPadding,
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = densityTokens.cardPadding,
+                ),
                 vertical = densityTokens.compactSpacing,
             ),
             enabled = !envLockedByRlva,
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -603,7 +654,7 @@ private fun PhototoolsWaterPresetSection(
                 Text(
                     text = stringResource(waterPresetLabelRes(activeWaterPreset)),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (envLockedByRlva) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
+                    color = if (envLockedByRlva) surfaceCs.onSurfaceVariant else surfaceCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("phototools_water_active_label"),

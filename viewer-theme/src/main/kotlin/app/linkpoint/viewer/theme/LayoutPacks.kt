@@ -229,6 +229,8 @@ object LayoutPacks {
 
     val M3_EXPRESSIVE_CORNER_EXTRA_SMALL: Dp = 4.dp
     val M3_EXPRESSIVE_CORNER_EXTRA_LARGE: Dp = 28.dp
+    val LCARS_CORNER_EXTRA_SMALL: Dp = 8.dp
+    val LCARS_CORNER_SMALL: Dp = 12.dp
 
     fun shapesFor(pack: LayoutPack): Shapes = layoutPackShapesFor(pack)
 

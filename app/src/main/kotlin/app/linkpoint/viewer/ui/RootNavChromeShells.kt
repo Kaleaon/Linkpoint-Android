@@ -169,12 +169,22 @@ internal fun PolishedGlassShell(
     )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive
@@ -446,9 +456,9 @@ internal fun PolishedGlassShell(
                                 .onSizeChanged { bottomDockHeightPx = it.height }
                                 .then(
                                     if (bookDockWidthDp != null) {
-                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Start)
                                     } else {
-                                        Modifier.safeBottomBarPadding()
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Horizontal)
                                     },
                                 )
                                 .padding(start = dockOuterHorizontalMargin, end = dockOuterHorizontalMargin, bottom = 0.dp),
@@ -462,7 +472,8 @@ internal fun PolishedGlassShell(
                                 drawRim = false,
                                 tonalElevation = chromeElevation,
                                 shadowElevation = chromeElevation,
-                                applySystemBarPadding = false,
+                                applySystemBarPadding = true,
+                                applyHorizontalSystemBarPadding = false,
                                 applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,

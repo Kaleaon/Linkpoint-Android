@@ -21,6 +21,9 @@ Verifies across all files in ``.github/workflows/`` that:
    ``workflow_call``, ``push``, ``schedule``, and ``workflow_dispatch``
    workflows) requires ``github.ref == 'refs/heads/main'`` as a top-level
    ``&&`` clause in either the job ``if:`` or step ``if:`` guard.
+7. Every ``actions/cache/restore`` step targeting
+   ``~/.gradle/caches/build-cache-1`` whose ``restore-keys`` include
+   ``app-debug-`` also includes ``lib-debug-`` in ``restore-keys``.
 """
 
 from __future__ import annotations
@@ -886,6 +889,54 @@ def find_incompatible_ccache_fallback_profiles(
     return errors
 
 
+def find_missing_lib_debug_fallback_keys(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    """Flag actions/cache/restore steps targeting ~/.gradle/caches/build-cache-1
+    that list app-debug- in restore-keys without also listing lib-debug-."""
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            if not (
+                uses == "actions/cache/restore"
+                or uses.startswith("actions/cache/restore@")
+            ):
+                continue
+            with_cfg = step.get("with") or {}
+            paths = [
+                line.strip()
+                for line in str(with_cfg.get("path") or "").splitlines()
+                if line.strip()
+            ]
+            if "~/.gradle/caches/build-cache-1" not in paths:
+                continue
+            restore_keys = [
+                line.strip()
+                for line in str(with_cfg.get("restore-keys") or "").splitlines()
+                if line.strip()
+            ]
+            has_app_debug = any("app-debug-" in key for key in restore_keys)
+            has_lib_debug = any("lib-debug-" in key for key in restore_keys)
+            if has_app_debug and not has_lib_debug:
+                step_label = str(step.get("name") or step.get("id") or "<unnamed>")
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_label}'): "
+                    f"actions/cache/restore targeting ~/.gradle/caches/build-cache-1 "
+                    f"lists 'app-debug-' in restore-keys without 'lib-debug-' "
+                    f"(restore-keys={restore_keys!r})"
+                )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -897,6 +948,7 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_unpaired_no_configuration_cache(workflow_name, workflow)
         + find_unguarded_scheduled_dispatch_cache_saves(workflow_name, workflow)
         + find_incompatible_ccache_fallback_profiles(workflow_name, workflow)
+        + find_missing_lib_debug_fallback_keys(workflow_name, workflow)
     )
 
 
@@ -997,12 +1049,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                     f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
                                 )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
+                        raw_excludes = str(with_cfg.get("gradle-home-cache-excludes") or "")
+                        exclude_entries = [
+                            line.strip() for line in raw_excludes.splitlines() if line.strip()
+                        ]
                         with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
-                            self.assertEqual(
-                                with_cfg.get("gradle-home-cache-excludes"),
+                            self.assertIn(
                                 "caches/build-cache-1",
+                                exclude_entries,
                                 f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
                             )
+                            if wf_name == "reusable-verify.yml" and job_id in {
+                                "core-and-mockgrid",
+                                "android-spotless",
+                                "benchmarks",
+                            }:
+                                self.assertIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/*/transforms",
+                                )
+                                self.assertIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/transforms-*",
+                                )
+                            elif wf_name == "reusable-verify.yml" and job_id == "app-checks":
+                                self.assertNotIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/*/transforms",
+                                )
+                                self.assertNotIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/transforms-*",
+                                )
                         if with_cfg.get("cache-read-only") is not True:
                             non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
 
@@ -1011,9 +1093,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             sorted((wf, job) for wf, job, _ in non_readonly_setup_gradle),
             [
                 ("reusable-verify.yml", "app-checks"),
-                ("warm-lint-caches.yml", "warm-app-debug"),
             ],
-            "Expected reusable-verify.yml:app-checks and warm-lint-caches.yml:warm-app-debug to be the sole writable setup-gradle jobs",
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
         )
         for wf, job, writer_with in non_readonly_setup_gradle:
             with self.subTest(workflow=wf, job=job):
@@ -1022,6 +1103,34 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
                 )
                 self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
+        app_checks_steps = workflows["reusable-verify.yml"]["jobs"]["app-checks"]["steps"]
+        warmup_idx = next(
+            idx
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "warmup-verification-dependencies"
+        )
+        prune_steps = [
+            (idx, s)
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "prune-gradle-transforms-cache"
+        ]
+        self.assertEqual(
+            len(prune_steps),
+            1,
+            "reusable-verify.yml:app-checks must define a prune-gradle-transforms-cache step",
+        )
+        prune_idx, prune_step = prune_steps[0]
+        self.assertGreater(
+            prune_idx,
+            warmup_idx,
+            "reusable-verify.yml:app-checks must prune transforms after warmup-verification-dependencies",
+        )
+        prune_if = str(prune_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", prune_if)
+        self.assertIn("github.ref == 'refs/heads/main'", prune_if)
+        prune_run = str(prune_step.get("run") or "")
+        self.assertIn("tools/ci/prune_gradle_transforms_cache.py", prune_run)
 
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
@@ -1063,6 +1172,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}",
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                     "gradle-build-cache-v2-${{ runner.os }}-core-",
                 ],
@@ -1072,6 +1182,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                     "gradle-build-cache-v2-${{ runner.os }}-core-",
                 ],
             ),
@@ -1210,6 +1321,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             restore_keys,
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
@@ -1673,15 +1785,6 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_clauses)
                 self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_clauses)
 
-        reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
-        firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
-        errors.extend(
-            find_unguarded_tool_cache_writers(
-                ".github/workflows/reusable-verify.yml:firestore-rules-tests",
-                firestore_steps,
-                expected_save_count=1,
-            )
-        )
         self.assertEqual(
             errors,
             [],
@@ -2490,6 +2593,256 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertFalse(any("valid-composite-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
+
+    def test_app_compile_release_warms_release_lint_build_cache_without_pr_overhead(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        jobs = wf["jobs"]
+
+        compile_job = jobs["app-compile-release"]
+        self.assertEqual(compile_job.get("needs"), ["detect-changes"])
+        self.assertIn("github.event_name != 'pull_request'", str(compile_job.get("if") or ""))
+        compile_steps = compile_job.get("steps") or []
+
+        setup_gradle_steps = [
+            step
+            for step in compile_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1)
+        self.assertIs((setup_gradle_steps[0].get("with") or {}).get("cache-read-only"), True)
+
+        expected_release_key = (
+            "gradle-build-cache-v2-${{ runner.os }}-app-release-"
+            "${{ github.sha }}-${{ github.run_attempt }}"
+        )
+        build_save_steps = [
+            step
+            for step in compile_steps
+            if isinstance(step, dict)
+            and _is_cache_save_step(step)
+            and (step.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_save_steps), 1)
+        self.assertEqual((build_save_steps[0].get("with") or {}).get("key"), expected_release_key)
+
+        for lint_job_id in ("app-lint-release", "lib-lint-release"):
+            lint_job = jobs[lint_job_id]
+            self.assertEqual(lint_job.get("needs"), ["detect-changes", "app-compile-release"])
+            restore_steps = [
+                step
+                for step in lint_job.get("steps") or []
+                if isinstance(step, dict) and step.get("id") == "restore-build-cache"
+            ]
+            self.assertEqual(len(restore_steps), 1)
+            restore_with = restore_steps[0].get("with") or {}
+            self.assertEqual(restore_with.get("key"), expected_release_key)
+            restore_keys = [
+                line.strip()
+                for line in str(restore_with.get("restore-keys") or "").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(
+                restore_keys,
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-release-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            )
+
+    def test_synthetic_missing_lib_debug_fallback_keys_are_rejected(self) -> None:
+        synthetic_wf = {
+            "jobs": {
+                "missing-lib-debug": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-app-then-lib": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-lib-then-app": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-core-only": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": "gradle-build-cache-v2-${{ runner.os }}-core-\n",
+                            },
+                        }
+                    ]
+                },
+                "valid-different-path": {
+                    "steps": [
+                        {
+                            "name": "Restore unrelated cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.cache/other",
+                                "key": "other-app-debug-1",
+                                "restore-keys": "other-app-debug-\n",
+                            },
+                        }
+                    ]
+                },
+            }
+        }
+        errors = find_missing_lib_debug_fallback_keys("synthetic-lib-debug.yml", synthetic_wf)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("synthetic-lib-debug.yml", errors[0])
+        self.assertIn("missing-lib-debug", errors[0])
+        self.assertIn("Restore shared Gradle build cache", errors[0])
+        self.assertFalse(any("valid-app-then-lib" in e for e in errors), errors)
+        self.assertFalse(any("valid-lib-then-app" in e for e in errors), errors)
+        self.assertFalse(any("valid-core-only" in e for e in errors), errors)
+        self.assertFalse(any("valid-different-path" in e for e in errors), errors)
+
+    def test_roborazzi_record_workflow_uses_parallel_builds_and_shared_caches(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "roborazzi-record.yml"])["roborazzi-record.yml"]
+        record_job = wf["jobs"]["record"]
+        steps = record_job["steps"]
+
+        build_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and s.get("id") == "restore-build-cache"
+        ]
+        self.assertEqual(len(build_cache_steps), 1)
+        restore_keys = [
+            line.strip()
+            for line in str((build_cache_steps[0].get("with") or {}).get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        app_debug_key = "gradle-build-cache-v2-${{ runner.os }}-app-debug-"
+        lib_debug_key = "gradle-build-cache-v2-${{ runner.os }}-lib-debug-"
+        app_build_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+        self.assertIn(lib_debug_key, restore_keys)
+        self.assertLess(
+            restore_keys.index(app_debug_key),
+            restore_keys.index(lib_debug_key),
+            f"lib-debug- fallback must follow app-debug- in restore-keys: {restore_keys}",
+        )
+        self.assertLess(
+            restore_keys.index(lib_debug_key),
+            restore_keys.index(app_build_key),
+            f"lib-debug- fallback must precede app-build- in restore-keys: {restore_keys}",
+        )
+
+        config_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_steps), 1)
+        cc_with = config_cache_steps[0].get("with") or {}
+        self.assertEqual(cc_with.get("scope"), "roborazzi-record")
+        self.assertEqual(cc_with.get("key-version"), "v5")
+        task_sig_tokens = set(str(cc_with.get("task-signature") or "").split())
+        expected_sig_tokens = {
+            ":app:recordRoborazziDebug",
+            "-Plinkpoint.roborazziOnly=true",
+            "-Plinkpoint.unitTestTimeoutMinutes=35",
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "-Plinkpoint.maxConcurrentKotlinCompileModules=2",
+        }
+        self.assertTrue(
+            expected_sig_tokens.issubset(task_sig_tokens),
+            f"roborazzi-record.yml task-signature missing tokens: {sorted(expected_sig_tokens - task_sig_tokens)}",
+        )
+
+        record_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Record Roborazzi snapshots"
+        ]
+        self.assertEqual(len(record_steps), 1)
+        record_run = str(record_steps[0].get("run") or "")
+        self.assertNotIn("-Dorg.gradle.parallel=false", record_run)
+        self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", record_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", record_run)
+        self.assertNotIn("-Plinkpoint.unitTestTimeoutMinutes=45", record_run)
+        self.assertIn("snapshot_config_cache", record_run)
+        self.assertIn("save_config_cache=true", record_run)
+
+        save_config_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and "configuration cache" in str(s.get("name") or "").lower()
+        ]
+        self.assertEqual(len(save_config_steps), 1)
+        save_step = save_config_steps[0]
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", save_if)
+        self.assertIn("steps.record-roborazzi.outputs.save_config_cache == 'true'", save_if)
+        self.assertEqual(
+            (save_step.get("with") or {}).get("key"),
+            "${{ steps.restore-config-cache.outputs.cache-key }}",
+        )
 
 
 if __name__ == "__main__":

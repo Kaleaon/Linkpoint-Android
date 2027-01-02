@@ -4,11 +4,13 @@ import android.view.View
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,17 +20,25 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,8 +46,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedScreenHeaderComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -300,6 +312,13 @@ class ThemedScreenHeaderComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("titlebar_subtitle", useUnmergedTree = true).assertIsDisplayed()
     }
 
+    private fun bevelElementsForTag(tag: String): List<Bevel3DFrameElement> = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+        .assertIsDisplayed()
+        .fetchSemanticsNode()
+        .layoutInfo
+        .getModifierInfo()
+        .mapNotNull { it.modifier as? Bevel3DFrameElement }
+
     @Test
     fun winampHeadRendersRaisedBevelAndSunkenLedSubtitleWell() {
         var resolvedUseRaisedBevel = false
@@ -325,6 +344,10 @@ class ThemedScreenHeaderComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue("Winamp screen header must enable raised bevel chrome", resolvedUseRaisedBevel)
+        val headerBevels = bevelElementsForTag("winamp_header_root")
+        assertEquals("winamp_header_root must attach exactly one Bevel3DFrameElement", 1, headerBevels.size)
+        assertFalse("winamp_header_root Bevel3DFrameElement must be raised (sunken == false)", headerBevels.single().sunken)
+
         val titleNode = composeRule.onNodeWithTag("winamp_title", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -332,8 +355,10 @@ class ThemedScreenHeaderComposeRobolectricTest {
             "Winamp title must preserve TalkBack heading semantics",
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading).matches(titleNode),
         )
-        val _ = composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true)
-            .assertIsDisplayed()
+        val ledWellBevels = bevelElementsForTag("themed_screen_header_led_subtitle_well")
+        assertEquals("themed_screen_header_led_subtitle_well must attach exactly one Bevel3DFrameElement", 1, ledWellBevels.size)
+        assertTrue("themed_screen_header_led_subtitle_well Bevel3DFrameElement must be sunken (sunken == true)", ledWellBevels.single().sunken)
+
         val _ = composeRule.onNodeWithTag("winamp_subtitle", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Chat substitutions")
@@ -372,6 +397,7 @@ class ThemedScreenHeaderComposeRobolectricTest {
                 ThemedScreenHeader(
                     title = "World",
                     subtitle = "ONLINE",
+                    modifier = Modifier.testTag("winamp_header_root"),
                     titleTestTag = "winamp_shell_title",
                     subtitleTestTag = "winamp_shell_subtitle",
                     showContainerBackground = false,
@@ -382,6 +408,11 @@ class ThemedScreenHeaderComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val headerBevels = bevelElementsForTag("winamp_header_root")
+        assertTrue(
+            "winamp_header_root must attach no Bevel3DFrameElement when showHeadDecorators is false",
+            headerBevels.isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("winamp_shell_title", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("winamp_shell_subtitle", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true).assertDoesNotExist()
@@ -641,5 +672,330 @@ class ThemedScreenHeaderComposeRobolectricTest {
             "Expected tall title (${titleBounds.height}) to fit inside expanded header (${headerBounds.height}) without clipping",
             headerBounds.height >= titleBounds.height + 7.5.dp,
         )
+    }
+
+    @Test
+    fun pspXmbHeaderRendersFrostedHostDotIndicatorRoundedBackButtonAndHeadingSemantics() {
+        var backClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                ThemedScreenHeader(
+                    title = "Group Details",
+                    subtitle = "Builders Guild · 128 members",
+                    onBack = { backClicks += 1 },
+                    backContentDescription = "Back",
+                    backButtonTestTag = "psp_header_back",
+                    titleTestTag = "psp_header_title",
+                    subtitleTestTag = "psp_header_subtitle",
+                    modifier = Modifier.testTag("psp_header_root"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("themed_screen_header_frosted_host", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_frosted_specular_hairline", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_psp_back_chrome", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("psp_header_subtitle", useUnmergedTree = true).assertIsDisplayed()
+
+        val titleNode = composeRule.onNodeWithTag("psp_header_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "PSP XMB title must preserve TalkBack heading semantics",
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading).matches(titleNode),
+        )
+
+        val dotNode = composeRule.onNodeWithTag("themed_screen_header_psp_dot", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertFalse(
+            "Decorative PSP dot indicator must clear TalkBack contentDescription",
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription).matches(dotNode),
+        )
+        assertFalse(
+            "Decorative PSP dot indicator must clear TalkBack text",
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Text).matches(dotNode),
+        )
+
+        val backBounds = composeRule.onNodeWithTag("psp_header_back")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("PSP XMB back touch target width ${backBounds.width} must be >= 48.dp", backBounds.width >= 48.dp)
+        assertTrue("PSP XMB back touch target height ${backBounds.height} must be >= 48.dp", backBounds.height >= 48.dp)
+        val _ = composeRule.onNodeWithTag("psp_header_back").performClick()
+        assertEquals(1, backClicks)
+    }
+
+    @Test
+    fun pspXmbHeaderCollapsesCleanlyInCompactSingleLineMode() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                ThemedScreenHeader(
+                    title = "Group Details",
+                    subtitle = "Builders Guild · 128 members",
+                    onBack = {},
+                    backContentDescription = "Back",
+                    backButtonTestTag = "psp_compact_back",
+                    titleTestTag = "psp_compact_title",
+                    subtitleTestTag = "psp_compact_subtitle",
+                    modifier = Modifier.testTag("psp_compact_header"),
+                    collapseToSingleLine = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("psp_compact_title", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("psp_compact_subtitle", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_psp_dot", useUnmergedTree = true).assertIsDisplayed()
+        val backBounds = composeRule.onNodeWithTag("psp_compact_back")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Compact PSP XMB back width ${backBounds.width} must stay >= 48.dp", backBounds.width >= 48.dp)
+        assertTrue("Compact PSP XMB back height ${backBounds.height} must stay >= 48.dp", backBounds.height >= 48.dp)
+    }
+
+    @Test
+    fun pspXmbHeaderFallsBackToOpaqueChromeInHighContrastAndGlassOffModes() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+                highContrastOverride = true,
+            ) {
+                ThemedScreenHeader(
+                    title = "Group Details",
+                    subtitle = "High contrast",
+                    onBack = {},
+                    backContentDescription = "Back",
+                    backButtonTestTag = "psp_hc_back",
+                    titleTestTag = "psp_hc_title",
+                    dividerTestTag = "psp_hc_divider",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("themed_screen_header_frosted_host", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("themed_screen_header_frosted_specular_hairline", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("psp_hc_title", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_psp_dot", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_psp_back_chrome", useUnmergedTree = true).assertIsDisplayed()
+        val dividerBounds = composeRule.onNodeWithTag("psp_hc_divider", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast PSP XMB bottom divider height ${dividerBounds.height} must be >= 2.dp",
+            dividerBounds.height >= 1.9.dp,
+        )
+    }
+
+    @Test
+    fun pspXmbHeaderDisablesFrostedHostWhenGlassOffOrNestedInFrostedHostOrBackgroundHidden() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    ThemedScreenHeader(
+                        title = "Glass Off",
+                        titleTestTag = "psp_glass_off_title",
+                    )
+                }
+                CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
+                    ThemedScreenHeader(
+                        title = "Nested Host",
+                        titleTestTag = "psp_nested_title",
+                    )
+                }
+                ThemedScreenHeader(
+                    title = "Shell Slot",
+                    titleTestTag = "psp_shell_slot_title",
+                    showContainerBackground = false,
+                    showDivider = false,
+                    showHeadDecorators = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("themed_screen_header_frosted_host", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("psp_glass_off_title", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("psp_nested_title", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("psp_shell_slot_title", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun pspXmbToolPanelChromeStyleUsesSemiboldTitleFrostedTintAndOpaqueHighContrastFallback() {
+        val typography = Typography()
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, layout = LayoutPacks.PSP_XMB, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, layout = LayoutPacks.PSP_XMB)
+            val stdLook = LookResolver.resolve(LayoutPacks.PSP_XMB, stdCs, stdExtra, highContrast = false)
+            val stdPanel = panelChromeStyle(
+                pack = LayoutPacks.PSP_XMB,
+                accentColor = stdCs.primary,
+                colorScheme = stdCs,
+                typography = typography,
+                extra = stdExtra,
+                resolvedLook = stdLook,
+                glassEnabled = true,
+            )
+            assertEquals(PanelLeadingBadge.PSP_DOT, stdPanel.leadingBadge)
+            assertEquals(FontWeight.SemiBold, stdPanel.titleStyle.fontWeight)
+            assertEquals(LayoutPacks.PSP_XMB.headerLetterSpacing.sp, stdPanel.titleStyle.letterSpacing)
+            assertTrue(
+                "Standard PSP_XMB tool panel headerBackground must be translucent frosted specular tint (${palette.key})",
+                stdPanel.headerBackground.alpha < 1f,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, layout = LayoutPacks.PSP_XMB, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, layout = LayoutPacks.PSP_XMB)
+            val hcLook = LookResolver.resolve(LayoutPacks.PSP_XMB, hcCs, hcExtra, highContrast = true)
+            val hcPanel = panelChromeStyle(
+                pack = LayoutPacks.PSP_XMB,
+                accentColor = hcCs.primary,
+                colorScheme = hcCs,
+                typography = typography,
+                extra = hcExtra,
+                resolvedLook = hcLook,
+                glassEnabled = true,
+            )
+            assertEquals(hcCs.surfaceContainerLow, hcPanel.headerBackground)
+            val hcTitleContrast = ColorContrast.contrastRatio(hcPanel.titleColor, hcPanel.headerBackground.copy(alpha = 1f))
+            assertTrue(
+                "High-contrast PSP_XMB tool panel title contrast failed for ${palette.key}: $hcTitleContrast",
+                hcTitleContrast >= ColorContrast.textFloor(true) - 0.05,
+            )
+        }
+    }
+
+    private fun collectRoundedTactileBevels(node: SemanticsNode): List<RoundedTactileBevelElement> {
+        val out = mutableListOf<RoundedTactileBevelElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is RoundedTactileBevelElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    private fun collectSharpRetroBevels(node: SemanticsNode): List<Bevel3DFrameElement> {
+        val out = mutableListOf<Bevel3DFrameElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is Bevel3DFrameElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun skeuomorphHeaderAppliesRoundedTactileBevelWhenContainerChromeEnabled() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SKEUOMORPH) {
+                ThemedScreenHeader(
+                    title = "Group Details",
+                    subtitle = "Builders Guild",
+                    modifier = Modifier.testTag("skeuo_header_container"),
+                    titleTestTag = "skeuo_header_title",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("skeuo_header_title", useUnmergedTree = true).assertIsDisplayed()
+        val containerNode = composeRule.onNodeWithTag("skeuo_header_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val roundedBevels = collectRoundedTactileBevels(containerNode)
+        assertEquals(1, roundedBevels.size)
+        val bevel = roundedBevels.single()
+        assertEquals(0.dp, bevel.cornerRadius)
+        assertEquals(0.dp, bevel.bottomCornerRadius)
+        assertTrue("Skeuomorph header tactile bevel must be raised", bevel.raised)
+        assertFalse("Skeuomorph full-width header must not draw a competing rim", bevel.drawRim)
+        assertTrue("Skeuomorph flat-bottom header must omit bottom edge", bevel.omitBottomEdgeWhenFlat)
+        assertTrue(
+            "Skeuomorph header must not attach sharp retro Bevel3DFrameElement",
+            collectSharpRetroBevels(containerNode).isEmpty(),
+        )
+    }
+
+    @Test
+    fun skeuomorphHeaderOmitsRoundedTactileBevelWhenHiddenOrHighContrast() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SKEUOMORPH) {
+                ThemedScreenHeader(
+                    title = "Shell Slot",
+                    modifier = Modifier.testTag("skeuo_header_no_bg"),
+                    showContainerBackground = false,
+                    showDivider = false,
+                )
+                ThemedScreenHeader(
+                    title = "No Decorators",
+                    modifier = Modifier.testTag("skeuo_header_no_decorators"),
+                    showHeadDecorators = false,
+                )
+            }
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SKEUOMORPH,
+                highContrastOverride = true,
+            ) {
+                ThemedScreenHeader(
+                    title = "High Contrast",
+                    modifier = Modifier.testTag("skeuo_header_hc"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("skeuo_header_no_bg", "skeuo_header_no_decorators", "skeuo_header_hc")) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected zero RoundedTactileBevelElements on $tag",
+                collectRoundedTactileBevels(node).isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun sharpRetroHeadersPreserveRetroBevelWithoutRoundedTactileBevel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                ThemedScreenHeader(
+                    title = "Win95 Header",
+                    modifier = Modifier.testTag("win95_header_container"),
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WINAMP) {
+                ThemedScreenHeader(
+                    title = "Winamp Header",
+                    modifier = Modifier.testTag("winamp_header_container"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("win95_header_container", "winamp_header_container")) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected sharp retro Bevel3DFrameElement on $tag",
+                collectSharpRetroBevels(node).isNotEmpty(),
+            )
+            assertTrue(
+                "Expected zero RoundedTactileBevelElements on $tag",
+                collectRoundedTactileBevels(node).isEmpty(),
+            )
+        }
     }
 }

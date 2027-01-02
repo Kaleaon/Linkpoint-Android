@@ -127,7 +127,6 @@
       "replacementStyle": "LinkpointFocusableButtonStyle"
     },
     "android": {
-      "allowlistsFile": "tools/ci/ui_ratcheted_token_allowlists.json",
       "exemptionManifestFile": "tools/ci/ui_token_exemption_manifest.json",
       "downwardOnly": true
     }

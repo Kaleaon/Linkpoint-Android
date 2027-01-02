@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -55,7 +56,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -97,14 +97,13 @@ fun ParcelObjectsSection(
     val look = LocalLinkpointLook.current
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedAdaptiveKeyValueRow(
@@ -283,7 +282,6 @@ fun ParcelObjectsSection(
             modifier =
             Modifier
                 .weight(1f)
-                .worldTextInputFocus(host.worldInput)
                 .linkpointFieldError(autoReturnError)
                 .testTag("parcel_auto_return_input"),
         )

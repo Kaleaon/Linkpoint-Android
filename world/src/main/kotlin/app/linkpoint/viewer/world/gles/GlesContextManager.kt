@@ -270,6 +270,7 @@ internal object GlesTextureCompressionPolicy {
     const val GL_COMPRESSED_SRGB8_ETC2: Int = 0x9275
     const val GL_COMPRESSED_RGBA8_ETC2_EAC: Int = 0x9278
     const val GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC: Int = 0x9279
+    const val GL_COMPRESSED_RG11_EAC: Int = 0x9272
 
     fun selectCompressionProfile(
         glMajorVersion: Int,
@@ -277,6 +278,7 @@ internal object GlesTextureCompressionPolicy {
         compressedFormats: IntArray,
     ): TextureCompressionProfile {
         val isEs3 = glMajorVersion >= 3
+        val normalMapFormat = if (isEs3) TexturePixelFormat.EAC_RG11 else TexturePixelFormat.RG8
         val hasAstcExt = extensions
             ?.split(' ', '\t', '\n', '\r')
             ?.any { it == EXT_ASTC_LDR } == true
@@ -311,6 +313,7 @@ internal object GlesTextureCompressionPolicy {
                 worldDiffuseAlphaFormat = worldDiffuse,
                 pressureDiffuseOpaqueFormat = pressureDiffuse,
                 pressureDiffuseAlphaFormat = pressureDiffuse,
+                normalMapFormat = normalMapFormat,
             )
         }
         val hasEtc2Rgb = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGB8_ETC2 }
@@ -321,7 +324,11 @@ internal object GlesTextureCompressionPolicy {
             else -> TexturePixelFormat.RGBA8
         }
         val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
-        return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+        return TextureCompressionProfile(
+            opaqueFormat = opaque,
+            alphaFormat = alpha,
+            normalMapFormat = normalMapFormat,
+        )
     }
 
     /**
@@ -356,11 +363,13 @@ internal object GlesTextureCompressionPolicy {
      * from the context's [compressionProfile] and block-compressor availability.
      *
      * Priority order matches Filament (`selectTerrainPbrArrayFormatProfile`) while preserving
-     * 1.0 B/px 4-channel RGBA across all four arrays so `uMrArray` retains `.a` occlusion and
-     * normal maps avoid low-bit-rate block artifacts (never selects `ETC2_RGB8`):
+     * 1.0 B/px 4-channel RGBA for `uDetailArray`/`uEmissiveArray`/`uMrArray` (retaining `.a`
+     * occlusion, never selecting `ETC2_RGB8`) and 1.0 B/px 2-channel `EAC_RG11`
+     * (`GL_COMPRESSED_RG11_EAC`, core in ES 3.0) for `uNormalArray`:
      * 1. `ASTC_4X4` (`GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR` / `GL_COMPRESSED_RGBA_ASTC_4x4_KHR`)
      * 2. `ETC2_EAC_RGBA8` (`GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC` / `GL_COMPRESSED_RGBA8_ETC2_EAC`)
-     * 3. Uncompressed `RGBA8` (`GL_SRGB8_ALPHA8` / `GL_RGBA8`) fallback.
+     * 3. `EAC_RG11` (`GL_COMPRESSED_RG11_EAC`) for tangent-space normal arrays on ES 3.0
+     * 4. Uncompressed `RGBA8` (`GL_SRGB8_ALPHA8` / `GL_RGBA8`) fallback.
      */
     fun selectTerrainPbrArrayFormatProfile(
         isEs3: Boolean,
@@ -413,7 +422,7 @@ internal object GlesTextureCompressionPolicy {
             hasEtc2Rgba -> TexturePixelFormat.ETC2_EAC_RGBA8
             else -> TexturePixelFormat.RGBA8
         }
-        val normalFormat = TexturePixelFormat.RGBA8
+        val normalFormat = TexturePixelFormat.EAC_RG11
         return TerrainPbrArrayFormatProfile(
             srgbFormat = srgbFormat,
             srgbHardwareDecode = srgbHardwareDecode,
@@ -445,6 +454,9 @@ internal object GlesTextureCompressionPolicy {
             TexturePixelFormat.ETC2_EAC_RGBA8 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC else GL_COMPRESSED_RGBA8_ETC2_EAC
 
+            TexturePixelFormat.EAC_RG11 ->
+                if (isEs3) GL_COMPRESSED_RG11_EAC else null
+
             TexturePixelFormat.RGBA8, TexturePixelFormat.RG8 -> null
         }
     }
@@ -467,6 +479,7 @@ internal object GlesTextureCompressionPolicy {
             TexturePixelFormat.ASTC_8X8,
             TexturePixelFormat.ETC2_RGB8,
             TexturePixelFormat.ETC2_EAC_RGBA8,
+            TexturePixelFormat.EAC_RG11,
             -> glCompressedInternalFormat(format, colorSpace, isEs3, isSrgbSupported)
 
             TexturePixelFormat.RGBA8 -> when {
@@ -619,7 +632,9 @@ data class GlesCompressedSrgbCaps(
         TexturePixelFormat.RGBA8,
         -> true
 
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8,
+        TexturePixelFormat.EAC_RG11,
+        -> false
     }
 
     companion object {

@@ -1876,4 +1876,87 @@ class PrefsCustomGridTest {
         assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(AEADBadTagException("tag"), isKeyInitialization = false))
         assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(KeyStoreException("hw"), isKeyInitialization = true))
     }
+
+    @Test
+    fun removeAliasCustomGridClearsExclusiveAccountPrefsAndPreservesSharedCanonicalScope() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val aliasGrid = Grid(
+            key = "custom-agni-alias",
+            label = "Second Life Alias",
+            loginUrl = Grid.AGNI.loginUrl,
+        )
+        val _ = prefs.addCustomGrid(aliasGrid)
+
+        // Exclusive alias account (no surviving Agni account with the same resident name).
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = aliasGrid.key,
+                gridLabel = aliasGrid.label,
+                residentName = "AliasOnly Resident",
+            ),
+        )
+        // Shared canonical account (exists on both aliasGrid and Grid.AGNI).
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = aliasGrid.key,
+                gridLabel = aliasGrid.label,
+                residentName = "Shared Resident",
+            ),
+        )
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = Grid.AGNI.key,
+                gridLabel = Grid.AGNI.label,
+                residentName = "Shared Resident",
+            ),
+        )
+
+        val exclusiveScope = prefs.canonicalAccountScope(aliasGrid.key, "AliasOnly Resident")
+        val sharedScope = prefs.canonicalAccountScope(aliasGrid.key, "Shared Resident")
+        assertEquals(
+            prefs.canonicalAccountScope(Grid.AGNI.key, "Shared Resident"),
+            sharedScope,
+        )
+
+        val recentEntry = listOf(
+            RecentPerson(
+                id = UUID.fromString("00000000-0000-0000-0000-000000000101"),
+                name = "Nearby Friend",
+                lastSeenAtMs = 1_700_000_000_000L,
+                source = RecentInteractionSource.IM,
+            ),
+        )
+        prefs.saveRecentPeople(exclusiveScope, recentEntry)
+        prefs.saveRecentPeople(sharedScope, recentEntry)
+        val vipId = UUID.fromString("00000000-0000-0000-0000-000000000202")
+        prefs.saveVipFriendIds(exclusiveScope, setOf(vipId))
+        prefs.saveVipFriendIds(sharedScope, setOf(vipId))
+
+        val _ = prefs.removeCustomGrid(aliasGrid.key)
+
+        assertTrue(
+            "Exclusive alias recent_people_v1_ pref must be cleared on alias grid deletion",
+            prefs.loadRecentPeople(exclusiveScope).isEmpty(),
+        )
+        assertTrue(
+            "Exclusive alias VIP friends pref must be cleared on alias grid deletion",
+            prefs.loadVipFriendIds(exclusiveScope).isEmpty(),
+        )
+        assertEquals(
+            "Surviving shared canonical account recent_people_v1_ pref must be preserved",
+            recentEntry,
+            prefs.loadRecentPeople(sharedScope),
+        )
+        assertEquals(
+            "Surviving shared canonical account VIP friends pref must be preserved",
+            setOf(vipId),
+            prefs.loadVipFriendIds(sharedScope),
+        )
+        assertEquals(
+            listOf(SavedAccountProfile.normalizedIdentity(Grid.AGNI.key, "Shared Resident")),
+            prefs.loadSavedAccounts().map { it.normalizedIdentity() },
+        )
+    }
 }

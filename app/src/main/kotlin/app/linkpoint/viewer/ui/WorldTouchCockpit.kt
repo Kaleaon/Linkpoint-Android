@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,17 +65,18 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -92,7 +101,9 @@ import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberChromeArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyBracketStrokeWidth
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -137,6 +148,7 @@ data class TouchCockpitDriveState(
     val vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
     val vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
     val regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    val movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -206,6 +218,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -214,7 +227,7 @@ fun WorldTouchCockpit(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val effectiveHighContrast = rememberEffectiveHighContrast(look)
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -226,10 +239,11 @@ fun WorldTouchCockpit(
         null
     }
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -331,41 +345,97 @@ fun WorldTouchCockpit(
         shadowElevation = 0.dp,
     ) {
         val surfaceCs = MaterialTheme.colorScheme
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val posture = LocalWindowPosture.current
+        val layoutDirection = LocalLayoutDirection.current
+        var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+        var containerWidthPx by remember { mutableFloatStateOf(0f) }
+        var containerHeightPx by remember { mutableFloatStateOf(0f) }
+
+        val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
+        val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
+        val showContextualBanner = showExitMouselook || showReleaseKeys
+        val headerDivider: @Composable () -> Unit = {
+            if (isArtDeco) {
+                ArtDecoRuleHeaderDivider(
+                    fallbackAccent = surfaceCs.primary,
+                    showSteppedTicks = true,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
+                )
+            } else {
+                ThemedHorizontalDivider(color = dividerColor)
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val nextOrigin = coords.positionInWindow()
+                    val nextWidth = coords.size.width.toFloat()
+                    val nextHeight = coords.size.height.toFloat()
+                    if (nextOrigin != containerOriginInWindow) containerOriginInWindow = nextOrigin
+                    if (nextWidth != containerWidthPx) containerWidthPx = nextWidth
+                    if (nextHeight != containerHeightPx) containerHeightPx = nextHeight
+                },
+        ) {
             val isCompactHeight = maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-            Column(modifier = Modifier.fillMaxSize()) {
+            val effectiveContainerWidthPx = if (containerWidthPx > 0f) containerWidthPx else constraints.maxWidth.toFloat()
+            val effectiveContainerHeightPx = if (containerHeightPx > 0f) containerHeightPx else constraints.maxHeight.toFloat()
+
+            val useRootTwoPaneScaffold =
+                (posture.isTabletop || posture.isBook) && activeTab != TouchCockpitTab.TRACKPAD
+            val bookTrackpadGeometry = if (posture.isBook && activeTab == TouchCockpitTab.TRACKPAD) {
+                posture.hingeBoundsPx?.let { bounds ->
+                    with(density) {
+                        computeHingeSplitGeometry(
+                            containerOriginPx = containerOriginInWindow.x,
+                            containerSizePx = effectiveContainerWidthPx,
+                            hingeStartPx = bounds.left.toFloat(),
+                            hingeEndPx = bounds.right.toFloat(),
+                            minHingeGapPx = resolveMinHingeGapDp(posture).dp.toPx(),
+                            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+                        )
+                    }
+                }?.resolveForLayoutDirection(layoutDirection)
+            } else {
+                null
+            }
+            val cockpitLayoutTransitionKey = Triple(
+                posture.kind,
+                useRootTwoPaneScaffold,
+                bookTrackpadGeometry != null,
+            )
+            val headerSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
                 TouchCockpitHeader(
                     presentationState = presentationState,
                     activeTab = activeTab,
                     onToggleShowWornHuds = onToggleShowWornHuds,
                     onExitTheaterMode = onExitTheaterMode,
-                    compactHeight = isCompactHeight,
-                    modifier = Modifier
+                    compactHeight = compact,
+                    modifier = focusModifier
                         .onSizeChanged { size ->
                             headerHeightDp = with(density) { size.height.toDp() }
                         }
                         .testTag("world_touch_cockpit_header"),
                 )
-                if (isArtDeco) {
-                    ArtDecoRuleHeaderDivider(
-                        fallbackAccent = surfaceCs.primary,
-                        showSteppedTicks = true,
-                        surfaceBackground = look.viewportOverlaySurface,
-                        modifier = Modifier.testTag("world_touch_cockpit_art_deco_header_divider"),
-                    )
-                } else {
-                    ThemedHorizontalDivider(color = dividerColor)
-                }
+            }
+            val tabStripSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
                 TouchCockpitTabStrip(
                     selectedTab = activeTab,
                     onSelectTab = selectTab,
-                    compactHeight = isCompactHeight,
+                    compactHeight = compact,
+                    modifier = focusModifier,
                 )
-                ThemedHorizontalDivider(color = dividerColor)
-                val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
-                val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
-                val showContextualBanner = showExitMouselook || showReleaseKeys
-                val bannersSlot = rememberMovableSlot<Boolean> { compact ->
+            }
+            val bannersSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                Column(modifier = focusModifier.fillMaxWidth()) {
                     if (compact) {
                         if (driveState.isSeated || showContextualBanner) {
                             TouchCockpitCompactBannersRow(
@@ -379,6 +449,7 @@ fun WorldTouchCockpit(
                                 showReleaseKeys = showReleaseKeys,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
@@ -400,70 +471,152 @@ fun WorldTouchCockpit(
                                 isConnected = driveState.isConnected,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
                     }
                 }
-                bannersSlot(isCompactHeight)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("world_touch_cockpit_content"),
-                ) {
-                    when (activeTab) {
-                        TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
-                            cameraRig = cameraRig,
-                            bodyYawRadiansProvider = bodyYawRadiansProvider,
-                            showWornHuds = presentationState.showWornHudsOnExternalDisplay,
-                            worldKeyboardFocusActive = worldKeyboardFocusActive,
-                            driveState = driveState,
-                            driveCallbacks = driveCallbacks,
-                            driveInteractions = resolvedInteractions,
-                            compactHeight = isCompactHeight,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+            }
+            val contentSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                when (activeTab) {
+                    TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = bodyYawRadiansProvider,
+                        showWornHuds = presentationState.showWornHudsOnExternalDisplay,
+                        worldKeyboardFocusActive = worldKeyboardFocusActive,
+                        driveState = driveState,
+                        driveCallbacks = driveCallbacks,
+                        driveInteractions = resolvedInteractions,
+                        compactHeight = compact,
+                        modifier = focusModifier.fillMaxSize(),
+                    )
 
-                        TouchCockpitTab.CHAT -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("world_touch_cockpit_chat_pane"),
-                        ) {
-                            CompositionLocalProvider(LocalShellSubscreenHeaderController provides null) {
-                                chatContent()
+                    TouchCockpitTab.CHAT -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_chat_pane"),
+                    ) {
+                        CompositionLocalProvider(LocalShellSubscreenHeaderController provides null) {
+                            chatContent()
+                        }
+                    }
+
+                    TouchCockpitTab.RADAR -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_radar_pane"),
+                    ) {
+                        radarContent()
+                    }
+
+                    TouchCockpitTab.INVENTORY -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_inventory_pane"),
+                    ) {
+                        inventoryContent()
+                    }
+
+                    TouchCockpitTab.PHOTOTOOLS -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                            )
+                            .testTag("world_touch_cockpit_phototools_pane"),
+                    ) {
+                        phototoolsContent()
+                    }
+                }
+            }
+
+            val useCompactChrome = isCompactHeight || (posture.isTabletop && activeTab == TouchCockpitTab.TRACKPAD)
+            val renderFlatColumn: @Composable () -> Unit = {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    headerSlot(useCompactChrome)
+                    headerDivider()
+                    tabStripSlot(useCompactChrome)
+                    ThemedHorizontalDivider(color = dividerColor)
+                    bannersSlot(useCompactChrome)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("world_touch_cockpit_content"),
+                    ) {
+                        contentSlot(isCompactHeight)
+                    }
+                }
+            }
+            when {
+                useRootTwoPaneScaffold -> {
+                    val splitMode = if (posture.isTabletop) {
+                        SplitCockpitMode.TABLETOP
+                    } else {
+                        SplitCockpitMode.BOOK
+                    }
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = containerOriginInWindow,
+                        containerWidthPx = effectiveContainerWidthPx,
+                        containerHeightPx = effectiveContainerHeightPx,
+                        fallbackToSinglePaneInTabletopWithoutHinge = true,
+                        fallbackToSinglePaneInBookWithoutHinge = true,
+                        horizontalHingeDividerColor = dividerColor,
+                        verticalHingeDividerColor = dividerColor,
+                        primaryContent = { paneModifier ->
+                            Column(
+                                modifier = paneModifier.verticalScroll(rememberScrollState()),
+                            ) {
+                                headerSlot(isCompactHeight)
+                                headerDivider()
+                                tabStripSlot(isCompactHeight)
+                                ThemedHorizontalDivider(color = dividerColor)
+                                bannersSlot(isCompactHeight)
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(
+                                modifier = paneModifier.testTag("world_touch_cockpit_content"),
+                            ) {
+                                contentSlot(isCompactHeight)
+                            }
+                        },
+                    )
+                }
+
+                bookTrackpadGeometry != null -> {
+                    val leadingWidthDp = with(density) { bookTrackpadGeometry.startSizePx.toDp() }
+                    val hingeGapDp = with(density) { bookTrackpadGeometry.hingeGapPx.toDp() }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.width(leadingWidthDp)) {
+                                headerSlot(isCompactHeight)
+                            }
+                            Spacer(modifier = Modifier.width(hingeGapDp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                tabStripSlot(isCompactHeight)
+                                bannersSlot(isCompactHeight)
                             }
                         }
-
-                        TouchCockpitTab.RADAR -> Box(
+                        headerDivider()
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("world_touch_cockpit_radar_pane"),
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("world_touch_cockpit_content"),
                         ) {
-                            radarContent()
-                        }
-
-                        TouchCockpitTab.INVENTORY -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("world_touch_cockpit_inventory_pane"),
-                        ) {
-                            inventoryContent()
-                        }
-
-                        TouchCockpitTab.PHOTOTOOLS -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                    vertical = LocalLinkpointDensity.current.compactSpacing,
-                                )
-                                .testTag("world_touch_cockpit_phototools_pane"),
-                        ) {
-                            phototoolsContent()
+                            contentSlot(isCompactHeight)
                         }
                     }
                 }
+
+                else -> renderFlatColumn()
             }
         }
     }
@@ -482,6 +635,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     WorldTouchCockpit(
         presentationState = presentationState,
@@ -500,6 +654,7 @@ fun WorldTouchCockpit(
         driveState = driveState,
         driveCallbacks = driveCallbacks,
         driveInteractions = driveInteractions,
+        hudScale = hudScale,
         modifier = modifier,
     )
 }
@@ -516,8 +671,11 @@ private fun TouchCockpitCompactBannersRow(
     showReleaseKeys: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val performHaptic = rememberHapticPerformer()
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
@@ -619,9 +777,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = !isMouselookForced,
                             contentDescription = exitMouselookCd,
                             stateDescription = exitMouselookState,
+                            scale = clampedScale,
                             onClick = onToggleMouselook,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_exit_mouselook_button"),
                         )
                     }
@@ -634,9 +793,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = isConnected,
                             contentDescription = releaseKeysCd,
                             stateDescription = releaseKeysState,
+                            scale = clampedScale,
                             onClick = onReleaseScriptControls,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_release_keys_chip"),
                         )
                     }
@@ -735,9 +895,12 @@ private fun TouchCockpitContextualActionsBanner(
     isConnected: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
     val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
     val exitMouselookState = stringResource(
@@ -778,9 +941,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = !isMouselookForced,
                 contentDescription = exitMouselookCd,
                 stateDescription = exitMouselookState,
+                scale = clampedScale,
                 onClick = onToggleMouselook,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_exit_mouselook_button"),
             )
         }
@@ -793,9 +957,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = isConnected,
                 contentDescription = releaseKeysCd,
                 stateDescription = releaseKeysState,
+                scale = clampedScale,
                 onClick = onReleaseScriptControls,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_release_keys_chip"),
             )
         }
@@ -860,15 +1025,22 @@ private fun TouchCockpitHeader(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val pipBoyEffectiveHighContrast = rememberEffectiveHighContrast(look)
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = pipBoyEffectiveHighContrast,
         )
     } else {
         null
     }
+    val pipBoyBracketStrokeWidth = rememberPipBoyBracketStrokeWidth(
+        baseWidth = 1.5.dp,
+        look = look,
+        highContrast = pipBoyEffectiveHighContrast,
+    )
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(
             colorScheme = cs,
@@ -908,7 +1080,7 @@ private fun TouchCockpitHeader(
                         enabled = true,
                         color = pipBoyAccent,
                         armLength = 8.dp,
-                        strokeWidth = 1.5.dp,
+                        strokeWidth = pipBoyBracketStrokeWidth,
                     )
 
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
@@ -972,18 +1144,21 @@ private fun TouchCockpitHeader(
                 )
             }
             val hudToggleInteractionSource = remember { MutableInteractionSource() }
-            val hudToggleSlot = rememberMovableSlot<Boolean> { isCompactTile ->
+            val hudToggleSlot = rememberMovableSlot<Boolean>(
+                transitionKey = compactHeight,
+            ) { isCompactTile, focusModifier ->
+                val hudToggleShape = if (isCompactTile) look.chipShape else look.tileShape
                 ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                     role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
+                    shape = hudToggleShape,
                     containerColor = contentCs.surfaceContainerHigh,
-                    modifier = Modifier
+                    modifier = focusModifier
                         .then(if (isCompactTile) Modifier else Modifier.fillMaxWidth())
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(look.chipShape)
+                        .clip(hudToggleShape)
                         .themedInteractiveState(
                             interactionSource = hudToggleInteractionSource,
-                            shape = look.chipShape,
+                            shape = hudToggleShape,
                         )
                         .audioToggleable(
                             value = presentationState.showWornHudsOnExternalDisplay,
@@ -1021,7 +1196,10 @@ private fun TouchCockpitHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
                                     vertical = LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1176,6 +1354,7 @@ private fun TouchCockpitHeader(
 private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
+    modifier: Modifier = Modifier,
     compactHeight: Boolean = false,
 ) {
     val density = LocalLinkpointDensity.current
@@ -1192,7 +1371,7 @@ private fun TouchCockpitTabStrip(
         onSelect = onSelectTab,
         compact = true,
         scrollable = true,
-        modifier = Modifier.padding(
+        modifier = modifier.padding(
             horizontal = if (compactHeight) density.compactSpacing else density.textButtonHorizontalPadding,
             vertical = if (compactHeight) 0.dp else density.compactSpacing,
         ),

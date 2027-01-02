@@ -781,7 +781,7 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
                     isCopy = true,
-                    detail = e.message?.takeIf { it.isNotBlank() },
+                    detail = null,
                 ),
                 retryable = true,
             )
@@ -1018,7 +1018,7 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
                     retryable = false,
                     persisted = true,
                 )
-                newWorn
+                throw IllegalStateException(commitOutcome.reason)
             }
 
             is CopyWearableCommitOutcome.Equipped -> {

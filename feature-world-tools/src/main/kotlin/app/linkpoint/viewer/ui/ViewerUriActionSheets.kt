@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -351,7 +352,13 @@ fun UriObjectImInfoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -401,7 +408,13 @@ fun UriObjectImInfoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {

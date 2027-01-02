@@ -580,6 +580,10 @@ open class ViewerService : Service() {
         val _ = runCatching { nm?.cancel(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL) }
     }
 
+    open fun requestStopSelf() {
+        stopSelf()
+    }
+
     open fun requestStopSelf(startId: Int) {
         stopSelf(startId)
     }
@@ -648,7 +652,7 @@ open class ViewerService : Service() {
     fun applyMediaOnlyForegroundNotification(notification: Notification): Boolean = applyMediaOnlyForegroundNotificationImpl(notification)
 
     open fun invokeMediaPlayPause() {
-        resolveHost()?.parcelAudio?.togglePlayPause()
+        resolveHost()?.handleNotificationMediaPlayPause()
     }
 
     open fun invokeMediaStop() {
@@ -845,7 +849,7 @@ open class ViewerService : Service() {
     }
 
     internal fun stopColdOrRunningService(
-        startId: Int,
+        startId: Int?,
         ensureForegroundIfCold: Boolean = true,
     ) {
         stopColdOrRunningServiceImpl(
@@ -861,6 +865,7 @@ open class ViewerService : Service() {
         nowPlaying: String?,
         foregroundEligible: Boolean,
         allowBackgroundMicrophonePromotion: Boolean = false,
+        allowBackgroundMediaPromotion: Boolean = false,
         clearIncomingCallRinging: Boolean = false,
         masterMuted: Boolean? = null,
         voiceConnecting: Boolean = false,
@@ -876,6 +881,7 @@ open class ViewerService : Service() {
             nowPlaying = nowPlaying,
             foregroundEligible = foregroundEligible,
             allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+            allowBackgroundMediaPromotion = allowBackgroundMediaPromotion,
             clearIncomingCallRinging = clearIncomingCallRinging,
             masterMuted = masterMuted,
             voiceConnecting = voiceConnecting,
@@ -960,6 +966,9 @@ open class ViewerService : Service() {
 
         @SuppressLint("InlinedApi")
         internal const val FGS_TYPE_MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+        @SuppressLint("InlinedApi")
+        internal const val FGS_TYPE_MEDIA_PLAYBACK = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 
         @Volatile
         var isRunning: Boolean = false
@@ -1058,6 +1067,27 @@ open class ViewerService : Service() {
             desiredFgsType: Int,
             baseFgsType: Int,
         ): Int? = computeBackgroundTelecomMicrophonePromotionTypeImpl(
+            sdkInt = sdkInt,
+            currentFgsType = currentFgsType,
+            desiredFgsType = desiredFgsType,
+            baseFgsType = baseFgsType,
+        )
+
+        /**
+         * Returns the target foreground service type mask for a background notification-triggered
+         * media Play/Pause promotion. Preserves already-active types that remain desired and drops
+         * any no-longer-desired types, while allowing only
+         * [ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK] to be newly added when present in
+         * [desiredFgsType]. Never adds [ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE] without
+         * foreground eligibility or Telecom exemption.
+         */
+        @SuppressLint("InlinedApi")
+        fun computeBackgroundNotificationMediaPromotionType(
+            sdkInt: Int,
+            currentFgsType: Int,
+            desiredFgsType: Int,
+            baseFgsType: Int,
+        ): Int? = computeBackgroundNotificationMediaPromotionTypeImpl(
             sdkInt = sdkInt,
             currentFgsType = currentFgsType,
             desiredFgsType = desiredFgsType,
@@ -1415,6 +1445,7 @@ open class ViewerService : Service() {
             nowPlaying: String?,
             foregroundEligible: Boolean,
             allowBackgroundMicrophonePromotion: Boolean = false,
+            allowBackgroundMediaPromotion: Boolean = false,
             clearIncomingCallRinging: Boolean = false,
             masterMuted: Boolean? = null,
             voiceConnecting: Boolean = false,
@@ -1430,6 +1461,7 @@ open class ViewerService : Service() {
             nowPlaying = nowPlaying,
             foregroundEligible = foregroundEligible,
             allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+            allowBackgroundMediaPromotion = allowBackgroundMediaPromotion,
             clearIncomingCallRinging = clearIncomingCallRinging,
             masterMuted = masterMuted,
             voiceConnecting = voiceConnecting,

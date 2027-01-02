@@ -371,6 +371,7 @@ class PlanetRendererLifecycleTest {
             glow = 0f,
         )
 
+        val boundFloat2s = mutableMapOf<String, Pair<Float, Float>>()
         PlanetMaterials.applyFaceLitParameters(
             app = sampleAppearance,
             pbr = LitMaterial.LEGACY_PRIM_PBR,
@@ -380,6 +381,7 @@ class PlanetRendererLifecycleTest {
             shadowParamCaps = ProjectorShadowBindingLogic.ShadowParamCaps.resolve { name -> name in declaredParamNames },
             localBoxProbeParamCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { name -> name in declaredParamNames },
             setFloat = { name, value -> boundFloats[name] = value },
+            setFloat2 = { name, x, y -> boundFloat2s[name] = x to y },
             setFloat3 = { _, _, _, _ -> },
             setFloat4 = { _, _, _, _, _ -> },
             setMat4 = { _, _ -> },
@@ -401,6 +403,13 @@ class PlanetRendererLifecycleTest {
         )
         assertEquals("whiteCubemap", boundCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
         assertEquals(0f, boundFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-6f)
+        assertEquals(1f to 0f, boundFloat2s["uRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrNormalRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrMrRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrOcclusionRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrEmissiveRotation"])
+        assertEquals(1f to 0f, boundFloat2s["uKhrSpecularRotation"])
 
         // Stripped shader variant without local box probe parameters skips probe bindings safely.
         val strippedCubemaps = mutableMapOf<String, String>()
@@ -414,6 +423,7 @@ class PlanetRendererLifecycleTest {
             shadowParamCaps = ProjectorShadowBindingLogic.ShadowParamCaps.resolve { false },
             localBoxProbeParamCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { false },
             setFloat = { name, value -> strippedFloats[name] = value },
+            setFloat2 = { _, _, _ -> },
             setFloat3 = { _, _, _, _ -> },
             setFloat4 = { _, _, _, _, _ -> },
             setMat4 = { _, _ -> },

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,9 +30,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -47,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.PresenceMarkerKind
 import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -54,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -373,8 +378,7 @@ fun DisplayAccessibilityDyslexiaSection(
         onCheckedChange = onToggle,
         modifier = Modifier.testTag("settings_dyslexia_reading_mode_toggle"),
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -383,8 +387,7 @@ fun DisplayAccessibilityDyslexiaSection(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Text(
@@ -463,6 +466,7 @@ fun SettingsChatBehaviorPanel(
     onToggleExpanded: () -> Unit,
     collapseToggleTestTag: String,
     buttonShape: Shape,
+    onOpenSoundUiSounds: () -> Unit = {},
 ) {
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
@@ -504,7 +508,10 @@ fun SettingsChatBehaviorPanel(
             onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
             modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
         )
-        SettingsChatTypingSection(host = host)
+        SettingsChatTypingSection(
+            host = host,
+            onOpenSoundUiSounds = onOpenSoundUiSounds,
+        )
         SettingsChatCommandAndAutoReplaceSection(
             host = host,
             buttonShape = buttonShape,
@@ -615,10 +622,17 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
 }
 
 @Composable
-fun SettingsChatTypingSection(host: ViewerHost) {
+fun SettingsChatTypingSection(
+    host: ViewerHost,
+    onOpenSoundUiSounds: () -> Unit = {},
+) {
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
     val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val chatTypingSoundOn = audioSettings.chatTypingSoundOn
+    val hasCustomTypingSound = audioSettings.customSoundUuidFor(UiSoundEffect.CHAT_TYPING) != null
+    val density = LocalLinkpointDensity.current
 
     ThemedSwitchRow(
         title = stringResource(FeatureSettingsR.string.settings_chat_play_typing_animation_title),
@@ -661,6 +675,80 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         checked = sendImTypingIndicators,
         onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
         modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(FeatureSettingsR.string.settings_chat_typing_sound_title),
+        summary =
+        stringResource(
+            if (chatTypingSoundOn) {
+                FeatureSettingsR.string.settings_chat_typing_sound_summary_on
+            } else {
+                FeatureSettingsR.string.settings_chat_typing_sound_summary_off
+            },
+        ),
+        checked = chatTypingSoundOn,
+        onCheckedChange = { enabled -> host.setChatTypingSound(enabled) },
+        modifier = Modifier.testTag("settings_chat_typing_sound_toggle"),
+    )
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    AdaptiveContentActionRow(
+        content = {
+            Icon(
+                imageVector = LinkpointIcons.Media.VolumeOn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(density.itemSpacing))
+            Text(
+                text = stringResource(
+                    if (hasCustomTypingSound) {
+                        FeatureSettingsR.string.settings_chat_typing_sound_status_custom
+                    } else {
+                        FeatureSettingsR.string.settings_chat_typing_sound_status_default
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        actions = {
+            ThemedButton(
+                onClick = {
+                    host.stopNotificationTonePreview()
+                    host.uiSounds.playPreview(UiSoundEffect.CHAT_TYPING)
+                },
+                variant = ThemedButtonVariant.TONAL,
+                enabled = audioSettings.uiSoundsOn,
+                // ui-audio-quiet: sound preview button avoids masking the previewed typing sound
+                playInteractionSound = false,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_chat_typing_sound_preview_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Media.Play,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(density.microSpacing))
+                Text(stringResource(FeatureSettingsR.string.settings_chat_typing_sound_preview))
+            }
+            ThemedButton(
+                onClick = {
+                    host.openSoundTargetKey.value = SOUND_UI_SOUNDS_PANEL_KEY
+                    onOpenSoundUiSounds()
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_chat_typing_sound_customize_button"),
+            ) {
+                Text(stringResource(FeatureSettingsR.string.settings_chat_typing_sound_customize))
+            }
+        },
     )
 }
 

@@ -15,7 +15,13 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,
     voiceEngine = voiceEngine,
-    resolveSpeakerName = { session.knownName(it) },
+    resolveSpeakerName = { speakerId ->
+        if (privacyShieldState.value.isActive || (rlvaEnabled.value && !session.rlva.canShowNames(speakerId))) {
+            localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED))
+        } else {
+            session.knownName(speakerId)
+        }
+    },
     localAgentIdProvider = { session.selfId },
     initialEnabled = prefs.voiceLiveCaptionsEnabled,
     maxStoredSegments = prefs.deviceTierDefaults.voiceCaptionMaxStoredSegments,
@@ -71,10 +77,4 @@ fun ViewerHost.setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
 fun ViewerHost.setVoiceLiveCaptionsLayoutMode(mode: VoiceCaptionLayoutMode) {
     prefs.voiceLiveCaptionsLayoutMode = mode
     voiceLiveCaptions.setLayoutMode(mode)
-}
-
-fun ViewerHost.setVoiceLiveCaptionsVerticalOffset(fraction: Float) {
-    val sanitized = if (fraction.isFinite() && fraction in -1f..1f) fraction else 0f
-    prefs.voiceLiveCaptionsVerticalOffset = sanitized
-    voiceLiveCaptions.setVerticalOffsetFraction(sanitized)
 }

@@ -496,17 +496,22 @@ internal fun BodyShapeEditorState.onResetNeutralImpl(itemId: UUID? = null): Body
     val settled = onSliderDragFinished()
     val neutralAll = VisualParams.defaultParams()
     val otherDirty = settled.dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
+    val currentParams = padVisualParams(settled.params)
     val nextParams = copySlotParamBytes(
         from = neutralAll,
-        into = padVisualParams(settled.params),
+        into = currentParams,
         slot = WearableType.SHAPE,
     )
+    if (VisualParams.IDX_MALE in currentParams.indices && VisualParams.IDX_MALE in nextParams.indices) {
+        nextParams[VisualParams.IDX_MALE] = currentParams[VisualParams.IDX_MALE]
+    }
     val shapeKey = settled.activeKeyFor(WearableType.SHAPE, itemId)
     val shapeDiffersFromBaseline = settled.baselineParams != null && !slotBytesEqual(nextParams, settled.baselineParams, WearableType.SHAPE)
     val nextDirtySlots = if (shapeDiffersFromBaseline) otherDirty + shapeKey else otherDirty
     val nextDraftWearables = settled.activeWearableFor(WearableType.SHAPE, shapeKey.second)?.let { baseWearable ->
         var updated = baseWearable
         for (spec in VisualParams.EDITABLE_SLIDERS) {
+            if (spec.paramIndex == VisualParams.IDX_MALE) continue
             updated = updated.withSliderNormalized(spec, spec.defaultNormalized)
         }
         settled.draftWearables.putCanonical(WearableType.SHAPE, shapeKey, updated)
@@ -527,6 +532,7 @@ internal fun BodyShapeEditorState.onResetNeutralImpl(itemId: UUID? = null): Body
         redoStack = if (changed) emptyList() else settled.redoStack,
         dragStartSnapshot = null,
         comparingBaseline = false,
+        morphBlend = BodyShapeMorphBlendState(),
         slotRevisions = nextSlotRevisions,
     )
 }

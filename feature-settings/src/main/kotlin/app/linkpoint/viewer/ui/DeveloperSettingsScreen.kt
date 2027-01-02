@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
@@ -467,16 +469,16 @@ fun DeveloperSettingsScreen(
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
                     )
-                    ThemedSurface(
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLow,
                         shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
-                    ) {
+                    ) { contentPadding ->
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.padding(density.cardPadding),
+                            modifier = Modifier.padding(contentPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
@@ -671,30 +673,7 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_perf_hint_footer") {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerLowest,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val frostedCs = MaterialTheme.colorScheme
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.padding(density.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.PerformanceFps,
-                            contentDescription = null,
-                            tint = perfAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = stringResource(FeatureSettingsR.string.settings_developer_settings_tip_while_in_the_3d),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                    }
-                }
+                DeveloperPerfHintFooterCard(perfAccent = perfAccent)
             }
         }
     }
@@ -710,6 +689,42 @@ fun DeveloperSettingsScreen(
             host = host,
             onDismiss = { showTextureConsoleSheet = false },
         )
+    }
+}
+
+@Composable
+private fun DeveloperPerfHintFooterCard(perfAccent: androidx.compose.ui.graphics.Color) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLowest,
+        shape = LocalLinkpointLook.current.tileShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val frostedCs = MaterialTheme.colorScheme
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.PerformanceFps,
+                contentDescription = null,
+                tint = perfAccent,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_developer_settings_tip_while_in_the_3d),
+                style = MaterialTheme.typography.bodySmall,
+                color = frostedCs.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -56,7 +56,7 @@ fun AccountHubSettingsRecoveryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    ThemedSurface(
+    ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet recovery card, not a floating canvas overlay
         containerColor = cs.hudOverlaySurface(look),
         modifier = modifier.fillMaxWidth(),
     ) {

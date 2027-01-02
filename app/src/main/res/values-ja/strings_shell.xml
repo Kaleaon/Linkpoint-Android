@@ -128,7 +128,6 @@
     <string name="evidence_locker_captured_label">撮影時刻</string>
     <string name="evidence_locker_captured_targets_header">記録された対象 (%1$d)</string>
     <string name="evidence_locker_clip_action">証拠をクリップ</string>
-    <string name="evidence_locker_clip_to_locker_action">証拠ロッカーにクリップ</string>
     <string name="evidence_locker_clipped_chat_header">クリップしたチャット (%1$d)</string>
     <string name="evidence_locker_delete_cd">証拠を削除</string>
     <string name="evidence_locker_delete_dossier">ファイル削除</string>
@@ -1132,6 +1131,8 @@
     <string name="shell_subview_cache">キャッシュ</string>
     <string name="shell_subview_destinations_categories">カテゴリ</string>
     <string name="shell_subview_destinations_featured">注目</string>
+    <string name="shell_subview_gestures_editor">ステップエディター</string>
+    <string name="shell_subview_gestures_list">ジェスチャー一覧</string>
     <string name="shell_subview_world_camera_short">カメラ</string>
     <string name="shell_subview_world_graphics_short">描画</string>
     <plurals name="shell_tab_unread_count">

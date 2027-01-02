@@ -79,6 +79,7 @@ import java.io.File
 import java.io.IOException
 import java.security.KeyStoreException
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1003,7 +1004,7 @@ class OfflineOutboxUiAndHostTest {
 
         val _ = composeRule.onNodeWithTag("offline_outbox_error_build-inplace-approval-1")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_in_place_approval_required))
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_in_place_approval_required))
     }
 
     @Test

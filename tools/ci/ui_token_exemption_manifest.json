@@ -114,6 +114,9 @@
   "unshaped_modal_exempt_files": [
     "WearUiAudio.kt"
   ],
+  "brutalist_wireframe_chrome_identity_exempt_files": [
+    "components/ThemedDialogChromeTokens.kt"
+  ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
   ],
@@ -136,9 +139,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
-    "WearAccessibilityPrimitives.kt",
-    "components/AccessibleToggleAndMenuControls.kt",
-    "components/ConfirmDestructiveDialog.kt"
+    "WearAccessibilityPrimitives.kt"
   ],
   "docked_sheet_and_canonical_shell_files": [
     "CanonicalPackShells.kt",
@@ -235,7 +236,6 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt"
   ],
-  "motion_guardrail_exempt_files": [],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
@@ -247,10 +247,60 @@
     "components/SkinNativeControlPalettes.kt": 3
   },
   "brutalist_ui_wash_exempt_canvas_overlays": {
-    "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
-    "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
-    "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
+    "Hud2dSnapGridOverlay.kt": {
+      "line_ranges": [
+        [
+          337,
+          337
+        ]
+      ],
+      "rationale": "L337: Hud2dSnapGridContrastColors.keepOutBandFill default translucent fill for the 2D HUD snap grid overlay drawn over the live 3D viewport."
+    },
+    "HudOverlayLayoutControls.kt": {
+      "functions": [
+        "HudOverlayLayoutPreview"
+      ],
+      "rationale": "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
+    },
+    "HudPrecisionLoupeOverlay.kt": {
+      "functions": [
+        "HudPrecisionLoupeOverlay"
+      ],
+      "rationale": "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
+    },
+    "ProjectedWorldLabelOverlaySupport.kt": {
+      "functions": [
+        "resolveAvatarNameplateAccentColors"
+      ],
+      "rationale": "resolveAvatarNameplateAccentColors (L209/L223/L237): 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility."
+    },
+    "ParcelBoundsSelector.kt": {
+      "line_ranges": [
+        [
+          387,
+          394
+        ]
+      ],
+      "rationale": "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
+    },
+    "WorldMinimapOverlay.kt": {
+      "functions": [
+        "WorldMinimapRadarCanvas"
+      ],
+      "rationale": "WorldMinimapRadarCanvas: 2D world minimap parcel for-sale and auction overlay fills drawn over live terrain; partial alpha keeps underlying terrain and parcel lines legible."
+    },
+    "WorldMinimapRadarRendering.kt": {
+      "functions": [
+        "resolveMinimapRadarContrastColors"
+      ],
+      "rationale": "resolveMinimapRadarContrastColors: 2D world minimap camera FOV cone translucent fill drawn over live terrain; partial alpha keeps underlying terrain and avatars legible."
+    }
   },
-  "legacy_unthemed_audio_interactive_files": [],
-  "tracked_live_regression_budgets": {}
+  "raw_modal_surface_container_high_allowlist": {
+    "AltMonitorSheet.kt": "Legacy nested card/composer raw surfaceContainerHigh fills inside AltMonitorSheet (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "AppearanceEditorSupport.kt": "Legacy bordered texture preview swatch using conditional surfaceContainerHigh/surfaceContainerLow (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "BlockedListScreen.kt": "Legacy selected-suggestion highlight rows inside BlockedListScreen dialog list (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "LslScriptEditorDialog.kt": "Read-only lock badge rendered inside surfaceContainerLowest code pane rather than directly on the dialog surface.",
+    "LslScriptRevisionHistorySheet.kt": "Legacy revision target badge inside RevisionRowItem card (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove)."
+  }
 }

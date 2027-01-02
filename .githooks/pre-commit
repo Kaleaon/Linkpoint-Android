@@ -4,7 +4,7 @@
 #   ./gradlew installGitHooks   (or: git config core.hooksPath .githooks)
 # After extracting a Kotlin/Compose section into a new file, run:
 #   python3 tools/ci/check_kotlin_split_hygiene.py --fix
-# to prune orphaned imports and ratchet down legacy_literal_spacer_allowlist entries.
+# to prune orphaned imports and check for literal >= 4.dp Spacer(...) calls.
 
 set -euo pipefail
 

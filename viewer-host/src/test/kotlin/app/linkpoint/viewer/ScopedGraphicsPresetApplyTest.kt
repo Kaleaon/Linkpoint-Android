@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -231,6 +232,54 @@ class ScopedGraphicsPresetApplyTest {
             assertEquals(160f, fullSnap.avatarDrawDistanceMeters, 1e-4f)
             assertEquals(32, fullSnap.maxAttachmentsPerAvatar)
             assertEquals(0.85f, fullSnap.avatarPhysicsDetail, 1e-4f)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `governorDegradationPriority round-trips via snapshot and saved presets and is preserved under AVATAR_ONLY`() {
+        val host = createHost("governor_priority_scope")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+            assertEquals(
+                GovernorDegradationPriority.PROTECT_AVATARS,
+                host.graphicsQualitySnapshot.value.governorDegradationPriority,
+            )
+            assertNull(
+                "Changing governorDegradationPriority away from DEFAULT must no longer match built-in HIGH",
+                WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value, GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertTrue(host.saveGraphicsPreset("Crowd"))
+            val crowd = host.savedGraphicsPresets.value.single { it.name == "Crowd" }
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, crowd.snapshot.governorDegradationPriority)
+
+            // Switch to LOW + PROTECT_WORLD with distinct avatar complexity.
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+            host.setMaxAvatarComplexity(95_000)
+
+            // AVATAR_ONLY must keep PROTECT_WORLD and world settings untouched while updating avatar settings.
+            host.applyGraphicsSnapshot(crowd.snapshot, scope = GraphicsPresetApplyScope.AVATAR_ONLY)
+            val avatarOnlySnap = host.graphicsQualitySnapshot.value
+            assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+            assertEquals(GovernorDegradationPriority.PROTECT_WORLD, avatarOnlySnap.governorDegradationPriority)
+            assertEquals(GraphicsPreset.LOW.drawDistanceMeters, avatarOnlySnap.drawDistanceMeters, 1e-4f)
+            assertEquals(crowd.snapshot.maxAvatarComplexity, avatarOnlySnap.maxAvatarComplexity)
+
+            // WORLD_ONLY must restore PROTECT_AVATARS while keeping custom avatar complexity untouched.
+            host.setMaxAvatarComplexity(88_000)
+            host.applyGraphicsSnapshot(crowd.snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            val worldOnlySnap = host.graphicsQualitySnapshot.value
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, worldOnlySnap.governorDegradationPriority)
+            assertEquals(88_000, worldOnlySnap.maxAvatarComplexity)
+
+            // Reset to recommended restores governorDegradationPriority to DEFAULT.
+            host.resetGraphicsToRecommended()
+            assertEquals(GovernorDegradationPriority.DEFAULT, host.governorDegradationPriority.value)
+            assertEquals(GovernorDegradationPriority.DEFAULT, host.graphicsQualitySnapshot.value.governorDegradationPriority)
         } finally {
             host.close()
         }

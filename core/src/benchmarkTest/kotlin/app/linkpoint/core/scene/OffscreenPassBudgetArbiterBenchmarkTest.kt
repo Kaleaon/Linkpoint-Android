@@ -123,13 +123,13 @@ class OffscreenPassBudgetArbiterBenchmarkTest {
         assertNotEquals("Expected non-zero balanced arbitration checksum", 0L, sanityBalanced)
         assertNotEquals("Expected non-zero mixed-tier arbitration checksum", 0L, sanityMixed)
 
-        repeat(40) {
+        repeat(120) {
             blackhole.consume(runBalancedPass(frames = 120))
             blackhole.consume(runMixedTierPass(frames = 120))
         }
 
         val samples = 45
-        val batchesPerSample = 8
+        val batchesPerSample = 24
         val balancedSamplesNs = LongArray(samples)
         val mixedSamplesNs = LongArray(samples)
         for (s in 0 until samples) {
@@ -140,7 +140,8 @@ class OffscreenPassBudgetArbiterBenchmarkTest {
             }
             balancedSamplesNs[s] = System.nanoTime() - t0
             blackhole.consume(acc0)
-
+        }
+        for (s in 0 until samples) {
             val t1 = System.nanoTime()
             var acc1 = 0L
             repeat(batchesPerSample) {

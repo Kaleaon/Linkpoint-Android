@@ -1,6 +1,8 @@
 package app.linkpoint.core.image
 
 import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -31,7 +33,7 @@ object TextureOps {
             return img
         }
         val renormalizeNormals = usage == TextureUsage.TANGENT_NORMAL && c >= 3
-        val srgbColor = usage == TextureUsage.SRGB_COLOR
+        val srgbColor = usage.isSrgbColor
         val srgbChannelCount = if (c >= 3) 3 else 1
         val srgbToLin = SRGB_TO_LINEAR_LUT
         val scaleToSigned = 2.0f / 255.0f
@@ -83,19 +85,55 @@ object TextureOps {
                             next[dst + 3] = ((aSum + 2) shr 2).coerceIn(0, 255).toByte()
                         }
                     } else if (srgbColor) {
-                        for (k in 0 until srgbChannelCount) {
-                            val linAvg = (
-                                srgbToLin[cur[i00 + k].toInt() and 0xFF] +
-                                    srgbToLin[cur[i10 + k].toInt() and 0xFF] +
-                                    srgbToLin[cur[i01 + k].toInt() and 0xFF] +
-                                    srgbToLin[cur[i11 + k].toInt() and 0xFF]
-                                ) * 0.25f
-                            next[dst + k] = linearToSrgbByte(linAvg)
-                        }
-                        for (k in srgbChannelCount until c) {
-                            val sum = (cur[i00 + k].toInt() and 0xFF) + (cur[i10 + k].toInt() and 0xFF) +
-                                (cur[i01 + k].toInt() and 0xFF) + (cur[i11 + k].toInt() and 0xFF)
-                            next[dst + k] = ((sum + 2) ushr 2).toByte()
+                        if (c >= 4) {
+                            val a00 = cur[i00 + 3].toInt() and 0xFF
+                            val a10 = cur[i10 + 3].toInt() and 0xFF
+                            val a01 = cur[i01 + 3].toInt() and 0xFF
+                            val a11 = cur[i11 + 3].toInt() and 0xFF
+                            val aSum = a00 + a10 + a01 + a11
+                            if (aSum > 0) {
+                                val invASum = 1.0f / aSum.toFloat()
+                                for (k in 0..2) {
+                                    val linAvg = (
+                                        srgbToLin[cur[i00 + k].toInt() and 0xFF] * a00 +
+                                            srgbToLin[cur[i10 + k].toInt() and 0xFF] * a10 +
+                                            srgbToLin[cur[i01 + k].toInt() and 0xFF] * a01 +
+                                            srgbToLin[cur[i11 + k].toInt() and 0xFF] * a11
+                                        ) * invASum
+                                    next[dst + k] = linearToSrgbByte(linAvg)
+                                }
+                            } else {
+                                for (k in 0..2) {
+                                    val linAvg = (
+                                        srgbToLin[cur[i00 + k].toInt() and 0xFF] +
+                                            srgbToLin[cur[i10 + k].toInt() and 0xFF] +
+                                            srgbToLin[cur[i01 + k].toInt() and 0xFF] +
+                                            srgbToLin[cur[i11 + k].toInt() and 0xFF]
+                                        ) * 0.25f
+                                    next[dst + k] = linearToSrgbByte(linAvg)
+                                }
+                            }
+                            next[dst + 3] = ((aSum + 2) ushr 2).toByte()
+                            for (k in 4 until c) {
+                                val sum = (cur[i00 + k].toInt() and 0xFF) + (cur[i10 + k].toInt() and 0xFF) +
+                                    (cur[i01 + k].toInt() and 0xFF) + (cur[i11 + k].toInt() and 0xFF)
+                                next[dst + k] = ((sum + 2) ushr 2).toByte()
+                            }
+                        } else {
+                            for (k in 0 until srgbChannelCount) {
+                                val linAvg = (
+                                    srgbToLin[cur[i00 + k].toInt() and 0xFF] +
+                                        srgbToLin[cur[i10 + k].toInt() and 0xFF] +
+                                        srgbToLin[cur[i01 + k].toInt() and 0xFF] +
+                                        srgbToLin[cur[i11 + k].toInt() and 0xFF]
+                                    ) * 0.25f
+                                next[dst + k] = linearToSrgbByte(linAvg)
+                            }
+                            for (k in srgbChannelCount until c) {
+                                val sum = (cur[i00 + k].toInt() and 0xFF) + (cur[i10 + k].toInt() and 0xFF) +
+                                    (cur[i01 + k].toInt() and 0xFF) + (cur[i11 + k].toInt() and 0xFF)
+                                next[dst + k] = ((sum + 2) ushr 2).toByte()
+                            }
                         }
                     } else {
                         for (k in 0 until c) {
@@ -356,11 +394,104 @@ object TextureOps {
         return LINEAR_TO_SRGB_LUT[idx]
     }
 
+    internal const val DEFAULT_ALPHA_MASK_CUTOFF: Float = 0.5f
+    private const val MAX_ALPHA_COVERAGE_SCALE: Float = 8.0f
+    private const val ALPHA_COVERAGE_SEARCH_ITERATIONS: Int = 12
+
+    /**
+     * Compute the fraction of texels in [rgba] (`w * h * 4` bytes) whose alpha channel passes
+     * [alphaCutoff] (`alpha >= ceil(alphaCutoff * 255)`).
+     */
+    internal fun computeAlphaCoverage(
+        rgba: ByteArray,
+        w: Int,
+        h: Int,
+        alphaCutoff: Float = DEFAULT_ALPHA_MASK_CUTOFF,
+    ): Float {
+        if (w <= 0 || h <= 0) return 0f
+        val pixelCount = w * h
+        if (rgba.size < pixelCount * 4) return 0f
+        val cutoffByte = ceil(alphaCutoff * 255.0f).toInt().coerceIn(1, 255)
+        var passing = 0
+        var offset = 3
+        for (i in 0 until pixelCount) {
+            if ((rgba[offset].toInt() and 0xFF) >= cutoffByte) {
+                passing++
+            }
+            offset += 4
+        }
+        return passing.toFloat() / pixelCount.toFloat()
+    }
+
+    /**
+     * Scale the alpha channel of [rgba] in-place so the fraction of texels passing [alphaCutoff]
+     * matches [targetCoverage] as closely as possible (binary search in `[0, 8]` anchored at `1.0`).
+     */
+    internal fun scaleAlphaForCoverage(
+        rgba: ByteArray,
+        w: Int,
+        h: Int,
+        targetCoverage: Float,
+        alphaCutoff: Float = DEFAULT_ALPHA_MASK_CUTOFF,
+    ) {
+        if (w <= 0 || h <= 0) return
+        if (targetCoverage <= 0f || targetCoverage >= 1f || alphaCutoff <= 0f || alphaCutoff >= 1f) return
+        val pixelCount = w * h
+        if (rgba.size < pixelCount * 4) return
+        val cutoffByte = ceil(alphaCutoff * 255.0f).toInt().coerceIn(1, 255)
+        val invPixels = 1.0f / pixelCount.toFloat()
+
+        fun coverageAt(scale: Float): Float {
+            var passing = 0
+            var offset = 3
+            for (i in 0 until pixelCount) {
+                val scaled = ((rgba[offset].toInt() and 0xFF) * scale).roundToInt().coerceIn(0, 255)
+                if (scaled >= cutoffByte) {
+                    passing++
+                }
+                offset += 4
+            }
+            return passing.toFloat() * invPixels
+        }
+
+        var bestScale = 1.0f
+        var bestErr = abs(coverageAt(1.0f) - targetCoverage)
+        if (bestErr == 0f) return
+
+        var lo = 0.0f
+        var hi = MAX_ALPHA_COVERAGE_SCALE
+        for (iter in 0 until ALPHA_COVERAGE_SEARCH_ITERATIONS) {
+            val mid = (lo + hi) * 0.5f
+            val cov = coverageAt(mid)
+            val err = abs(cov - targetCoverage)
+            if (err < bestErr || (err == bestErr && abs(mid - 1.0f) < abs(bestScale - 1.0f))) {
+                bestErr = err
+                bestScale = mid
+            }
+            if (cov < targetCoverage) {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+
+        if (bestScale == 1.0f) return
+        var offset = 3
+        for (i in 0 until pixelCount) {
+            val scaled = ((rgba[offset].toInt() and 0xFF) * bestScale).roundToInt().coerceIn(0, 255)
+            rgba[offset] = scaled.toByte()
+            offset += 4
+        }
+    }
+
     /**
      * Build a full top-down sRGB-aware CPU mipmap chain down to 1x1.
      *
-     * Decodes RGB bytes from sRGB to linear float via lookup tables, averages 2x2 texels in linear
-     * space, re-encodes RGB back to sRGB (averaging alpha linearly), and optionally packs every
+     * Decodes RGB bytes from sRGB to linear float via lookup tables, computes alpha-weighted 2x2
+     * averages in linear space (falling back to an unweighted linear average only when all four
+     * alphas are zero), re-encodes RGB back to sRGB (averaging alpha linearly), optionally scales
+     * lower mip levels' alpha channel to preserve level-0 [alphaCutoff] coverage when
+     * [preserveAlphaCoverage] is enabled for `MASK` cutout textures, and optionally packs every
      * top-down level to native-order 16-bit `RGB565` from the full-precision 8-bit sRGB level so
      * 5-6-5 quantization never compounds across mip levels.
      */
@@ -370,6 +501,8 @@ object TextureOps {
         h: Int,
         flipSourceVertically: Boolean = false,
         packRgb565: Boolean = false,
+        preserveAlphaCoverage: Boolean = false,
+        alphaCutoff: Float = DEFAULT_ALPHA_MASK_CUTOFF,
     ): List<ByteArray> {
         if (w <= 0 || h <= 0 || rgba.size < w * h * 4) return emptyList()
         val out = ArrayList<ByteArray>()
@@ -377,8 +510,26 @@ object TextureOps {
         var ch = h
         var cur = if (flipSourceVertically) flipRgbaVertical(rgba, w, h) else rgba
         val srgbToLin = SRGB_TO_LINEAR_LUT
+        val targetCoverage = if (preserveAlphaCoverage && !packRgb565 && alphaCutoff > 0f && alphaCutoff < 1f) {
+            computeAlphaCoverage(cur, cw, ch, alphaCutoff)
+        } else {
+            0f
+        }
+        val applyCoverageScaling =
+            preserveAlphaCoverage && !packRgb565 && targetCoverage > 0f && targetCoverage < 1f
+        var level = 0
         while (true) {
-            out += if (packRgb565) packRgb565NativeOrder(cur, cw * ch) else cur
+            out += when {
+                packRgb565 -> packRgb565NativeOrder(cur, cw * ch)
+
+                applyCoverageScaling && level > 0 -> {
+                    val scaled = cur.copyOf()
+                    scaleAlphaForCoverage(scaled, cw, ch, targetCoverage, alphaCutoff)
+                    scaled
+                }
+
+                else -> cur
+            }
             if (cw <= 1 && ch <= 1) break
             val nw = max(1, cw / 2)
             val nh = max(1, ch / 2)
@@ -396,28 +547,54 @@ object TextureOps {
                     val i10 = (row0 + x1) * 4
                     val i01 = (row1 + x0) * 4
                     val i11 = (row1 + x1) * 4
-                    val rLin = (
-                        srgbToLin[cur[i00].toInt() and 0xFF] +
-                            srgbToLin[cur[i10].toInt() and 0xFF] +
-                            srgbToLin[cur[i01].toInt() and 0xFF] +
-                            srgbToLin[cur[i11].toInt() and 0xFF]
-                        ) * 0.25f
-                    val gLin = (
-                        srgbToLin[cur[i00 + 1].toInt() and 0xFF] +
-                            srgbToLin[cur[i10 + 1].toInt() and 0xFF] +
-                            srgbToLin[cur[i01 + 1].toInt() and 0xFF] +
-                            srgbToLin[cur[i11 + 1].toInt() and 0xFF]
-                        ) * 0.25f
-                    val bLin = (
-                        srgbToLin[cur[i00 + 2].toInt() and 0xFF] +
-                            srgbToLin[cur[i10 + 2].toInt() and 0xFF] +
-                            srgbToLin[cur[i01 + 2].toInt() and 0xFF] +
-                            srgbToLin[cur[i11 + 2].toInt() and 0xFF]
-                        ) * 0.25f
-                    val aSum = (cur[i00 + 3].toInt() and 0xFF) +
-                        (cur[i10 + 3].toInt() and 0xFF) +
-                        (cur[i01 + 3].toInt() and 0xFF) +
-                        (cur[i11 + 3].toInt() and 0xFF)
+                    val a00 = cur[i00 + 3].toInt() and 0xFF
+                    val a10 = cur[i10 + 3].toInt() and 0xFF
+                    val a01 = cur[i01 + 3].toInt() and 0xFF
+                    val a11 = cur[i11 + 3].toInt() and 0xFF
+                    val aSum = a00 + a10 + a01 + a11
+                    val rLin: Float
+                    val gLin: Float
+                    val bLin: Float
+                    if (aSum > 0) {
+                        val invASum = 1.0f / aSum.toFloat()
+                        rLin = (
+                            srgbToLin[cur[i00].toInt() and 0xFF] * a00 +
+                                srgbToLin[cur[i10].toInt() and 0xFF] * a10 +
+                                srgbToLin[cur[i01].toInt() and 0xFF] * a01 +
+                                srgbToLin[cur[i11].toInt() and 0xFF] * a11
+                            ) * invASum
+                        gLin = (
+                            srgbToLin[cur[i00 + 1].toInt() and 0xFF] * a00 +
+                                srgbToLin[cur[i10 + 1].toInt() and 0xFF] * a10 +
+                                srgbToLin[cur[i01 + 1].toInt() and 0xFF] * a01 +
+                                srgbToLin[cur[i11 + 1].toInt() and 0xFF] * a11
+                            ) * invASum
+                        bLin = (
+                            srgbToLin[cur[i00 + 2].toInt() and 0xFF] * a00 +
+                                srgbToLin[cur[i10 + 2].toInt() and 0xFF] * a10 +
+                                srgbToLin[cur[i01 + 2].toInt() and 0xFF] * a01 +
+                                srgbToLin[cur[i11 + 2].toInt() and 0xFF] * a11
+                            ) * invASum
+                    } else {
+                        rLin = (
+                            srgbToLin[cur[i00].toInt() and 0xFF] +
+                                srgbToLin[cur[i10].toInt() and 0xFF] +
+                                srgbToLin[cur[i01].toInt() and 0xFF] +
+                                srgbToLin[cur[i11].toInt() and 0xFF]
+                            ) * 0.25f
+                        gLin = (
+                            srgbToLin[cur[i00 + 1].toInt() and 0xFF] +
+                                srgbToLin[cur[i10 + 1].toInt() and 0xFF] +
+                                srgbToLin[cur[i01 + 1].toInt() and 0xFF] +
+                                srgbToLin[cur[i11 + 1].toInt() and 0xFF]
+                            ) * 0.25f
+                        bLin = (
+                            srgbToLin[cur[i00 + 2].toInt() and 0xFF] +
+                                srgbToLin[cur[i10 + 2].toInt() and 0xFF] +
+                                srgbToLin[cur[i01 + 2].toInt() and 0xFF] +
+                                srgbToLin[cur[i11 + 2].toInt() and 0xFF]
+                            ) * 0.25f
+                    }
                     val d = (dstRow + x) * 4
                     next[d] = linearToSrgbByte(rLin)
                     next[d + 1] = linearToSrgbByte(gLin)
@@ -428,13 +605,15 @@ object TextureOps {
             cur = next
             cw = nw
             ch = nh
+            level++
         }
         return out
     }
 
     /**
      * Box-filtered 4-channel RGBA8 mip chain down to 1x1, dispatching by [usage]:
-     * - [TextureUsage.SRGB_COLOR]: linear-light sRGB filtering via [buildSrgbMipChain].
+     * - [TextureUsage.SRGB_COLOR] / [TextureUsage.SRGB_COLOR_ALPHA_MASK]: alpha-weighted
+     *   linear-light sRGB filtering via [buildSrgbMipChain] (with coverage preservation for masks).
      * - [TextureUsage.TANGENT_NORMAL]: tangent-space normal renormalization via [buildNormalMipChain]
      *   with `hasAlpha = true` so every level stays 4-channel `RGBA8`.
      * - All other usages: linear byte averaging.
@@ -446,8 +625,15 @@ object TextureOps {
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): List<ByteArray> {
         if (w <= 0 || h <= 0) return listOf(base)
-        if (usage == TextureUsage.SRGB_COLOR) {
-            return buildSrgbMipChain(base, w, h, flipSourceVertically = false, packRgb565 = false)
+        if (usage.isSrgbColor) {
+            return buildSrgbMipChain(
+                rgba = base,
+                w = w,
+                h = h,
+                flipSourceVertically = false,
+                packRgb565 = false,
+                preserveAlphaCoverage = usage.preservesAlphaCoverage,
+            )
         }
         if (usage == TextureUsage.TANGENT_NORMAL) {
             return buildNormalMipChain(base, w, h, hasAlpha = true)

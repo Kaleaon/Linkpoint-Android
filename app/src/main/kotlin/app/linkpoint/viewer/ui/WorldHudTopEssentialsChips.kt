@@ -65,6 +65,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import kotlinx.coroutines.delay
@@ -168,9 +170,11 @@ internal fun WorldHudRestoreControls(
     onToggleQuickPrefs: () -> Unit,
     onRestoreAllHud: () -> Unit,
     minSize: Dp = 48.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
-    val effectiveMinSize = minSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val effectiveMinSize = maxOf(minSize, computeScaledTouchTargetDp(scale = clampedScale))
     val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
     val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
     ThemedHudIconButton(
@@ -193,6 +197,7 @@ internal fun WorldHudRestoreControls(
         icon = LinkpointIcons.Action.VisibilityOn,
         active = true,
         accent = cs.primary,
+        scale = clampedScale,
         onClick = onRestoreAllHud,
         modifier = Modifier
             .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
@@ -277,6 +282,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             active = soundIndicator.state != HeaderSoundState.IDLE,
                             checked = activeTool == ActiveWorldTool.VOICE_MIXER,
                             accent = soundAccent,
+                            // ui-audio-quiet: voice mixer sheet emits modal transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -295,6 +301,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             icon = LinkpointIcons.System.Sliders,
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
+                            // ui-audio-quiet: quick prefs tool drawer emits transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -315,6 +322,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             icon = WORLD_TOOLS_MENU_ICON,
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
+                            // ui-audio-quiet: tools menu drawer emits transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -348,6 +356,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.World.LandmarkPin,
                     checked = venueActive,
                     accent = cs.primary,
+                    // ui-audio-quiet: venue profile sheet emits transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -387,6 +396,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Action.Search,
                     checked = true,
                     accent = cs.primary,
+                    // ui-audio-quiet: closing command palette emits tool transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -407,6 +417,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.World.TargetCrosshair,
                     checked = true,
                     accent = cs.primary,
+                    // ui-audio-quiet: closing target picker emits tool transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -474,7 +485,6 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
-                    playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -662,7 +672,6 @@ private fun WorldScreenState.WorldHudSltClockChip(
         label = clockLabel,
         checked = clockDisplayMode != ClockDisplayMode.LOCAL,
         accent = cs.primary,
-        playInteractionSound = false,
         scale = topEssentialsScale,
         onClick = {
             performHaptic(HapticEffect.CHIP_TAP)
@@ -945,7 +954,6 @@ internal fun WorldComplexityXRayHudChip(
         icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
-        playInteractionSound = false,
         scale = scale,
         onClick = onToggle,
         modifier = Modifier
@@ -969,6 +977,7 @@ internal fun WorldObjectBudgetXRayHudChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val chipScaleTokens = computeHudChipScaleTokens(
         scale = scale,
         densityTokens = LocalLinkpointLook.current.densityTokens,
@@ -986,11 +995,15 @@ internal fun WorldObjectBudgetXRayHudChip(
         ThemedHudChip(
             label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
             icon = LinkpointIcons.System.PerformanceFps,
-            checked = true,
+            active = true,
             accent = cs.tertiary,
+            // ui-audio-quiet: object budget X-Ray chip audio is tracked separately
             playInteractionSound = false,
             scale = scale,
-            onClick = onCycleMetric,
+            onClick = {
+                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                onCycleMetric()
+            },
             modifier = Modifier
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
                 .semantics { contentDescription = chipCd }

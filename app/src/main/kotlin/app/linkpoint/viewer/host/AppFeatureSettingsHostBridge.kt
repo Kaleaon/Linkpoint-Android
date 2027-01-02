@@ -6,7 +6,6 @@ import android.view.Window
 import android.webkit.WebView
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
@@ -21,7 +20,6 @@ import app.linkpoint.viewer.ui.StartupOverlay
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import java.util.UUID
 import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel as appChatIntelligenceSettingsPanel
-import app.linkpoint.viewer.ui.FirebaseAccountSettingsPanel as appFirebaseAccountSettingsPanel
 import app.linkpoint.viewer.ui.LoginStartupOverlay as appLoginStartupOverlay
 import app.linkpoint.viewer.ui.LovenseControlSheet as appLovenseControlSheet
 import app.linkpoint.viewer.ui.LslBridgeControlsContent as appLslBridgeControlsContent
@@ -303,23 +301,6 @@ internal object AppFeatureSettingsHostBridge {
                         onSetMoveLockAutoRelease = onSetMoveLockAutoRelease,
                         onReconnect = onReconnect,
                         modifier = modifier,
-                    )
-                }
-
-                @Composable
-                override fun FirebaseAccountSettingsPanel(
-                    accentColor: Color,
-                    collapsible: Boolean,
-                    expanded: Boolean,
-                    onToggleExpanded: (() -> Unit)?,
-                    collapseToggleTestTag: String?,
-                ) {
-                    appFirebaseAccountSettingsPanel(
-                        accentColor = accentColor,
-                        collapsible = collapsible,
-                        expanded = expanded,
-                        onToggleExpanded = onToggleExpanded,
-                        collapseToggleTestTag = collapseToggleTestTag,
                     )
                 }
             },

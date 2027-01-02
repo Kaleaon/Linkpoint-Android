@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
@@ -287,6 +288,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 powerConstrained = tierResult.workerConcurrencyConstrained,
                 sharedPool = sharedPool,
                 geometryWorker = geometryWorker,
+                textureFetcher = textureFetcherRef,
+                thermalTier = tierResult.thermalTier,
+                effectiveBatterySaver = tierResult.effectiveBatterySaver,
             )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,
@@ -489,14 +493,14 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.resize(
-                    newMaxEntries = budget.gpuOrmRepackCacheEntries,
-                    newMaxBytes = budget.gpuOrmRepackCacheBytes,
+                    newMaxEntries = budget.gpuClearcoatIridescenceCacheEntries,
+                    newMaxBytes = budget.gpuClearcoatIridescenceCacheBytes,
                 )
             }
             if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
                 diffuseTransmissionGpuCache.resize(
-                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                    newMaxEntries = budget.gpuDiffuseTransmissionCacheEntries,
+                    newMaxBytes = budget.gpuDiffuseTransmissionCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -566,10 +570,43 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             if (pendingLocalTextureEviction.getAndSet(false)) {
                 val _ = gpuTextures.evictLocalTextures()
+                val _ = evictFilamentDerivedPbrLocalTextures(
+                    ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                    ormRepackPackCache = ormRepackPackCache,
+                    clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                    clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                    diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                    diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                    splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                    splitSpecularPackCache = splitSpecularPackCache,
+                    splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                    splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                    splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                    splitClearcoatPackCache = splitClearcoatPackCache,
+                    splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                    splitSheenPackCache = splitSheenPackCache,
+                )
             }
             while (true) {
                 val id = pendingTextureEvictions.poll() ?: break
                 val _ = gpuTextures.evictTexture(id)
+                val _ = evictFilamentDerivedPbrCachesBySourceTextureId(
+                    sourceId = id,
+                    ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                    ormRepackPackCache = ormRepackPackCache,
+                    clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                    clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                    diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                    diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                    splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                    splitSpecularPackCache = splitSpecularPackCache,
+                    splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                    splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                    splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                    splitClearcoatPackCache = splitClearcoatPackCache,
+                    splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                    splitSheenPackCache = splitSheenPackCache,
+                )
             }
             val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
             val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
@@ -601,8 +638,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 var anyDrawnRemoved = false
                 val it = drawn.entries.iterator()
                 while (it.hasNext()) {
-                    val d = it.next().value
+                    val entry = it.next()
+                    val d = entry.value
                     if (matchesEvictedMeshString(d.meshAssetId)) {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, entry.key))
                         destroyDrawn(d)
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -612,8 +651,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
                 val neighborIt = neighborDrawn.entries.iterator()
                 while (neighborIt.hasNext()) {
-                    val d = neighborIt.next().value
+                    val entry = neighborIt.next()
+                    val d = entry.value
                     if (matchesEvictedMeshString(d.meshAssetId)) {
+                        textureDependencyIndex.clearObject(entry.key)
                         destroyDrawn(d)
                         neighborIt.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -670,8 +711,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 hudRenderer.clearAllSlots()
                 val it = drawn.entries.iterator()
                 while (it.hasNext()) {
-                    val d = it.next().value
+                    val entry = it.next()
+                    val d = entry.value
                     if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, entry.key))
                         destroyDrawn(d)
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -680,8 +723,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
                 val neighborIt = neighborDrawn.entries.iterator()
                 while (neighborIt.hasNext()) {
-                    val d = neighborIt.next().value
+                    val entry = neighborIt.next()
+                    val d = entry.value
                     if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        textureDependencyIndex.clearObject(entry.key)
                         destroyDrawn(d)
                         neighborIt.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -726,6 +771,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 destroyAllNeighborObjects()
+                textureDependencyIndex.clear()
                 staticInstancePool.destroyAll()
                 ownedDrawnGeometryTracker.clear()
                 animatedDrawnIds.clear()
@@ -827,24 +873,15 @@ internal class WorldRendererDiagnosticsDelegate(
     }
 
     fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(host.drawn.size * 2)
+        collectActiveTextureIdsInto(active)
+        return active
+    }
+
+    fun collectActiveTextureIdsInto(active: MutableSet<UUID>) {
         with(host) {
-            val active = HashSet<UUID>(drawn.size * 2)
             for (d in drawn.values) {
-                for (id in d.applied) if (id != null) active += id
-                for (id in d.appliedNormal) if (id != null) active += id
-                for (id in d.appliedMr) if (id != null) active += id
-                for (id in d.appliedOcclusion) if (id != null) active += id
-                for (id in d.appliedEmissive) if (id != null) active += id
-                for (id in d.appliedSpecular) if (id != null) active += id
-                for (id in d.appliedSpecularColor) if (id != null) active += id
-                for (id in d.appliedClearcoat) if (id != null) active += id
-                for (id in d.appliedClearcoatNormal) if (id != null) active += id
-                for (id in d.appliedSheen) if (id != null) active += id
-                for (id in d.appliedAnisotropy) if (id != null) active += id
-                for (id in d.appliedIridescence) if (id != null) active += id
-                for (id in d.appliedIridescenceThickness) if (id != null) active += id
-                for (id in d.appliedTransmission) if (id != null) active += id
-                for (id in d.appliedThickness) if (id != null) active += id
+                d.forEachAppliedTextureId { active += it }
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)
@@ -863,7 +900,6 @@ internal class WorldRendererDiagnosticsDelegate(
             for (i in activeBoundProjectors.indices) {
                 active += activeBoundProjectors[i].texture
             }
-            return active
         }
     }
 
@@ -1204,6 +1240,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
                 skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
             )
+            refreshVisibleDrawLoadForTelemetrySnapshot()
             val pacingSnapshot = frameTelemetry.snapshot()
             return SharedSceneDiagnostics.buildSnapshot(
                 session = session,

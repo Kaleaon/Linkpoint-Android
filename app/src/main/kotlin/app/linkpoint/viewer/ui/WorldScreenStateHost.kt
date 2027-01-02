@@ -482,6 +482,10 @@ internal class WorldScreenState(
             hud2dClusterSizesDp[clusterId] = clampedW to clampedH
         }
     }
+
+    fun clearHud2dClusterSize(clusterId: Hud2dClusterId) {
+        val _ = hud2dClusterSizesDp.remove(clusterId)
+    }
     var hudPanExpanded by mutableStateOf(false)
     var hudLowerOffsetActive by mutableStateOf(false)
     var isSuppressingHudForSnapshot by mutableStateOf(false)
@@ -500,6 +504,7 @@ internal class WorldScreenState(
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
     var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
     var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
+    var onSuppressWorldFloatingOverlaysChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)

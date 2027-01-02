@@ -26,6 +26,16 @@ class SwapChainLifecycleTest {
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
+    fun `resolveWorldDestroyFlushTimeoutNanos grants software renderers a 4s flush budget below ANR threshold`() {
+        val hwTimeout = resolveWorldDestroyFlushTimeoutNanos(postProcessingSupported = true)
+        val swTimeout = resolveWorldDestroyFlushTimeoutNanos(postProcessingSupported = false)
+        assertEquals(WorldRenderer.DESTROY_FLUSH_TIMEOUT_NS, hwTimeout)
+        assertEquals(WORLD_SOFTWARE_DESTROY_FLUSH_TIMEOUT_NS, swTimeout)
+        assertTrue("Software destroy flush timeout must exceed hardware default", swTimeout > hwTimeout)
+        assertTrue("Software destroy flush timeout must remain below 5s ANR threshold", swTimeout < 5_000_000_000L)
+    }
+
+    @Test
     fun `surfaceDestroyed destroys SwapChain synchronously and flushes before and after destroySwapChain`() {
         val events = mutableListOf<String>()
         val flushTimeouts = mutableListOf<Long>()

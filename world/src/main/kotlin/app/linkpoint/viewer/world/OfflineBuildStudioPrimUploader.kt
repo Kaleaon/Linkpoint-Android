@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
@@ -30,6 +31,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private data class VisibleStudioPrimFaceEntry(
+    val sourceIndex: Int,
+    val meshFace: MeshFace,
+    val faceApp: FaceAppearance,
+    val pbr: ResolvedPbr?,
+    val resolvedMaterial: BuildStudioFaceMaterialResolution,
+    val decision: BuildStudioFaceDecision,
+)
 
 internal fun OfflineBuildStudioRenderer.clearPrimScene() {
     val sc = scene
@@ -162,15 +172,20 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
     val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, obj.scale, obj.textures)
     val uploadedFaces = ArrayList<UploadedStudioPrimFace<GpuFace>>(faces.size)
     val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
+    val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
+        deviceTier = deviceTier,
+        allowLit = litMaterialSupported,
+    )
+    val allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
+        mats.primLitRefract != null &&
+        mats.primLitRefractThin != null
+    val visibleEntries = ArrayList<VisibleStudioPrimFaceEntry>(faces.size)
     faces.forEachIndexed { idx, meshFace ->
+        if (meshFace.vertexCount <= 0 || meshFace.indices.isEmpty()) return@forEachIndexed
         val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
         val faceApp = resolveOfflineStudioFaceAppearance(obj, faceIdx)
         val pbr = resolveOfflinePbr(obj, faceIdx)
         val legacyMat = legacyMaterials?.get(faceIdx)
-        val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
-            deviceTier = deviceTier,
-            allowLit = litMaterialSupported,
-        )
         val resolvedMaterial = resolveBuildStudioFaceMaterial(
             faceApp = faceApp,
             pbr = pbr,
@@ -188,9 +203,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
             pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
             transmissionFactor = pbr?.transmissionFactor ?: 0f,
-            allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
-                mats.primLitRefract != null &&
-                mats.primLitRefractThin != null,
+            allowLitRefraction = allowLitRefraction,
             isUnlit = pbr?.unlit == true,
             legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
             legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
@@ -198,8 +211,40 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(obj.pcode, faceIdx),
         )
         if (decision.isHidden) return@forEachIndexed
+        val _ = visibleEntries.add(
+            VisibleStudioPrimFaceEntry(
+                sourceIndex = idx,
+                meshFace = meshFace,
+                faceApp = faceApp,
+                pbr = pbr,
+                resolvedMaterial = resolvedMaterial,
+                decision = decision,
+            ),
+        )
+    }
+    if (visibleEntries.isEmpty()) return
 
-        val gpuFace = Geometry.upload(engine, meshFace)
+    val gpuFaces = uploadStudioPrimFaces(
+        meshFaces = visibleEntries.map { it.meshFace },
+        isFlexible = obj.flexible != null,
+        uploadConsolidated = { meshFaces -> Geometry.uploadConsolidatedStatic(engine, meshFaces) },
+        uploadPerFace = { meshFace -> Geometry.upload(engine, meshFace) },
+    )
+    if (gpuFaces.size != visibleEntries.size) {
+        for (gpuFace in gpuFaces) {
+            gpuFace.destroy(engine)
+        }
+        return
+    }
+    val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
+    visibleEntries.forEachIndexed { entryIdx, entry ->
+        val idx = entry.sourceIndex
+        val faceApp = entry.faceApp
+        val pbr = entry.pbr
+        val resolvedMaterial = entry.resolvedMaterial
+        val decision = entry.decision
+        val baseTexId = resolvedMaterial.baseTextureId
+        val gpuFace = gpuFaces[entryIdx]
         val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
         val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.normalTexture(it) }
         val normalMapIsRg8 = normalTex != null &&
@@ -217,7 +262,6 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             textureBudgetController.colorTextureRequiresShaderSrgbDecode(baseTexId)
         val emissiveNeedsSrgbDecode = emissiveTex != null &&
             textureBudgetController.colorTextureRequiresShaderSrgbDecode(resolvedMaterial.emissiveTextureId)
-        val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
         val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
             plan = resolvedMaterial.extendedPbr,
             shader = decision.shader,
@@ -419,7 +463,8 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
             }
         },
         updateFaceVertices = { gpuFace, projectedFace ->
-            Geometry.updateVertices(engine, gpuFace, projectedFace) != null
+            canUpdateStudioFaceVerticesInPlace(gpuFace.sharedBufferHandle != null) &&
+                Geometry.updateVertices(engine, gpuFace, projectedFace) != null
         },
         rebuildSinglePrim = { localId, obj, worldPos, worldRot ->
             if (sc != null && mats != null && lighting != null) {
@@ -904,6 +949,7 @@ internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRe
             splitSheenGpuCache.getOrUpload(key, packed) != null
         },
         onUploadedAny = {
+            reclaimUnusedRetiredMaterials()
             sceneGeometryDirty = true
             framePacer.markDirty(started = started, destroyed = destroyed)
         },

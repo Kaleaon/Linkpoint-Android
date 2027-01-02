@@ -389,6 +389,7 @@ internal fun FriendDetailSheetContent(
                 if (isVip && vipDndBypassEnabled != null) {
                     VipDndOverrideStatusBanner(
                         canBypassDnd = vipDndBypassEnabled,
+                        embeddedInAccordion = true,
                         onOpenChannelSettings = {
                             launchChannelSettingsAsync(
                                 scope = scope,

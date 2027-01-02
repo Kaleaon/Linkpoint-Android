@@ -219,7 +219,10 @@ enum class BackgroundNotificationChannel(
             return cleaned.ifEmpty { "default" }
         }
 
+        /** Prefix for all deterministic per-account Android NotificationChannelGroup IDs. */
+        const val ACCOUNT_GROUP_ID_PREFIX = "acct_group_"
+
         /** Deterministic Android NotificationChannelGroup ID for [accountScope]. */
-        fun accountGroupId(accountScope: String): String = "acct_group_${sanitizeAccountScopeToken(accountScope)}"
+        fun accountGroupId(accountScope: String): String = "$ACCOUNT_GROUP_ID_PREFIX${sanitizeAccountScopeToken(accountScope)}"
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,14 +47,18 @@ import app.linkpoint.core.scene.FloorplanOpeningKind
 import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlin.math.abs
@@ -86,7 +91,8 @@ fun FloorplanCanvas(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val textMeasurer = rememberTextMeasurer()
 
     var pixelsPerMeter by remember { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
@@ -96,16 +102,35 @@ fun FloorplanCanvas(
 
     val latestTool by rememberUpdatedState(activeTool)
     val latestOnTap by rememberUpdatedState(onCanvasTapMeters)
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
 
     val gridStepMeters = gridSettings.effectiveLinearStepMeters.coerceIn(0.1f, 5f)
+    val gridStepLabel = LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2)
     val canvasCd = viewerStringResource(
         "world_build_floorplan_canvas_cd",
         "2D floorplan drawing canvas",
     )
+    val activeToolLabel = when (activeTool) {
+        FloorplanEditorTool.DRAW_WALL -> viewerStringResource("world_build_floorplan_tool_wall", "Wall")
+        FloorplanEditorTool.ADD_DOORWAY -> viewerStringResource("world_build_floorplan_tool_door", "Doorway")
+        FloorplanEditorTool.ADD_WINDOW -> viewerStringResource("world_build_floorplan_tool_window", "Window")
+        FloorplanEditorTool.ERASE -> viewerStringResource("world_build_floorplan_tool_erase", "Erase")
+        FloorplanEditorTool.PAN -> viewerStringResource("world_build_floorplan_tool_pan", "Pan")
+    }
+    val wallCount = document.walls.size
+    val canvasState = viewerPluralStringResource(
+        "world_build_floorplan_canvas_state",
+        "%1\$s tool, %2\$d wall, grid %3\$sm",
+        "%1\$s tool, %2\$d walls, grid %3\$sm",
+        wallCount,
+        activeToolLabel,
+        wallCount,
+        gridStepLabel,
+    )
 
     val surfaceColor = cs.surfaceContainerLowest
     val minorGridColor = cs.surfaceContainerHigh
-    val majorGridColor = cs.outlineVariant
+    val majorGridColor = look.wireframeInactiveBorderColor(cs)
     val axisColor = cs.primary
     val slabFillColor = cs.surfaceContainerLow
     val wallColor = cs.onSurface
@@ -113,6 +138,13 @@ fun FloorplanCanvas(
     val anchorColor = cs.tertiary
     val doorColor = cs.tertiary
     val windowColor = cs.secondary
+    val gridStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
+    val axisStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
+    val doorwayStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val windowStrokeWidth = resolveThemedCanvasStrokeWidth(look, 4.dp)
+    val chainAnchorStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val reticleStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    val reticleHaloStrokeWidth = reticleStrokeWidth + 2.dp
     val baseLabelStyle = MaterialTheme.typography.labelSmall
     val labelStyle = remember(baseLabelStyle, cs.onSurfaceVariant) {
         baseLabelStyle.copy(color = cs.onSurfaceVariant)
@@ -145,15 +177,15 @@ fun FloorplanCanvas(
                 .fillMaxSize()
                 .background(surfaceColor)
                 .clipToBounds()
-                .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = canvasCd },
+                .onSizeChanged { canvasSize = it },
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .edgeDragGestureExclusion()
                     .linkpointDpadCapture(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.cardShape,
+                        baseStateDescription = canvasState,
                         onCaptureChanged = { isCanvasCaptured = it },
                         onCapturedKeyEvent = { event ->
                             when (classifyKeypadZoomKey(event.key, event.type)) {
@@ -214,6 +246,10 @@ fun FloorplanCanvas(
                             }
                         },
                     )
+                    .semantics {
+                        contentDescription = canvasCd
+                        stateDescription = canvasState
+                    }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val isZooming = zoom != 1f
@@ -232,6 +268,7 @@ fun FloorplanCanvas(
                             val centerY = canvasSize.height * 0.5f + panOffsetPx.y
                             val metersX = (tapOffset.x - centerX) / pixelsPerMeter
                             val metersY = (centerY - tapOffset.y) / pixelsPerMeter
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             latestOnTap(FloorplanPoint(metersX, metersY))
                         }
                     },
@@ -250,6 +287,8 @@ fun FloorplanCanvas(
                 val minMeterY = floor((originY - size.height) / pixelsPerMeter / gridStepMeters).toInt()
                 val maxMeterY = ceil(originY / pixelsPerMeter / gridStepMeters).toInt()
 
+                val gridStrokePx = gridStrokeWidth.toPx()
+                val axisStrokePx = axisStrokeWidth.toPx()
                 val drawMinor = gridStepMeters * pixelsPerMeter >= 10f
                 for (ix in minMeterX..maxMeterX) {
                     val mx = ix * gridStepMeters
@@ -266,7 +305,7 @@ fun FloorplanCanvas(
                         },
                         start = Offset(sx, 0f),
                         end = Offset(sx, size.height),
-                        strokeWidth = if (ix == 0) 1.5f else 1f,
+                        strokeWidth = if (ix == 0) axisStrokePx else gridStrokePx,
                     )
                 }
                 for (iy in minMeterY..maxMeterY) {
@@ -284,7 +323,7 @@ fun FloorplanCanvas(
                         },
                         start = Offset(0f, sy),
                         end = Offset(size.width, sy),
-                        strokeWidth = if (iy == 0) 1.5f else 1f,
+                        strokeWidth = if (iy == 0) axisStrokePx else gridStrokePx,
                     )
                 }
 
@@ -348,11 +387,14 @@ fun FloorplanCanvas(
                                     wall.start.y + dirY * oEndDist,
                                 ),
                             )
+                            val openingCutoutMarginPx = 2.dp.toPx()
+                            val doorwayStrokePx = doorwayStrokeWidth.toPx()
+                            val windowStrokePx = windowStrokeWidth.toPx()
                             drawLine(
                                 color = surfaceColor,
                                 start = oStart,
                                 end = oEnd,
-                                strokeWidth = thicknessPx + 2f,
+                                strokeWidth = thicknessPx + openingCutoutMarginPx,
                                 cap = StrokeCap.Butt,
                             )
                             val accentColor = when (opening.kind) {
@@ -363,7 +405,7 @@ fun FloorplanCanvas(
                                 color = accentColor,
                                 start = oStart,
                                 end = oEnd,
-                                strokeWidth = if (opening.kind == FloorplanOpeningKind.WINDOW) 4f else 2.5f,
+                                strokeWidth = if (opening.kind == FloorplanOpeningKind.WINDOW) windowStrokePx else doorwayStrokePx,
                                 cap = StrokeCap.Round,
                             )
                         }
@@ -396,7 +438,7 @@ fun FloorplanCanvas(
                         color = anchorColor,
                         radius = 8f,
                         center = anchorScreen,
-                        style = Stroke(width = 2.5f),
+                        style = Stroke(width = chainAnchorStrokeWidth.toPx()),
                     )
                     drawCircle(
                         color = anchorColor,
@@ -410,8 +452,8 @@ fun FloorplanCanvas(
                     val reticleCenter = Offset(size.width * 0.5f, size.height * 0.5f)
                     val armLengthPx = 12.dp.toPx()
                     val ringRadiusPx = 5.dp.toPx()
-                    val haloStrokePx = 4.dp.toPx()
-                    val reticleStrokePx = 2.dp.toPx()
+                    val haloStrokePx = reticleHaloStrokeWidth.toPx()
+                    val reticleStrokePx = reticleStrokeWidth.toPx()
                     drawLine(
                         color = surfaceColor,
                         start = Offset(reticleCenter.x - armLengthPx, reticleCenter.y),
@@ -460,7 +502,7 @@ fun FloorplanCanvas(
             val gridLabel = viewerStringResource(
                 "world_build_floorplan_grid_badge",
                 "Grid %1\$sm",
-                LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
+                gridStepLabel,
             )
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -492,6 +534,10 @@ fun FloorplanCanvas(
                 ThemedChip(
                     label = "-",
                     icon = LinkpointIcons.Action.Decrease,
+                    contentDescription = viewerStringResource(
+                        "world_build_floorplan_zoom_out_cd",
+                        "Zoom out floorplan",
+                    ),
                     onClick = {
                         pixelsPerMeter = (pixelsPerMeter / 1.25f)
                             .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
@@ -503,6 +549,10 @@ fun FloorplanCanvas(
                 ThemedChip(
                     label = "+",
                     icon = LinkpointIcons.Action.Add,
+                    contentDescription = viewerStringResource(
+                        "world_build_floorplan_zoom_in_cd",
+                        "Zoom in floorplan",
+                    ),
                     onClick = {
                         pixelsPerMeter = (pixelsPerMeter * 1.25f)
                             .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)

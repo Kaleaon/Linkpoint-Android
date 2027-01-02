@@ -266,7 +266,10 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Platziere einen einzelnen Bestandsordner ohne Unterordner direkt im Versionsordner.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ungültige Platzierung des Bestandsordners</string>
     <string name="inventory_marketplace_check_loading">Angebotsordner wird geprüft…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Prüfung nach %1$d Ordnerebene beendet; tief verschachtelte Ordner abflachen.</item>
+        <item quantity="other">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Maximale Ordnertiefe erreicht</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Nicht kopierbare Objekte außerhalb des Ordners Stock: %1$d (%2$s); für begrenzten Bestand in Stock legen.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">No-Copy-Bestandsprüfung</string>
@@ -362,6 +365,13 @@
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
     <string name="inventory_sheet_edit_material">Material bearbeiten</string>
+    <string name="inventory_sheet_quick_actions_cd">Schnellaktionen</string>
+    <string name="inventory_sheet_quick_move">Verschieben</string>
+    <string name="inventory_sheet_quick_share">Teilen</string>
+    <string name="inventory_sheet_section_create">Erstellen</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid und Doppelansicht</string>
+    <string name="inventory_sheet_section_organize">Organisieren</string>
+    <string name="inventory_sheet_section_share_and_links">Teilen und Verknüpfungen</string>
     <string name="inventory_sheet_view_material">Material anzeigen</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>

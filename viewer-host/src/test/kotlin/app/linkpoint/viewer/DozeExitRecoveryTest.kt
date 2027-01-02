@@ -691,4 +691,117 @@ class DozeExitRecoveryTest {
             sc.cancel()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun disconnectedDozeExitAndHandoverRecoverTransientAudioAndSkipPermanentOrPausedStreams(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        var wakeHeld = false
+        val wakeAcquireCalls = AtomicInteger(0)
+        var wakeReleased = CompletableDeferred<Unit>()
+        val fakeWakeLock = object : WakeLockHandle {
+            override val isHeld: Boolean get() = wakeHeld
+            override fun acquire(timeoutMs: Long) {
+                wakeHeld = true
+                val _ = wakeAcquireCalls.incrementAndGet()
+            }
+
+            override fun release() {
+                wakeHeld = false
+                val _ = wakeReleased.complete(Unit)
+            }
+        }
+        val locks = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWakeLock },
+            clockMs = { 1_000L },
+        )
+
+        var recoverableStream = false
+        val events = CopyOnWriteArrayList<String>()
+
+        val dozeCoordinator = DozeExitRecoveryCoordinator(
+            scope = sc,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            wakeAutoReconnect = {},
+            withWakeLock = { reason, timeoutMs, block ->
+                events += "doze_wake:$reason"
+                locks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            probeSession = { events += "doze_probe" },
+            isOnlineProvider = { monitor.isOnline.value },
+            isOfflineAudioActiveProvider = { recoverableStream },
+            onEvictHttpConnections = { events += "doze_evict" },
+            onVoiceHandover = { events += "doze_voice" },
+            onParcelAudioReconnect = {
+                if (recoverableStream) {
+                    events += "doze_parcel_audio"
+                }
+            },
+        )
+        val handoverCoordinator = app.linkpoint.viewer.net.NetworkHandoverCoordinator(
+            scope = sc,
+            networkMonitor = monitor,
+            debounceMs = 0L,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            isOfflineAudioActiveProvider = { recoverableStream },
+            withWakeLock = { reason, block ->
+                events += "handover_wake:$reason"
+                locks.withWakeLock(reason) {
+                    block()
+                }
+            },
+            onEvictHttpConnections = { events += "handover_evict" },
+            probeOrReconnect = { events += "handover_probe" },
+            rebindTransport = { events += "handover_rebind" },
+            onVoiceHandover = { events += "handover_voice" },
+            onParcelAudioReconnect = {
+                if (recoverableStream) {
+                    events += "handover_parcel_audio"
+                }
+            },
+        )
+        handoverCoordinator.start()
+
+        try {
+            // 1. Permanent error / paused / idle while DISCONNECTED: neither coordinator acquires wake locks or reconnects.
+            dozeCoordinator.onDozeExited()
+            monitor.notifyNetworkHandover()
+            runCurrent()
+            assertTrue("Expected zero recovery events when no stream is recoverable", events.isEmpty())
+            assertEquals(0, wakeAcquireCalls.get())
+
+            // 2. Transient StreamStatus.ERROR (recoverable): Doze exit evicts HTTP connections and reconnects audio.
+            recoverableStream = true
+            dozeCoordinator.onDozeExited()
+            withTimeout(1_000L) { wakeReleased.await() }
+            runCurrent()
+            assertEquals(
+                listOf("doze_wake:$DOZE_EXIT_WAKE_LOCK_REASON", "doze_evict", "doze_parcel_audio"),
+                events,
+            )
+            assertEquals(1, wakeAcquireCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+
+            // 3. Transient StreamStatus.ERROR (recoverable): Network handover evicts HTTP connections and reconnects audio.
+            events.clear()
+            wakeReleased = CompletableDeferred()
+            monitor.notifyNetworkHandover()
+            withTimeout(1_000L) { wakeReleased.await() }
+            runCurrent()
+            assertEquals(
+                listOf("handover_wake:network_handover_audio", "handover_evict", "handover_parcel_audio"),
+                events,
+            )
+            assertEquals(2, wakeAcquireCalls.get())
+            assertFalse(locks.isWakeLockHeld)
+        } finally {
+            handoverCoordinator.stop()
+            locks.releaseAll()
+            sc.cancel()
+        }
+    }
 }

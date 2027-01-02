@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.MultiHudPersistenceController
 import app.linkpoint.viewer.world.MultiHudState
@@ -130,6 +131,8 @@ interface ViewerHostHudQuickPrefsDomain {
     fun setHudBottomPadding(padding: Float)
     fun setHudOneHandedMode(mode: OneHandedHudMode)
     fun swapHudOneHandedSide()
+    fun setHud2dGridDensity(density: Hud2dGridDensity)
+    fun setHud2dSnapToGrid(enabled: Boolean)
     fun requestHud2dEditLayoutMode()
     fun consumeHud2dEditLayoutRequest(requestId: Long)
     fun resetHudOverlayLayoutSettings()
@@ -352,6 +355,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
                 localizedDefaultName = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)),
             )
             customTheme.value = normalized
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
         }
     }
 
@@ -360,6 +364,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
         with(host) {
             prefs.customThemeJson = ""
             customTheme.value = null
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
         }
     }
 
@@ -373,6 +378,8 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             layout.value = resolvedKey
             if (changed) {
                 uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, ViewerHostBridge.resolveLayoutPackNavChrome(resolvedKey))
+                ViewerHostBridge.pushPresenceWidgetUpdate(app)
+                val _ = WearPresencePublisher.publishLayoutPackUpdate(app)
             }
         }
     }
@@ -670,6 +677,14 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
 
     override fun swapHudOneHandedSide() = with(host) {
         updateHudOverlayLayoutSettings { it.withSwappedOneHandedHand() }
+    }
+
+    override fun setHud2dGridDensity(density: Hud2dGridDensity) = with(host) {
+        updateHudOverlayLayoutSettings { it.withGridDensity(density) }
+    }
+
+    override fun setHud2dSnapToGrid(enabled: Boolean) = with(host) {
+        updateHudOverlayLayoutSettings { it.withSnapToGrid(enabled) }
     }
 
     override fun requestHud2dEditLayoutMode() = with(host) {

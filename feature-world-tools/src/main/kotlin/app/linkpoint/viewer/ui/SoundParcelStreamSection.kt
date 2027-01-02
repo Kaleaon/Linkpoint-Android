@@ -359,12 +359,15 @@ fun ParcelMusicStreamPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedHorizontalDivider()
-        var customStreamExpanded by rememberSaveable { mutableStateOf(false) }
+        var customStreamExpanded by rememberSaveable {
+            mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.PARCEL_MUSIC_CUSTOM_STREAM))
+        }
         ThemedAccordionSection(
             title = stringResource(FeatureWorldToolsR.string.world_sound_custom_stream_url_override_optional),
             expanded = customStreamExpanded,
             onToggle = { customStreamExpanded = !customStreamExpanded },
             hasActiveOverride = audio.customMusicUrl.isNotBlank(),
+            activeBadgeTestTag = "sound_custom_stream_accordion_override_badge",
             modifier = Modifier.testTag("sound_custom_stream_accordion"),
         ) {
             val isInvalidUrl =
@@ -575,7 +578,9 @@ private fun StreamBookmarksSection(
     onRename: (StreamBookmark) -> Unit,
     onDelete: (StreamBookmark) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.PARCEL_MUSIC_BOOKMARKS))
+    }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_sound_bookmarks_title),
         expanded = expanded,
@@ -688,7 +693,9 @@ private fun RecentTracksSection(
     onRequestClear: () -> Unit,
 ) {
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.PARCEL_MUSIC_RECENT_TRACKS))
+    }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_sound_recent_tracks_title),
         expanded = expanded,

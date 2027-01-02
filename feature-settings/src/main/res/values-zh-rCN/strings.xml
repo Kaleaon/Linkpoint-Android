@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
     <string name="friend_presence_alerts_desc">控制好友上线和离线提醒的显示方式。联系人分组规则仍会覆盖静音或重点关注的好友。</string>
     <string name="friend_presence_alerts_title">好友在线提醒</string>
+    <string name="friend_presence_clear_history_action">清除在线历史</string>
+    <string name="friend_presence_clear_history_done">已清除保存的在线历史。</string>
+    <string name="friend_presence_history_desc">仅在此设备本地保存好友在线时段用于聚会热力图。关闭后将立即清除已保存记录。</string>
+    <string name="friend_presence_history_title">本地在线历史</string>
     <string name="friend_presence_local_chat_desc">在本地聊天中发布好友上线和离线通知</string>
     <string name="friend_presence_local_chat_preview">系统：Aria Linden 已上线</string>
     <string name="friend_presence_local_chat_title">本地聊天通知</string>
@@ -441,6 +445,9 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">聊天记录、私聊、群组草稿</string>
     <string name="settings_backup_store_chat_social_title">聊天与社交记录</string>
     <string name="settings_backup_store_economy_summary">L$ 账本、租金与租户租约</string>
@@ -457,16 +464,22 @@
     <string name="settings_backup_vault_error_wrong_passphrase">无法解锁保险库：密码短语错误或压缩包已被修改。</string>
     <string name="settings_backup_vault_export_desc">保存前使用密码短语保护客户端设置和本地居民数据。</string>
     <string name="settings_backup_vault_export_title">导出加密保险库</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d 个文件 · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="other">%1$d 个文件 · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">至少 8 个字符。绝不会导出已保存的密码和设备密钥。</string>
     <string name="settings_backup_vault_passphrase_label">保险库密码短语</string>
     <string name="settings_backup_vault_passphrase_mismatch">两次输入的密码短语不一致。</string>
     <string name="settings_backup_vault_restore_desc">检查检测到的居民数据存储和客户端设置，然后选择要应用的内容。</string>
     <string name="settings_backup_vault_restore_stores_only_success">已成功恢复居民数据存储备份。</string>
-    <string name="settings_backup_vault_restore_success">已恢复 %1$d 项设置和 %2$d 个居民数据存储文件。</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="other">已恢复 %1$d 项设置和 %2$d 个居民数据存储文件。</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">恢复加密保险库</string>
     <string name="settings_backup_vault_save_button">保存保险库 (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">客户端设置（已选 %1$d/%2$d 个类别 · %3$d 项）</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="other">客户端设置（已选 %1$d/%2$d 个类别 · %3$d 项）</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">居民数据存储</string>
     <string name="settings_backup_vault_unlock_button">解锁保险库</string>
     <string name="settings_backup_vault_unlock_desc">输入保险库密码短语以检查并选择性恢复其内容。</string>
@@ -648,6 +661,13 @@
     <string name="settings_chat_translation_title">设备端聊天翻译</string>
     <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
     <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_chat_typing_sound_customize">自定义</string>
+    <string name="settings_chat_typing_sound_preview">试听</string>
+    <string name="settings_chat_typing_sound_status_custom">输入提示音：自定义音效</string>
+    <string name="settings_chat_typing_sound_status_default">输入提示音：默认提示音</string>
+    <string name="settings_chat_typing_sound_summary_off">已关闭 — 当附近居民在本地聊天开始输入时保持静音</string>
+    <string name="settings_chat_typing_sound_summary_on">已开启 — 当附近居民在本地聊天开始输入时播放轻柔提示音</string>
+    <string name="settings_chat_typing_sound_title">播放附近聊天输入提示音</string>
     <string name="settings_clear_history_cancel">取消</string>
     <string name="settings_clear_history_cat_chat_logs">聊天与私信记录</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 交易记录</string>
@@ -702,6 +722,13 @@
     <string name="settings_connection_open_cache_manager">打开高级缓存管理器</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_connection_web_browser_in_app_all">应用内（所有链接）</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">应用内（SL 链接）</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">在应用内浏览器标签页中打开网页链接，以保持 3D 视图活跃。</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">在应用内标签页中打开 Second Life 和网格链接；其他链接使用外部浏览器。</string>
+    <string name="settings_connection_web_browser_summary_system">在默认外部浏览器应用中打开所有网页链接。</string>
+    <string name="settings_connection_web_browser_system">外部浏览器</string>
+    <string name="settings_connection_web_browser_title">网页浏览器</string>
     <string name="settings_controller_action_short_crouch_fly_down">蹲下 / 下降</string>
     <string name="settings_controller_action_short_focus_chat">本地聊天</string>
     <string name="settings_controller_action_short_interact_reticle">互动</string>
@@ -904,6 +931,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">帧率调控器处于节能模式期间已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <string name="settings_graphics_pbr_materials_title">PBR 材质与地形</string>
@@ -911,6 +939,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">已开启 — 在物体进入视野前于扩展视锥中预加载低分辨率 Mipmap (32–128px)%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">省电模式开启时已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
@@ -919,6 +948,13 @@
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low_mid">中低</string>
     <string name="settings_graphics_preset_mid_high">中高</string>
+    <string name="settings_graphics_preset_scope_all">全部</string>
+    <string name="settings_graphics_preset_scope_avatar_only">仅虚拟形象</string>
+    <string name="settings_graphics_preset_scope_summary_all">预设滑块和选项将同时应用所有世界、负载优先级与虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">预设滑块和选项仅更新虚拟形象设置，保持世界画质和负载优先级不变。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">预设滑块和选项仅更新世界画质和负载优先级，保留自定义虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_title">预设应用范围</string>
+    <string name="settings_graphics_preset_scope_world_only">仅世界</string>
     <string name="settings_graphics_preset_texture_cap_notice">在此设备上，纹理仍会限制在 %1$dpx。</string>
     <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
@@ -951,6 +987,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太阳 / 月亮 + 投影</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">省电模式开启时已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">帧率调控器处于节能模式时将暂停聚光灯投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 上限</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
@@ -964,6 +1001,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">帧率调控器处于节能模式时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效时将暂停日月阴影</string>
     <string name="settings_graphics_shadows_title">阴影</string>
     <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>
@@ -985,6 +1023,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">遥测显示详略</string>
     <string name="settings_graphics_vram_budget_label">GPU 纹理显存（VRAM 预算）</string>
     <string name="settings_graphics_vram_budget_summary">使用 LRU 淘汰策略控制已解码的 GPU 纹理内存，保持移动端流畅运行</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">世界设置与 %1$s 预设不同。</string>
+    <string name="settings_graphics_world_differs_from_tier">世界设置与 %1$s 档位不同。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">仅将 Linkpoint 锁定在访客模式，不启用 Android 屏幕固定。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">进入访客模式时启动 Android 屏幕固定，并在验证解锁后解除。</string>
     <string name="settings_guest_handoff_screen_pinning_title">访客模式下固定应用屏幕</string>
@@ -1012,6 +1052,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">抽奖, 赠品, 订阅</string>
     <string name="settings_keyword_alerts_preview_body">嘿 Kalea，广场的现场音乐活动五分钟后就要开始了！</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">清除 %2$s 上 %1$s 的关键词提醒列表并恢复默认提醒设置？</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">重置关键词提醒？</string>
     <string name="settings_keyword_alerts_subtitle">高亮提及内容并绕过已静音的频道</string>
     <string name="settings_keyword_alerts_title">关键词提醒</string>
     <string name="settings_keyword_alerts_watch_channels_label">监控频道</string>
@@ -1216,6 +1258,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">允许来自你自己的物体以及下方列出的受信任居民的 RLVa @命令。</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">将 %2$s 上 %1$s 的 RLVa 规则、信任策略和受信任所有者重置为默认值？</string>
+    <string name="settings_rlva_reset_confirm_title">重置 RLVa 设置？</string>
     <string name="settings_rlva_trusted_owner_empty">尚未添加受信任所有者。在上方搜索居民或粘贴虚拟形象 UUID 以允许其物体。</string>
     <string name="settings_rlva_trusted_owner_invalid">请从列表中选择居民或输入有效的非零 UUID。</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">已将 %1$s 从 RLVa 受信任所有者中移除</string>
@@ -1236,12 +1280,11 @@
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_behavior">聊天 行为 输入 语音听写 打字 动画 指示器 气泡 头顶 自动替换 命令 动作 ooc 颜色 文字颜色 时间戳 反垃圾信息 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
-    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms 浏览器 网页 链接 外部</string>
     <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_accessibility">显示 无障碍 密度 紧凑 大字体 浮动窗口 桌面 减少动态效果 字体大小</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 账号 邮箱 登录</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿 化身 复杂度 替身 预设 温控 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">叠加层 布局 缩放 边距 安全区域</string>
     <string name="settings_search_keywords_keyword_alerts">关键词 提醒 聊天 高亮 提及 提示音 监控</string>
@@ -1363,6 +1406,9 @@
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
+    <string name="shell_bug_report_delete_confirm_action">删除</string>
+    <string name="shell_bug_report_delete_confirm_message">从此设备永久删除“%1$s”？此操作无法撤销。</string>
+    <string name="shell_bug_report_delete_confirm_title">删除已保存的错误报告？</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -1523,6 +1569,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">置顶 %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">已置顶</string>
     <string name="shell_help_hypergrid_passport_remove_cd">移除 %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">已从 Hypergrid 护照中移除 %1$s</string>
     <string name="shell_help_hypergrid_passport_reset">重置护照</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">重置</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">要移除此账号记录的所有 Hypergrid 护照印章吗？</string>
@@ -1599,6 +1646,7 @@
     <string name="shell_login_handoff_banner_local">接力已就绪 — 登录时将先请求此 Wi-Fi 网络上的另一台设备平稳退出。</string>
     <string name="shell_login_handoff_banner_region">正在继续接力到 %1$s（%2$s 标签页）。</string>
     <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
+    <string name="shell_login_hide_options">隐藏登录选项</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_idle_status_last_session">上次：%1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>
@@ -1618,6 +1666,7 @@
     <string name="shell_login_mfa_required_label">身份验证器验证码（必填）</string>
     <string name="shell_login_mfa_wait_next_code">请等待身份验证器应用生成下一个 6 位验证码后重试。</string>
     <string name="shell_login_mode_grid">网格登录</string>
+    <string name="shell_login_more_options">更多登录选项</string>
     <string name="shell_login_need_help_logging_in">需要帮忙吗?</string>
     <string name="shell_login_offline_build_studio">离线建造工作室</string>
     <string name="shell_login_password_not_saved_disclosure">密码仅发送至网格登录服务，不会保存在此设备上。</string>

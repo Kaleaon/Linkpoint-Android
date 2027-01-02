@@ -8,11 +8,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 /**
  * JVM unit tests verifying density-scaled [LcarsChromeTokens] resolution and threading across
@@ -43,16 +45,26 @@ class LcarsDensityTokenResolutionTest {
 
         assertEquals(defaults.sweepDeskBottomCornerDelta, standard.sweepDeskBottomCornerDelta)
         assertEquals(defaults.floaterElbowBadgeMaxCapRadius, standard.floaterElbowBadgeMaxCapRadius)
+        assertEquals(defaults.floaterElbowSeparatorWidth, standard.floaterElbowSeparatorWidth)
+        assertEquals(defaults.worldTopBarVerticalPadding, standard.worldTopBarVerticalPadding)
+        assertEquals(defaults.codeBadgeDefaultVerticalPadding, standard.codeBadgeDefaultVerticalPadding)
+        assertEquals(defaults.worldBadgeBaseTextWidth, standard.worldBadgeBaseTextWidth)
+        assertEquals(defaults.elbowLabelHorizontalPadding, standard.elbowLabelHorizontalPadding)
+        assertEquals(defaults.elbowLabelMeasurementBuffer, standard.elbowLabelMeasurementBuffer)
+        assertEquals(defaults.railTwoRowMinHeight, standard.railTwoRowMinHeight)
+        assertEquals(defaults.railTwoRowMinVerticalPadding, standard.railTwoRowMinVerticalPadding)
         assertEquals(defaults.panelShape, standard.panelShape)
         assertEquals(defaults.sheetTopShape, standard.sheetTopShape)
         assertEquals(defaults.sheetLeadingEdgeShape, standard.sheetLeadingEdgeShape)
         assertEquals(defaults.inputShape, standard.inputShape)
+        assertEquals(defaults.multilineInputShape, standard.multilineInputShape)
 
         val standardPack = lcarsWith(DensityProfile.STANDARD)
         assertEquals(defaults.panelShape, LookResolver.panelShapeFor(standardPack))
         assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(standardPack))
         assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(standardPack))
         assertEquals(defaults.inputShape, LookResolver.inputShapeFor(standardPack))
+        assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(standardPack))
     }
 
     @Test
@@ -116,6 +128,99 @@ class LcarsDensityTokenResolutionTest {
         assertEquals(999f, compactInput[2], 0.001f)
         assertEquals(999f, comfortableInput[1], 0.001f)
         assertEquals(999f, comfortableInput[2], 0.001f)
+
+        // 7. multilineInputShape (6/12/12/6 * scale)
+        val compactMultiline = (compact.multilineInputShape as RoundedCornerShape).cornersPx()
+        val standardMultiline = (standard.multilineInputShape as RoundedCornerShape).cornersPx()
+        val comfortableMultiline = (comfortable.multilineInputShape as RoundedCornerShape).cornersPx()
+        for (i in 0..3) {
+            assertTrue("multilineInputShape corner $i must scale COMPACT < STANDARD", compactMultiline[i] < standardMultiline[i])
+            assertTrue("multilineInputShape corner $i must scale STANDARD < COMFORTABLE", standardMultiline[i] < comfortableMultiline[i])
+        }
+        assertEquals((6.dp * 0.90f).value, compactMultiline[0], 0.001f)
+        assertEquals((12.dp * 0.90f).value, compactMultiline[1], 0.001f)
+        assertEquals((12.dp * 1.15f).value, comfortableMultiline[1], 0.001f)
+
+        // 8. floaterElbowSeparatorWidth ((2.dp * scale).coerceAtLeast(1.dp)) & worldTopBarVerticalPadding (16.dp * scale)
+        assertEquals(2.dp * 0.90f, compact.floaterElbowSeparatorWidth)
+        assertEquals(2.dp, standard.floaterElbowSeparatorWidth)
+        assertEquals(2.dp * 1.15f, comfortable.floaterElbowSeparatorWidth)
+        assertTrue(compact.floaterElbowSeparatorWidth >= 1.dp)
+        assertTrue(compact.floaterElbowSeparatorWidth < standard.floaterElbowSeparatorWidth)
+        assertTrue(standard.floaterElbowSeparatorWidth < comfortable.floaterElbowSeparatorWidth)
+
+        assertEquals(16.dp * 0.90f, compact.worldTopBarVerticalPadding)
+        assertEquals(16.dp, standard.worldTopBarVerticalPadding)
+        assertEquals(16.dp * 1.15f, comfortable.worldTopBarVerticalPadding)
+        assertTrue(compact.worldTopBarVerticalPadding < standard.worldTopBarVerticalPadding)
+        assertTrue(standard.worldTopBarVerticalPadding < comfortable.worldTopBarVerticalPadding)
+    }
+
+    @Test
+    fun allLcarsChromeTokenDpFieldsScaleMonotonicallyAcrossDensityProfiles() {
+        val compact = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.COMPACT))
+        val standard = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.STANDARD))
+        val comfortable = LookResolver.lcarsTokensFor(lcarsWith(DensityProfile.COMFORTABLE))
+
+        // Derive the Kotlin inline-value-class mangled suffix for Dp getters dynamically so
+        // only Dp properties are inspected (excluding non-Dp Float fields like hudChipInactiveAlpha).
+        val methods = LcarsChromeTokens::class.java.declaredMethods
+        val dpGetterSuffix = methods
+            .first { it.name.startsWith("getElbowOuterRadius-") && it.parameterCount == 0 }
+            .name
+            .removePrefix("getElbowOuterRadius")
+        val methodsByName = methods
+            .filter {
+                !Modifier.isStatic(it.modifiers) &&
+                    it.parameterCount == 0 &&
+                    it.returnType == Float::class.javaPrimitiveType &&
+                    it.name.endsWith(dpGetterSuffix)
+            }
+            .associateBy { it.name }
+
+        val dpGetters = LcarsChromeTokens::class.java.declaredFields
+            .filter { !Modifier.isStatic(it.modifiers) }
+            .mapNotNull { field ->
+                val getterName = "get${field.name.replaceFirstChar { it.uppercaseChar() }}$dpGetterSuffix"
+                methodsByName[getterName]?.let { method -> field.name to method }
+            }
+
+        assertTrue(
+            "Expected at least 94 Dp properties on LcarsChromeTokens, found ${dpGetters.size}",
+            dpGetters.size >= 94,
+        )
+
+        for ((name, getter) in dpGetters) {
+            val compactVal = getter.invoke(compact) as Float
+            val standardVal = getter.invoke(standard) as Float
+            val comfortableVal = getter.invoke(comfortable) as Float
+            assertTrue(
+                "$name must satisfy compact ($compactVal) <= standard ($standardVal)",
+                compactVal <= standardVal,
+            )
+            assertTrue(
+                "$name must satisfy standard ($standardVal) <= comfortable ($comfortableVal)",
+                standardVal <= comfortableVal,
+            )
+            assertTrue(
+                "$name must scale strictly between compact ($compactVal) and comfortable ($comfortableVal)",
+                compactVal < comfortableVal,
+            )
+        }
+
+        // Exact assertions for progressCircularStrokeWidth, progressCircularMinStrokeWidth, and activeTabIndicatorHeight.
+        assertEquals(4.dp * 0.90f, compact.progressCircularStrokeWidth)
+        assertEquals(4.dp, standard.progressCircularStrokeWidth)
+        assertEquals(4.dp * 1.15f, comfortable.progressCircularStrokeWidth)
+
+        assertEquals((2.dp * 0.90f).coerceAtLeast(1.dp), compact.progressCircularMinStrokeWidth)
+        assertEquals(2.dp, standard.progressCircularMinStrokeWidth)
+        assertEquals((2.dp * 1.15f).coerceAtLeast(1.dp), comfortable.progressCircularMinStrokeWidth)
+        assertTrue(compact.progressCircularMinStrokeWidth >= 1.dp)
+
+        assertEquals(3.dp * 0.90f, compact.activeTabIndicatorHeight)
+        assertEquals(3.dp, standard.activeTabIndicatorHeight)
+        assertEquals(3.dp * 1.15f, comfortable.activeTabIndicatorHeight)
     }
 
     @Test
@@ -134,20 +239,24 @@ class LcarsDensityTokenResolutionTest {
             assertEquals(expected.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(pack))
             assertEquals(expected.inputShape, resolveInputShape(pack))
             assertEquals(expected.inputShape, LookResolver.inputShapeFor(pack))
+            assertEquals(expected.multilineInputShape, resolveMultilineInputShape(pack))
+            assertEquals(expected.multilineInputShape, LookResolver.multilineInputShapeFor(pack))
 
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack, cs)
             val resolved = LookResolver.resolve(pack, cs, extra)
             assertEquals(expected.panelShape, resolved.panelShape)
             assertEquals(expected.inputShape, resolved.inputShape)
+            assertEquals(expected.multilineInputShape, resolved.multilineInputShape)
         }
 
-        // Explicit lcars override parameter is honored by all four shape helpers.
+        // Explicit lcars override parameter is honored by all five shape helpers.
         val customLcars = LookResolver.lcarsTokensFor(comfortablePack)
         assertEquals(customLcars.panelShape, LookResolver.panelShapeFor(compactPack, customLcars))
         assertEquals(customLcars.sheetTopShape, LookResolver.sheetTopShapeFor(compactPack, customLcars))
         assertEquals(customLcars.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(compactPack, customLcars))
         assertEquals(customLcars.inputShape, LookResolver.inputShapeFor(compactPack, customLcars))
+        assertEquals(customLcars.multilineInputShape, LookResolver.multilineInputShapeFor(compactPack, customLcars))
     }
 
     @Test
@@ -204,10 +313,47 @@ class LcarsDensityTokenResolutionTest {
         val zeroRadiusChrome = resolveExpanded(comfortablePack, panelRadius = 0.dp)
         assertEquals(RectangleShape, zeroRadiusChrome.shape)
         assertEquals(RectangleShape, zeroRadiusChrome.elbowBadge.shape)
+
+        // Elbow badge separatorWidth scales monotonically with lcars.floaterElbowSeparatorWidth.
+        assertEquals(2.dp * 0.90f, compactChrome.elbowBadge.separatorWidth)
+        assertEquals(2.dp, standardChrome.elbowBadge.separatorWidth)
+        assertEquals(2.dp * 1.15f, comfortableChrome.elbowBadge.separatorWidth)
+        assertTrue(compactChrome.elbowBadge.separatorWidth < standardChrome.elbowBadge.separatorWidth)
+        assertTrue(standardChrome.elbowBadge.separatorWidth < comfortableChrome.elbowBadge.separatorWidth)
+
+        // Non-LCARS floater with elbowBadgeVisible == false keeps separatorWidth == 0.dp.
+        val nonLcarsPack = LayoutPacks.WIN95
+        val nonLcarsCs = buildLinkpointColorScheme(palette, nonLcarsPack)
+        val nonLcarsChrome = LookResolver.resolveFloaterChrome(
+            layout = nonLcarsPack,
+            colorScheme = nonLcarsCs,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = nonLcarsPack.desktopAdaptation,
+        )
+        assertEquals(false, nonLcarsChrome.elbowBadge.visible)
+        assertEquals(0.dp, nonLcarsChrome.elbowBadge.separatorWidth)
+    }
+
+    @Test
+    fun screenHeaderStyleReadsSweepTitleLetterSpacingFromLcarsTokens() {
+        val typography = androidx.compose.material3.Typography()
+        for (profile in DensityProfile.entries) {
+            val pack = lcarsWith(profile)
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val expectedTokens = LookResolver.lcarsTokensFor(pack)
+            val header = LookResolver.resolveScreenHeaderStyle(pack, cs, typography)
+            assertEquals(expectedTokens.sweepTitleLetterSpacing, header.titleStyle.letterSpacing)
+
+            val customTokens = expectedTokens.copy(sweepTitleLetterSpacing = 2.2.sp)
+            val customHeader = LookResolver.resolveScreenHeaderStyle(pack, cs, typography, lcars = customTokens)
+            assertEquals(2.2.sp, customHeader.titleStyle.letterSpacing)
+        }
     }
 
     @Test
     fun nonLcarsPacksRemainUnaffectedByLcarsDensityScaling() {
+        val typography = androidx.compose.material3.Typography()
         for (pack in LayoutPacks.ALL) {
             if (pack.look.card == CardStyle.CAP || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) continue
             val compactPack = pack.copy(densityProfile = DensityProfile.COMPACT)
@@ -221,6 +367,18 @@ class LcarsDensityTokenResolutionTest {
                 LookResolver.sheetLeadingEdgeShapeFor(comfortablePack),
             )
             assertEquals("${pack.key} inputShape", LookResolver.inputShapeFor(compactPack), LookResolver.inputShapeFor(comfortablePack))
+            assertEquals(
+                "${pack.key} multilineInputShape",
+                LookResolver.multilineInputShapeFor(compactPack),
+                LookResolver.multilineInputShapeFor(comfortablePack),
+            )
+            val csCompact = buildLinkpointColorScheme(palette, compactPack)
+            val csComfortable = buildLinkpointColorScheme(palette, comfortablePack)
+            assertEquals(
+                "${pack.key} screen header letterSpacing",
+                LookResolver.resolveScreenHeaderStyle(compactPack, csCompact, typography).titleStyle.letterSpacing,
+                LookResolver.resolveScreenHeaderStyle(comfortablePack, csComfortable, typography).titleStyle.letterSpacing,
+            )
         }
     }
 }

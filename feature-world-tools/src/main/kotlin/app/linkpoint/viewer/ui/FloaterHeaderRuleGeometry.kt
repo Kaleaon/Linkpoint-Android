@@ -21,14 +21,17 @@ fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = h
 
 /**
  * Resolves the bottom rule stroke width for [DesktopHeaderStyle.RULE] floater titlebars.
- * Preserves `2.dp` active and `1.dp` inactive strokes in standard mode, and scales to `3.dp`
- * active and `2.dp` inactive strokes in High Contrast mode so active indicators stay thicker
- * than `2.dp` High Contrast structural hairlines.
+ * Returns `0.dp` when [shaded] is `true` so the titlebar rule does not overlap the outer bottom
+ * frame border. When expanded, preserves `2.dp` active and `1.dp` inactive strokes in standard
+ * mode, and scales to `3.dp` active and `2.dp` inactive strokes in High Contrast mode so active
+ * indicators stay thicker than `2.dp` High Contrast structural hairlines.
  */
 fun resolveRuleHeaderStrokeWidth(
     isActive: Boolean,
     highContrast: Boolean = false,
+    shaded: Boolean = false,
 ): Dp = when {
+    shaded -> 0.dp
     highContrast && isActive -> 3.dp
     highContrast -> 2.dp
     isActive -> 2.dp

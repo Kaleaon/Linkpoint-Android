@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,10 +33,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.RegionBorderRiskLevel
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -52,6 +55,29 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+const val VEHICLE_HUD_THROTTLE_ROW_TAG: String = "vehicle_cockpit_throttle_row"
+const val VEHICLE_HUD_TRIM_ROW_TAG: String = "vehicle_cockpit_trim_row"
+const val VEHICLE_HUD_COMPACT_MIN_WIDTH_DP: Int = 216
+const val VEHICLE_HUD_COMPACT_MAX_WIDTH_DP: Int = 304
+val VEHICLE_HUD_MIN_TOUCH_TARGET: Dp = HUD_MIN_TOUCH_TARGET
+val VEHICLE_HUD_WRAPPING_ACTION_ROWS: List<String> = listOf(
+    VEHICLE_HUD_THROTTLE_ROW_TAG,
+    VEHICLE_HUD_TRIM_ROW_TAG,
+)
+
+internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp
+
+internal fun resolveVehicleCockpitMaxWidthDp(
+    bookLeadingPaneWidthDp: Dp?,
+): Dp {
+    val bookWidth = bookLeadingPaneWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    return if (bookWidth != null) {
+        minOf(VEHICLE_COCKPIT_MAX_WIDTH, bookWidth)
+    } else {
+        VEHICLE_COCKPIT_MAX_WIDTH
+    }
+}
 
 /**
  * Adaptive vehicle cockpit HUD replacing the walking joystick/D-pad when seated on a scripted
@@ -85,6 +111,8 @@ fun VehicleCockpitOverlay(
     leftSteerInteraction: MutableInteractionSource? = null,
     rightSteerInteraction: MutableInteractionSource? = null,
     onPulseSteerStep: (Int) -> Unit = {},
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    sizeBudget: VehicleCockpitBudget? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -125,6 +153,17 @@ fun VehicleCockpitOverlay(
         else -> stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_center_value)
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    val bookClampedMaxWidthDp = resolveVehicleCockpitMaxWidthDp(bookLeadingPaneWidthDp)
+    val maxOverlayWidthDp = if (sizeBudget != null) {
+        minOf(sizeBudget.maxWidthDp, bookClampedMaxWidthDp).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        bookClampedMaxWidthDp
+    }
+    val minOverlayWidthDp = minOf(VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp, maxOverlayWidthDp)
+    val maxOverlayHeightDp = sizeBudget?.maxHeightDp?.coerceAtLeast(HUD_MIN_TOUCH_TARGET) ?: Dp.Unspecified
+
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
@@ -133,7 +172,17 @@ fun VehicleCockpitOverlay(
         borderColor = borderColor,
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
-            .widthIn(max = 304.dp)
+            .widthIn(
+                min = minOverlayWidthDp,
+                max = maxOverlayWidthDp,
+            )
+            .then(
+                if (maxOverlayHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxOverlayHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
         val surfaceCs = MaterialTheme.colorScheme
@@ -143,34 +192,29 @@ fun VehicleCockpitOverlay(
             verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
         ) {
             // 1. Compact Telemetry Strip (Speed, Heading, Altitude)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = itemSpacing,
+                verticalSpacing = itemSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.testTag("vehicle_cockpit_telemetry_strip"),
             ) {
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_speed_label),
                     value = speedText,
                     accent = if (borderGuard.isWarningActive) surfaceCs.error else surfaceCs.primary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_speed"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_speed"),
                 )
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_heading_label),
                     value = headingText,
                     accent = surfaceCs.secondary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_heading"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_heading"),
                 )
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_altitude_label),
                     value = altitudeText,
                     accent = surfaceCs.tertiary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_altitude"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_altitude"),
                 )
             }
 
@@ -179,7 +223,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_throttle_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_THROTTLE_ROW_TAG),
             ) {
                 if (isLatchMode) {
                     ThemedHudChip(
@@ -190,6 +234,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onToggleThrottleLatch(1)
@@ -205,6 +250,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onStopThrottle()
@@ -221,6 +267,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onToggleThrottleLatch(-1)
@@ -238,6 +285,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onPulseGearStep(1)
@@ -253,6 +301,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onStopThrottle()
@@ -269,6 +318,7 @@ fun VehicleCockpitOverlay(
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
+                        scale = scale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onPulseGearStep(-1)
@@ -292,6 +342,7 @@ fun VehicleCockpitOverlay(
                     interactionSource = resolvedLeftSteerInteraction,
                     enabled = inputEnabled,
                     recessed = recessed,
+                    scale = scale,
                     onTapPulse = { onPulseSteerStep(1) },
                     modifier = Modifier
                         .weight(1f)
@@ -304,6 +355,7 @@ fun VehicleCockpitOverlay(
                     interactionSource = resolvedRightSteerInteraction,
                     enabled = inputEnabled,
                     recessed = recessed,
+                    scale = scale,
                     onTapPulse = { onPulseSteerStep(-1) },
                     modifier = Modifier
                         .weight(1f)
@@ -316,7 +368,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_TRIM_ROW_TAG),
             ) {
                 ThemedHudChip(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),
@@ -326,6 +378,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onNudgeSteeringTrim(1)
@@ -341,6 +394,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onCenterSteeringTrim()
@@ -357,6 +411,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onNudgeSteeringTrim(-1)
@@ -385,6 +440,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onToggleThrottleMode()
@@ -406,6 +462,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onToggleAutoSlow()
@@ -421,6 +478,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onSwitchToStandardPad()
@@ -437,6 +495,7 @@ fun VehicleCockpitOverlay(
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
+                    scale = scale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         onReleaseScriptControls()
@@ -459,6 +518,7 @@ private fun VehicleHoldSteerChip(
     recessed: Boolean,
     onTapPulse: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -483,6 +543,7 @@ private fun VehicleHoldSteerChip(
         enabled = enabled,
         recessed = recessed,
         allowHairlineTab = false,
+        scale = scale,
         interactionSource = interactionSource,
         onClick = {
             val started = pressStartedAtMs
@@ -507,7 +568,7 @@ private fun TelemetryMetricPill(
     val densityTokens = LocalLinkpointDensity.current
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = look.chipShape,
+        shape = look.tileShape,
         containerColor = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
         borderColor = accent,
@@ -523,16 +584,12 @@ private fun TelemetryMetricPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = surfaceCs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = surfaceCs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -549,6 +606,7 @@ fun RegionBorderGuardBanner(
     autoSlowTriggered: Boolean,
     onToggleAutoSlow: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -607,7 +665,7 @@ fun RegionBorderGuardBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = look.chipShape,
+        shape = look.cardShape,
         containerColor = containerColor,
         contentColor = contentColor,
         borderColor = borderColor,
@@ -666,6 +724,7 @@ fun RegionBorderGuardBanner(
                 active = autoSlowEnabled,
                 accent = chipAccent,
                 allowHairlineTab = false,
+                scale = scale,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     onToggleAutoSlow()

@@ -36,22 +36,10 @@ internal val WorldRenderer.splitClearcoatPackCache: SplitClearcoatPackCache
 internal val WorldRenderer.splitClearcoatGpuCache: FilamentSplitClearcoatCache
     get() = splitClearcoatGpuCacheLazy.value
 
-internal fun WorldRenderer.splitClearcoatGpuBytes(): Long = if (splitClearcoatGpuCacheLazy.isInitialized()) {
-    splitClearcoatGpuCache.estimatedGpuBytes
-} else {
-    0L
-}
-
 internal val WorldRenderer.splitSheenPackCache: SplitSheenPackCache
     get() = sharedPool.splitSheenPackCache
 internal val WorldRenderer.splitSheenGpuCache: FilamentSplitSheenCache
     get() = splitSheenGpuCacheLazy.value
-
-internal fun WorldRenderer.splitSheenGpuBytes(): Long = if (splitSheenGpuCacheLazy.isInitialized()) {
-    splitSheenGpuCache.estimatedGpuBytes
-} else {
-    0L
-}
 
 internal val WorldRenderer.ormRepackPackCache: OrmRepackCache
     get() = sharedPool.ormRepackPackCache

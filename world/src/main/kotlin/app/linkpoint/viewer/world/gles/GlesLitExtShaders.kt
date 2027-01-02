@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSn
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.tangentFrameSnippet
 import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0Snippet
 
 /**
@@ -75,7 +76,8 @@ internal object GlesLitExtShaders {
             ${d.vIn} highp vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
-            ${d.vIn} vec2 vRawUv;$instanceColorInDecl
+            ${d.vIn} vec2 vRawUv;
+            ${d.vIn} vec4 vTangent;$instanceColorInDecl
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -117,6 +119,8 @@ internal object GlesLitExtShaders {
             uniform vec3 uSpecColor;
             uniform float uSpecExp;
             uniform float uEnvIntensity;
+            uniform highp vec4 uUvTransform;
+            uniform highp vec2 uUvRot;
             uniform vec4 uKhrBaseXform;
             uniform vec2 uKhrBaseRot;
             uniform vec4 uKhrNormalXform;
@@ -163,18 +167,7 @@ internal object GlesLitExtShaders {
 
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true, useFogInscatterAlpha = true)}
 
-            mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
-                highp vec3 dp1 = dFdx(p);
-                highp vec3 dp2 = dFdy(p);
-                highp vec2 duv1 = dFdx(uv);
-                highp vec2 duv2 = dFdy(uv);
-                highp vec3 dp2perp = cross(dp2, N);
-                highp vec3 dp1perp = cross(N, dp1);
-                highp vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-                highp vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-                highp float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
-                return mat3(T * invmax, B * invmax, N);
-            }
+            ${tangentFrameSnippet("            ")}
 
             ${sampleShadowPcfSnippet("            ")}
 
@@ -523,9 +516,11 @@ internal object GlesLitExtShaders {
                 vec4 base = tex * $colorVar;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
+                vec4 geomT = vec4(vTangent.xyz, gl_FrontFacing ? vTangent.w : -vTangent.w);
                 vec3 n = geomN;
                 vec3 ccN = geomN;
                 float normalAlpha = 1.0;
+                highp mat2 faceUvJ = teUvJacobian(uUvTransform.xy, uUvRot);
                 if (uPbrMapFlags.x > 0.5) {
                     vec2 normUv = (uLegacyNormalUv > 0.5)
                         ? teUv(vRawUv, uKhrNormalXform.zw, uKhrNormalXform.xy, uKhrNormalRot)
@@ -536,7 +531,10 @@ internal object GlesLitExtShaders {
                     vec2 mapXY = normalSample.xy * 2.0 - 1.0;
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
-                    mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
+                    highp mat2 normUvJ = (uLegacyNormalUv > 0.5)
+                        ? teUvJacobian(uKhrNormalXform.zw, uKhrNormalRot)
+                        : (khrUvJacobian(uKhrNormalXform.zw, uKhrNormalRot) * faceUvJ);
+                    mat3 tbn = tangentFrame(geomN, geomT, normUvJ);
                     n = normalize(tbn * mapN);
                 }
                 if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uExtMapFlags.y > 0.5) {
@@ -544,7 +542,8 @@ internal object GlesLitExtShaders {
                     vec2 ccNormSampleUv = vec2(ccNormUv.x, mix(ccNormUv.y, 1.0 - ccNormUv.y, uExtMapFlipY.y));
                     vec2 ccMapXY = ${d.texFn}(uClearcoatNormalMap, ccNormSampleUv).xy * 2.0 - 1.0;
                     vec3 ccMapN = vec3(ccMapXY * uExtChannelParams.z, sqrt(max(0.0, 1.0 - dot(ccMapXY, ccMapXY))));
-                    mat3 ccTbn = cotangentFrame(geomN, vWorldPos, ccNormUv);
+                    highp mat2 ccNormUvJ = khrUvJacobian(uKhrClearcoatNormalXform.zw, uKhrClearcoatNormalRot) * faceUvJ;
+                    mat3 ccTbn = tangentFrame(geomN, geomT, ccNormUvJ);
                     ccN = normalize(ccTbn * ccMapN);
                 }
 
@@ -731,10 +730,9 @@ internal object GlesLitExtShaders {
                     vec3 anisoT = vec3(1.0, 0.0, 0.0);
                     vec3 anisoB = vec3(0.0, 1.0, 0.0);
                     if (anisoStrength > 0.001) {
-                        mat3 baseTbn = cotangentFrame(n, vWorldPos, baseUv);
-                        vec3 orthoT = normalize(baseTbn[0] - n * dot(baseTbn[0], n));
-                        vec3 orthoB = normalize(cross(n, orthoT));
-                        anisoT = normalize(orthoT * anisoDir.x + orthoB * anisoDir.y);
+                        highp mat2 baseUvJ = khrUvJacobian(uKhrBaseXform.zw, uKhrBaseRot) * faceUvJ;
+                        mat3 baseTbn = tangentFrame(n, geomT, baseUvJ);
+                        anisoT = normalize(baseTbn[0] * anisoDir.x + baseTbn[1] * anisoDir.y);
                         anisoB = normalize(cross(n, anisoT));
                     }
 

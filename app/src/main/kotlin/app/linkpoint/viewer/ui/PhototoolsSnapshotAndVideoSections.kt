@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -228,7 +229,13 @@ internal fun PhototoolsVideoSettingsSection(
                             skyHyperlapseEndPreset != SkyHyperlapsePreset.MIDNIGHT
                         )
                 )
-        var advancedExpanded by remember { mutableStateOf(false) }
+        var advancedExpanded by rememberSaveable {
+            mutableStateOf(
+                isPhototoolsSubPanelSectionDefaultExpanded(
+                    PhototoolsSubPanelSectionIds.VIDEO_TIMELAPSE_HYPERLAPSE_ADVANCED,
+                ),
+            )
+        }
         ThemedAccordionSection(
             title = stringResource(R.string.phototools_timelapse_fps_label),
             expanded = advancedExpanded,

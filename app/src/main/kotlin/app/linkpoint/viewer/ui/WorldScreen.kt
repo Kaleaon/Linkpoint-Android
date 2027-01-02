@@ -61,6 +61,7 @@ fun WorldScreen(
     desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null,
     desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null,
     onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null,
+    onSuppressWorldFloatingOverlaysChanged: ((Boolean) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -346,6 +347,7 @@ fun WorldScreen(
         desktopCameraHudOverlayBridge = desktopCameraHudOverlayBridge,
         desktopDockedToolOverlayBridge = desktopDockedToolOverlayBridge,
         onHud2dEditLayoutModeChanged = onHud2dEditLayoutModeChanged,
+        onSuppressWorldFloatingOverlaysChanged = onSuppressWorldFloatingOverlaysChanged,
     )
 }
 

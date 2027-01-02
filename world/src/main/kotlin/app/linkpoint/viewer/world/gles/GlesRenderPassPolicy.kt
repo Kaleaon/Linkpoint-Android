@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.toOffscreenPassBudgetTier
 import kotlin.math.abs
 
@@ -190,13 +191,14 @@ internal fun resolveGlesAdaptiveExposureEnabled(
     deviceTier: DeviceTier,
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
     requestedEnabled = requestedEnabled,
     es3Supported = isEs3,
     batterySaverEnabled = batterySaverEnabled,
     thermalThrottling = thermalThrottling,
     capOptionalPostFx = RenderTierPolicy.forTier(deviceTier).capOptionalPostFx,
-    allowOptionalPostFx = allowOptionalPostFx && !gpuOverloaded,
+    allowOptionalPostFx = allowOptionalPostFx && !gpuOverloaded && !thermalPreThrottle,
 )
 
 /**
@@ -360,13 +362,15 @@ internal fun resolveGlesOffscreenPostProgram(
     visionSphereActive: Boolean = false,
     postProcessingSupported: Boolean = true,
     fxaaActive: Boolean = false,
+    allowCoreAntiAliasing: Boolean = allowOptionalPost,
 ): GlesProgram? {
     val visionSphereDepthActive = visionSphereActive && postProcessingSupported && !depthTexUnsupported
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
     val exposureActive =
         adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
     val anyOptionalPostActive =
-        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive || fxaaActive)
+        (allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive)) ||
+            (allowCoreAntiAliasing && fxaaActive)
     if (!isEs3 || fboBroken || !postProcessingSupported || !(anyOptionalPostActive || visionSphereDepthActive)) {
         return null
     }
@@ -375,8 +379,9 @@ internal fun resolveGlesOffscreenPostProgram(
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
- * sky aurora, god rays, and weather precipitation) may execute on the active power mode,
- * [DeviceTier], governor budget, GPU load state, and thermal headroom state.
+ * sky aurora, and god rays) may execute on the active power mode, [DeviceTier], governor budget,
+ * GPU load state, and thermal headroom state. Dynamic weather precipitation is gated separately
+ * by [isGlesWeatherPassAllowed] so constrained devices can still render capped forward weather.
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
@@ -384,11 +389,45 @@ internal fun isGlesOptionalPostAllowed(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = !batterySaverEnabled &&
     deviceTier != DeviceTier.CONSTRAINED &&
     allowOptionalPostFx &&
     !gpuOverloaded &&
-    !thermalThrottling
+    !thermalThrottling &&
+    !thermalPreThrottle
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES dynamic weather precipitation, shelter queries,
+ * and lightning modulation may execute on the active shared weather budget, power mode, thermal
+ * state, GPU load state, and software-renderer offscreen policy.
+ *
+ * Unlike [isGlesOptionalPostAllowed], this gate does not exclude [DeviceTier.CONSTRAINED] so
+ * constrained hardware GPUs honor the shared [ResolvedEffectsBudget.maxWeatherDrops] cap (256
+ * drops) while still shedding weather under battery saver, thermal throttling, GPU overload,
+ * software rasterizers, or disabled [ResolvedEffectsBudget.allowWeather].
+ */
+internal fun isGlesWeatherPassAllowed(
+    allowWeatherBudget: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    gpuOverloaded: Boolean = false,
+    allowOffscreenPostProcessing: Boolean = true,
+): Boolean = allowWeatherBudget &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !gpuOverloaded &&
+    allowOffscreenPostProcessing
+
+internal fun GlesWorldRenderer.isGlesWeatherPassAllowed(
+    effectsBudget: ResolvedEffectsBudget,
+): Boolean = isGlesWeatherPassAllowed(
+    allowWeatherBudget = effectsBudget.allowWeather,
+    batterySaverEnabled = effectiveBatterySaver,
+    thermalThrottling = effectiveThermalThrottling,
+    gpuOverloaded = framePacing.isGpuOverloaded,
+    allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+)
 
 /**
  * Resolved OpenGL ES SSAO and SSR toggles after applying the shared
@@ -565,6 +604,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = isEs3 &&
     !fboBroken &&
     !depthTexUnsupported &&
@@ -578,7 +618,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         hasSceneDepthTexture = true,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
-        allowOptionalPostFx = allowOptionalPostFx,
+        allowOptionalPostFx = allowOptionalPostFx && !thermalPreThrottle,
     ) &&
     isGlesOptionalPostAllowed(
         batterySaverEnabled = batterySaverEnabled,
@@ -586,6 +626,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         allowOptionalPostFx = allowOptionalPostFx,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     )
 
 /**
@@ -637,6 +678,7 @@ fun shouldDrawGlesGodRays(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = allowScreenSpaceOverlays &&
     showSky &&
     !studioOverride &&
@@ -648,6 +690,7 @@ fun shouldDrawGlesGodRays(
         allowOptionalPostFx = allowOptionalPostFx,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     ) &&
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
 
@@ -668,6 +711,7 @@ internal fun shouldUseGlesGodRaysDepthOcclusion(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = shouldUseGlesParticleSoftDepthFade(
     isEs3 = isEs3,
     fboBroken = fboBroken,
@@ -681,6 +725,7 @@ internal fun shouldUseGlesGodRaysDepthOcclusion(
     allowOptionalPostFx = allowOptionalPostFx,
     gpuOverloaded = gpuOverloaded,
     thermalThrottling = thermalThrottling,
+    thermalPreThrottle = thermalPreThrottle,
 )
 
 /**

@@ -7,7 +7,7 @@
     // diffuse, and unshadowed ambiance.
     vec3 evalProjectorSlot(
         float useProjector,
-        vec3 projOrigin,
+        highp vec3 projOrigin,
         vec3 projAxis,
         vec3 projRight,
         vec3 projUp,
@@ -21,7 +21,7 @@
         vec3 projColor,
         float projFalloff,
         float projSize,
-        vec3 projCenter,
+        highp vec3 projCenter,
         vec4 projUvRect,
         bool useShadowMap,
         highp mat4 projLightSpaceMatrix,
@@ -35,22 +35,22 @@
         float specAlphaScale
     ) {
         highp vec3 projPos = getWorldPosition();
-        vec3 projToCenter = projPos - projCenter;
-        float projCenterDist = length(projToCenter);
-        vec3 projRel = projPos - projOrigin;
-        float projZ = dot(projRel, projAxis);
+        highp vec3 projToCenter = projPos - projCenter;
+        highp float projCenterDist = length(projToCenter);
+        highp vec3 projRel = projPos - projOrigin;
+        highp float projZ = dot(projRel, projAxis);
         if (projCenterDist >= projSize || projZ < projNear) {
             return vec3(0.0);
         }
-        float projX = dot(projRel, projRight);
-        float projY = dot(projRel, projUp);
+        highp float projX = dot(projRel, projRight);
+        highp float projY = dot(projRel, projUp);
         vec2 projTc = vec2(0.5) + 0.5 * vec2(
             projX / (projZ * projTanHalfFov * projAspect),
             projY / (projZ * projTanHalfFov));
         if (!all(greaterThan(projTc, vec2(0.0))) || !all(lessThan(projTc, vec2(1.0)))) {
             return vec3(0.0);
         }
-        float projLdist = dot(projPos - projCenter, projAxis);
+        highp float projLdist = dot(projPos - projCenter, projAxis);
         float projDiff = clamp((projLdist - projFocus) / projRange, 0.0, 1.0);
         float projLod = projDiff * projMaxLod;
         vec2 projSampleTc = (projUvRect.z > projUvRect.x && projUvRect.w > projUvRect.y)
@@ -109,7 +109,7 @@
             }
         }
 //!endif
-        vec3 projToCam = getWorldCameraPosition() - projPos;
+        highp vec3 projToCam = getWorldCameraPosition() - projPos;
         vec3 projV = projToCam / max(length(projToCam), 0.001);
         vec3 projHalfSum = projV + projL;
         float projHalfLen = length(projHalfSum);

@@ -63,13 +63,81 @@ class WideHorizontalSplitGeometryTest {
     }
 
     @Test(timeout = 10_000L)
+    fun wideHorizontalSplitCompactTierUses240DpFloorBelow840DpAndStaysNonOverlappingAcross600To1440Dp() {
+        // 600dp post-rail: 36% = 216dp -> clamps up to 240dp compact floor (primary 360dp).
+        val at600 = resolveWideHorizontalSplitGeometry(containerWidthDp = 600f)
+        assertEquals(240f, at600.secondaryWidthDp, 0.01f)
+        assertEquals(360f, at600.primaryWidthDp, 0.01f)
+        assertEquals(360f, at600.unobstructedPrimaryWidthDp, 0.01f)
+        assertEquals(1f, at600.primaryWeight + at600.secondaryWeight, 1e-5f)
+
+        // 673dp flat foldable: 36% = 242.28dp (above 240dp compact floor).
+        val at673 = resolveWideHorizontalSplitGeometry(containerWidthDp = 673f)
+        assertEquals(242.28f, at673.secondaryWidthDp, 0.05f)
+        assertEquals(430.72f, at673.primaryWidthDp, 0.05f)
+
+        // 720dp flat foldable: 36% = 259.2dp.
+        val at720 = resolveWideHorizontalSplitGeometry(containerWidthDp = 720f)
+        assertEquals(259.2f, at720.secondaryWidthDp, 0.05f)
+        assertEquals(460.8f, at720.primaryWidthDp, 0.05f)
+
+        // 800dp flat foldable: 36% = 288dp.
+        val at800 = resolveWideHorizontalSplitGeometry(containerWidthDp = 800f)
+        assertEquals(288f, at800.secondaryWidthDp, 0.05f)
+        assertEquals(512f, at800.primaryWidthDp, 0.05f)
+
+        // 840dp flat foldable with 108dp floating start rail (732dp post-rail < 840dp): compact tier -> 263.52dp.
+        val at840With108Rail = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = 840f,
+            floatingStartInsetDp = 108f,
+        )
+        assertEquals(263.52f, at840With108Rail.secondaryWidthDp, 0.05f)
+        assertEquals(468.48f, at840With108Rail.unobstructedPrimaryWidthDp, 0.05f)
+        assertEquals(576.48f, at840With108Rail.primaryWidthDp, 0.05f)
+
+        // 840dp flat foldable with 160dp Metro rail (680dp post-rail < 840dp): compact tier -> 244.8dp.
+        val at840With160Rail = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = 840f,
+            floatingStartInsetDp = 160f,
+        )
+        assertEquals(244.8f, at840With160Rail.secondaryWidthDp, 0.05f)
+        assertEquals(435.2f, at840With160Rail.unobstructedPrimaryWidthDp, 0.05f)
+
+        // 919dp flat foldable with 108dp rail (811dp post-rail) or 160dp Metro rail (759dp post-rail).
+        val at919With160Rail = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = 919f,
+            floatingStartInsetDp = 160f,
+        )
+        assertEquals(273.24f, at919With160Rail.secondaryWidthDp, 0.05f)
+        assertEquals(485.76f, at919With160Rail.unobstructedPrimaryWidthDp, 0.05f)
+
+        // Exhaustive sweep across 600..1440dp post-rail widths (with 1dp divider): both panes >= 240dp, no overlap.
+        for (width in 600..1440 step 7) {
+            val g = resolveWideHorizontalSplitGeometry(containerWidthDp = width.toFloat(), dividerWidthDp = 1f)
+            assertTrue("Expected secondary >= 240dp at ${width}dp, got ${g.secondaryWidthDp}", g.secondaryWidthDp >= 240f)
+            assertTrue("Expected primary >= 240dp at ${width}dp, got ${g.primaryWidthDp}", g.primaryWidthDp >= 240f)
+            assertEquals(width - 1f, g.primaryWidthDp + g.secondaryWidthDp, 0.05f)
+            assertEquals(1f, g.primaryWeight + g.secondaryWeight, 1e-5f)
+            if (width >= 840) {
+                assertTrue("Expected secondary >= 320dp at ${width}dp, got ${g.secondaryWidthDp}", g.secondaryWidthDp >= 320f)
+                assertTrue("Expected secondary <= 420dp at ${width}dp, got ${g.secondaryWidthDp}", g.secondaryWidthDp <= 420f)
+            }
+        }
+    }
+
+    @Test(timeout = 10_000L)
     fun wideHorizontalSplitRespects50PercentCeilingDividerAndTrailingRail() {
-        // Narrow 560dp unobstructed span: 50% ceiling (280dp) caps 320dp floor cleanly.
-        val narrow = resolveWideHorizontalSplitGeometry(containerWidthDp = 560f)
-        assertEquals(280f, narrow.secondaryWidthDp, 0.01f)
-        assertEquals(280f, narrow.primaryWidthDp, 0.01f)
+        // Narrow 440dp unobstructed span: 50% ceiling (220dp) caps the 240dp compact floor cleanly.
+        val narrow = resolveWideHorizontalSplitGeometry(containerWidthDp = 440f)
+        assertEquals(220f, narrow.secondaryWidthDp, 0.01f)
+        assertEquals(220f, narrow.primaryWidthDp, 0.01f)
         assertEquals(0.5f, narrow.primaryWeight, 1e-5f)
         assertEquals(0.5f, narrow.secondaryWeight, 1e-5f)
+
+        // 560dp unobstructed span uses the 240dp compact floor (primary 320dp).
+        val compact560 = resolveWideHorizontalSplitGeometry(containerWidthDp = 560f)
+        assertEquals(240f, compact560.secondaryWidthDp, 0.01f)
+        assertEquals(320f, compact560.primaryWidthDp, 0.01f)
 
         // Divider (1dp) and trailing rail (48dp) reduce available pane span before clamping.
         val withChrome = resolveWideHorizontalSplitGeometry(

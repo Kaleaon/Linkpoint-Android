@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlin.math.roundToInt
@@ -77,7 +78,6 @@ fun BodyShapeHeightCalibrationCard(
     metrics: AvatarHeightMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val metricText = metrics.formatMetric()
@@ -99,6 +99,7 @@ fun BodyShapeHeightCalibrationCard(
             .semantics(mergeDescendants = true) { stateDescription = calibrationStateDesc }
             .testTag("shape_height_calibration_card"),
     ) { contentPadding ->
+        val cs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -221,7 +222,6 @@ fun BodyShapeMorphBlenderCard(
     onApply: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val morph = editorState.morphBlend
@@ -247,6 +247,7 @@ fun BodyShapeMorphBlenderCard(
             .fillMaxWidth()
             .testTag("shape_morph_blender_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -265,10 +266,11 @@ fun BodyShapeMorphBlenderCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("shape_morph_shape_a"),
                 ) {
+                    val tileCs = MaterialTheme.colorScheme
                     Text(
                         text = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_shape_a, baseShapeName),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = tileCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -286,6 +288,7 @@ fun BodyShapeMorphBlenderCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("shape_morph_target_picker"),
                 ) {
+                    val tileCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -294,7 +297,7 @@ fun BodyShapeMorphBlenderCard(
                         Text(
                             text = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_shape_b, shapeBDisplayName),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.primary,
+                            color = tileCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -303,7 +306,7 @@ fun BodyShapeMorphBlenderCard(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ExpandMore,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = tileCs.primary,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -334,6 +337,7 @@ fun BodyShapeMorphBlenderCard(
                                     onSelectTarget(item)
                                 },
                                 enabled = !isSyncInProgress,
+                                selected = selected,
                                 role = ThemedSurfaceRole.TILE,
                                 borderColor = if (selected) cs.primary else null,
                                 contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
@@ -342,10 +346,11 @@ fun BodyShapeMorphBlenderCard(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("shape_morph_pick_${item.id}"),
                             ) {
+                                val pickCs = MaterialTheme.colorScheme
                                 Text(
                                     text = item.name,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (selected) cs.primary else cs.onSurface,
+                                    color = if (selected) pickCs.primary else pickCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -543,7 +548,13 @@ fun BodyShapeMorphBlenderCard(
                         onClick = onCancel,
                         enabled = !isSyncInProgress,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.screenPadding,
+                            ),
+                            vertical = density.compactSpacing,
+                        ),
                         testTag = "shape_morph_cancel",
                     ),
                     AdaptiveCardButtonAction(
@@ -551,7 +562,13 @@ fun BodyShapeMorphBlenderCard(
                         onClick = onApply,
                         enabled = canScrub && morph.blendFactor > 0f,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.screenPadding,
+                            ),
+                            vertical = density.compactSpacing,
+                        ),
                         testTag = "shape_morph_apply",
                     ),
                 ),

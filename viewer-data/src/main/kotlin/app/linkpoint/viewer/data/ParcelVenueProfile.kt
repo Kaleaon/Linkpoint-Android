@@ -2,7 +2,18 @@ package app.linkpoint.viewer.data
 
 import androidx.core.content.edit
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.GovernorDegradationPriority
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.SsaoQuality
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import java.util.Locale
 import java.util.UUID
@@ -108,7 +119,183 @@ data class ParcelVenueKey(
 }
 
 /**
- * Typed snapshot of per-parcel visual, avatar complexity, audio, voice, and minimap overrides.
+ * Replaces non-finite float values with safe defaults and clamps every field of a
+ * [GraphicsQualitySnapshot] to valid [RenderSettingBounds] for venue profile persistence.
+ */
+internal fun GraphicsQualitySnapshot.sanitizedForVenue(): GraphicsQualitySnapshot = copy(
+    drawDistanceMeters = if (drawDistanceMeters.isFinite()) {
+        drawDistanceMeters
+    } else {
+        RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
+    },
+    lodFactor = if (lodFactor.isFinite()) {
+        lodFactor
+    } else {
+        RenderSettingBounds.DEFAULT_LOD_FACTOR
+    },
+    shadowResolutionScale = if (shadowResolutionScale.isFinite()) {
+        shadowResolutionScale
+    } else {
+        1.0f
+    },
+    avatarPhysicsDetail = if (avatarPhysicsDetail.isFinite()) {
+        avatarPhysicsDetail
+    } else {
+        RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+    },
+    anisotropyLevel = if (anisotropyLevel.isFinite()) {
+        anisotropyLevel
+    } else {
+        RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+    },
+    avatarLodFactor = if (avatarLodFactor.isFinite()) {
+        avatarLodFactor
+    } else {
+        RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+    },
+    avatarDrawDistanceMeters = if (avatarDrawDistanceMeters.isFinite()) {
+        avatarDrawDistanceMeters
+    } else {
+        RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+    },
+).clamped()
+
+@Serializable
+private data class ParcelVenueGraphicsSnapshotSurrogate(
+    val drawDistanceMeters: Float = RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS,
+    val maxDrawnObjects: Int = RenderSettingBounds.DEFAULT_DRAWN_OBJECTS,
+    val lodFactor: Float = RenderSettingBounds.DEFAULT_LOD_FACTOR,
+    val dynamicResolutionEnabled: Boolean = true,
+    val shadowDetail: Int = 1,
+    val shadowResolutionScale: Float = 1.0f,
+    val glowOn: Boolean = true,
+    val bounceLightLevel: Int = 0,
+    val adaptiveExposure: Boolean = false,
+    val dynamicSkyIbl: Boolean = true,
+    val gpuSkinningEnabled: Boolean = true,
+    val vramBudgetMb: Int = 256,
+    val maxAvatarComplexity: Int = ParcelVenueSnapshot.DEFAULT_MAX_AVATAR_COMPLEXITY,
+    val antiAliasingModeKey: String = AntiAliasingMode.DEFAULT.key,
+    val ssaoQualityKey: String = SsaoQuality.DEFAULT.key,
+    val ssrEnabled: Boolean = false,
+    val maxTextureDimension: Int = RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION,
+    val keepWorldSceneInBackground: Boolean = true,
+    val predictiveTexturePreloading: Boolean = true,
+    val auroraGodRaysEnabled: Boolean = true,
+    val auroraSkyEnabled: Boolean = true,
+    val pbrMaterialsEnabled: Boolean = true,
+    val avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL,
+    val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+    val basePresetLevel: Int = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL,
+    val anisotropyLevel: Float = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL,
+    val terrainTriplanarEnabled: Boolean = false,
+    val volumetricCloudsEnabled: Boolean = false,
+    val softShadowPcssEnabled: Boolean = false,
+    val effectsBudgetTierKey: String = EffectsBudgetTier.DEFAULT.key,
+    val avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR,
+    val avatarPbrMaterialsModeKey: String = AvatarPbrMaterialsMode.DEFAULT.key,
+    val avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS,
+    val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
+) {
+    fun toSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
+        drawDistanceMeters = drawDistanceMeters,
+        maxDrawnObjects = maxDrawnObjects,
+        lodFactor = lodFactor,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
+        shadowDetail = shadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        glowOn = glowOn,
+        bounceLightLevel = bounceLightLevel,
+        adaptiveExposure = adaptiveExposure,
+        dynamicSkyIbl = dynamicSkyIbl,
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        vramBudgetMb = vramBudgetMb,
+        maxAvatarComplexity = maxAvatarComplexity,
+        antiAliasingMode = AntiAliasingMode.byKey(antiAliasingModeKey),
+        ssaoQuality = SsaoQuality.byKey(ssaoQualityKey),
+        ssrEnabled = ssrEnabled,
+        maxTextureDimension = maxTextureDimension,
+        keepWorldSceneInBackground = keepWorldSceneInBackground,
+        predictiveTexturePreloading = predictiveTexturePreloading,
+        auroraGodRaysEnabled = auroraGodRaysEnabled,
+        auroraSkyEnabled = auroraSkyEnabled,
+        pbrMaterialsEnabled = pbrMaterialsEnabled,
+        avatarPhysicsDetail = avatarPhysicsDetail,
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
+        basePresetLevel = basePresetLevel,
+        anisotropyLevel = anisotropyLevel,
+        terrainTriplanarEnabled = terrainTriplanarEnabled,
+        volumetricCloudsEnabled = volumetricCloudsEnabled,
+        softShadowPcssEnabled = softShadowPcssEnabled,
+        effectsBudgetTier = EffectsBudgetTier.byKey(effectsBudgetTierKey),
+        avatarLodFactor = avatarLodFactor,
+        avatarPbrMaterialsMode = AvatarPbrMaterialsMode.byKey(avatarPbrMaterialsModeKey),
+        avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+    ).sanitizedForVenue()
+
+    companion object {
+        fun fromSnapshot(snapshot: GraphicsQualitySnapshot): ParcelVenueGraphicsSnapshotSurrogate {
+            val s = snapshot.sanitizedForVenue()
+            return ParcelVenueGraphicsSnapshotSurrogate(
+                drawDistanceMeters = s.drawDistanceMeters,
+                maxDrawnObjects = s.maxDrawnObjects,
+                lodFactor = s.lodFactor,
+                dynamicResolutionEnabled = s.dynamicResolutionEnabled,
+                shadowDetail = s.shadowDetail,
+                shadowResolutionScale = s.shadowResolutionScale,
+                glowOn = s.glowOn,
+                bounceLightLevel = s.bounceLightLevel,
+                adaptiveExposure = s.adaptiveExposure,
+                dynamicSkyIbl = s.dynamicSkyIbl,
+                gpuSkinningEnabled = s.gpuSkinningEnabled,
+                vramBudgetMb = s.vramBudgetMb,
+                maxAvatarComplexity = s.maxAvatarComplexity,
+                antiAliasingModeKey = s.antiAliasingMode.key,
+                ssaoQualityKey = s.ssaoQuality.key,
+                ssrEnabled = s.ssrEnabled,
+                maxTextureDimension = s.maxTextureDimension,
+                keepWorldSceneInBackground = s.keepWorldSceneInBackground,
+                predictiveTexturePreloading = s.predictiveTexturePreloading,
+                auroraGodRaysEnabled = s.auroraGodRaysEnabled,
+                auroraSkyEnabled = s.auroraSkyEnabled,
+                pbrMaterialsEnabled = s.pbrMaterialsEnabled,
+                avatarPhysicsDetail = s.avatarPhysicsDetail,
+                maxNonImpostorAvatars = s.maxNonImpostorAvatars,
+                basePresetLevel = s.basePresetLevel,
+                anisotropyLevel = s.anisotropyLevel,
+                terrainTriplanarEnabled = s.terrainTriplanarEnabled,
+                volumetricCloudsEnabled = s.volumetricCloudsEnabled,
+                softShadowPcssEnabled = s.softShadowPcssEnabled,
+                effectsBudgetTierKey = s.effectsBudgetTier.key,
+                avatarLodFactor = s.avatarLodFactor,
+                avatarPbrMaterialsModeKey = s.avatarPbrMaterialsMode.key,
+                avatarDrawDistanceMeters = s.avatarDrawDistanceMeters,
+                maxAttachmentsPerAvatar = s.maxAttachmentsPerAvatar,
+            )
+        }
+    }
+}
+
+/**
+ * Custom [KSerializer] for embedding [GraphicsQualitySnapshot] (defined in `:viewer-contracts`
+ * without serialization IR) inside [ParcelVenueSnapshot].
+ */
+object ParcelVenueGraphicsSnapshotSerializer : KSerializer<GraphicsQualitySnapshot> {
+    private val delegate = ParcelVenueGraphicsSnapshotSurrogate.serializer()
+
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun serialize(encoder: Encoder, value: GraphicsQualitySnapshot) {
+        encoder.encodeSerializableValue(delegate, ParcelVenueGraphicsSnapshotSurrogate.fromSnapshot(value))
+    }
+
+    override fun deserialize(decoder: Decoder): GraphicsQualitySnapshot = decoder.decodeSerializableValue(delegate).toSnapshot()
+}
+
+/**
+ * Typed snapshot of per-parcel visual, avatar rendering budget, governor priority, friends-only,
+ * audio, voice, and minimap overrides.
  */
 @Serializable
 data class ParcelVenueSnapshot(
@@ -120,6 +307,10 @@ data class ParcelVenueSnapshot(
     val mediaOn: Boolean = true,
     val voiceMuted: Boolean = false,
     val miniMapVisible: Boolean = false,
+    @Serializable(with = ParcelVenueGraphicsSnapshotSerializer::class)
+    val graphicsSnapshot: GraphicsQualitySnapshot? = null,
+    val governorDegradationPriorityKey: String? = null,
+    val renderFriendsOnly: Boolean? = null,
 ) {
     fun sanitized(): ParcelVenueSnapshot = copy(
         graphicsPresetKey = graphicsPresetKey?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() },
@@ -128,12 +319,18 @@ data class ParcelVenueSnapshot(
         } else {
             DEFAULT_DRAW_DISTANCE_METERS
         },
-        maxAvatarComplexity = maxAvatarComplexity.coerceIn(0, MAX_AVATAR_COMPLEXITY),
+        maxAvatarComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxAvatarComplexity),
         musicVolume = if (musicVolume.isFinite()) {
             musicVolume.coerceIn(0f, 1f)
         } else {
             DEFAULT_MUSIC_VOLUME
         },
+        graphicsSnapshot = graphicsSnapshot?.sanitizedForVenue(),
+        governorDegradationPriorityKey = governorDegradationPriorityKey
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { GovernorDegradationPriority.byKey(it).key },
+        renderFriendsOnly = renderFriendsOnly,
     )
 
     companion object {
@@ -141,7 +338,7 @@ data class ParcelVenueSnapshot(
         const val MAX_DRAW_DISTANCE_METERS: Float = 512f
         const val DEFAULT_DRAW_DISTANCE_METERS: Float = 128f
         const val DEFAULT_MAX_AVATAR_COMPLEXITY: Int = 80_000
-        const val MAX_AVATAR_COMPLEXITY: Int = 500_000
+        const val MAX_AVATAR_COMPLEXITY: Int = RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY
         const val DEFAULT_MUSIC_VOLUME: Float = 0.6f
     }
 }
@@ -190,7 +387,7 @@ private data class ParcelVenueProfileEnvelope(
     val profiles: List<ParcelVenueProfile> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 1
+        const val CURRENT_VERSION: Int = 2
     }
 }
 

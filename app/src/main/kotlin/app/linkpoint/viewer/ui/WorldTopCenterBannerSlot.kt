@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -100,6 +101,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
     dockedTrailingDrawerActive: Boolean = false,
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
@@ -107,6 +110,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val isTryOnActive = tryOnSession != null
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
@@ -237,6 +241,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            gridDensity = hudOverlayLayout.gridDensity,
+                            snapToGrid = hudOverlayLayout.snapToGrid,
+                            onGridDensityChange = host::setHud2dGridDensity,
+                            onSnapToGridChange = host::setHud2dSnapToGrid,
                             dimmedForDragOverlap = isHud2dDragOverlappingBanner(
                                 activeDragGuide = active2dDragGuide,
                                 bannerBoundsDp = topBannerBoundsDp,
@@ -305,6 +313,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             autoSlowEnabled = vehicleAutoSlowEnabled,
                             autoSlowTriggered = vehicleAutoSlowTriggered,
                             onToggleAutoSlow = onToggleVehicleAutoSlow,
+                            scale = movementPadScale,
                         )
                     }
 
@@ -392,6 +401,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         DecoupledCameraResetPill(
                             camMode = camMode,
                             focusTarget = camFocusTarget,
+                            hudScale = hudScale,
                             onReset = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
@@ -411,11 +421,15 @@ internal fun WorldAutopilotTopBanner(
     autoPilotState: AutoPilotState,
 ) {
     val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val displayPrivacyPolicy by host.displayPrivacyPolicy.collectAsStateWithLifecycle()
+    val localPrivacyPolicy = LocalDisplayPrivacyPolicy.current
+    val rlvaCanShowLocation = !displayPrivacyPolicy.hideLocation && !localPrivacyPolicy.hideLocation
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     WaypointAutopilotStrip(
         selfPos = selfPosVec,
         waypoint = waypoint,
         autoPilotState = autoPilotState,
         onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+        rlvaCanShowLocation = rlvaCanShowLocation,
     )
 }

@@ -221,7 +221,7 @@ class GlesTextureCache(
     internal fun effectivePreparedColorSpace(
         data: TextureData,
         colorSpace: TextureColorSpace,
-    ): TextureColorSpace = if (!isEs3 && colorSpace == TextureColorSpace.LINEAR && data.usage == TextureUsage.SRGB_COLOR) {
+    ): TextureColorSpace = if (!isEs3 && colorSpace == TextureColorSpace.LINEAR && data.usage.isSrgbColor) {
         TextureColorSpace.SRGB
     } else {
         colorSpace
@@ -434,6 +434,16 @@ class GlesTextureCache(
         get() = coordinator.collectActiveTextureIds
         set(value) {
             coordinator.collectActiveTextureIds = value
+        }
+
+    /**
+     * Allocation-free scratch-set collector of texture UUIDs currently bound to active scene
+     * surfaces. Takes precedence over [collectActiveTextureIds] when non-null.
+     */
+    var collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)?
+        get() = coordinator.collectActiveTextureIdsInto
+        set(value) {
+            coordinator.collectActiveTextureIdsInto = value
         }
 
     /** Update GPU texture budget and immediately evict non-active textures on the GL render thread. */
@@ -760,6 +770,7 @@ class GlesTextureCache(
      */
     fun resetAfterContextLoss() {
         collectActiveTextureIds = null
+        collectActiveTextureIdsInto = null
         onBeforeDestroyTexture = null
         onAssetTextureUploaded = null
         coordinator.resetAfterContextLoss()

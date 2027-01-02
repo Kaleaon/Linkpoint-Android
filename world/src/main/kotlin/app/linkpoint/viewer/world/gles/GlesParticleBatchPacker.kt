@@ -128,16 +128,6 @@ internal class GlesParticleBatchPacker(
         return batchQuadCounts[index]
     }
 
-    fun batchIndexCount(index: Int): Int = batchQuadCount(index) * INDICES_PER_QUAD
-
-    fun batchIndexByteOffset(index: Int): Int = batchFirstQuad(index) * INDICES_PER_QUAD * INDEX_BYTES
-
-    val beaconIndexCount: Int
-        get() = beaconQuadCount * INDICES_PER_QUAD
-
-    val beaconIndexByteOffset: Int
-        get() = beaconFirstQuad * INDICES_PER_QUAD * INDEX_BYTES
-
     /**
      * Populates a static 16-bit `GL_UNSIGNED_SHORT` index buffer with sequential quad triangle
      * indices for `[0, maxQuads)` and flips [outBuffer] for upload.

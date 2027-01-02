@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
@@ -65,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -444,12 +448,12 @@ fun BuildStudioPbrSection(
                                 Modifier
                                     .size(6.dp)
                                     .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                    .background(if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant),
+                                    .background(if (isActiveBadge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
                             )
                             Text(
                                 text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant,
+                                color = if (isActiveBadge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -856,7 +860,7 @@ fun BuildStudioPbrSection(
                 errorMessage = pbrRpmError,
                 enabled = controlsEnabled,
                 helperText = pbrDimensionsText,
-                worldInput = materialEnv.worldInput,
+                worldInput = materialEnv.worldInput, embeddedInAccordion = true,
                 onApply = {
                     val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(pbrRpmInput)
                     if (parsedRpm == null) {
@@ -1086,7 +1090,13 @@ internal fun PbrTextureSlotRow(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                ),
+                vertical = LocalLinkpointLook.current.densityTokens.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val stateTokens = rememberThemedControlStateTokens()
@@ -1192,6 +1202,11 @@ internal fun PbrTextureSlotRow(
                     isError = uuidError != null,
                     errorMessage = uuidError,
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        autoCorrectEnabled = false,
+                        capitalization = KeyboardCapitalization.None,
+                    ),
                     modifier =
                     Modifier
                         .fillMaxWidth()

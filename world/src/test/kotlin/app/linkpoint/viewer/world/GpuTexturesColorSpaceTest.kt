@@ -9,6 +9,8 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
@@ -19,6 +21,8 @@ import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.baseTextureUsageForFace
+import app.linkpoint.viewer.world.shared.isKnownAlphaMaskedFace
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1045,5 +1049,138 @@ class GpuTexturesColorSpaceTest {
             pool.shutdown()
             scope.cancel()
         }
+    }
+
+    @Test
+    fun srgbAlphaMaskTextureUsesCoveragePreservingCpuMipChainWhileBlendKeepsGpuMipmaps() {
+        val size = 32
+        val rgba = ByteArray(size * size * 4)
+        val cx = (size - 1) * 0.5f
+        val cy = (size - 1) * 0.5f
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val dx = x - cx
+                val dy = y - cy
+                val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                val alpha = ((10.5f - dist) / 3.0f).coerceIn(0f, 1f)
+                val aByte = (alpha * 255f + 0.5f).toInt().coerceIn(0, 255)
+                val i = (y * size + x) * 4
+                rgba[i] = if (aByte > 0) 60.toByte() else 0
+                rgba[i + 1] = if (aByte > 0) 180.toByte() else 0
+                rgba[i + 2] = if (aByte > 0) 40.toByte() else 0
+                rgba[i + 3] = aByte.toByte()
+            }
+        }
+        val maskData = TextureData(
+            width = size,
+            height = size,
+            hasAlpha = true,
+            levels = listOf(rgba),
+            usage = TextureUsage.SRGB_COLOR_ALPHA_MASK,
+        )
+        val blendData = TextureData(
+            width = size,
+            height = size,
+            hasAlpha = true,
+            levels = listOf(rgba),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val config = FilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = false,
+            supportsSrgb8A8 = true,
+            supportsRgb565 = true,
+        )
+        val pool = SharedRenderResourcePool()
+        try {
+            val maskPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = maskData,
+                allowCompactRgb565 = true,
+                config = config,
+            )!!
+            assertEquals(maskData.expectedGpuMipLevels(), maskPrepared.levels.size)
+            fun coverage(bytes: ByteArray, w: Int, h: Int): Float {
+                val total = w * h
+                var passing = 0
+                for (p in 0 until total) {
+                    if ((bytes[p * 4 + 3].toInt() and 0xFF) >= 128) passing++
+                }
+                return passing.toFloat() / total.toFloat()
+            }
+            val l0Coverage = coverage(maskPrepared.levels[0], size, size)
+            val l1Coverage = coverage(maskPrepared.levels[1], size / 2, size / 2)
+            assertTrue(
+                "SRGB_COLOR_ALPHA_MASK prepared mip 1 coverage ($l1Coverage) should stay close to level 0 ($l0Coverage)",
+                kotlin.math.abs(l1Coverage - l0Coverage) <= 0.04f,
+            )
+
+            val maskEntry = pool.putTexture(UUID(4L, 1L), maskData, filamentPrepared = maskPrepared)
+            val maskPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = maskData,
+                entry = maskEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertEquals(Texture.InternalFormat.SRGB8_A8, maskPlan.internalFormat)
+            assertFalse(maskPlan.requiresShaderSrgbDecode)
+            assertTrue(maskPlan.useCpuSrgbMipChain)
+            assertFalse(maskPlan.mipPlan.generateGpuMipmaps)
+            assertEquals(Texture.Usage.DEFAULT, maskPlan.mipPlan.usage)
+            assertEquals(maskData.expectedGpuMipLevels(), maskPlan.mipPlan.levels)
+            assertSame(maskPrepared, maskPlan.preparedToUse)
+
+            // Standard BLEND / SRGB_COLOR keeps GPU mipmap generation with a single prepared level-0 buffer.
+            val blendPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = blendData,
+                allowCompactRgb565 = true,
+                config = config,
+            )!!
+            assertEquals(1, blendPrepared.levels.size)
+            val blendEntry = pool.putTexture(UUID(4L, 2L), blendData, filamentPrepared = blendPrepared)
+            val blendPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = blendData,
+                entry = blendEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertEquals(Texture.InternalFormat.SRGB8_A8, blendPlan.internalFormat)
+            assertFalse(blendPlan.requiresShaderSrgbDecode)
+            assertFalse(blendPlan.useCpuSrgbMipChain)
+            assertTrue(blendPlan.mipPlan.generateGpuMipmaps)
+            assertSame(blendPrepared, blendPlan.preparedToUse)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun knownAlphaMaskedFaceSelectsAlphaMaskUsageOnlyForMaskedSrgbFaces() {
+        assertTrue(isKnownAlphaMaskedFace(pbrAlphaMode = AlphaMode.MASK, legacyAlphaMode = null))
+        assertFalse(isKnownAlphaMaskedFace(pbrAlphaMode = AlphaMode.BLEND, legacyAlphaMode = LegacyAlphaMode.MASK))
+        assertFalse(isKnownAlphaMaskedFace(pbrAlphaMode = AlphaMode.OPAQUE, legacyAlphaMode = LegacyAlphaMode.MASK))
+        assertTrue(isKnownAlphaMaskedFace(pbrAlphaMode = null, legacyAlphaMode = LegacyAlphaMode.MASK))
+        assertFalse(isKnownAlphaMaskedFace(pbrAlphaMode = null, legacyAlphaMode = LegacyAlphaMode.BLEND, isFoliageCard = true))
+        assertTrue(isKnownAlphaMaskedFace(pbrAlphaMode = null, legacyAlphaMode = null, isFoliageCard = true))
+        assertFalse(isKnownAlphaMaskedFace(pbrAlphaMode = null, legacyAlphaMode = null, isFoliageCard = false))
+
+        assertEquals(
+            TextureUsage.SRGB_COLOR_ALPHA_MASK,
+            baseTextureUsageForFace(TextureColorSpace.SRGB, isAlphaMasked = true),
+        )
+        assertEquals(
+            TextureUsage.SRGB_COLOR,
+            baseTextureUsageForFace(TextureColorSpace.SRGB, isAlphaMasked = false),
+        )
+        assertEquals(
+            TextureUsage.LINEAR_DATA,
+            baseTextureUsageForFace(TextureColorSpace.LINEAR, isAlphaMasked = true),
+        )
     }
 }

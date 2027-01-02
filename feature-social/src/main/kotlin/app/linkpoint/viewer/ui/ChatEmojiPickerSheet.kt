@@ -145,7 +145,6 @@ fun ChatEmojiPickerSheet(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.extraLarge,
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,

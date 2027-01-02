@@ -46,7 +46,6 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
         ".gitignore",
         "LICENSE",
         "app/build.gradle.kts",
-        "app/google-services.json",
         "build.gradle.kts",
         "wear-contract/build.gradle.kts",
         "core/build.gradle.kts",

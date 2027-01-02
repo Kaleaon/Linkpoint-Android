@@ -1274,7 +1274,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "rent_lease_editor_dialog",
             displayName = "Rent Lease Editor Dialog",
-            relativeFilePath = "LandWatchdogPanel.kt",
+            relativeFilePath = "LandWatchdogLeaseEditors.kt",
             composableSymbol = "RentLeaseEditorDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "rent_lease_editor_dialog",
@@ -1708,7 +1708,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "tenant_lease_editor_dialog",
             displayName = "Tenant Lease Editor Dialog",
-            relativeFilePath = "LandWatchdogPanel.kt",
+            relativeFilePath = "LandWatchdogLeaseEditors.kt",
             composableSymbol = "TenantLeaseEditorDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "tenant_lease_editor_dialog",

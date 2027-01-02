@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -180,5 +181,113 @@ class LinkpointBackupAgentResidentStoresRobolectricTest {
 
         assertFalse("Malicious staged zip must be deleted", stagedStores.exists())
         assertFalse("Escaped file must not exist", File(app.filesDir.parentFile, "escaped.txt").exists())
+    }
+
+    @Test
+    fun stagedBytesUsedAndReclaimStaleFilesRespectGraceWindowAndOldestFirstOrder() {
+        val nowMs = 1_000_000_000L
+        val graceMs = LinkpointBackupAgent.STAGED_FILE_GRACE_WINDOW_MS
+
+        val stagedStores = LinkpointBackupAgent.stagedResidentStoresFile(app).apply {
+            writeBytes(ByteArray(320) { 1 })
+            assertTrue(setLastModified(nowMs - graceMs - 60_000L))
+        }
+        val stagedSettings = LinkpointBackupAgent.stagedBackupFile(app).apply {
+            writeBytes(ByteArray(180) { 2 })
+            assertTrue(setLastModified(nowMs - 5_000L))
+        }
+        val unrelated = File(app.filesDir, "stream_library.json").apply {
+            writeText("""[{"name":"Keep"}]""")
+        }
+
+        assertEquals(500L, LinkpointBackupAgent.stagedBytesUsed(app.filesDir))
+
+        // Respecting grace window removes only the expired resident stores archive.
+        val reclaimed = LinkpointBackupAgent.reclaimStaleFiles(
+            filesDir = app.filesDir,
+            bytesToFree = Long.MAX_VALUE,
+            bypassGraceWindow = false,
+            graceWindowMs = graceMs,
+            nowMs = nowMs,
+        )
+        assertEquals(1, reclaimed.filesRemoved)
+        assertEquals(320L, reclaimed.bytesFreed)
+        assertFalse("Expired staged resident stores zip should be reclaimed", stagedStores.exists())
+        assertTrue("Fresh staged settings json within grace window must be preserved", stagedSettings.exists())
+        assertTrue("Unrelated resident store file must be preserved", unrelated.exists())
+
+        // cleanupStaleFiles also respects grace window.
+        assertEquals(0, LinkpointBackupAgent.cleanupStaleFiles(app.filesDir, maxAgeMs = graceMs, nowMs = nowMs))
+        assertTrue(stagedSettings.exists())
+
+        // bypassGraceWindow = true reclaims even recently modified staged files.
+        val bypassed = LinkpointBackupAgent.reclaimStaleFiles(
+            filesDir = app.filesDir,
+            bytesToFree = Long.MAX_VALUE,
+            bypassGraceWindow = true,
+            graceWindowMs = graceMs,
+            nowMs = nowMs,
+        )
+        assertEquals(1, bypassed.filesRemoved)
+        assertEquals(180L, bypassed.bytesFreed)
+        assertFalse(stagedSettings.exists())
+        assertEquals(0L, LinkpointBackupAgent.stagedBytesUsed(app.filesDir))
+        assertTrue(unrelated.exists())
+    }
+
+    @Test
+    fun activeBackupRunPreventsStagedFileReclamationAndCleanup() {
+        val prefs = Prefs(app)
+        prefs.autoBackupSettingsEnabled = true
+        prefs.autoBackupResidentStoresEnabled = true
+        File(app.filesDir, "stream_library.json").writeText("""[{"name":"Active"}]""")
+
+        val externalTarget = File(app.cacheDir, "external_backup_symlink_target.bin").apply {
+            writeBytes(ByteArray(64) { 7 })
+        }
+
+        var observedBytesDuringBackup = 0L
+        var reclaimedDuringBackup = 0
+        var sweptDuringBackup = 0
+        val agent = TestableAgent(app) {
+            val stagedStores = LinkpointBackupAgent.stagedResidentStoresFile(app)
+            val stagedSettings = LinkpointBackupAgent.stagedBackupFile(app)
+            assertTrue(stagedStores.isFile)
+            assertTrue(stagedSettings.isFile)
+            observedBytesDuringBackup = LinkpointBackupAgent.stagedBytesUsed(app.filesDir)
+
+            // Even with bypassGraceWindow = true and maxAgeMs = 0L, in-process active run protects staged files.
+            reclaimedDuringBackup = LinkpointBackupAgent.reclaimStaleFiles(
+                filesDir = app.filesDir,
+                bytesToFree = Long.MAX_VALUE,
+                bypassGraceWindow = true,
+            ).filesRemoved
+            sweptDuringBackup = LinkpointBackupAgent.cleanupStaleFiles(
+                filesDir = app.filesDir,
+                maxAgeMs = 0L,
+            )
+            assertTrue("Staged stores zip must remain during active onFullBackup", stagedStores.exists())
+            assertTrue("Staged settings json must remain during active onFullBackup", stagedSettings.exists())
+        }
+
+        agent.onFullBackup(newFullBackupDataOutput())
+
+        assertTrue("Expected non-zero staged bytes during active backup", observedBytesDuringBackup > 0L)
+        assertEquals(0, reclaimedDuringBackup)
+        assertEquals(0, sweptDuringBackup)
+        assertEquals(0L, LinkpointBackupAgent.stagedBytesUsed(app.filesDir))
+
+        // Symlink with staged filename is skipped by accounting and cleanup.
+        val symlinkPath = LinkpointBackupAgent.stagedBackupFile(app)
+        val _ = Files.createSymbolicLink(symlinkPath.toPath(), externalTarget.toPath())
+        try {
+            assertEquals(0L, LinkpointBackupAgent.stagedBytesUsed(app.filesDir))
+            assertEquals(0, LinkpointBackupAgent.cleanupStaleFiles(app.filesDir, maxAgeMs = 0L))
+            assertTrue(externalTarget.exists())
+            assertTrue(Files.isSymbolicLink(symlinkPath.toPath()))
+        } finally {
+            val _ = Files.deleteIfExists(symlinkPath.toPath())
+            val _ = externalTarget.delete()
+        }
     }
 }

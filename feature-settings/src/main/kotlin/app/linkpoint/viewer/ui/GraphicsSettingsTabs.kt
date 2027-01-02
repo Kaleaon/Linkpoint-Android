@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,6 +74,7 @@ internal fun GraphicsSavedPresetsSection(
     activeSavedPreset: SavedGraphicsPreset?,
     presetApplyScope: GraphicsPresetApplyScope,
     savedPresetAvatarDiffers: Boolean,
+    savedPresetWorldDiffers: Boolean = false,
     panelAccent: Color,
     disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
@@ -167,6 +170,17 @@ internal fun GraphicsSavedPresetsSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
+        }
+        if (savedPresetWorldDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_world_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_world_differs_notice"),
             )
         }
     }
@@ -486,17 +500,17 @@ internal fun LocalAndAttachedLightsBlock(
     } else {
         null
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
+        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_local_attached_lights_card"),
-    ) {
+    ) { contentPadding ->
         val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -684,6 +698,8 @@ private fun predictivePreloadSummaryText(
 
     PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget")
 
+    PredictivePreloadSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_predictive_preload_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to reduce background texture uploads")
+
     PredictivePreloadSummaryKey.ENABLED -> {
         val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
         viewerStringResource("settings_graphics_predictive_preload_summary_active", "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1\$s", statsSuffix)
@@ -703,6 +719,8 @@ internal fun stereoPreviewSummaryText(
     StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
 
     StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
+
+    StereoPreviewSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_openxr_stereo_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load")
 
     StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
         "settings_graphics_openxr_stereo_summary_active",

@@ -203,9 +203,9 @@ class ViewerSessionResetTest {
             sampleMediaImpl(objectId, 0)
         assertTrue(session.submitMediaFrame(objectId, 0, sampleMediaFrameEvent(objectId, 0).frame))
         assertTrue(session.mediaFrameQueueBytesUsed > 0L)
-        getPrivateField<ConcurrentHashMap<UUID, MediaVersion>>(session, "lastFetchedMediaVersion")[objectId] =
+        getPrivateField<SynchronizedLruMap<UUID, MediaVersion>>(session, "lastFetchedMediaVersion")[objectId] =
             MediaVersion(version = 3L, updateId = perpetratorId)
-        getPrivateField<ConcurrentHashMap<UUID, Long>>(session, "mediaFetchCooldownUntil")[objectId] = 99_999L
+        getPrivateField<SynchronizedLruMap<UUID, Long>>(session, "mediaFetchCooldownUntil")[objectId] = 99_999L
         val mediaFetchJobs = getPrivateField<ConcurrentHashMap<UUID, Job>>(session, "mediaFetchJobs")
         val blocker = CompletableDeferred<Unit>()
         val activeJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -221,7 +221,7 @@ class ViewerSessionResetTest {
             mapOf(objectId to WaterPrimSettings(wakeStrength = 1.5f))
         getPrivateField<MutableStateFlow<List<MeanCollisionEvent>>>(session, "_meanCollisions").value =
             listOf(sampleMeanCollision(perpetratorId))
-        getPrivateField<ConcurrentHashMap<Pair<UUID, Int>, Long>>(session, "meanCollisionCooldowns")[perpetratorId to 1] = 10_000L
+        getPrivateField<SynchronizedLruMap<Pair<UUID, Int>, Long>>(session, "meanCollisionCooldowns")[perpetratorId to 1] = 10_000L
         return activeJob
     }
 
@@ -235,14 +235,14 @@ class ViewerSessionResetTest {
         assertTrue(session.mediaImplsSnapshot().isEmpty())
         assertTrue(getPrivateField<ArrayDeque<*>>(session, "mediaFrameQueue").isEmpty())
         assertEquals(0L, session.mediaFrameQueueBytesUsed)
-        assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "lastFetchedMediaVersion").isEmpty())
-        assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "mediaFetchCooldownUntil").isEmpty())
+        assertEquals(0, getPrivateField<SynchronizedLruMap<*, *>>(session, "lastFetchedMediaVersion").size)
+        assertEquals(0, getPrivateField<SynchronizedLruMap<*, *>>(session, "mediaFetchCooldownUntil").size)
         assertTrue("Active media fetch job must be cancelled", mediaFetchJob.isCancelled)
         assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "mediaFetchJobs").isEmpty())
         assertFalse(getPrivateField<WaterPrimTracker>(session, "waterPrimTracker").isMarked(objectId))
         assertTrue(session.waterPrims.value.isEmpty())
         assertTrue(session.meanCollisions.value.isEmpty())
-        assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "meanCollisionCooldowns").isEmpty())
+        assertEquals(0, getPrivateField<SynchronizedLruMap<*, *>>(session, "meanCollisionCooldowns").size)
     }
 
     // Decomposition moved fields (profileWaits -> socialState,

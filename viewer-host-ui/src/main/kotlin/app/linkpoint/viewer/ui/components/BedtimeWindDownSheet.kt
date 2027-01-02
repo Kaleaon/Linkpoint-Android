@@ -181,8 +181,17 @@ fun BedtimeWindDownSheet(
     val sheetTitle = stringResource(UiComponentsR.string.bedtime_wind_down_title)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
+        title = sheetTitle,
         sheetState = sheetState,
+        leadingHeaderContent = {
+            Icon(
+                imageVector = LinkpointIcons.System.DarkMode,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(22.dp),
+            )
+        },
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("bedtime_wind_down_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -258,28 +267,8 @@ fun BedtimeWindDownSheetContent(
             .testTag("bedtime_wind_down_content"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
-        // Header + Large Tabular Countdown
+        // Large Tabular Countdown
         Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Text(
-                    text = stringResource(UiComponentsR.string.bedtime_wind_down_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = cs.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointHeading(),
-                )
-                Icon(
-                    imageVector = LinkpointIcons.System.DarkMode,
-                    contentDescription = null,
-                    tint = cs.tertiary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),

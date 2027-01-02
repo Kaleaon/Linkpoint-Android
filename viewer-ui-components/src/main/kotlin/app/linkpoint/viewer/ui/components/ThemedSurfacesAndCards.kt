@@ -176,11 +176,15 @@ fun ThemedViewportOverlay(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = shape,
-        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(look),
+        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(
+            look = look,
+            glassEnabled = glassEnabled,
+        ),
         contentColor = contentColor,
         border = border,
         borderColor = borderColor,
@@ -231,6 +235,7 @@ fun ThemedSurface(
     backdropColor: Color? = null,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    suppressTopRule: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -294,6 +299,7 @@ fun ThemedSurface(
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
         hostBackdropColor = effectiveParentHostBackdrop,
+        suppressTopRule = suppressTopRule,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
@@ -381,6 +387,7 @@ fun ThemedSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -444,6 +451,7 @@ fun ThemedSurface(
                 bevelRaised = bevelRaised,
                 enabled = enabled,
                 minChromeContrast = look.chromeFloor,
+                bevelInset = if (LookResolver.isSharpBevel(layout)) resolvedSurfaceColors.border?.width ?: 0.dp else 0.dp,
             )
         } else {
             Modifier
@@ -785,18 +793,19 @@ fun Modifier.themedBorder(
 }
 
 /**
- * Draws a look-driven dashed (or solid in Terminal CRT / High Contrast mode) outline using
+ * Draws a look-driven dashed (or solid in wireframe chrome / High Contrast mode) outline using
  * [resolveThemedDashedBorderSpec] and semantic [role] shape unless [shape] is explicitly provided.
  *
  * Stroke width derives from [ResolvedLook.controlBorderWidth] (or [width] clamped to at least
  * [ResolvedLook.controlBorderWidth] when [enforceMinWidth] is `true`), border color defaults to
- * [ResolvedLook.wireframeInactiveBorderColor] contrast-clamped via
- * [ResolvedLook.resolveInteractiveBorderColor], and [Stroke] / [PathEffect] allocations are
+ * [ResolvedLook.wireframeInactiveBorderColor] routed through
+ * [ResolvedLook.resolveInteractiveBorderColor] (clamping translucent wireframe borders to opaque
+ * even when [enforceContrast] is `false`), and [Stroke] / [PathEffect] allocations are
  * remembered outside the draw lambda.
  *
  * Set [preserveDashAsNonColorCue] to `true` when dashing conveys a required non-color semantic
- * distinction (e.g., color-vision preview badges) that must remain dashed under Terminal CRT and
- * High Contrast modes.
+ * distinction (e.g., color-vision preview badges) that must remain dashed under wireframe chrome
+ * ([ResolvedLook.usesWireframeChromePolicy]) and High Contrast modes.
  */
 @Composable
 fun Modifier.themedDashedBorder(

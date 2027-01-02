@@ -1384,10 +1384,22 @@ class Materials(
             colorA: Float,
             outputLinear: Boolean,
             setFloat: (String, Float) -> Unit,
+            setFloat2: (String, Float, Float) -> Unit,
             setFloat3: (String, Float, Float, Float) -> Unit,
             setFloat4: (String, Float, Float, Float, Float) -> Unit,
             setFallbackSampler: (String) -> Unit,
-        ) = applyUnlitTerrainBaseParamsImpl(colorR, colorG, colorB, colorA, outputLinear, setFloat, setFloat3, setFloat4, setFallbackSampler)
+        ) = applyUnlitTerrainBaseParamsImpl(
+            colorR,
+            colorG,
+            colorB,
+            colorA,
+            outputLinear,
+            setFloat,
+            setFloat2,
+            setFloat3,
+            setFloat4,
+            setFallbackSampler,
+        )
 
         internal fun resolveUnlitFullbright(hud: Boolean, fullbright: Boolean, unlit: Boolean): Float = if (hud || fullbright || unlit) 1f else 0f
 

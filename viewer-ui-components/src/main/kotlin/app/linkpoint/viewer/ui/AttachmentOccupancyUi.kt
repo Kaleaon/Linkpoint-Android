@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -65,9 +66,12 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -412,8 +416,7 @@ private fun HudAnchorsGridCard(
     val expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded"))
     val collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed"))
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         useDefaultBorder = look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp,
         modifier = Modifier
@@ -422,9 +425,7 @@ private fun HudAnchorsGridCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             AdaptiveContentActionRow(
@@ -633,99 +634,62 @@ private fun BodyRegionOccupancyCard(
     onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val regionLabel = bodyRegionLabel(region)
     val occupiedSlots = remember(slots) { slots.filter { it.isOccupied } }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        borderColor = null,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("slot_region_card_${region.name.lowercase()}"),
+    ThemedAccordionSection(
+        title = regionLabel,
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        containerModifier = Modifier.testTag("slot_region_section_${region.name.lowercase()}"),
+        modifier = Modifier.testTag("slot_region_header_${region.name.lowercase()}"),
+        headerSurfaceModifier = Modifier.testTag("slot_region_card_${region.name.lowercase()}"),
+        headerAccessory = {
+            val contentCs = MaterialTheme.colorScheme
+            Text(
+                text = stringResource(UiComponentsR.string.outfits_slot_occupied_count, occupiedSlotCount, slots.size),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = if (occupiedSlotCount > 0) contentCs.primary else contentCs.onSurfaceVariant,
+            )
+        },
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        ThemedAccordionBodyContainer(
+            boxedContentPadding = PaddingValues(
+                horizontal = densityTokens.cardPadding,
+                vertical = densityTokens.compactSpacing,
+            ),
+        ) { contentPadding ->
+            val contentCs = MaterialTheme.colorScheme
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .themedAudioClickable(
-                        role = Role.Button,
-                        onClickLabel = regionLabel,
-                        shape = LocalLinkpointLook.current.tileShape,
-                        onClick = onToggleExpanded,
-                    )
-                    .linkpointExpandableState(
-                        expanded = expanded,
-                        expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")),
-                        collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")),
-                    )
-                    .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.rowVerticalPadding)
-                    .testTag("slot_region_header_${region.name.lowercase()}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.weight(1f),
-                ) {
+                if (occupiedSlots.isEmpty()) {
                     Text(
-                        text = regionLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
+                        text = stringResource(UiComponentsR.string.outfits_slot_empty_region_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
                     )
-                    Text(
-                        text = stringResource(UiComponentsR.string.outfits_slot_occupied_count, occupiedSlotCount, slots.size),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = if (occupiedSlotCount > 0) contentCs.primary else contentCs.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            if (expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = densityTokens.cardPadding, end = densityTokens.cardPadding, bottom = densityTokens.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
-                    if (occupiedSlots.isEmpty()) {
-                        Text(
-                            text = stringResource(UiComponentsR.string.outfits_slot_empty_region_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                    } else {
-                        occupiedSlots.forEach { slot ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("slot_point_row_${slot.pointId}"),
-                                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                            ) {
-                                SlotPointHeaderRow(slot = slot)
-                                slot.items.forEach { entry ->
-                                    SlotItemActionRow(
-                                        entry = entry,
-                                        canMutate = canMutate,
-                                        onMove = { onMoveItemToFreeSlot(entry) },
-                                        onDetach = { onDetachItem(entry, slot.pointName.lowercase()) },
-                                        onInspect = onInspectItem?.let { cb -> { cb(entry) } },
-                                    )
-                                }
+                } else {
+                    occupiedSlots.forEach { slot ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("slot_point_row_${slot.pointId}"),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                        ) {
+                            SlotPointHeaderRow(slot = slot)
+                            slot.items.forEach { entry ->
+                                SlotItemActionRow(
+                                    entry = entry,
+                                    canMutate = canMutate,
+                                    onMove = { onMoveItemToFreeSlot(entry) },
+                                    onDetach = { onDetachItem(entry, slot.pointName.lowercase()) },
+                                    onInspect = onInspectItem?.let { cb -> { cb(entry) } },
+                                )
                             }
                         }
                     }
@@ -745,8 +709,7 @@ private fun UnknownPointOccupancyCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
@@ -754,9 +717,7 @@ private fun UnknownPointOccupancyCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Text(
@@ -985,11 +946,18 @@ fun AttachmentConflictResolverSheet(
         )
     }
 
+    val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = title,
         subtitle = subtitle,
         scrollableBody = false,
+        compactBodyHeaderReserve = if (isCapMode) {
+            if (retryBlockReason != null) 220.dp else 160.dp
+        } else {
+            0.dp
+        },
         modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1156,7 +1124,6 @@ fun AttachmentConflictResolverSheet(
                     maxCount = preview.maxAttachments,
                 )
 
-                val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
                 ThemedButton(
                     onClick = onRetryAttach,
                     enabled = canMutate && nowUnderCap && retryBlockReason == null,

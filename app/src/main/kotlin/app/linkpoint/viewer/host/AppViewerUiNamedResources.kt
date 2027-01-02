@@ -239,6 +239,7 @@ internal object AppViewerUiNamedResources {
         "world_oxp_import_failed_summary" -> R.plurals.world_oxp_import_failed_summary
         "world_parcel_highlight_banner_default" -> R.plurals.world_parcel_highlight_banner_default
         "world_parcel_highlight_banner_label_objects" -> R.plurals.world_parcel_highlight_banner_label_objects
+        "world_poser_modified_badge_legend" -> R.plurals.world_poser_modified_badge_legend
         "world_script_debug_line_count" -> R.plurals.world_script_debug_line_count
         "blacklist_summary_permanent_count" -> R.plurals.blacklist_summary_permanent_count
         "bom_layer_clear_slot_confirm_message" -> R.plurals.bom_layer_clear_slot_confirm_message
@@ -299,6 +300,7 @@ internal object AppViewerUiNamedResources {
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
         "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
         "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
+        "world_build_floorplan_canvas_state" -> FeatureBuildStudioR.plurals.world_build_floorplan_canvas_state
         "world_build_floorplan_export_success" -> FeatureBuildStudioR.plurals.world_build_floorplan_export_success
         "world_build_floorplan_preflight_linkset_limit_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_linkset_limit_exceeded
         "world_build_floorplan_preflight_parcel_capacity_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_parcel_capacity_exceeded

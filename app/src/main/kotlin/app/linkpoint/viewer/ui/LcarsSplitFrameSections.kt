@@ -110,6 +110,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                     containerColor = cs.surface,
                     border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     modifier =
@@ -153,7 +154,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
                     val estimatedTabHeight = maxOf(
                         SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                        LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp +
+                        lcars.compactNavTabIconSize +
                             lcars.activeTabIndicatorHeight +
                             ceil(labelSmallLineHeightSp * effectiveFontScale).dp +
                             (tabVerticalPadding * 2),
@@ -198,6 +199,10 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             val badgeCount = state.badgeCount(dest)
                             val blockIndex = state.navLayout.compactItems.indexOf(dest).coerceAtLeast(0)
                             val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
+                            val badgeColors = ShellTabBadgeColors(
+                                container = blockColors.badgeBackground,
+                                content = blockColors.badgeForeground,
+                            )
                             val pillBg = blockColors.background
                             val preferredPillFg = blockColors.foreground
                             val pillFg =
@@ -260,6 +265,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                     tint = pillFg,
                                     iconSize = lcars.compactNavTabIconSize,
                                     active = active,
+                                    badgeColors = badgeColors,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
@@ -508,7 +514,7 @@ internal fun LcarsStartRailSpine(
             val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
                 .takeIf { it.isSp }
                 ?.value
-                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_SP
             val density = LocalLinkpointDensity.current
             val railBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f)
                 .coerceAtMost(lcars.railMergedBadgeVerticalPadding)
@@ -685,6 +691,10 @@ private fun LcarsRailDestinationItem(
             val active = state.isWideDestinationActive(dest)
             val badgeCount = state.badgeCount(dest)
             val blockColors = lcarsColors.primaryBlockFor(idx, active)
+            val badgeColors = ShellTabBadgeColors(
+                container = blockColors.badgeBackground,
+                content = blockColors.badgeForeground,
+            )
             val bg = blockColors.background
             val fg = blockColors.foreground
             val codeColor = blockColors.codeColor
@@ -694,6 +704,8 @@ private fun LcarsRailDestinationItem(
                 itemHeight = resolvedPrimaryHeight,
                 fontScale = fontScale,
                 baseLineHeightSp = labelSmallLineHeightSp,
+                minTwoRowBaseHeight = lcars.railTwoRowMinHeight,
+                minVerticalPadding = lcars.railTwoRowMinVerticalPadding,
             )
             val density = LocalLinkpointDensity.current
             val itemVerticalPadding = when {
@@ -856,6 +868,7 @@ private fun LcarsRailDestinationItem(
                                 count = badgeCount,
                                 destination = dest,
                                 active = active,
+                                badgeColors = badgeColors,
                             )
                             Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                             Text(
@@ -877,6 +890,7 @@ private fun LcarsRailDestinationItem(
                                 count = badgeCount,
                                 destination = dest,
                                 active = active,
+                                badgeColors = badgeColors,
                             )
                             Text(
                                 text = code,
@@ -996,6 +1010,7 @@ private fun LcarsRailSubViewItems(
                             containerColor = segBg,
                             border = segColors.borderColor.takeIf { it != Color.Unspecified && it.alpha > 0f }?.let { look.borderStroke(color = it) },
                             useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
                             modifier =
                             with(railScope) {
                                 Modifier

@@ -65,7 +65,6 @@ import app.linkpoint.viewer.media.ParcelVideoPolicy
 import app.linkpoint.viewer.media.ParcelVideoStatus
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -676,17 +675,17 @@ fun ParcelAudioBar(
     }
 }
 
-private fun resolveParcelAudioBarFallbackGlossSheenModifier(
+private fun Modifier.parcelAudioBarFallbackGlossSheen(
     enabled: Boolean,
     baseContainerColor: Color,
     highlightColor: Color,
     ruleWidth: Dp,
 ): Modifier {
-    if (!enabled) return Modifier
+    if (!enabled) return this
     val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
     val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
     val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-    return Modifier.drawWithCache {
+    return drawWithCache {
         val sheenHeight = size.height * 0.48f
         val sheenBrush = Brush.verticalGradient(
             colorStops = arrayOf(
@@ -940,7 +939,7 @@ fun ParcelAudioBarContent(
     }
 
     val useFallbackGlossSheen = isAeroGlossSurface && !glassEnabled
-    val fallbackGlossSheenModifier = resolveParcelAudioBarFallbackGlossSheenModifier(
+    val fallbackGlossSheenModifier = Modifier.parcelAudioBarFallbackGlossSheen(
         enabled = useFallbackGlossSheen,
         baseContainerColor = baseContainerColor,
         highlightColor = aeroGlossColors.highlight,
@@ -1126,8 +1125,8 @@ fun ParcelAudioBarContent(
                                     borderWidth = ruleWidth,
                                     minTouchTarget = minTouchTarget,
                                     onClick = {
-                                        performHaptic(HapticEffect.CHIP_TAP)
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        LinkpointHaptics.performToggle(view, !expanded, hapticsEnabled)
+                                        LinkpointUiAudio.performToggle(performUiAudio, !expanded)
                                         expanded = !expanded
                                     },
                                     modifier = Modifier.testTag("parcel_audio_bar_expand_toggle"),
@@ -1326,6 +1325,7 @@ private fun ParcelAudioBarActionButton(
         contentColor = iconTint,
         border = resolvedBorder,
         useDefaultBorder = false,
+        // ui-audio-quiet: parcel audio transport button avoids masking stream playback
         playInteractionSound = false,
         modifier = modifier
             .defaultMinSize(
@@ -1372,7 +1372,7 @@ private fun ParcelAudioMuteToggleButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        brutalist = look.usesWireframeChromePolicy,
         highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     ParcelAudioToggleButton(
@@ -1443,6 +1443,7 @@ private fun ParcelAudioToggleButton(
         contentColor = iconTint,
         border = resolvedBorder,
         useDefaultBorder = false,
+        // ui-audio-quiet: parcel audio mute switch avoids emitting click audio on mute
         playInteractionSound = false,
         semanticRole = Role.Switch,
         modifier = modifier

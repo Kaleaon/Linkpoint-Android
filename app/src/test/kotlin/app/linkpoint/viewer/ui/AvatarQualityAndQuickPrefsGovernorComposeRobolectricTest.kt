@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -855,5 +856,123 @@ class AvatarQualityAndQuickPrefsGovernorComposeRobolectricTest {
             host.avatarDrawDistanceMeters.value,
             1e-3f,
         )
+    }
+
+    @Test
+    fun constrainedDeviceGatesWorldPbrInGraphicsSettingsAndAvatarPbrInAvatarRenderSettingsUnderConserve() {
+        val host = createHost("settings_constrained_pbr_gate", DeviceTier.CONSTRAINED)
+        host.setPbrMaterialsEnabled(true)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+        host.latestWorldStats.value = statsWithTier("CONSERVE")
+
+        var showAvatarRenderScreen by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                if (!showAvatarRenderScreen) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                    }
+                } else {
+                    AvatarRenderSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+        val worldPbrToggle = composeRule.onNodeWithTag("settings_pbr_materials_toggle")
+        val _ = worldPbrToggle.performScrollTo()
+        val _ = worldPbrToggle.assertIsNotEnabled()
+        val _ = worldPbrToggle.assertIsOff()
+        val _ = composeRule.onNodeWithText(
+            "Disabled on constrained devices — using standard non-PBR materials and terrain",
+            substring = true,
+        ).performScrollTo().assertExists()
+
+        composeRule.runOnUiThread {
+            showAvatarRenderScreen = true
+        }
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("avatar_render_list")
+        val _ = list.performScrollToNode(hasTestTag("avatar_render_avatar_pbr_mode_vulkan_badge"))
+        val _ = composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_vulkan_badge", useUnmergedTree = true)
+            .assertExists()
+        composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_governor_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_effective_value", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val _ = composeRule.onNodeWithText(
+            "Disabled on constrained devices — avatar attachments use legacy Blinn-Phong materials.",
+            substring = true,
+        ).assertExists()
+        val _ = composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_match_world", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_full", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_base_color_only", useUnmergedTree = true)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("avatar_render_avatar_pbr_mode_off", useUnmergedTree = true)
+            .assertIsEnabled()
+
+        assertEquals(true, host.pbrMaterialsEnabled.value)
+        assertEquals(AvatarPbrMaterialsMode.FULL, host.avatarPbrMaterialsMode.value)
+    }
+
+    @Test
+    fun constrainedDeviceGatesWorldAndAvatarPbrInQuickPrefsWithoutBaseColorReadoutUnderConserve() {
+        val host = createHost("quick_prefs_constrained_pbr_gate", DeviceTier.CONSTRAINED)
+        host.resetQuickPrefsLayoutSettings()
+        host.setPbrMaterialsEnabled(true)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_world_pbr", prefKey = "pbr_materials_enabled"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_pbr", prefKey = "avatar_pbr_materials_mode"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("CONSERVE")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(
+            "Disabled on constrained devices — using standard non-PBR materials and terrain",
+            substring = true,
+        ).performScrollTo().assertExists()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Constrained tier", substring = true)
+        val _ = composeRule.onNodeWithText(
+            "Disabled on constrained devices — avatar attachments use legacy Blinn-Phong materials.",
+            substring = true,
+        ).performScrollTo().assertExists()
+        composeRule.onNodeWithText("active Base Color", substring = true)
+            .assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_match_world")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_full")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_base_color_only")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_off")
+            .performScrollTo()
+            .assertIsEnabled()
+
+        assertEquals(true, host.pbrMaterialsEnabled.value)
+        assertEquals(AvatarPbrMaterialsMode.FULL, host.avatarPbrMaterialsMode.value)
     }
 }

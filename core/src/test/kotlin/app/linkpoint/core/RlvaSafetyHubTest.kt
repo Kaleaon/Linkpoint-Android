@@ -390,4 +390,223 @@ class RlvaSafetyHubTest {
             }
         }
     }
+
+    @Test
+    fun clearAllPreservesAuditLogByDefaultAndClearsAuditLogWhenRequested() {
+        val rlva = RlvaEngine(enabled = true)
+        val objId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            objectId = objId,
+            objectName = "Grid A Relay",
+            rawMessage = "@fly=n",
+            ownerId = ownerId,
+            timestampMs = 1_000L,
+        )
+        assertFalse(rlva.canFly())
+        assertEquals(1, rlva.auditLog().size)
+
+        // Default clearAll() preserves audit history for in-session inspection.
+        rlva.clearAll()
+        assertTrue(rlva.canFly())
+        assertEquals(1, rlva.auditLog().size)
+
+        val _ = rlva.processCommand(
+            objectId = objId,
+            objectName = "Grid A Relay",
+            rawMessage = "@unsit=n",
+            ownerId = ownerId,
+            timestampMs = 2_000L,
+        )
+        assertFalse(rlva.canUnsit())
+        assertEquals(2, rlva.auditLog().size)
+
+        // clearAll(clearAuditLog = true) clears restrictions and the audit log buffer.
+        rlva.clearAll(clearAuditLog = true)
+        assertTrue(rlva.canUnsit())
+        assertTrue(rlva.auditLog().isEmpty())
+    }
+
+    @Test
+    fun logoutClearsRlvaAuditLogWhileInSessionClearAndDisablePreserveAuditLog() = runBlocking {
+        FakeSim("AuditLogoutSim", 1002, 1003).use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = createTestViewerSession(http, scope)
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 44,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "",
+                    firstName = "Test",
+                    lastName = "Resident",
+                    regionX = sim.gridX * 256,
+                    regionY = sim.gridY * 256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                )
+                session.connect(login)
+                val _ = session.region.awaitState(what = "AuditLogoutSim region") { it?.name == "AuditLogoutSim" }
+
+                val collarId = UUID.randomUUID()
+                session.setRlvaEnabled(true)
+                session.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY)
+                session.setRlvaTrustPolicy(RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY))
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        ownerSayPacket("GridA Collar", collarId, sim.agent, "@fly=n"),
+                        reliable = true,
+                    ),
+                )
+                val _ = session.rlvaAuditLog.awaitState(what = "GridA Collar audit entry") { log ->
+                    log.any { it.objectId == collarId && it.rawCommand == "@fly=n" }
+                }
+                assertFalse(session.rlva.canFly())
+
+                // Emergency clear and toggling RLVa off in-session keep audit history inspectable.
+                session.clearRlvaRestrictions()
+                assertTrue(session.rlva.canFly())
+                assertEquals(1, session.rlvaAuditLog.value.size)
+                assertEquals(1, session.rlva.auditLog().size)
+
+                session.setRlvaEnabled(false)
+                assertEquals(1, session.rlvaAuditLog.value.size)
+                assertEquals(1, session.rlva.auditLog().size)
+
+                // Session logout clears both the StateFlow and the engine audit buffer.
+                session.logout()
+                assertTrue("Expected rlvaAuditLog StateFlow to be empty after logout", session.rlvaAuditLog.value.isEmpty())
+                assertTrue("Expected rlva.auditLog() buffer to be empty after logout", session.rlva.auditLog().isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun reconnectingToSecondGridDoesNotResurfacePriorGridAuditEntries() = runBlocking {
+        FakeSim("GridOneSim", 1010, 1011).use { simA ->
+            FakeSim("GridTwoSim", 2010, 2011).use { simB ->
+                val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+                val scope = CoroutineScope(SupervisorJob() + dispatcher)
+                val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+                val session = createTestViewerSession(http, scope)
+                try {
+                    fun loginFor(sim: FakeSim, circuitCode: Int) = LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = circuitCode,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Test",
+                        lastName = "Resident",
+                        regionX = sim.gridX * 256,
+                        regionY = sim.gridY * 256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    )
+
+                    session.setRlvaEnabled(true)
+                    session.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY)
+                    session.setRlvaTrustPolicy(RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY))
+
+                    // Connect to first grid and record both accepted and rejected RLVa commands.
+                    session.connect(loginFor(simA, circuitCode = 51))
+                    val _ = session.region.awaitState(what = "GridOneSim region") { it?.name == "GridOneSim" }
+
+                    val gridAObjectId = UUID.randomUUID()
+                    val gridAStrangerOwnerId = UUID.randomUUID()
+                    simA.inject(
+                        Outgoing(
+                            Msg.ChatFromSimulator,
+                            ownerSayPacket("GridOne Relay", gridAObjectId, simA.agent, "@fly=n"),
+                            reliable = true,
+                        ),
+                    )
+                    simA.inject(
+                        Outgoing(
+                            Msg.ChatFromSimulator,
+                            ownerSayPacket("GridOne Stranger", gridAObjectId, gridAStrangerOwnerId, "@tplure=n"),
+                            reliable = true,
+                        ),
+                    )
+                    val _ = session.rlvaAuditLog.awaitState(what = "GridOne audit entries") { it.size >= 2 }
+
+                    // Logout and reconnect to second grid.
+                    session.logout()
+                    assertTrue(session.rlvaAuditLog.value.isEmpty())
+                    assertTrue(session.rlva.auditLog().isEmpty())
+
+                    // Seed a stale engine entry before connect to also verify resetSharedSessionState clears it.
+                    val staleObjectId = UUID.randomUUID()
+                    val _ = session.rlva.processCommand(
+                        objectId = staleObjectId,
+                        objectName = "Stale PreConnect Relay",
+                        rawMessage = "@fly=n",
+                        ownerId = simA.agent,
+                        timestampMs = 500L,
+                    )
+                    assertEquals(1, session.rlva.auditLog().size)
+
+                    session.connect(loginFor(simB, circuitCode = 52))
+                    val _ = session.region.awaitState(what = "GridTwoSim region") { it?.name == "GridTwoSim" }
+                    assertTrue("Expected empty rlvaAuditLog on new grid connect", session.rlvaAuditLog.value.isEmpty())
+                    assertTrue("Expected empty rlva.auditLog() on new grid connect", session.rlva.auditLog().isEmpty())
+
+                    // New accepted and rejected commands on GridTwo must publish only GridTwo entries.
+                    val gridBObjectId = UUID.randomUUID()
+                    val gridBStrangerOwnerId = UUID.randomUUID()
+                    simB.inject(
+                        Outgoing(
+                            Msg.ChatFromSimulator,
+                            ownerSayPacket("GridTwo Stranger", gridBObjectId, gridBStrangerOwnerId, "@tpto:10/20/30=force"),
+                            reliable = true,
+                        ),
+                    )
+                    val rejectedOnly = session.rlvaAuditLog.awaitState(what = "GridTwo rejected audit entry") { log ->
+                        log.any { it.objectId == gridBObjectId && it.outcome == RlvaAuditOutcome.REJECTED_OWNER }
+                    }
+                    assertEquals(1, rejectedOnly.size)
+                    assertEquals("GridTwo Stranger", rejectedOnly.single().objectName)
+
+                    simB.inject(
+                        Outgoing(
+                            Msg.ChatFromSimulator,
+                            ownerSayPacket("GridTwo Cuff", gridBObjectId, simB.agent, "@unsit=n"),
+                            reliable = true,
+                        ),
+                    )
+                    val gridBLog = session.rlvaAuditLog.awaitState(what = "GridTwo accepted + rejected audit entries") { it.size >= 2 }
+                    assertEquals(2, gridBLog.size)
+                    assertTrue(
+                        "Prior grid entries must not reappear after reconnecting to a second grid",
+                        gridBLog.all { it.objectId == gridBObjectId },
+                    )
+                    assertEquals(gridBLog, session.rlva.auditLog())
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                    dispatcher.close()
+                }
+            }
+        }
+    }
 }

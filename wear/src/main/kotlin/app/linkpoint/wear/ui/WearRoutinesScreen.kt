@@ -158,9 +158,11 @@ internal fun WearRoutinesScreen(
         }
 
         if (isRunning) {
-            item {
-                WearAudioButton(
+            item(key = WearCompanionTestTags.ROUTINES_STOP_CHIP) {
+                WearPrimaryActionChip(
                     onClick = onStopRoutine,
+                    iconRes = R.drawable.ic_wear_stop,
+                    iconTagKey = "routines_stop",
                     enabled = isConnected && !isSending,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.danger,
@@ -197,8 +199,10 @@ internal fun WearRoutinesScreen(
             items(norm.routines, key = { it.id }) { routine ->
                 val isActiveRoutine = isRunning &&
                     (norm.activeRoutineId == routine.id || norm.activeRoutineName == routine.name)
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
+                    iconRes = R.drawable.ic_wear_routines,
+                    iconTagKey = "routine_${routine.id}",
                     enabled = isConnected && !isSending && !isRunning,
                     colors = if (isActiveRoutine) {
                         ButtonDefaults.buttonColors(

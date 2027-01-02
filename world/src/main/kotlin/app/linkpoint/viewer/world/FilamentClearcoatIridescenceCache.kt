@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.shared.PackedClearcoatIridescenceResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -63,6 +64,8 @@ internal open class FilamentClearcoatIridescenceCacheBase<T>(
 
     fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
 
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
+
     fun clear() {
         val entries = lru.drainAll()
         for (entry in entries) {
@@ -102,9 +105,9 @@ internal class FilamentClearcoatIridescenceCache(
 ) {
     companion object {
         const val DEFAULT_MAX_ENTRIES: Int =
-            RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES
         const val DEFAULT_MAX_BYTES: Long =
-            RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES
 
         private fun uploadPackedClearcoatIridescence(
             engine: Engine,

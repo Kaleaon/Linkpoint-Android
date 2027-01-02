@@ -554,7 +554,7 @@ fun BoxScope.WorldCamFlyActionCluster(
                     icon = LinkpointIcons.Media.Video,
                     selected = camControlsExpanded || inlineCamGfxOverlayVisible || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
                     enabled = inputEnabled,
-                    playInteractionSound = false,
+                    playInteractionSound = false, // ui-audio-quiet: chat mini-feed chip delegates toggle transition audio to host
                     recessed = chatMiniFeedExpanded,
                     allowHairlineTab = false,
                     scale = actionClusterScale,

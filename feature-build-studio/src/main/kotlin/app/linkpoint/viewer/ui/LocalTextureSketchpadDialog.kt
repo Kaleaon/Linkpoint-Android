@@ -1474,10 +1474,11 @@ private fun ColumnScope.SketchpadDrawingCanvas(
                 }
                 .testTag("sketchpad_canvas"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             val rev = state.canvasRevision
-            val overlayColor = contentCs.primary.copy(alpha = 0.72f)
-            val cursorSurfaceColor = contentCs.surface
-            val cursorAccent = if (state.isKeypadPenDown) contentCs.tertiary else contentCs.primary
+            val overlayColor = surfaceCs.primary.copy(alpha = 0.72f)
+            val cursorSurfaceColor = surfaceCs.surface
+            val cursorAccent = if (state.isKeypadPenDown) surfaceCs.tertiary else surfaceCs.primary
             val uvPolylines = remember(state.uvOverlay) { SecondLifeUvTemplates.polylinesFor(state.uvOverlay) }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawSketchpadCanvas(

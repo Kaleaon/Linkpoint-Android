@@ -1,6 +1,7 @@
 package app.linkpoint.core.audio
 
 import app.linkpoint.core.TestTimeoutRule
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -152,5 +153,49 @@ class SoundStudioDspTest {
         assertEquals(0.toShort(), processed.last())
         val peak = processed.maxOf { abs(it.toInt()) }
         assertTrue("Expected boosted peak > 6000, got $peak", peak > 6_000)
+    }
+
+    @Test
+    fun `process matches sequential trim applyFades normalize across all curves and normalization modes`() {
+        val raw = sineWave(sampleCount = 44_100 * 2, amplitude = 3_500.0)
+        val rawSnapshot = raw.copyOf()
+        val configs = listOf(
+            SoundStudioEditSpec(startSample = 5_000, endSample = 70_000, fadeInSec = 0f, fadeOutSec = 0f, normalizationMode = NormalizationMode.NONE),
+            SoundStudioEditSpec(startSample = 10_000, endSample = 60_000, fadeInSec = 0.25f, fadeOutSec = 0.25f, fadeCurve = FadeCurve.LINEAR, normalizationMode = NormalizationMode.NONE),
+            SoundStudioEditSpec(startSample = 10_000, endSample = 60_000, fadeInSec = 0.25f, fadeOutSec = 0.25f, fadeCurve = FadeCurve.EQUAL_POWER, normalizationMode = NormalizationMode.PEAK),
+            SoundStudioEditSpec(startSample = 12_345, endSample = 78_901, fadeInSec = 0.15f, fadeOutSec = 0.30f, fadeCurve = FadeCurve.LINEAR, normalizationMode = NormalizationMode.TARGET_RMS),
+            SoundStudioEditSpec(startSample = 0, endSample = raw.size, fadeInSec = 0.5f, fadeOutSec = 0.5f, fadeCurve = FadeCurve.EQUAL_POWER, normalizationMode = NormalizationMode.TARGET_RMS),
+        )
+        for (spec in configs) {
+            val expected = SoundStudioDsp.normalize(
+                pcm = SoundStudioDsp.applyFades(
+                    pcm = SoundStudioDsp.trim(raw, spec.startSample, spec.endSample),
+                    sampleRateHz = 44_100,
+                    fadeInSec = spec.fadeInSec,
+                    fadeOutSec = spec.fadeOutSec,
+                    curve = spec.fadeCurve,
+                ),
+                mode = spec.normalizationMode,
+                targetPeakDbfs = spec.targetPeakDbfs,
+                targetRmsDbfs = spec.targetRmsDbfs,
+            )
+            val actual = SoundStudioDsp.process(raw, spec, sampleRateHz = 44_100)
+            assertArrayEquals("Mismatch for spec=$spec", expected, actual)
+            assertArrayEquals("Source PCM must remain unmodified", rawSnapshot, raw)
+        }
+    }
+
+    @Test
+    fun `public applyFades and normalize remain non-destructive`() {
+        val source = sineWave(sampleCount = 4_096, amplitude = 4_000.0)
+        val snapshot = source.copyOf()
+
+        val faded = SoundStudioDsp.applyFades(source, sampleRateHz = 44_100, fadeInSec = 0.02f, fadeOutSec = 0.02f)
+        assertArrayEquals(snapshot, source)
+        assertTrue(faded !== source)
+
+        val normalized = SoundStudioDsp.normalize(source, mode = NormalizationMode.PEAK)
+        assertArrayEquals(snapshot, source)
+        assertTrue(normalized !== source)
     }
 }

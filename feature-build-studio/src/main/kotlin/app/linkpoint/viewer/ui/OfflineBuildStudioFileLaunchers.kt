@@ -22,17 +22,21 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsImportResult
+import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.UUID
 
 class OfflineBuildStudioFileLaunchers(
@@ -60,6 +64,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
     resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial?,
     onStatusBannerChange: (BuildStudioStatus?) -> Unit,
     onExternalPfsImported: () -> Unit = {},
+    onProjectRecovered: () -> Unit = {},
 ): OfflineBuildStudioFileLaunchers {
     val ctx = LocalContext.current
     val resources = ctx.resources
@@ -90,38 +95,13 @@ fun rememberOfflineBuildStudioFileLaunchers(
                             if (controller != null) {
                                 controller.importPfs(input)
                             } else {
-                                val parsed = StudioPlanCodec.readProjectResult(
+                                importExternalPfsWithoutController(
                                     input = input,
                                     limits = tierDefaults.pfsReadLimits,
+                                    effectiveLocalAssetStore = effectiveLocalAssetStore,
+                                    state = state,
+                                    onFallbackAssetsRestored = onFallbackAssetsRestored,
                                 )
-                                val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                                    project = parsed.project,
-                                    assetStore = effectiveLocalAssetStore,
-                                )
-                                val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
-                                val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(parsed.project)
-                                withContext(Dispatchers.Main.immediate) {
-                                    onFallbackAssetsRestored(
-                                        parsed.project.pbrMaterials.toMap(),
-                                        parsed.project.assets.filterNot { (id, asset) ->
-                                            LocalScenePrimMapper.isManagedLocalPngTexture(id, asset)
-                                        },
-                                    )
-                                    state.replaceSceneObjects(
-                                        prims = restored.objects,
-                                        clearHistory = true,
-                                        notifyMutation = false,
-                                        inspectInfoByLocalId = restored.inspectInfoByLocalId,
-                                        taskInventoryByLocalId = restored.taskInventoryByLocalId,
-                                        faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
-                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
-                                        linkOrderByLocalId = restored.linkOrderByLocalId,
-                                        primNameByLocalId = restored.primNameByLocalId,
-                                        taskAssetTextByAssetId = restoredTaskAssetTexts,
-                                    )
-                                    state.restoreWorkspaceSettings(parsed.project.workspaceSettings)
-                                }
-                                parsed
                             }
                         } ?: error(ctx.getString(ViewerResourceBridge.stringResByName("shell_dest_oar_import_open_failed", "Unable to open selected OAR archive")))
                         Result.success(fileName to imported)
@@ -271,6 +251,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                 }
                 result.fold(
                     onSuccess = { recovered ->
+                        onProjectRecovered()
                         val primCount = recovered.project?.prims?.size ?: 0
                         onStatusBannerChange(
                             BuildStudioStatus(
@@ -463,4 +444,47 @@ fun rememberOfflineBuildStudioFileLaunchers(
             }
         },
     )
+}
+
+internal suspend fun importExternalPfsWithoutController(
+    input: InputStream,
+    limits: PfsReadLimits,
+    effectiveLocalAssetStore: StudioLocalAssetStore,
+    state: OfflineBuildStudioState,
+    onFallbackAssetsRestored: (Map<UUID, GltfMaterial>, Map<UUID, PfsBundledAsset>) -> Unit,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+): PfsImportResult {
+    val parsed = StudioPlanCodec.readProjectResult(
+        input = input,
+        limits = limits,
+    )
+    val isolated = OfflineBuildStudioController.isolateExternalPfsImport(parsed)
+    val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+        project = isolated.project,
+        assetStore = effectiveLocalAssetStore,
+    )
+    val restored = LocalScenePrimMapper.restoreSceneSnapshot(isolated.project.prims)
+    val restoredTaskAssetTexts = PrimforgeProjectCodec.extractTaskInventoryAssetTexts(isolated.project)
+    withContext(mainDispatcher) {
+        onFallbackAssetsRestored(
+            isolated.project.pbrMaterials.toMap(),
+            isolated.project.assets.filterNot { (id, asset) ->
+                LocalScenePrimMapper.isManagedLocalPngTexture(id, asset)
+            },
+        )
+        state.replaceSceneObjects(
+            prims = restored.objects,
+            clearHistory = true,
+            notifyMutation = false,
+            inspectInfoByLocalId = restored.inspectInfoByLocalId,
+            taskInventoryByLocalId = restored.taskInventoryByLocalId,
+            faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+            faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+            linkOrderByLocalId = restored.linkOrderByLocalId,
+            primNameByLocalId = restored.primNameByLocalId,
+            taskAssetTextByAssetId = restoredTaskAssetTexts,
+        )
+        state.restoreWorkspaceSettings(isolated.project.workspaceSettings)
+    }
+    return isolated
 }

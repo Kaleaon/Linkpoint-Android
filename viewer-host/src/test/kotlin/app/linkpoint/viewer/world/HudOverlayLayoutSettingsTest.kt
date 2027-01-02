@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dGridDensity
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -339,6 +340,7 @@ class HudOverlayLayoutSettingsTest {
         assertTrue(defaults.showActionCluster)
         assertTrue(defaults.showBottomChatBar)
         assertFalse(defaults.showMiniMap)
+        assertTrue(defaults.performanceOverlaysMasterVisible)
         assertFalse(defaults.performanceMonitorEnabled)
         assertFalse(defaults.showRenderStats)
         assertFalse(defaults.showLagMeter)
@@ -406,6 +408,7 @@ class HudOverlayLayoutSettingsTest {
             Prefs.KEY_HUD_SHOW_ACTION_CLUSTER,
             Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR,
             Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY,
+            Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS,
         )
         for (key in keys) {
             assertFalse("Key '$key' must not be excluded", PrefsKeyRegistry.isExcludedKey(key))
@@ -422,6 +425,7 @@ class HudOverlayLayoutSettingsTest {
             showActionCluster = true,
             showBottomChatBar = false,
             showMiniMap = true,
+            performanceOverlaysMasterVisible = false,
             performanceMonitorEnabled = true,
             showRenderStats = false,
             showLagMeter = true,
@@ -438,8 +442,10 @@ class HudOverlayLayoutSettingsTest {
         )
         assertTrue(importResult.appliedEntryCount > 0)
         assertEquals(sourcePrefs.hudClusterVisibilitySettings, targetPrefs.hudClusterVisibilitySettings)
+        assertFalse(targetPrefs.hudShowPerformanceOverlays)
+        assertFalse(targetPrefs.hudClusterVisibilitySettings.showPerformanceOverlays)
 
-        // Category reset restores primary clusters to visible (true)
+        // Category reset restores primary clusters and master performance overlays flag to visible (true)
         val _ = targetPrefs.resetSettingsCategories(
             categories = setOf(SettingsCategory.CONTROLS_AUDIO),
             syncActiveGridCacheKey = false,
@@ -449,7 +455,48 @@ class HudOverlayLayoutSettingsTest {
         assertTrue(afterReset.showMovementPad)
         assertTrue(afterReset.showActionCluster)
         assertTrue(afterReset.showBottomChatBar)
+        assertTrue(afterReset.performanceOverlaysMasterVisible)
         assertFalse(afterReset.showInlineCamGfxOverlay)
+    }
+
+    @Test
+    fun performanceOverlaysMasterFlagPreservesSubOverlaysAcrossColdRestartAndDefaultsTrueForUpgradedUsers() {
+        val sp = InMemoryHudSharedPreferences()
+        // Simulate an upgraded user who enabled Performance Monitor and Lag Meter before the master key existed.
+        sp.data["performance_monitor_enabled"] = true
+        sp.data["show_lag_meter"] = true
+
+        val upgraded = Prefs(sp)
+        assertTrue(upgraded.hudShowPerformanceOverlays)
+        val upgradedVisibility = upgraded.hudClusterVisibilitySettings
+        assertTrue(upgradedVisibility.performanceOverlaysMasterVisible)
+        assertTrue(upgradedVisibility.performanceMonitorEnabled)
+        assertFalse(upgradedVisibility.showRenderStats)
+        assertTrue(upgradedVisibility.showLagMeter)
+        assertTrue(upgradedVisibility.showPerformanceOverlays)
+
+        // Disabling the master flag hides showPerformanceOverlays without clearing sub-overlay prefs.
+        upgraded.hudShowPerformanceOverlays = false
+        assertEquals(false, sp.data[Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS])
+        assertEquals(true, sp.data["performance_monitor_enabled"])
+        assertEquals(true, sp.data["show_lag_meter"])
+
+        // Cold restart preserves both the hidden master flag and the underlying sub-overlay selection.
+        val afterRestart = Prefs(sp).hudClusterVisibilitySettings
+        assertFalse(afterRestart.performanceOverlaysMasterVisible)
+        assertTrue(afterRestart.performanceMonitorEnabled)
+        assertFalse(afterRestart.showRenderStats)
+        assertTrue(afterRestart.showLagMeter)
+        assertFalse(afterRestart.showPerformanceOverlays)
+
+        // Re-enabling the master flag restores the prior sub-overlay selection immediately.
+        Prefs(sp).hudShowPerformanceOverlays = true
+        val restored = Prefs(sp).hudClusterVisibilitySettings
+        assertTrue(restored.performanceOverlaysMasterVisible)
+        assertTrue(restored.performanceMonitorEnabled)
+        assertFalse(restored.showRenderStats)
+        assertTrue(restored.showLagMeter)
+        assertTrue(restored.showPerformanceOverlays)
     }
 
     @Test
@@ -532,6 +579,47 @@ class HudOverlayLayoutSettingsTest {
             targetPrefs.hudOverlayLayoutSettings.sideToolbarScale,
             1e-5f,
         )
+    }
+
+    @Test
+    fun gridDensityAndSnapToGridPersistAcrossBackupResetAndPreserveSavedPositions() {
+        assertEquals(Hud2dGridDensity.STANDARD, Hud2dGridDensity.fromKey(null))
+        assertEquals(Hud2dGridDensity.STANDARD, Hud2dGridDensity.fromKey("unknown"))
+        assertEquals(Hud2dGridDensity.COARSE, Hud2dGridDensity.fromKey("coarse_4x4"))
+        assertEquals(Hud2dGridDensity.FINE, Hud2dGridDensity.fromKey("FINE"))
+        assertEquals(Hud2dGridDensity.ULTRA_FINE, Hud2dGridDensity.fromKey("ultra_fine_12x12"))
+
+        val savedPos = Hud2dClusterPosition(0.37f, 0.62f)
+        val withPos = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(Hud2dClusterId.MINIMAP, savedPos)
+        val changedGrid = withPos.withGridDensity(Hud2dGridDensity.ULTRA_FINE).withSnapToGrid(false)
+        assertEquals(savedPos, changedGrid.clusterPositions[Hud2dClusterId.MINIMAP])
+        assertEquals(12, changedGrid.gridColumns)
+        assertEquals(12, changedGrid.gridRows)
+        assertFalse(changedGrid.snapToGrid)
+        assertFalse(HudOverlayLayoutSettings.DEFAULT.withGridDensity(Hud2dGridDensity.FINE).isDefault)
+        assertFalse(HudOverlayLayoutSettings.DEFAULT.withSnapToGrid(false).isDefault)
+        assertTrue(HudOverlayLayoutSettings.DEFAULT.withGridDensity(Hud2dGridDensity.STANDARD).withSnapToGrid(true).isDefault)
+
+        val sourcePrefs = Prefs(InMemoryHudSharedPreferences())
+        sourcePrefs.hudOverlayLayoutSettings = changedGrid
+        val backup = sourcePrefs.exportSettingsBackup(appVersion = "test")
+        val targetPrefs = Prefs(InMemoryHudSharedPreferences())
+        val importResult = targetPrefs.importSettingsBackup(
+            document = backup,
+            selectedCategories = SettingsCategory.entries.toSet(),
+            syncActiveGridCacheKey = false,
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        assertEquals(Hud2dGridDensity.ULTRA_FINE, targetPrefs.hudOverlayLayoutSettings.gridDensity)
+        assertFalse(targetPrefs.hudOverlayLayoutSettings.snapToGrid)
+
+        val _ = targetPrefs.resetSettingsCategories(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            syncActiveGridCacheKey = false,
+        )
+        assertEquals(Hud2dGridDensity.STANDARD, targetPrefs.hudOverlayLayoutSettings.gridDensity)
+        assertTrue(targetPrefs.hudOverlayLayoutSettings.snapToGrid)
+        assertTrue(targetPrefs.hudOverlayLayoutSettings.isDefault)
     }
 }
 

@@ -496,12 +496,7 @@ private fun InventoryOrganizeDialogsHost(
                 onDismiss = { sharingTarget = null },
                 onDeliverySuccess = { folderName, result ->
                     sharingTarget = null
-                    outfitNotice = ctx.resources.getQuantityString(
-                        R.plurals.inventory_gift_bundle_success_summary,
-                        result.succeededCount,
-                        LocaleFormatters.isolateBidi(folderName),
-                        result.succeededCount,
-                    )
+                    outfitNotice = formatGiftBundleSuccessSummary(ctx, folderName, result)
                 },
                 runMutation = runMutation,
             )

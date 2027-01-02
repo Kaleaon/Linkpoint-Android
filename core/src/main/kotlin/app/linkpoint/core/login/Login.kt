@@ -27,6 +27,7 @@ data class ProbedGridInfo(
     val loginUrl: String = "",
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    val searchUrl: String = "",
     val registerUrl: String = "",
     val passwordUrl: String = "",
     val helpUrl: String = "",
@@ -51,6 +52,8 @@ data class Grid(
     val loginUrl: String,
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    /** Public HTTPS web search URL for this grid, or empty when unpublished. */
+    val searchUrl: String = "",
     val gridInfoUrl: String = "",
     val statusApiUrl: String = "",
     /** HTTPS or loopback URL where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
@@ -113,6 +116,7 @@ data class Grid(
             loginUrl = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
+            searchUrl = "https://search.secondlife.com/",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
@@ -128,6 +132,7 @@ data class Grid(
             loginUrl = "https://login.aditi.lindenlab.com/cgi-bin/login.cgi",
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
+            searchUrl = "https://search.secondlife.com/",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
@@ -153,6 +158,7 @@ data class Grid(
             loginUrl = "https://login.kitely.com/",
             splashUrl = "https://www.kitely.com/virtual-world-news",
             destinationsUrl = "https://www.kitely.com/search",
+            searchUrl = "https://www.kitely.com/search",
             gridInfoUrl = "https://login.kitely.com/get_grid_info",
             allowCleartextCaps = true,
         )
@@ -216,7 +222,13 @@ data class Grid(
                     )
                 }
                 val normalizedLogin = runCatching { LoginClient.normalizeLoginUri(g.loginUrl) }.getOrNull() ?: return@mapNotNull null
+                val loginUri = runCatching { URI(normalizedLogin) }.getOrNull() ?: return@mapNotNull null
+                val isTrustedHost = EndpointPolicy.isTrustedGridHost(loginUri.host)
+                if (isTrustedHost && !loginUri.scheme.equals("https", ignoreCase = true)) return@mapNotNull null
                 if (!seenKeys.add(cleanKey) || !seenUrls.add(normalizedLogin)) return@mapNotNull null
+                val effectiveAllowCleartextCaps = if (isTrustedHost) false else g.allowCleartextCaps
+                val effectiveAllowInsecureTls = if (isTrustedHost) false else g.allowInsecureTls
+                val effectiveTlsFingerprint = if (isTrustedHost) null else EndpointPolicy.normalizeTlsFingerprint(g.tlsFingerprintSha256)
                 val label = g.label.trim().ifEmpty { LoginClient.defaultGridLabel(normalizedLogin) }.take(MAX_LABEL_LENGTH)
                 Grid(
                     key = cleanKey,
@@ -224,18 +236,19 @@ data class Grid(
                     loginUrl = normalizedLogin,
                     splashUrl = LoginClient.sanitizeOptionalHttpUrl(g.splashUrl),
                     destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(g.destinationsUrl),
+                    searchUrl = LoginClient.sanitizeOptionalHttpsUrl(g.searchUrl),
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
-                    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl, allowCleartext = g.allowCleartextCaps),
+                    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl, allowCleartext = effectiveAllowCleartextCaps),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
-                    helperUri = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helperUri, allowCleartext = g.allowCleartextCaps),
+                    helperUri = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helperUri, allowCleartext = effectiveAllowCleartextCaps),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
-                    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl, allowCleartext = g.allowCleartextCaps),
-                    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl, allowCleartext = g.allowCleartextCaps),
-                    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl, allowCleartext = g.allowCleartextCaps),
-                    allowCleartextCaps = g.allowCleartextCaps,
-                    allowInsecureTls = g.allowInsecureTls,
-                    tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(g.tlsFingerprintSha256),
+                    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl, allowCleartext = effectiveAllowCleartextCaps),
+                    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl, allowCleartext = effectiveAllowCleartextCaps),
+                    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helpUrl, allowCleartext = effectiveAllowCleartextCaps),
+                    allowCleartextCaps = effectiveAllowCleartextCaps,
+                    allowInsecureTls = effectiveAllowInsecureTls,
+                    tlsFingerprintSha256 = effectiveTlsFingerprint,
                 )
             }.take(MAX_CUSTOM_GRIDS)
         }
@@ -661,7 +674,6 @@ object LoginClient {
         initialUrl: String,
         candidateUrl: String,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-        allowCleartext: Boolean = false,
     ): String {
         fun blocked(detail: String, typedReason: LoginFailureReason): Nothing = throw LoginFailure("redirect_blocked", "redirect_blocked", false, detail, typedReason = typedReason)
 
@@ -678,7 +690,7 @@ object LoginClient {
 
         val initialScheme = initialUri.scheme.lowercase()
         val candidateScheme = candidateUri.scheme.lowercase()
-        if (initialScheme == "https" && candidateScheme != "https" && !allowCleartext) {
+        if (initialScheme == "https" && candidateScheme != "https") {
             blocked("Blocked login redirect downgrading HTTPS to HTTP", LoginFailureReason.RedirectHttpsDowngrade)
         }
 
@@ -789,7 +801,6 @@ object LoginClient {
                             initialUrl,
                             next,
                             endpointPolicy,
-                            allowCleartext = req.grid.allowCleartextCaps,
                         )
                         method = map["next_method"]?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_LOGIN_METHOD
                         val extra = (map["next_options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -1162,6 +1173,7 @@ object LoginClient {
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
             allowCleartext,
         )
+        val search = sanitizeOptionalHttpsUrl(fields["search"].orEmpty())
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
@@ -1175,6 +1187,7 @@ object LoginClient {
             loginUrl = validLogin,
             splashUrl = welcome,
             destinationsUrl = destinations,
+            searchUrl = search,
             registerUrl = register,
             passwordUrl = password,
             helpUrl = help,
@@ -1203,9 +1216,11 @@ object LoginClient {
         tlsFingerprintSha256: String? = null,
     ): ResolvedCustomGrid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
+        val fallbackIsTrusted = EndpointPolicy.isTrustedGridHost(runCatching { URI(fallbackLoginUrl).host }.getOrNull())
+        val probeAllowCleartext = if (fallbackIsTrusted) false else allowCleartextCaps
+        val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = probeAllowCleartext)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
-        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl, allowCleartext = allowCleartextCaps)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(probeUrl, allowCleartext = probeAllowCleartext)
         val probed = runCatching {
             val response = http.get(
                 probeUrl,
@@ -1213,7 +1228,7 @@ object LoginClient {
                 10_000,
                 maxResponseBytes = MAX_GRID_INFO_RESPONSE_BYTES,
             )
-            if (response.ok) parseGridInfoXml(response.text, allowCleartext = allowCleartextCaps) else null
+            if (response.ok) parseGridInfoXml(response.text, allowCleartext = probeAllowCleartext) else null
         }.onFailure { error ->
             if (error is CancellationException) throw error
         }.getOrNull()
@@ -1222,30 +1237,36 @@ object LoginClient {
                 fallbackLoginUrl,
                 candidate,
                 endpointPolicy = endpointPolicy,
-                allowCleartext = allowCleartextCaps,
             )
         } ?: fallbackLoginUrl
-        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl, allowCleartext = allowCleartextCaps)
+        val resolvedIsTrusted = fallbackIsTrusted ||
+            EndpointPolicy.isTrustedGridHost(runCatching { URI(resolvedLoginUrl).host }.getOrNull())
+        val effectiveAllowCleartext = if (resolvedIsTrusted) false else allowCleartextCaps
+        val effectiveAllowInsecureTls = if (resolvedIsTrusted) false else allowInsecureTls
+        val effectiveTlsFingerprint = if (resolvedIsTrusted) null else EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(resolvedLoginUrl, allowCleartext = effectiveAllowCleartext)
         val label = customLabel.trim()
             .ifEmpty { probed?.gridName.orEmpty() }
             .ifEmpty { probed?.gridNick.orEmpty() }
             .ifEmpty { defaultGridLabel(resolvedLoginUrl) }
             .take(120)
         val key = customGridKey(resolvedLoginUrl, probed?.gridNick.orEmpty())
+        val rawHelperUri = probed?.helperUri?.takeIf { it.isNotBlank() } ?: probed?.economyUrl.orEmpty()
         val grid = Grid(
             key = key,
             label = label,
             loginUrl = resolvedLoginUrl,
-            splashUrl = probed?.splashUrl.orEmpty(),
-            destinationsUrl = probed?.destinationsUrl.orEmpty(),
+            splashUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.splashUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            destinationsUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.destinationsUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            searchUrl = sanitizeOptionalHttpsUrl(probed?.searchUrl.orEmpty()),
             gridInfoUrl = if (probed != null) probeUrl else "",
-            helperUri = probed?.helperUri?.takeIf { it.isNotBlank() } ?: probed?.economyUrl.orEmpty(),
-            registerUrl = probed?.registerUrl.orEmpty(),
-            passwordUrl = probed?.passwordUrl.orEmpty(),
-            helpUrl = probed?.helpUrl.orEmpty(),
-            allowCleartextCaps = allowCleartextCaps,
-            allowInsecureTls = allowInsecureTls,
-            tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256),
+            helperUri = sanitizeOptionalHttpsOrLoopbackUrl(rawHelperUri, allowCleartext = effectiveAllowCleartext),
+            registerUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.registerUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            passwordUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.passwordUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            helpUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.helpUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            allowCleartextCaps = effectiveAllowCleartext,
+            allowInsecureTls = effectiveAllowInsecureTls,
+            tlsFingerprintSha256 = effectiveTlsFingerprint,
         )
         return ResolvedCustomGrid(
             grid = grid,

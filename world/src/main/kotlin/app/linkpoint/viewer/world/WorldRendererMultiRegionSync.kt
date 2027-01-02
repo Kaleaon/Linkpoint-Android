@@ -274,6 +274,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                 if (built != null) {
                     val oldBytes = existing?.ownedGeometryBytes ?: 0L
                     if (existing != null) {
+                        textureDependencyIndex.clearObject(key)
                         destroyDrawn(existing)
                     }
                     neighborDrawn[key] = built
@@ -287,7 +288,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             if (d == null) continue
             keep += key
             if (!o.isAvatar) {
-                refreshTextures(d, o, distMeters = dist, sceneStore = candidate.regionScene)
+                refreshTextures(d, o, distMeters = dist, sceneStore = candidate.regionScene, regionHandle = key.regionHandle)
             }
             if (o.isAvatar) {
                 val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(candidate.worldRot)
@@ -333,6 +334,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                 if (e.key !in keep) {
                     val evicted = e.value
                     it.remove()
+                    textureDependencyIndex.clearObject(e.key)
                     ownedDrawnGeometryTracker.onRemove(evicted.ownedGeometryBytes)
                     destroyDrawn(evicted)
                 }
@@ -347,19 +349,24 @@ internal fun WorldRendererSceneSyncDelegate.refreshNeighborDrawnTexturesForUploa
     if (uploaded.isEmpty()) return
     with(host) {
         if (neighborDrawn.isEmpty()) return
-        for ((key, d) in neighborDrawn) {
-            val entry = session.worldRegions.get(key.regionHandle) ?: continue
-            val regionScene = entry.sceneOrNull ?: continue
-            val o = regionScene.get(key.localId) ?: continue
+        val _ = textureDependencyIndex.forEachAffectedNeighborObject(
+            uploadedIds = uploaded,
+            scratchKeys = scratchAffectedTextureKeys,
+        ) { key ->
+            val d = neighborDrawn[key] ?: return@forEachAffectedNeighborObject
+            val entry = session.worldRegions.get(key.regionHandle) ?: return@forEachAffectedNeighborObject
+            val regionScene = entry.sceneOrNull ?: return@forEachAffectedNeighborObject
+            val o = regionScene.get(key.localId) ?: return@forEachAffectedNeighborObject
             if (!o.isAvatar) {
-                refreshTextures(d, o, sceneStore = regionScene)
+                refreshTextures(d, o, sceneStore = regionScene, regionHandle = key.regionHandle)
             }
         }
     }
 }
 
 internal fun WorldRenderer.destroyAllNeighborObjects() {
-    for (d in neighborDrawn.values) {
+    for ((key, d) in neighborDrawn) {
+        textureDependencyIndex.clearObject(key)
         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
         destroyDrawn(d)
     }
@@ -371,6 +378,9 @@ internal fun WorldRenderer.destroyAllNeighborTerrains() {
 }
 
 internal fun WorldRenderer.clearNeighborRenderablesCpuOnly() {
+    for (key in neighborDrawn.keys) {
+        textureDependencyIndex.clearObject(key)
+    }
     neighborDrawn.clear()
     terrainCoordinator.clearNeighborsCpuOnly()
 }

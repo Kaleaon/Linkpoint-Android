@@ -1,23 +1,36 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportTransport
@@ -31,11 +44,18 @@ import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.IncidentEvidenceChatClip
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceGriefGuardEntry
 import app.linkpoint.viewer.IncidentEvidenceLockerStore
 import app.linkpoint.viewer.IncidentEvidenceSource
 import app.linkpoint.viewer.IncidentEvidenceSubmissionRecord
 import app.linkpoint.viewer.IncidentEvidenceTarget
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeEvidenceAccountScope
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -49,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -279,6 +300,45 @@ class IncidentEvidenceLockerComposeTest {
     }
 
     @Test
+    fun submittedDossierLocksTargetChipsAtSurfaceLayerAndRejectsClicks() {
+        var selectedTargetCalls = 0
+        val submittedDossier = sampleDossier(submitted = true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(submittedDossier),
+                    activeDossier = submittedDossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> selectedTargetCalls++ },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val targetChipA = composeRule.onNodeWithTag("evidence_locker_target_chip_target-a")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val targetChipB = composeRule.onNodeWithTag("evidence_locker_target_chip_target-b")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = targetChipA.performClick()
+        val _ = targetChipB.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Locked target chips must not fire onSelectTarget", 0, selectedTargetCalls)
+    }
+
+    @Test
     fun chatMessageActionSheetShowsClipToEvidenceLockerWithAccessibleHeight() {
         val peerId = UUID.randomUUID()
         var clippedTarget: ChatMessageActionTarget? = null
@@ -369,6 +429,302 @@ class IncidentEvidenceLockerComposeTest {
         val _ = clipBtn.performClick()
         composeRule.waitForIdle()
         assertEquals(incident.id, clipped?.id)
+    }
+
+    @Test
+    fun evidenceLockerSheetDebouncesDraftPersistenceAndUpdatesSubmitButtonImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "",
+                details = "Initial note",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertIsNotEnabled()
+        val revisionBeforeTyping = app.host.incidentEvidenceLockerStore.revision.value
+
+        composeRule.onNodeWithTag("evidence_locker_summary_field")
+            .performScrollTo()
+            .performTextInput("Debounced grief summary")
+        composeRule.waitForIdle()
+
+        // Submit button enables immediately from local draft state without synchronous disk write.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertIsEnabled()
+        assertEquals(
+            "Typing must not synchronously write to IncidentEvidenceLockerStore on keystroke",
+            revisionBeforeTyping,
+            app.host.incidentEvidenceLockerStore.revision.value,
+        )
+        assertEquals("", app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary)
+
+        // Advance past the debounce window and verify background persistence completes.
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Debounced grief summary"
+        }
+        assertEquals(
+            "Debounced grief summary",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetFlushesPendingDraftBeforeSubmit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Old summary",
+                details = "Old details",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Flushed right before submit")
+        composeRule.waitForIdle()
+
+        // Tap Submit immediately without waiting for the debounce timer.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Flushed right before submit"
+        }
+        assertEquals(
+            "Flushed right before submit",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetFlushesPendingDraftOnDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Initial summary",
+                details = "Initial details",
+            ),
+        )
+        var showSheet by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showSheet) {
+                    IncidentEvidenceLockerSheet(
+                        host = app.host,
+                        onDismiss = { showSheet = false },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Persisted on dispose")
+        composeRule.waitForIdle()
+
+        // Dispose immediately before debounce elapses.
+        showSheet = false
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Persisted on dispose"
+        }
+        assertEquals(
+            "Persisted on dispose",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetChatClipTogglePreservesUnsavedNotesAndReconcilesDetails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val clips = listOf(
+            IncidentEvidenceChatClip(
+                id = "clip-1",
+                senderName = "Griefer Alpha",
+                bodyText = "First spam line",
+                timestampMs = 1_700_000_000_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+            IncidentEvidenceChatClip(
+                id = "clip-2",
+                senderName = "Griefer Alpha",
+                bodyText = "Second spam line",
+                timestampMs = 1_700_000_005_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+        )
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                regionName = "Sandcastle Central",
+                chatClips = clips,
+                details = "Original note",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_details_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Unsaved resident observation")
+        composeRule.waitForIdle()
+
+        // Toggle clip-1 off before the debounce fires.
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            val loaded = app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)
+            loaded?.chatClips?.firstOrNull { it.id == "clip-1" }?.includedInDetails == false
+        }
+        val persisted = requireNotNull(app.host.incidentEvidenceLockerStore.getDossier(scope, created.id))
+        assertTrue(persisted.details.contains("Unsaved resident observation"))
+        assertFalse(persisted.details.contains("First spam line"))
+        assertTrue(persisted.details.contains("Second spam line"))
+    }
+
+    @Test
+    fun reportAbuseDialogDebouncesDossierDraftAndFlushesOnCloseWithoutDiscardPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandbox",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Initial dossier summary",
+                details = "Initial dossier details",
+            ),
+        )
+        var showDialog by mutableStateOf(true)
+        val target = ViewerHost.AbuseReportTarget(
+            abuserName = "Griefer Resident",
+            regionName = "Sandbox",
+            dossierId = created.id,
+            initialCategory = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE,
+            initialSummary = created.summary,
+            initialDetails = created.details,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    ReportAbuseDialog(
+                        host = app.host,
+                        target = target,
+                        onDismiss = { showDialog = false },
+                    )
+                }
+            }
+        }
+
+        val revisionBeforeTyping = app.host.incidentEvidenceLockerStore.revision.value
+        val summaryField = composeRule.onNodeWithTag("report_abuse_summary_field")
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Updated via abuse dialog")
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "ReportAbuseDialog must not write synchronously on every keystroke",
+            revisionBeforeTyping,
+            app.host.incidentEvidenceLockerStore.revision.value,
+        )
+
+        // Closing a dossier-backed report flushes in the background with zero discard prompts.
+        val _ = composeRule.onNodeWithTag("report_abuse_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        composeRule.onNodeWithTag("report_abuse_discard_confirm").assertDoesNotExist()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Updated via abuse dialog"
+        }
+        assertEquals(
+            "Updated via abuse dialog",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
     }
 
     @Test
@@ -467,5 +823,346 @@ class IncidentEvidenceLockerComposeTest {
             1,
             thumbLoadCount.get(),
         )
+    }
+
+    @Test
+    fun brutalistTopBarSuppressesNestedPanelBorderAndRendersSingleBottomDivider() {
+        val dossier = sampleDossier()
+        val activePack = mutableStateOf(LayoutPacks.BRUTALIST)
+
+        composeRule.setContent {
+            val pack = activePack.value
+            key(pack.key) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = pack,
+                ) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 720.dp)) {
+                        IncidentEvidenceLockerContent(
+                            dossiers = listOf(dossier),
+                            activeDossier = dossier,
+                            thumbnailBytes = null,
+                            isSubmitting = false,
+                            errorMessage = null,
+                            onSelectDossier = {},
+                            onCreateNewDraft = {},
+                            onDeleteDossier = {},
+                            onSelectTarget = { _, _ -> },
+                            onToggleChatClip = { _, _, _ -> },
+                            onSelectCategory = { _, _ -> },
+                            onUpdateSummary = { _, _ -> },
+                            onUpdateDetails = { _, _ -> },
+                            onSubmitDossier = {},
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        fun directLayoutChildren(layoutInfo: LayoutInfo): List<LayoutInfo> {
+            val childrenMethod = runCatching { layoutInfo.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: layoutInfo.javaClass.getMethod("getChildren")
+            childrenMethod.isAccessible = true
+            return (childrenMethod.invoke(layoutInfo) as List<*>).filterIsInstance<LayoutInfo>()
+        }
+
+        composeRule.waitForIdle()
+
+        val sheetNode = composeRule.onNodeWithTag("incident_evidence_locker_sheet")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val sheetBorders = sheetNode.observedBorders()
+        assertEquals(
+            "Outer IncidentEvidenceLockerContent PANEL must keep its single 1.dp Brutalist border, got $sheetBorders",
+            1,
+            sheetBorders.size,
+        )
+        assertEquals(1.dp, sheetBorders.single().width)
+
+        val backBtnNode = composeRule.onNodeWithTag("evidence_locker_back_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Walk ancestors from evidence_locker_back_btn up to (but excluding) incident_evidence_locker_sheet.
+        // The top bar PANEL ThemedSurface must have no 4-sided BorderModifierNodeElement in Brutalist mode.
+        val ancestorsBetweenBackBtnAndSheet = mutableListOf<LayoutInfo>()
+        var cursor: LayoutInfo? = backBtnNode.layoutInfo.parentInfo
+        while (cursor != null && cursor !== sheetNode.layoutInfo) {
+            ancestorsBetweenBackBtnAndSheet += cursor
+            cursor = cursor.parentInfo
+        }
+        assertTrue(
+            "Expected evidence_locker_back_btn to be nested inside incident_evidence_locker_sheet",
+            cursor === sheetNode.layoutInfo,
+        )
+        val nestedPanelBorders = ancestorsBetweenBackBtnAndSheet.flatMap { it.observedBorders() }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must suppress nested 4-sided PANEL borders in Brutalist mode, found $nestedPanelBorders",
+            nestedPanelBorders.isEmpty(),
+        )
+
+        // Top bar Column contains the borderless PANEL ThemedSurface plus a single full-width bottom divider.
+        val topBarColumn = ancestorsBetweenBackBtnAndSheet.firstOrNull { ancestor ->
+            val children = directLayoutChildren(ancestor)
+            children.size == 2 &&
+                children[1].width == ancestor.width &&
+                children[1].width > 0 &&
+                children[1].height in 1..4
+        }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must render its ThemedSurface and a single full-width bottom divider",
+            topBarColumn != null,
+        )
+        val topBarSurface = directLayoutChildren(requireNotNull(topBarColumn)).first()
+        assertTrue(
+            "IncidentEvidenceLockerTopBar ThemedSurface must not draw a 4-sided border in Brutalist mode",
+            topBarSurface.observedBorders().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("evidence_locker_header_single_divider", useUnmergedTree = true)
+            .assertExists()
+
+        // Non-Brutalist packs keep rendering the sheet and 48dp top bar controls intact.
+        listOf(LayoutPacks.COMPACT, LayoutPacks.DEFAULT).forEach { pack ->
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("evidence_locker_back_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    private fun extractFontFamilies(node: SemanticsNode): List<FontFamily?> {
+        val getTextLayoutResult = node.config.getOrElseNullable(SemanticsActions.GetTextLayoutResult) { null }
+            ?.action ?: return emptyList()
+        val results = mutableListOf<TextLayoutResult>()
+        val _ = getTextLayoutResult(results)
+        return results.map { it.layoutInput.style.fontFamily }
+    }
+
+    private fun sampleDossierWithGriefGuard(): IncidentEvidenceDossier {
+        val base = sampleDossier()
+        val offenderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val incidents = listOf(
+            IncidentEvidenceGriefGuardEntry(
+                incidentId = 201L,
+                targetId = UUID.fromString("44444444-4444-4444-4444-444444444444"),
+                offenderId = offenderId,
+                offenderName = "Griefer Alpha",
+                objectName = "Particle Flooder",
+                reason = "PARTICLE_FLOOD",
+                detailSummary = "4096 sprites/sec",
+                timestampMs = 1_700_000_001_000L,
+                regionName = "Sandcastle Central",
+                position = Vec3(128f, 64f, 25f),
+            ),
+            IncidentEvidenceGriefGuardEntry(
+                incidentId = 202L,
+                targetId = UUID.fromString("55555555-5555-5555-5555-555555555555"),
+                offenderId = offenderId,
+                offenderName = "Griefer Alpha",
+                objectName = "Audio Spammer",
+                reason = "SOUND_SPAM",
+                detailSummary = "18 loops/sec",
+                timestampMs = 1_700_000_006_000L,
+                regionName = "Sandcastle Central",
+                position = Vec3(130f, 64f, 25f),
+            ),
+        )
+        return base.copy(griefGuardIncidents = incidents)
+    }
+
+    @Test
+    fun pressEvidenceLockerRendersSerifMastheadDoubleEditorialRulesAndFlushCardStacks() {
+        val dossier = sampleDossierWithGriefGuard()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Press serif masthead font on header title.
+        val titleNode = composeRule.onNodeWithTag("evidence_locker_header_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val fontFamilies = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected Evidence Locker header title under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $fontFamilies",
+            fontFamilies.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+
+        // Header DOUBLE_EDITORIAL bottom rule.
+        val _ = composeRule.onNodeWithTag("evidence_locker_header_double_editorial_divider", useUnmergedTree = true)
+            .assertExists()
+
+        // Header action buttons keep 48dp touch targets.
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // All three section headers render ThemedSectionTitle with DOUBLE_EDITORIAL dividers under Press.
+        val sectionDividers = composeRule.onAllNodesWithTag(
+            "section_title_double_editorial_divider",
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(
+            "Expected 3 section_title_double_editorial_divider nodes (targets, chat clips, Grief Guard)",
+            3,
+            sectionDividers.size,
+        )
+
+        // Adjacent chat clip cards stack flush at 0.dp under Press.
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").performScrollTo()
+        composeRule.waitForIdle()
+        val clip1Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").getUnclippedBoundsInRoot()
+        val clip2Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").getUnclippedBoundsInRoot()
+        val clipGapDp = (clip2Bounds.top - clip1Bounds.bottom).value
+        assertTrue(
+            "Expected 0.dp gap between Press chat clip cards, got ${clipGapDp}dp",
+            abs(clipGapDp) <= 0.5f,
+        )
+
+        // Adjacent Grief Guard cards stack flush at 0.dp under Press.
+        val _ = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").performScrollTo()
+        composeRule.waitForIdle()
+        val guard1Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_201").getUnclippedBoundsInRoot()
+        val guard2Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").getUnclippedBoundsInRoot()
+        val guardGapDp = (guard2Bounds.top - guard1Bounds.bottom).value
+        assertTrue(
+            "Expected 0.dp gap between Press Grief Guard cards, got ${guardGapDp}dp",
+            abs(guardGapDp) <= 0.5f,
+        )
+    }
+
+    @Test
+    fun nonPressEvidenceLockerUsesNativeHeaderDividerAndCardStackSpacing() {
+        val nonPressPack = LayoutPacks.ALL.first {
+            it.navChrome == NavChrome.BOTTOM_DOCK && LookResolver.cardStackSpacingFor(it) > 0.dp
+        }
+        val expectedGapDp = LookResolver.cardStackSpacingFor(nonPressPack).value
+        val dossier = sampleDossierWithGriefGuard()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("evidence_locker_header_double_editorial_divider", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val sectionEditorialDividers = composeRule.onAllNodesWithTag(
+            "section_title_double_editorial_divider",
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(0, sectionEditorialDividers.size)
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").performScrollTo()
+        composeRule.waitForIdle()
+        val clip1Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").getUnclippedBoundsInRoot()
+        val clip2Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").getUnclippedBoundsInRoot()
+        val clipGapDp = (clip2Bounds.top - clip1Bounds.bottom).value
+        assertTrue(
+            "Expected ~${expectedGapDp}dp gap between non-Press chat clip cards, got ${clipGapDp}dp",
+            abs(clipGapDp - expectedGapDp) <= 1.0f,
+        )
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").performScrollTo()
+        composeRule.waitForIdle()
+        val guard1Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_201").getUnclippedBoundsInRoot()
+        val guard2Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").getUnclippedBoundsInRoot()
+        val guardGapDp = (guard2Bounds.top - guard1Bounds.bottom).value
+        assertTrue(
+            "Expected ~${expectedGapDp}dp gap between non-Press Grief Guard cards, got ${guardGapDp}dp",
+            abs(guardGapDp - expectedGapDp) <= 1.0f,
+        )
+    }
+
+    @Test
+    fun pressEvidenceLockerDisablesBackAndDeleteControlsWhileSubmitting() {
+        val dossier = sampleDossierWithGriefGuard()
+        var closeClicks = 0
+        var deleteClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = true,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = { deleteClicks++ },
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val backBtn = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsNotEnabled()
+        val deleteBtn = composeRule.onNodeWithTag("evidence_locker_delete_btn").assertIsNotEnabled()
+        val _ = backBtn.performClick()
+        val _ = deleteBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, closeClicks)
+        assertEquals(0, deleteClicks)
     }
 }

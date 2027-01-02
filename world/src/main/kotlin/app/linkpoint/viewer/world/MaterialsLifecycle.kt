@@ -80,6 +80,7 @@ internal fun Materials.createUnlitTerrainInstanceImpl(
         colorA = colorA,
         outputLinear = outputLinear,
         setFloat = { name, value -> mi.setParameter(name, value) },
+        setFloat2 = { name, x, y -> mi.setParameter(name, x, y) },
         setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
         setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
         setFallbackSampler = { name -> mi.setParameter(name, white, sampler) },
@@ -420,6 +421,7 @@ internal fun applyUnlitTerrainBaseParamsImpl(
     colorA: Float,
     outputLinear: Boolean,
     setFloat: (String, Float) -> Unit,
+    setFloat2: (String, Float, Float) -> Unit,
     setFloat3: (String, Float, Float, Float) -> Unit,
     setFloat4: (String, Float, Float, Float, Float) -> Unit,
     setFallbackSampler: (String) -> Unit,
@@ -430,15 +432,15 @@ internal fun applyUnlitTerrainBaseParamsImpl(
     setFloat("uFullbright", 0f)
     setFloat("uUseTexture", 0f)
     setFloat4("uUvXform", 1f, 1f, 0f, 0f)
-    setFloat("uRotation", 0f)
+    setFloat2("uRotation", 1f, 0f)
     setFloat4("uKhrXform", 0f, 0f, 1f, 1f)
-    setFloat("uKhrRotation", 0f)
+    setFloat2("uKhrRotation", 1f, 0f)
     setFloat("uOutputLinear", if (outputLinear) 1f else 0f)
     setFallbackSampler("uTexture")
     setFloat3("uEmissive", 0f, 0f, 0f)
     setFloat("uUseEmissiveMap", 0f)
     setFloat4("uKhrEmissiveXform", 0f, 0f, 1f, 1f)
-    setFloat("uKhrEmissiveRotation", 0f)
+    setFloat2("uKhrEmissiveRotation", 1f, 0f)
     setFallbackSampler("uEmissiveMap")
 }
 

@@ -348,15 +348,18 @@ class WorldInputController(
     private var lastForwardTapDownMs: Long? = null
     private var forwardTapSprintLatched: Boolean = false
     private var actionWheelTriggerHeld: Boolean = false
+    private var actionWheelRightStickActive: Boolean = false
 
     /** Open the target-free radial Action Wheel without halting locomotion or clearing [viewportFocused]. */
     fun openActionWheel() {
+        actionWheelRightStickActive = false
         _actionWheelState.value = ActionWheelState(isOpen = true)
         recomputeAxes()
     }
 
     /** Drill into the sub-ring for [categoryIndex], opening the Action Wheel if needed. */
     fun openActionWheelSubRing(categoryIndex: Int) {
+        actionWheelRightStickActive = false
         _actionWheelState.value = ActionWheelState(
             isOpen = true,
             highlightedSliceIndex = null,
@@ -367,6 +370,7 @@ class WorldInputController(
 
     /** Return from a sub-ring to the top-level Action Wheel ring. */
     fun exitActionWheelSubRing() {
+        actionWheelRightStickActive = false
         _actionWheelState.update { current ->
             if (!current.isOpen) {
                 current
@@ -381,6 +385,7 @@ class WorldInputController(
 
     /** Update the highlighted slice index while the Action Wheel is open. */
     fun setActionWheelHighlightedSlice(index: Int?) {
+        actionWheelRightStickActive = false
         _actionWheelState.update { current ->
             if (!current.isOpen) {
                 current
@@ -393,6 +398,7 @@ class WorldInputController(
     /** Close the radial Action Wheel and resume right-stick camera look. */
     fun closeActionWheel(emitDismissed: Boolean = false) {
         actionWheelTriggerHeld = false
+        actionWheelRightStickActive = false
         val wasOpen = _actionWheelState.value.isOpen
         if (wasOpen) {
             _actionWheelState.value = ActionWheelState()
@@ -976,18 +982,12 @@ class WorldInputController(
         var wheelHighlightChanged = false
         var wheelStickActive = false
         if (wheelOpen && hasRightStick) {
-            val nextSlice = resolveActionWheelSliceIndex(
+            wheelHighlightChanged = updateActionWheelHighlightFromRightStick(
                 rawX = rawRightX,
                 rawY = rawRightY,
                 deadzone = rightDz,
             )
-            wheelStickActive = nextSlice != null
-            if (nextSlice != _actionWheelState.value.highlightedSliceIndex) {
-                _actionWheelState.update { current ->
-                    if (current.isOpen) current.copy(highlightedSliceIndex = nextSlice) else current
-                }
-                wheelHighlightChanged = true
-            }
+            wheelStickActive = actionWheelRightStickActive
         }
         val effectiveRx = if (wheelOpen) 0f else rx
         val effectiveRy = if (wheelOpen) 0f else ry
@@ -1040,6 +1040,7 @@ class WorldInputController(
             rt = rt,
             rawLt = clampedRawLeftTrigger,
             rawRt = clampedRawRightTrigger,
+            updateActionWheelHighlight = false,
         )
         return true
     }
@@ -1065,6 +1066,7 @@ class WorldInputController(
             rt = clampedRt,
             rawLt = clampedLt,
             rawRt = clampedRt,
+            updateActionWheelHighlight = true,
         )
     }
 
@@ -1078,6 +1080,7 @@ class WorldInputController(
         rt: Float,
         rawLt: Float,
         rawRt: Float,
+        updateActionWheelHighlight: Boolean,
     ) {
         val clampedLt = normalizeTriggerAxis(lt)
         val clampedRt = normalizeTriggerAxis(rt)
@@ -1094,12 +1097,41 @@ class WorldInputController(
         state.rawRightTrigger = clampedRawRt
         lastGamepadHardwareMs = clockMs()
         _activeInputModality.value = InputModality.GAMEPAD
-        if (_actionWheelState.value.isOpen) {
-            val sliceIndex = resolveActionWheelSliceIndex(rx, ry, _config.value.stickDeadzone)
-            _actionWheelState.value = _actionWheelState.value.copy(highlightedSliceIndex = sliceIndex)
+        if (updateActionWheelHighlight && _actionWheelState.value.isOpen) {
+            val _ = updateActionWheelHighlightFromRightStick(rx, ry, _config.value.stickDeadzone)
         }
         recomputeAxes()
         scheduleHardwareExpiry()
+    }
+
+    private fun updateActionWheelHighlightFromRightStick(
+        rawX: Float,
+        rawY: Float,
+        deadzone: Float,
+    ): Boolean {
+        if (!_actionWheelState.value.isOpen) return false
+        val nextSlice = resolveActionWheelSliceIndex(
+            rawX = rawX,
+            rawY = rawY,
+            deadzone = deadzone,
+        )
+        val shouldApply: Boolean
+        if (nextSlice != null) {
+            actionWheelRightStickActive = true
+            shouldApply = true
+        } else if (actionWheelRightStickActive) {
+            actionWheelRightStickActive = false
+            shouldApply = true
+        } else {
+            shouldApply = false
+        }
+        if (!shouldApply || nextSlice == _actionWheelState.value.highlightedSliceIndex) {
+            return false
+        }
+        _actionWheelState.update { current ->
+            if (current.isOpen) current.copy(highlightedSliceIndex = nextSlice) else current
+        }
+        return true
     }
 
     private fun normalizeTriggerAxis(value: Float): Float = if (value.isFinite() && value > 0f) value else 0f
@@ -1325,7 +1357,13 @@ class WorldInputController(
             if (!isActionWheelTrigger && handleOpenActionWheelGamepadKey(keyCode, action, repeatCount)) {
                 lastGamepadHardwareMs = clockMs()
                 _activeInputModality.value = InputModality.GAMEPAD
-                refreshHardwareActive()
+                val releasedHeldGamepadSource = action == KeyEvent.ACTION_UP &&
+                    removeHeldGamepadSource(gamepadDeviceKey, keyCode)
+                if (releasedHeldGamepadSource) {
+                    recomputeAxes()
+                } else {
+                    refreshHardwareActive()
+                }
                 scheduleHardwareExpiry()
                 return true
             }
@@ -1445,6 +1483,7 @@ class WorldInputController(
                 KeyEvent.ACTION_UP -> {
                     if (actionWheelTriggerHeld) {
                         actionWheelTriggerHeld = false
+                        actionWheelRightStickActive = false
                         val cur = _actionWheelState.value
                         if (cur.isOpen) {
                             val highlighted = cur.highlightedSliceIndex
@@ -1539,6 +1578,7 @@ class WorldInputController(
         lastForwardTapDownMs = null
         forwardTapSprintLatched = false
         actionWheelTriggerHeld = false
+        actionWheelRightStickActive = false
         if (_actionWheelState.value.isOpen) {
             _actionWheelState.value = ActionWheelState()
         }
@@ -1561,6 +1601,22 @@ class WorldInputController(
             heldSources.remove(action)
         }
         return removed
+    }
+
+    private fun removeHeldGamepadSource(deviceKey: Int, buttonCode: Int): Boolean {
+        val target = HeldInputSource.Gamepad(deviceKey, buttonCode)
+        var removedAny = false
+        val iterator = heldSources.entries.iterator()
+        while (iterator.hasNext()) {
+            val (_, sources) = iterator.next()
+            if (sources.remove(target)) {
+                removedAny = true
+                if (sources.isEmpty()) {
+                    iterator.remove()
+                }
+            }
+        }
+        return removedAny
     }
 
     private fun removeConflictingKeyboardSourcesForKey(

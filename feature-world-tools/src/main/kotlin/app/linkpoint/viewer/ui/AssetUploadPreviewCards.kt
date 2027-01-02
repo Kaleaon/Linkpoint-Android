@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,7 +50,6 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -130,8 +132,7 @@ fun ColladaToGltfPipelineCard(
         else -> cs.secondary
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
@@ -140,8 +141,7 @@ fun ColladaToGltfPipelineCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -469,33 +469,19 @@ private fun PipelineStepPill(
         done -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.POSITIVE,
             parentSurface = cs.surfaceContainerHigh,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
+            colorScheme = cs,
+            linkpointColors = lp,
+            look = look,
             blendFraction = 0.14f,
-            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-            highContrast = look.highContrast,
         )
 
         active -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.PRIMARY,
             parentSurface = cs.surfaceContainerHigh,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
+            colorScheme = cs,
+            linkpointColors = lp,
+            look = look,
             blendFraction = 0.14f,
-            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-            highContrast = look.highContrast,
         )
 
         else -> null
@@ -570,8 +556,7 @@ fun NonMeshAssetInspectionCard(
 ) {
     val lp = LocalLinkpoint.current
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
@@ -579,8 +564,7 @@ fun NonMeshAssetInspectionCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (inspection) {
@@ -1079,23 +1063,28 @@ fun ServerFeeQuoteTray(
     val remaining = AssetUploadLogic.remainingBalance(balanceLinden, quote)
     val needsBalanceForPaidQuote = quote != null && quote.uploadPrice > 0 && balanceLinden == null
 
-    ThemedSurface(
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_fee_quote_tray"),
-        role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
             shortfall > 0 || quoteState is UploadQuoteState.Failed || quoteState is UploadQuoteState.Expired -> cs.error
             quote != null -> lp.ok
             else -> null
         },
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            ),
+            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+        ),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1134,7 +1123,6 @@ fun ServerFeeQuoteTray(
                     text = badgeLabel,
                     tintColor = badgeTint,
                     tintAlpha = 0.14f,
-                    shape = MaterialTheme.shapes.extraSmall,
                     showBorder = true,
                     fontWeight = FontWeight.SemiBold,
                     softWrap = false,

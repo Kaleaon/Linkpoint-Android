@@ -1,6 +1,7 @@
 package app.linkpoint.wear
 
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.wear.ui.GeneratedWearDesignTokens
 import app.linkpoint.wear.ui.WearStatusPalette
 import org.junit.Assert.assertEquals
@@ -130,7 +131,148 @@ class WearStatusPaletteContrastTest {
                     ratio >= wcagAaMinContrast,
                 )
             }
+
+            val ambientTextRatio = contrastRatio(palette.ambientAod.textArgb, palette.tileBackgroundArgb)
+            assertTrue(
+                "[$rawKey -> ${palette.paletteKey}] Ambient AOD text has contrast $ambientTextRatio, expected >= ${palette.ambientAod.minTextContrastRatio}",
+                ambientTextRatio >= max(wcagAaMinContrast, palette.ambientAod.minTextContrastRatio),
+            )
+            val ambientAccentRatio = contrastRatio(palette.ambientAod.accentArgb, palette.tileBackgroundArgb)
+            assertTrue(
+                "[$rawKey -> ${palette.paletteKey}] Ambient AOD accent has contrast $ambientAccentRatio, expected >= $wcagAaMinContrast",
+                ambientAccentRatio >= wcagAaMinContrast,
+            )
         }
+    }
+
+    @Test
+    fun `all 64 canonical palettes satisfy High Contrast 7_0 text and 4_5 outline floors across all CVD modes`() {
+        val hcTextMin = 7.0
+        val hcOutlineMin = 4.5
+        val keysToCheck = GeneratedWearDesignTokens.ALL_CANONICAL_KEYS + listOf("", "unknown_palette")
+
+        for (rawKey in keysToCheck) {
+            for (cvdMode in WearColorVisionMode.entries) {
+                for (highContrast in listOf(false, true)) {
+                    if (!highContrast && cvdMode == WearColorVisionMode.OFF) continue
+                    val palette = WearStatusPalette.resolve(
+                        paletteKey = rawKey,
+                        highContrast = highContrast,
+                        colorVisionMode = cvdMode,
+                    )
+                    assertEquals(highContrast, palette.highContrast)
+                    assertEquals(cvdMode, palette.colorVisionMode)
+                    assertNotEquals(
+                        "[$rawKey hc=$highContrast cvd=$cvdMode] AWAY and BUSY must stay distinct",
+                        palette.awayArgb,
+                        palette.busyArgb,
+                    )
+
+                    val minText = if (highContrast) hcTextMin else wcagAaMinContrast
+                    val minOutline = if (highContrast) hcOutlineMin else wcagUiComponentMinContrast
+
+                    val foregrounds = listOf(
+                        "Primary" to palette.primaryArgb,
+                        "Secondary" to palette.secondaryArgb,
+                        "Online" to palette.onlineArgb,
+                        "Away" to palette.awayArgb,
+                        "Busy" to palette.busyArgb,
+                        "Offline" to palette.offlineArgb,
+                        "Error" to palette.errorArgb,
+                        "Positive" to palette.positiveArgb,
+                        "Confirm" to palette.confirmArgb,
+                        "Active" to palette.activeArgb,
+                        "VoiceLive" to palette.voiceLiveArgb,
+                        "Primary text" to palette.textPrimaryArgb,
+                        "Secondary text" to palette.textSecondaryArgb,
+                    )
+                    val backgrounds = listOf(
+                        "TitleCard surface" to palette.cardSurfaceArgb,
+                        "Chip surface" to palette.chipSurfaceArgb,
+                        "Tile background" to palette.tileBackgroundArgb,
+                    )
+
+                    for ((fgName, fgArgb) in foregrounds) {
+                        for ((bgName, bgArgb) in backgrounds) {
+                            val ratio = contrastRatio(fgArgb, bgArgb)
+                            assertTrue(
+                                "[$rawKey hc=$highContrast cvd=$cvdMode] $fgName on $bgName contrast $ratio < $minText",
+                                ratio >= minText,
+                            )
+                        }
+                    }
+
+                    for ((bgName, bgArgb) in backgrounds) {
+                        val outlineRatio = contrastRatio(palette.outlineArgb, bgArgb)
+                        assertTrue(
+                            "[$rawKey hc=$highContrast cvd=$cvdMode] Outline on $bgName contrast $outlineRatio < $minOutline",
+                            outlineRatio >= minOutline,
+                        )
+                    }
+
+                    val interactivePairs = listOf(
+                        "Positive button" to (palette.onPositiveArgb to palette.positiveArgb),
+                        "Confirm button" to (palette.onConfirmArgb to palette.confirmArgb),
+                        "Active button" to (palette.onActiveArgb to palette.activeArgb),
+                        "VoiceLive button" to (palette.onVoiceLiveArgb to palette.voiceLiveArgb),
+                        "VoiceMuted button" to (palette.onVoiceMutedArgb to palette.voiceMutedArgb),
+                        "Away button" to (palette.onAwayArgb to palette.awayArgb),
+                        "Busy button" to (palette.onBusyArgb to palette.busyArgb),
+                        "Danger button" to (palette.onDangerArgb to palette.dangerArgb),
+                        "Primary button" to (palette.onPrimaryArgb to palette.primaryArgb),
+                        "PrimaryContainer button" to (palette.onPrimaryContainerArgb to palette.primaryContainerArgb),
+                        "Secondary button" to (palette.onSecondaryArgb to palette.secondaryArgb),
+                        "Chip surface" to (palette.textPrimaryArgb to palette.chipSurfaceArgb),
+                        "Disabled chip" to (palette.textSecondaryArgb to palette.chipDisabledArgb),
+                    )
+                    for ((pairName, pair) in interactivePairs) {
+                        val (fgArgb, bgArgb) = pair
+                        val ratio = contrastRatio(fgArgb, bgArgb)
+                        assertTrue(
+                            "[$rawKey hc=$highContrast cvd=$cvdMode] $pairName contrast $ratio < $minText",
+                            ratio >= minText,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `deco emits canonical wearableAdaptation derivedDarkTokens, surfaceElevationBounds, and ambientAod`() {
+        val canonical = GeneratedWearDesignTokens.resolve("deco")
+        assertEquals(0xFF000000.toInt(), canonical.backgroundArgb)
+        assertEquals(0xFF1B150D.toInt(), canonical.surfaceArgb)
+        assertEquals(0xFFA89572.toInt(), canonical.outlineArgb)
+        assertEquals(0.0, canonical.surfaceElevationBounds.minLuminance, 1e-6)
+        assertEquals(0.06, canonical.surfaceElevationBounds.maxLuminance, 1e-6)
+        assertEquals("#1B150D", canonical.surfaceElevationBounds.maxSurfaceHex)
+        assertEquals(0xFF1B150D.toInt(), canonical.surfaceElevationBounds.maxSurfaceArgb)
+        assertEquals(4, canonical.surfaceElevationBounds.maxElevationDp)
+        assertEquals(4, canonical.ambientAod.lowBitColorBudget)
+        assertEquals(0.15, canonical.ambientAod.maxOnPixelRatio, 1e-6)
+        assertEquals(0.45, canonical.ambientAod.maxLuminance, 1e-6)
+        assertEquals(0xFFB1A999.toInt(), canonical.ambientAod.textArgb)
+        assertEquals(0xFFCBA531.toInt(), canonical.ambientAod.accentArgb)
+        assertEquals(4.5, canonical.ambientAod.minTextContrastRatio, 1e-6)
+
+        val resolved = WearStatusPalette.resolve("deco")
+        assertEquals(0xFF000000.toInt(), resolved.tileBackgroundArgb)
+        assertEquals(0xFF1B150D.toInt(), resolved.cardSurfaceArgb)
+        assertEquals(0xFFA89572.toInt(), resolved.outlineArgb)
+        assertEquals(canonical.surfaceElevationBounds, resolved.surfaceElevationBounds)
+        assertEquals(4, resolved.ambientAod.lowBitColorBudget)
+        assertEquals(0.15, resolved.ambientAod.maxOnPixelRatio, 1e-6)
+        assertEquals(0xFFB1A999.toInt(), resolved.ambientAod.textArgb)
+        assertEquals(0xFFCBA531.toInt(), resolved.ambientAod.accentArgb)
+        assertTrue(
+            "Deco ambient AOD text must meet >= 4.5:1 against #000000",
+            contrastRatio(resolved.ambientAod.textArgb, resolved.tileBackgroundArgb) >= wcagAaMinContrast,
+        )
+        assertTrue(
+            "Deco ambient AOD accent must meet >= 4.5:1 against #000000",
+            contrastRatio(resolved.ambientAod.accentArgb, resolved.tileBackgroundArgb) >= wcagAaMinContrast,
+        )
     }
 
     private fun contrastRatio(foregroundArgb: Int, backgroundArgb: Int): Double {

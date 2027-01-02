@@ -92,6 +92,7 @@ fun TeleportRallyDetailContent(
                         onCloseSheet()
                     },
                     modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                    // ui-audio-quiet: onClick emits modal close transition audio via emitModalCloseAudio
                     playInteractionSound = false,
                 ) {
                     Icon(

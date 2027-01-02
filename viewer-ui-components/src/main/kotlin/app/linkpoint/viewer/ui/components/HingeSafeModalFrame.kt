@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
-import app.linkpoint.viewer.ui.DEFAULT_MIN_CREASE_GAP_DP
 import app.linkpoint.viewer.ui.DEFAULT_MIN_PANE_SIZE_DP
 import app.linkpoint.viewer.ui.DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP
 import app.linkpoint.viewer.ui.DevicePostureKind
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.ui.LocalWindowPosture
 import app.linkpoint.viewer.ui.ModalSafePanePx
 import app.linkpoint.viewer.ui.resolveHingeSafeModalConsumedInsetsPx
 import app.linkpoint.viewer.ui.resolveHingeSafeModalPane
+import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import kotlin.math.roundToInt
 
 /**
@@ -109,7 +109,7 @@ fun rememberHingeSafeModalPaneMetrics(
         effectiveContainerSize,
         rawWindowImeBottomPx,
     ) {
-        val minHingeGapPx = with(density) { DEFAULT_MIN_CREASE_GAP_DP.dp.toPx() }
+        val minHingeGapPx = with(density) { resolveMinHingeGapDp(posture).dp.toPx() }
         val minPaneSizePx = with(density) { DEFAULT_MIN_PANE_SIZE_DP.dp.toPx() }
         val minUsableImePaneHeightPx = with(density) { DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP.dp.toPx() }
         val containerBottomToWindowBottomPx =

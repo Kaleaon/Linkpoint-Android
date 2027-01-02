@@ -59,6 +59,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
@@ -1085,5 +1087,103 @@ class PhototoolsVideoUiComposeTest {
 
         composeRule.runOnIdle { showOverlay = false }
         composeRule.waitForIdle()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun timelapseDimScreenOverlayEmitsConsistentAudioForWakeBackEscapeSoftKeyAndStop() {
+        val backOwner = object : OnBackPressedDispatcherOwner {
+            private val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle get() = registry
+            override val onBackPressedDispatcher: OnBackPressedDispatcher = OnBackPressedDispatcher()
+        }
+        val softKeyHost = SoftKeyHost()
+        var inputModeManager: InputModeManager? = null
+        var showOverlay by mutableStateOf(false)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 45_000L,
+            encodedFrames = 22,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalOnBackPressedDispatcherOwner provides backOwner,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                    LocalUiAudioFeedback provides { sound -> capturedSounds += sound },
+                ) {
+                    if (showOverlay) {
+                        TimelapseDimScreenOverlay(
+                            videoRecordingState = recordingSnapshot,
+                            onWakeScreen = { wakeClicks++ },
+                            onStopCapture = { stopClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+            showOverlay = true
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // Hardware Escape KeyDown emits exactly one DRAWER_CLOSE; KeyUp stays silent.
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        val _ = wakeNode.assertIsFocused()
+        val _ = wakeNode.performKeyInput { keyDown(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = wakeNode.performKeyInput { keyUp(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+        assertTrue("Escape KeyUp must remain quiet: $capturedSounds", capturedSounds.isEmpty())
+
+        // System Back emits exactly one DRAWER_CLOSE.
+        capturedSounds.clear()
+        composeRule.runOnUiThread {
+            backOwner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, wakeClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        // Right Soft Key emits exactly one DRAWER_CLOSE (no double-firing with BUTTON_TAP).
+        capturedSounds.clear()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(3, wakeClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        // Wake chip emits BUTTON_TAP once.
+        capturedSounds.clear()
+        val _ = wakeNode.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(4, wakeClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // Stop chip uses active=true (not checked=true) and emits BUTTON_TAP rather than TOGGLE_OFF.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("timelapse_dim_overlay_stop").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stopClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
     }
 }

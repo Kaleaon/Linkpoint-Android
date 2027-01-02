@@ -991,10 +991,7 @@ object OverlayRegistry {
 
     /**
      * All 22 canonical overlays from `screen-catalog.json` (synced from
-     * `linkpoint-design/docs/screen-catalog.json`).
-     */
-    /**
-     * Primary 22 canonical overlays with committed Roborazzi golden PNGs.
+     * `linkpoint-design/docs/screen-catalog.json`) with committed Roborazzi golden PNGs.
      */
     val PRIMARY_CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(
         // --- world-hud-drawer (5) ---
@@ -1508,7 +1505,7 @@ object OverlayRegistry {
 
     /**
      * Extended 16 archetype-backed Android overlays cataloged in `screen-catalog.json`
-     * beyond the 22 primary Roborazzi-snapshotted overlays.
+     * beyond [PRIMARY_CATALOG_ENTRIES].
      */
     val EXTENDED_CATALOG_ENTRIES: List<CatalogOverlayEntry> by lazy {
         val concreteByPath = CONCRETE_ENTRIES.associateBy { it.relativeFilePath }
@@ -1594,23 +1591,11 @@ object OverlayRegistry {
                 archetype = OverlayArchetype.CONTENT_READER_SHEET,
                 relativeFilePath = "InventoryFilterSheet.kt",
             ),
-            CatalogOverlayEntry(
+            fromConcrete(
                 catalogId = "inventory-gift-bundle-composer-sheet",
-                surfaceId = "inventory_gift_bundle_composer_sheet",
                 displayName = "Inventory Gift Bundle Composer Sheet",
                 archetype = OverlayArchetype.CONTENT_READER_SHEET,
-                sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGiftBundleComposerSheet.kt",
-                rootTag = "inventory_gift_bundle_composer_sheet",
-                content = { host ->
-                    InventoryGiftBundleComposerSheet(
-                        targets = emptyList(),
-                        inv = host.session.inventory.value,
-                        host = host,
-                        mutationGate = InventoryMutationGateState(),
-                        onDismiss = {},
-                        onDeliverySuccess = { _, _ -> },
-                    )
-                },
+                relativeFilePath = "InventoryGiftBundleComposerSheet.kt",
             ),
             fromConcrete(
                 catalogId = "parcel-status-quick-sheet",
@@ -1657,10 +1642,13 @@ object OverlayRegistry {
     }
 
     /**
-     * All 22 primary canonical overlays plus the shared [ThemedCommerceConfirmationDialog] shell,
-     * snapshotted by [CatalogOverlayVisualSnapshotTest].
+     * All canonical overlays from [CATALOG_ENTRIES] plus the shared
+     * [ThemedCommerceConfirmationDialog] shell, snapshotted across all 12 primary buckets by
+     * [CatalogOverlayVisualSnapshotTest].
      */
-    val SNAPSHOT_ENTRIES: List<CatalogOverlayEntry> = PRIMARY_CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY
+    val SNAPSHOT_ENTRIES: List<CatalogOverlayEntry> by lazy {
+        CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY
+    }
 
     /**
      * All concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`

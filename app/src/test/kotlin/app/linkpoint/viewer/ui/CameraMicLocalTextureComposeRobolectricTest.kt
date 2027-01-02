@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -84,6 +85,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -105,6 +107,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    supports timed Undo on removal, and stays open with an error when apply returns `false`.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CameraMicLocalTextureComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -181,7 +184,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     fun cameraCaptureDialogBindsOnceAndSupportsRetryAndBusyIndicator() {
         val bindCalls = AtomicInteger(0)
         var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CameraTextureCaptureDialog(
@@ -250,7 +252,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
         val allowEncodeFinish = CountDownLatch(1)
         val ranOnMainThread = AtomicBoolean(true)
         var deliveredBytes: ByteArray? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 AssetUploadCaptureDialogs(
@@ -645,6 +646,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
@@ -944,6 +946,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
 
@@ -957,6 +960,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_mic_permission_denied))
     }
@@ -1917,6 +1921,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
     @Test
     fun micSoundRecorderDialogAccessibilitySemanticsLiveRegionsBadgeAndFocusPreservation() {
         val recordingStarted = CountDownLatch(1)
+        val allowCaptureEnd = CountDownLatch(1)
         val playbackStarted = CountDownLatch(1)
         val allowPlaybackEnd = CountDownLatch(1)
         val samplePcm = ShortArray(4410) { 1200 }
@@ -1926,12 +1931,10 @@ class CameraMicLocalTextureComposeRobolectricTest {
                 MicSoundRecorderDialog(
                     onRecorded = { _, _ -> },
                     onDismiss = {},
-                    captureRunner = { _, isActive, onProgress ->
+                    captureRunner = { _, _, onProgress ->
                         onProgress(1.5f, 28.5f, 0.45f)
                         recordingStarted.countDown()
-                        while (isActive()) {
-                            Thread.sleep(10L)
-                        }
+                        val _ = allowCaptureEnd.await(5, TimeUnit.SECONDS)
                         Result.success(samplePcm)
                     },
                     playbackRunner = { _, isActive, onProgress ->
@@ -1991,6 +1994,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         // Activate Stop -> persistent button transitions to Retake while retaining focus.
         composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        allowCaptureEnd.countDown()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_start_btn").fetchSemanticsNodes().isNotEmpty()
         }

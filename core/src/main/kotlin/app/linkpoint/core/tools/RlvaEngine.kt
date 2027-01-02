@@ -268,8 +268,11 @@ class RlvaEngine(
         return removed
     }
 
-    /** Clear every restriction, exception, and `@notify` subscription (e.g. on logout or when user disables RLVa). */
-    fun clearAll() {
+    /**
+     * Clear every restriction, exception, and `@notify` subscription (e.g. on logout or when user
+     * disables RLVa). When [clearAuditLog] is `true`, also clears the bounded command audit log.
+     */
+    fun clearAll(clearAuditLog: Boolean = false) {
         synchronized(thisLockStateLock) {
             globalClearEpoch += 1L
             objectClearEpochs.clear()
@@ -284,6 +287,9 @@ class RlvaEngine(
             sphereParamsByObject.clear()
             debugSettingsByObject.clear()
             standOrigin.set(null)
+        }
+        if (clearAuditLog) {
+            clearAuditLog()
         }
         debugSettingBridge?.restoreAll()
     }
@@ -728,10 +734,10 @@ class RlvaEngine(
     /** Maximum allowed camera vertical FOV in radians (`@setcam_fovmax:<rad>`), or null if unrestricted. */
     fun maxCameraFovRadians(): Float? = if (!enabled) null else resolveRlvaMaxCameraFovRadians(store)
 
-    /** Maximum allowed distance in meters at which other avatars remain visible (`@camavdist`), or null if unrestricted. */
+    /** Maximum allowed distance in meters at which other avatars remain visible (`@camavdist` / `@setcam_avdist`), or null if unrestricted. */
     fun maxAvatarVisibleDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMaxAvatarVisibleDistanceMeters(store)
 
-    /** Active `@camtextures` / `@camtextures:<uuid>` texture override, or null if unrestricted. */
+    /** Active `@camtextures` / `@setcam_textures` texture override, or null if unrestricted. */
     fun cameraTextureOverride(): RlvaCameraTextureOverride? = if (!enabled) null else resolveRlvaCameraTextureOverride(store)
 
     /** Current aggregated `@setsphere` / `@camdraw*` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */

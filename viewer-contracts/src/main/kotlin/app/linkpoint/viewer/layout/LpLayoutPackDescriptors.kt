@@ -308,13 +308,12 @@ object LpLayoutPackDescriptors {
             panelGapDp = 8,
         ),
         "rule_rail" to LpGeometryOverride(
-            dockRailWidthDp = 280,
+            dockRailWidthDp = 104,
             wideTabletRailWidthDp = 132,
-            dockBarHeightDp = 56,
+            dockBarHeightDp = 64,
             chatBarHeightDp = 110,
-            toolbarHeightDp = 56,
+            toolbarHeightDp = 64,
             minimapSizeDp = 192,
-            panelGapDp = 6,
         ),
         "press" to LpGeometryOverride(
             dockRailWidthDp = 300,

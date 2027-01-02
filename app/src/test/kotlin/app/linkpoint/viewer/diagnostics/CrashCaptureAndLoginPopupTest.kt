@@ -208,8 +208,7 @@ class CrashCaptureAndLoginPopupTest {
             .commit()
     }
 
-    private fun resolveAppFile(relativePath: String): File =
-        KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+    private fun resolveAppFile(relativePath: String): File = KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 

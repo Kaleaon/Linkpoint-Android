@@ -1015,8 +1015,8 @@ class InteractiveStateModifiersComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Expected numeric accordion toggle click to expand section", numericExpanded)
         assertTrue(
-            "Expected audioClickable on numeric accordion to dispatch BUTTON_TAP, got $playedSounds",
-            UiInteractionSound.BUTTON_TAP in playedSounds,
+            "Expected ThemedAccordionSection on numeric accordion to dispatch TOGGLE_ON, got $playedSounds",
+            UiInteractionSound.TOGGLE_ON in playedSounds,
         )
 
         // Verify BedtimeActionRadioRow shows hover feedback (activates isHovered + themed overlay).

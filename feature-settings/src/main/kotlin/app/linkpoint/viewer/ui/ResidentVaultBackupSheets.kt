@@ -4,13 +4,14 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,12 +23,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -41,16 +49,21 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -71,14 +84,20 @@ internal fun ResidentStoreGroup.summaryResId(): Int = when (this) {
     ResidentStoreGroup.WORLD_SCRIPTING -> FeatureSettingsR.string.settings_backup_store_world_summary
 }
 
-internal fun formatVaultByteSize(bytes: Long): String {
-    val safe = bytes.coerceAtLeast(0L)
-    return when {
-        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe.toDouble() / (1024.0 * 1024.0))
-        safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe.toDouble() / 1024.0)
-        else -> "$safe B"
-    }
-}
+internal fun formatVaultByteSize(
+    bytes: Long,
+    bytesTemplate: String = "%1\$s B",
+    kilobytesTemplate: String = "%1\$s KB",
+    megabytesTemplate: String = "%1\$s MB",
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatByteSize(
+    bytes = bytes,
+    bytesTemplate = bytesTemplate,
+    kilobytesTemplate = kilobytesTemplate,
+    megabytesTemplate = megabytesTemplate,
+    megabytesDecimals = 1,
+    locale = locale,
+)
 
 internal fun formatVaultError(
     ctx: Context,
@@ -143,13 +162,31 @@ fun ExportResidentVaultSheet(
             confirmPassphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_export_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val cs = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val confirmPassphraseFocusRequester = remember { FocusRequester() }
+        val submitExport = {
+            val cats = selectedCategories
+            val groups = selectedStoreGroups
+            if (requiresVaultEncryption) {
+                val chars = passphrase.toCharArray()
+                passphrase = ""
+                confirmPassphrase = ""
+                onExportVault(cats, groups, chars)
+            } else {
+                passphrase = ""
+                confirmPassphrase = ""
+                onExportPlaintextJson(cats)
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -160,11 +197,6 @@ fun ExportResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -206,13 +238,21 @@ fun ExportResidentVaultSheet(
                 }
             }
 
+            val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+            val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+            val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                     ResidentStoreGroup.entries.forEachIndexed { index, group ->
                         if (index > 0) {
                             ThemedHorizontalDivider()
                         }
-                        val sizeText = formatVaultByteSize(storeGroupBytes[group] ?: 0L)
+                        val sizeText = formatVaultByteSize(
+                            bytes = storeGroupBytes[group] ?: 0L,
+                            bytesTemplate = bytesTemplate,
+                            kilobytesTemplate = kilobytesTemplate,
+                            megabytesTemplate = megabytesTemplate,
+                        )
                         val summaryText = "${stringResource(group.summaryResId())} · $sizeText"
                         ThemedCheckboxRow(
                             title = stringResource(group.titleResId()),
@@ -230,40 +270,25 @@ fun ExportResidentVaultSheet(
             }
 
             // Section 2: Collapsible Viewer Settings summary row
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
-                    ThemedClickableSurface(
-                        onClick = { settingsExpanded = !settingsExpanded },
+            ThemedAccordionSection(
+                title = pluralStringResource(
+                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
+                    SettingsCategory.entries.size,
+                    selectedCategories.size,
+                    SettingsCategory.entries.size,
+                    totalSelectedSettingsEntries,
+                ),
+                expanded = settingsExpanded,
+                onToggle = { settingsExpanded = !settingsExpanded },
+                modifier = Modifier.testTag("settings_backup_export_settings_toggle"),
+            ) {
+                ThemedAccordionBodyContainer { contentPadding ->
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_backup_export_settings_toggle"),
+                            .padding(contentPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_settings_summary,
-                                    selectedCategories.size,
-                                    SettingsCategory.entries.size,
-                                    totalSelectedSettingsEntries,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = if (settingsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                                contentDescription = null,
-                            )
-                        }
-                    }
-                    if (settingsExpanded) {
-                        ThemedHorizontalDivider()
                         AdaptiveActionButtonGroup(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                         ) { buttonModifier ->
@@ -306,6 +331,9 @@ fun ExportResidentVaultSheet(
             }
 
             // Section 3: Vault Encryption
+            val passphraseTooShortError = passphraseTooShort && passphrase.isNotEmpty()
+            val passphraseHintText = stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_hint)
+            val passphraseMismatchText = stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_mismatch)
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_encryption_header),
                 style = MaterialTheme.typography.labelLarge,
@@ -316,7 +344,19 @@ fun ExportResidentVaultSheet(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_label)) },
                 singleLine = true,
+                isError = passphraseTooShortError,
+                errorMessage = passphraseHintText.takeIf { passphraseTooShortError },
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        val _ = confirmPassphraseFocusRequester.requestFocusSafely()
+                    },
+                ),
                 trailingIcon = {
                     ThemedIconButton(
                         onClick = { passphraseVisible = !passphraseVisible },
@@ -344,20 +384,35 @@ fun ExportResidentVaultSheet(
                 label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_confirm_passphrase_label)) },
                 singleLine = true,
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (canConfirm) {
+                            submitExport()
+                        } else {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    },
+                ),
                 isError = passphraseMismatch,
+                errorMessage = passphraseMismatchText.takeIf { passphraseMismatch },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(confirmPassphraseFocusRequester)
                     .testTag("settings_backup_export_confirm_passphrase_input"),
             )
-            Text(
-                text = if (passphraseMismatch) {
-                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_mismatch)
-                } else {
-                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_hint)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (passphraseMismatch || (passphraseTooShort && passphrase.isNotEmpty())) cs.error else cs.onSurfaceVariant,
-            )
+            if (!passphraseTooShortError && !passphraseMismatch) {
+                Text(
+                    text = passphraseHintText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
 
             Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
             AdaptiveActionButtonGroup(
@@ -376,20 +431,7 @@ fun ExportResidentVaultSheet(
                     Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
                 }
                 ThemedButton(
-                    onClick = {
-                        val cats = selectedCategories
-                        val groups = selectedStoreGroups
-                        if (requiresVaultEncryption) {
-                            val chars = passphrase.toCharArray()
-                            passphrase = ""
-                            confirmPassphrase = ""
-                            onExportVault(cats, groups, chars)
-                        } else {
-                            passphrase = ""
-                            confirmPassphrase = ""
-                            onExportPlaintextJson(cats)
-                        }
-                    },
+                    onClick = submitExport,
                     enabled = canConfirm,
                     shape = buttonShape,
                     modifier = buttonModifier
@@ -433,13 +475,16 @@ fun UnlockResidentVaultSheet(
             passphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_vault_unlock_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val cs = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -450,11 +495,6 @@ fun UnlockResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -468,9 +508,25 @@ fun UnlockResidentVaultSheet(
                 enabled = !unlocking,
                 isError = unlockError != null,
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!unlocking && passphrase.isNotEmpty()) {
+                            onUnlock(passphrase.toCharArray())
+                        } else {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    },
+                ),
                 trailingIcon = {
                     ThemedIconButton(
                         onClick = { passphraseVisible = !passphraseVisible },
+                        modifier = Modifier.testTag("settings_backup_restore_passphrase_visibility_button"),
                     ) {
                         Icon(
                             imageVector = if (passphraseVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
@@ -486,13 +542,15 @@ fun UnlockResidentVaultSheet(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(unlockError)
                     .testTag("settings_backup_restore_passphrase_input"),
             )
             if (unlockError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = unlockError,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("settings_backup_restore_unlock_error"),
                 )
             }
@@ -549,8 +607,15 @@ fun RestoreResidentVaultSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_backup_restore_sheet_meta,
+            preview.appVersion.ifBlank { "—" },
+            preview.exportedAtUtc.ifBlank { "—" },
+            preview.settingsDocument?.schemaVersion ?: 1,
+        ),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -567,21 +632,6 @@ fun RestoreResidentVaultSheet(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(
-                    FeatureSettingsR.string.settings_backup_restore_sheet_meta,
-                    preview.appVersion.ifBlank { "—" },
-                    preview.exportedAtUtc.ifBlank { "—" },
-                    preview.settingsDocument?.schemaVersion ?: 1,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
@@ -593,6 +643,9 @@ fun RestoreResidentVaultSheet(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                 )
+                val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+                val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+                val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                         var first = true
@@ -603,10 +656,16 @@ fun RestoreResidentVaultSheet(
                             }
                             first = false
                             val summaryText = "${stringResource(group.summaryResId())} · ${
-                                stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_file_count_summary,
+                                pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_file_count_summary,
                                     summary.fileCount,
-                                    formatVaultByteSize(summary.totalBytes),
+                                    summary.fileCount,
+                                    formatVaultByteSize(
+                                        bytes = summary.totalBytes,
+                                        bytesTemplate = bytesTemplate,
+                                        kilobytesTemplate = kilobytesTemplate,
+                                        megabytesTemplate = megabytesTemplate,
+                                    ),
                                 )
                             }"
                             ThemedCheckboxRow(

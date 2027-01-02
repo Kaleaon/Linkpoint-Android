@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -52,11 +55,13 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -68,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -180,10 +186,12 @@ fun NavigationLayoutEditorContent(
     var resetFocused by remember { mutableStateOf(false) }
     var pendingResetFocusHandoff by remember { mutableStateOf(false) }
     val resetEnabled = !effective.isDefault || compactGroupsSlot.isNotBlank()
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(resetEnabled, pendingResetFocusHandoff) {
         if (!pendingResetFocusHandoff) return@LaunchedEffect
         if (!resetEnabled) {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
             val handedOff = runCatching { defaultPresetFocusRequester.requestFocus() }.isSuccess
             if (!handedOff) {
                 val _ = runCatching { firstRowFallbackFocusRequester.requestFocus() }
@@ -203,16 +211,14 @@ fun NavigationLayoutEditorContent(
         )
 
         if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_nav_layout_desktop_notice"),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     Text(
@@ -576,7 +582,13 @@ internal fun NavigationLayoutPreviewStrip(
             )
             val previewRowModifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding)
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                )
                 .testTag("${testTagPrefix}_row")
 
             CompositionLocalProvider(
@@ -698,12 +710,14 @@ fun NavigationLayoutDestinationRow(
     var moveUpFocused by remember { mutableStateOf(false) }
     var moveDownFocused by remember { mutableStateOf(false) }
     var pendingBoundaryHandoff by remember { mutableStateOf<PendingBoundaryFocusHandoff?>(null) }
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(index, canMoveUp, canMoveDown, pendingBoundaryHandoff) {
         val handoff = pendingBoundaryHandoff ?: return@LaunchedEffect
         when (handoff.source) {
             ReorderBoundaryFocusSource.MOVE_UP -> {
                 if (!canMoveUp) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
                     val target = if (canMoveDown) moveDownFocusRequester else rowFocusRequester
                     val _ = runCatching { target.requestFocus() }
                     pendingBoundaryHandoff = null
@@ -714,6 +728,7 @@ fun NavigationLayoutDestinationRow(
 
             ReorderBoundaryFocusSource.MOVE_DOWN -> {
                 if (!canMoveDown) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
                     val target = if (canMoveUp) moveUpFocusRequester else rowFocusRequester
                     val _ = runCatching { target.requestFocus() }
                     pendingBoundaryHandoff = null
@@ -839,8 +854,7 @@ fun NavigationLayoutDestinationRow(
     )
 
     val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(rowFocusRequester)
@@ -851,11 +865,17 @@ fun NavigationLayoutDestinationRow(
                 customActions = rowActions
             }
             .testTag("settings_nav_layout_row_$key"),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = density.cardPadding,
+            ),
+            vertical = density.menuItemVerticalPadding,
+        ),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.cardPadding, vertical = density.menuItemVerticalPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(

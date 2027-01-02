@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -39,10 +40,13 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -53,6 +57,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -167,6 +173,9 @@ fun HelpAndGridStatusScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     val clipboard = LocalClipboard.current
     val session = host.session
     val connState by session.state.collectAsStateWithLifecycle()
@@ -358,7 +367,23 @@ fun HelpAndGridStatusScreen(
                             }
                         },
                         onTogglePin = { id -> host.hypergridPassportController.togglePin(id) },
-                        onRemoveEntry = { id -> host.hypergridPassportController.removeEntry(id) },
+                        onRemoveEntry = { id ->
+                            val removedEntry = host.hypergridPassportController.state.value.entries.firstOrNull { it.id == id }
+                            host.hypergridPassportController.removeEntry(id)
+                            if (removedEntry != null) {
+                                val msg = context.getString(
+                                    FeatureSettingsR.string.shell_help_hypergrid_passport_removed_undo,
+                                    removedEntry.regionName,
+                                )
+                                val undoLabel = context.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                                scope.launch {
+                                    val undone = showUndoSnackbar(snack, msg, undoLabel) {}
+                                    if (undone) {
+                                        host.hypergridPassportController.restoreEntry(removedEntry)
+                                    }
+                                }
+                            }
+                        },
                         onClearAll = { host.hypergridPassportController.clearAll() },
                         copiedNotice = passportCopiedNotice,
                     )
@@ -412,7 +437,13 @@ fun HelpAndGridStatusScreen(
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.padding(density.cardPadding),
+                            modifier = Modifier.padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(
@@ -513,6 +544,12 @@ fun HelpAndGridStatusScreen(
                     }
                 }
             }
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

@@ -48,6 +48,16 @@ internal fun layoutPackShapesFor(pack: LayoutPack): Shapes = when {
         )
     }
 
+    pack.key == LayoutPacks.LCARS.key -> {
+        Shapes(
+            extraSmall = RoundedCornerShape(LayoutPacks.LCARS_CORNER_EXTRA_SMALL),
+            small = RoundedCornerShape(LayoutPacks.LCARS_CORNER_SMALL),
+            medium = RoundedCornerShape(pack.cornerMedium),
+            large = RoundedCornerShape(pack.cornerLarge),
+            extraLarge = RoundedCornerShape(pack.cornerLarge),
+        )
+    }
+
     else -> {
         Shapes(
             extraSmall = RoundedCornerShape(pack.cornerSmall),

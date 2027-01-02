@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -73,6 +75,7 @@ import java.util.UUID
  * Unknown source graceful degradation, offline safety, >= 48dp touch targets, and AO preservation.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnimationExplorerComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -832,7 +835,6 @@ class AnimationExplorerComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun narrow320dpViewportAt200PercentFontScaleReflowsControlsAndPreservesTouchTargets() {
         val animId = UUID.randomUUID()
         val objId = UUID.randomUUID()
@@ -1095,6 +1097,85 @@ class AnimationExplorerComposeRobolectricTest {
             4 * perFetchMs,
             elapsedMs,
         )
+    }
+
+    @Test
+    fun dockedBottomStatusBarUsesSingleTopDividerWithoutBoxBorderInBrutalistAndMetro() {
+        val currentLayout = mutableStateOf(LayoutPacks.BRUTALIST)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("noir"),
+                    layout = currentLayout.value,
+                ) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        AnimationExplorerPanelContent(
+                            rows = emptyList(),
+                            isConnected = false,
+                            selectedTab = AnimationExplorerTab.ACTIVE,
+                            onSelectTab = {},
+                            hideOwned = false,
+                            onToggleHideOwned = {},
+                            expandedRowKey = null,
+                            onToggleExpandRow = {},
+                            statusMessage = "Stopped animation",
+                            nowMs = 25_000L,
+                            collapsed = false,
+                            onToggleCollapsed = {},
+                            embeddedInSheet = true,
+                            onClose = {},
+                            onPreview = {},
+                            onStop = {},
+                            onStopAndRevoke = {},
+                            onBlacklist = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.METRO)) {
+            currentLayout.value = pack
+            composeRule.waitForIdle()
+
+            val statusBarNode = composeRule.onNodeWithTag("animation_explorer_status_bar", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val _ = composeRule.onNodeWithTag("animation_explorer_status", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            val surfaceBorderWidths = extractNodeBorderWidthsDp(statusBarNode.layoutInfo)
+            assertEquals(
+                "AnimationExplorerPanel docked bottom status bar must have zero four-sided borders in ${pack.key}",
+                emptyList<Dp>(),
+                surfaceBorderWidths,
+            )
+
+            val dividerNode = composeRule.onNodeWithTag("animation_explorer_status_divider", useUnmergedTree = true)
+            val _ = dividerNode.assertIsDisplayed()
+            val dividerBounds = dividerNode.getBoundsInRoot()
+            assertEquals(
+                "AnimationExplorerPanel docked bottom status bar must render a single 1dp top hairline divider in ${pack.key}",
+                1.dp,
+                dividerBounds.bottom - dividerBounds.top,
+            )
+        }
+    }
+
+    private fun extractNodeBorderWidthsDp(layoutInfo: LayoutInfo): List<Dp> = layoutInfo.getModifierInfo().mapNotNull { modInfo ->
+        val modifier = modInfo.modifier
+        if (!modifier.javaClass.name.contains("Border")) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+            .firstOrNull()
+            ?.let { field ->
+                field.isAccessible = true
+                when (val raw = field.get(modifier)) {
+                    is Dp -> raw
+                    is Float -> raw.dp
+                    else -> null
+                }
+            }
     }
 
     private fun hasDescendantMatching(node: SemanticsNode, predicate: (SemanticsNode) -> Boolean): Boolean {

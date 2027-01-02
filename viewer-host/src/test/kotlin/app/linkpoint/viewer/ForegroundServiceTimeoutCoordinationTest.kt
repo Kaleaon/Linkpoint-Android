@@ -331,4 +331,72 @@ class ForegroundServiceTimeoutCoordinationTest {
             shadowApp.nextStartedService,
         )
     }
+
+    @Test
+    fun disconnectedMediaOnlyNoisyDisconnectClearsContinuityAndStopsViewerServiceAndConnectivityObserver() {
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
+        val host = app.host
+        val shadowApp = shadowOf(app)
+        val previousCustomUrl = host.parcelAudio.state.value.customMusicUrl
+        val previousMuteWhenMinimized = host.audioSettings.value.muteWhenMinimized
+        try {
+            // Allow background audio and start offline custom radio while DISCONNECTED.
+            host.setAudio { it.copy(muteWhenMinimized = false) }
+            host.parcelAudio.setCustomMusicUrl("https://radio.example/offline.mp3")
+            shadowOf(app.mainLooper).idle()
+            assertTrue(
+                "Precondition: offline custom radio must activate mediaContinuityActive while disconnected",
+                host.parcelAudio.state.value.mediaContinuityActive,
+            )
+
+            // Mark ViewerService running in disconnected media-only mode and start connectivityObserver.
+            ViewerService.isRunning = true
+            ViewerService.clearStopPending()
+            host.syncVoiceAndMediaForegroundService(foregroundEligible = false, startIfNotRunning = true)
+            shadowOf(app.mainLooper).idle()
+            while (shadowApp.nextStoppedService != null) {
+                // drain
+            }
+            host.connectivityObserver?.let { observer ->
+                assertTrue("Precondition: disconnected media-only mode starts connectivityObserver", observer.isRegistered)
+            }
+
+            // Headphones unplugged (noisy disconnect) permanently pauses media focus.
+            host.audioFocusCoordinator.onMediaAudioBecomingNoisy()
+            shadowOf(app.mainLooper).idle()
+
+            assertTrue(
+                "Noisy disconnect must mark mediaFocusLostPermanently true",
+                host.audioFocusCoordinator.mediaFocusLostPermanently.value,
+            )
+            assertFalse(
+                "Noisy disconnect in disconnected media-only mode must clear mediaContinuityActive",
+                host.parcelAudio.state.value.mediaContinuityActive,
+            )
+            assertTrue(
+                "ViewerHost must mark ViewerService.stopPending when disconnected media continuity clears",
+                ViewerService.stopPending,
+            )
+            val stoppedServices = buildList {
+                while (true) {
+                    val next = shadowApp.nextStoppedService ?: break
+                    add(next)
+                }
+            }
+            assertTrue(
+                "ViewerHost must call stopService(ViewerService) after permanent focus loss in disconnected media-only mode",
+                stoppedServices.any { it.component?.className == ViewerService::class.java.name },
+            )
+            host.connectivityObserver?.let { observer ->
+                assertFalse(
+                    "ViewerHost must stop connectivityObserver after permanent focus loss in disconnected media-only mode",
+                    observer.isRegistered,
+                )
+            }
+        } finally {
+            host.parcelAudio.setCustomMusicUrl(previousCustomUrl)
+            host.setAudio { it.copy(muteWhenMinimized = previousMuteWhenMinimized) }
+            shadowOf(app.mainLooper).idle()
+        }
+    }
 }

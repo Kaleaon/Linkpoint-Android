@@ -13,6 +13,7 @@ import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveEtchedDividerColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -670,6 +672,26 @@ class SystemHighContrastPropagationTest {
                         chrome.elbowBadge.background,
                         HIGH_CONTRAST_TEXT_FLOOR,
                     )
+                    if (chrome.elbowBadge.visible) {
+                        assertContrast(
+                            "$ctx elbowBadgeBackground/windowSurface",
+                            chrome.elbowBadge.background,
+                            chrome.windowSurface,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                        assertContrast(
+                            "$ctx elbowBadgeSeparator/titleBarBg",
+                            chrome.elbowBadge.separatorColor,
+                            opaqueTitleBarBg,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                        assertContrast(
+                            "$ctx elbowBadgeSeparator/elbowBadgeBackground",
+                            chrome.elbowBadge.separatorColor,
+                            chrome.elbowBadge.background,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                    }
                     val actionBg = ColorContrast.compositeOver(chrome.actionButtonBackground, opaqueTitleBarBg)
                     assertContrast(
                         "$ctx actionButtonForeground/actionBg",
@@ -1499,12 +1521,16 @@ class SystemHighContrastPropagationTest {
 
             assertContrast("$id activePrimary fg", lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("$id activePrimary code", lcars.activePrimaryBlock.codeColor, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activePrimary badgeBg/bg", lcars.activePrimaryBlock.badgeBackground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activePrimary badgeFg", lcars.activePrimaryBlock.badgeForeground, lcars.activePrimaryBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
 
             lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
                 assertContrast("$id inactivePrimary[$idx] bg/background", block.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] bg/surface", block.background, hcScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] fg", block.foreground, block.background, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] code", block.codeColor, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] badgeBg/bg", block.badgeBackground, block.background, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] badgeFg", block.badgeForeground, block.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
             }
 
             assertContrast("$id activeSub bg/background", lcars.activeSubViewBlock.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
@@ -1811,6 +1837,152 @@ class SystemHighContrastPropagationTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun inactiveHighContrastLcarsElbowPreservesDistinctBandsAndWindowContrast() {
+        val layout = LayoutPacks.LCARS
+        val palette = Palettes.byKey("lcars_tng")
+        val stdScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+        val stdInactive = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = stdScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = false,
+        )
+        assertEquals(
+            "Standard-contrast inactive LCARS title bar must remain surfaceContainerHigh",
+            stdScheme.surfaceContainerHigh,
+            stdInactive.titleBarBackground,
+        )
+
+        val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+        for (band in DesktopAccentBand.entries) {
+            val adaptation = layout.desktopAdaptation.copy(
+                sweep = layout.desktopAdaptation.sweep.copy(accentBand = band),
+            )
+            val hcInactive = LookResolver.resolveFloaterChrome(
+                layout = layout,
+                colorScheme = hcScheme,
+                isActive = false,
+                isShaded = false,
+                desktopAdaptation = adaptation,
+                highContrast = true,
+            )
+            assertTrue("$band must show elbow badge", hcInactive.elbowBadge.visible)
+            val expectedTitleBar = when (band) {
+                DesktopAccentBand.PRIMARY -> hcScheme.secondary
+                DesktopAccentBand.SECONDARY -> hcScheme.tertiary
+            }
+            assertEquals("$band inactive HC title bar must use accent band", expectedTitleBar, hcInactive.titleBarBackground)
+            assertNotEquals(
+                "$band inactive HC title bar and elbow badge must remain distinct",
+                hcInactive.titleBarBackground,
+                hcInactive.elbowBadge.background,
+            )
+            assertEquals(
+                "$band inactive HC separator must preserve canonical dark channel",
+                hcScheme.background.copy(alpha = 1f),
+                hcInactive.elbowBadge.separatorColor,
+            )
+            val opaqueTitleBarBg = ColorContrast.compositeOver(hcInactive.titleBarBackground, hcInactive.windowSurface)
+            assertContrast("$band elbowBadgeBackground/windowSurface", hcInactive.elbowBadge.background, hcInactive.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeSeparator/titleBarBg", hcInactive.elbowBadge.separatorColor, opaqueTitleBarBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeSeparator/elbowBadgeBackground", hcInactive.elbowBadge.separatorColor, hcInactive.elbowBadge.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeForeground/elbowBadgeBackground", hcInactive.elbowBadge.foreground, hcInactive.elbowBadge.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$band titleBarForeground/titleBarBg", hcInactive.titleBarForeground, opaqueTitleBarBg, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+
+        // Custom palette where raw elbow badge color fails windowSurface contrast must blend toward a passing color.
+        val lowContrastBadgeScheme = darkColorScheme(
+            primary = Color(0xFFFFB84D),
+            onPrimary = Color(0xFF000000),
+            secondary = Color(0xFF99CCFF),
+            onSecondary = Color(0xFF000000),
+            tertiary = Color(0xFF1A1A24),
+            onTertiary = Color(0xFFFFFFFF),
+            background = Color(0xFF000000),
+            surface = Color(0xFF0E0E14),
+            onSurface = Color(0xFFFFFFFF),
+            surfaceContainerHigh = Color(0xFF1A1A24),
+        )
+        val customInactive = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = lowContrastBadgeScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = true,
+        )
+        assertTrue("Custom LCARS floater must show elbow badge", customInactive.elbowBadge.visible)
+        assertContrast("custom elbowBadgeBackground/windowSurface", customInactive.elbowBadge.background, customInactive.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeSeparator/titleBarBg", customInactive.elbowBadge.separatorColor, customInactive.titleBarBackground, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeSeparator/elbowBadgeBackground", customInactive.elbowBadge.separatorColor, customInactive.elbowBadge.background, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeForeground/elbowBadgeBackground", customInactive.elbowBadge.foreground, customInactive.elbowBadge.background, HIGH_CONTRAST_TEXT_FLOOR)
+    }
+
+    @Test
+    fun pipBoyHighContrastTokensAndBracketStrokeWidthHonorEffectiveHighContrastOnStandardLook() {
+        val pipBoyPalettes = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual")
+        for (paletteKey in pipBoyPalettes) {
+            val palette = Palettes.byKey(paletteKey)
+            val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, stdScheme, highContrast = false)
+            val stdLook = LookResolver.resolve(
+                layout = LayoutPacks.PIP_BOY,
+                colorScheme = stdScheme,
+                extra = stdExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+            assertFalse("$paletteKey stdLook must have highContrast=false", stdLook.highContrast)
+            assertEquals(
+                "$paletteKey standard bracket stroke width must remain 1.5.dp",
+                1.5.dp,
+                stdLook.cornerTickStrokeWidth(baseWidth = 1.5.dp, highContrast = false),
+            )
+            assertTrue(
+                "$paletteKey effective high-contrast bracket stroke width on standard look must be >= 2.dp",
+                stdLook.cornerTickStrokeWidth(baseWidth = 1.5.dp, highContrast = true) >= 2.dp,
+            )
+
+            for ((bgName, bg) in listOf(
+                "background" to stdScheme.background,
+                "surfaceContainerLow" to stdScheme.surfaceContainerLow,
+                "viewportOverlaySurface" to stdLook.viewportOverlaySurface,
+            )) {
+                val accent = resolvePipBoyTacticalAccentColor(
+                    accentColor = stdScheme.primary,
+                    surfaceBackground = bg,
+                    highContrast = true,
+                )
+                assertContrast("$paletteKey tacticalAccent/$bgName", accent, bg, HIGH_CONTRAST_CHROME_FLOOR)
+            }
+
+            val telemetry = pipBoyTelemetryColors(
+                colorScheme = stdScheme,
+                accentColor = stdScheme.primary,
+                surfaceBackground = stdLook.viewportOverlaySurface,
+                highContrast = true,
+            )
+            val telemetryBg = ColorContrast.compositeOver(stdLook.viewportOverlaySurface, stdScheme.surface.copy(alpha = 1f))
+            assertContrast("$paletteKey telemetry.border", telemetry.border, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetry.segmentFilled", telemetry.segmentFilled, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetry.segmentEmpty", telemetry.segmentEmpty, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+
+            val runtimeTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = stdScheme,
+                isLight = stdExtra.isLight,
+                trackOutline = stdExtra.trackOutline,
+                highContrast = true,
+            )
+            assertContrast("$paletteKey composerBorder/background", runtimeTokens.composerBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey sectionDivider/surface", runtimeTokens.sectionDivider, stdScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey incomingRowBorder/background", runtimeTokens.incomingRowBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey outgoingLiveRowBorder/background", runtimeTokens.outgoingLiveRowBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetryIdleBar/surfaceContainerLow", runtimeTokens.telemetryIdleBar, stdScheme.surfaceContainerLow, HIGH_CONTRAST_CHROME_FLOOR)
         }
     }
 }

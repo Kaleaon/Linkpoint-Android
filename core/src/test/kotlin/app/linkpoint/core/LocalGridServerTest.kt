@@ -42,6 +42,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -5728,7 +5729,11 @@ class LocalGridServerTest {
             maxHttpQueueCapacity = 6,
             maxHttpBodyBytes = 128,
             udpSocketBufferBytes = 128 * 1024,
+            maxSavedLinksetSnapshots = 42,
         )
+        val _ = assertThrows(IllegalArgumentException::class.java) {
+            app.linkpoint.core.sim.LocalGridServerConfig(maxSavedLinksetSnapshots = 0)
+        }
         val server = LocalGridServer(
             storageFile = dir.resolve("residents.properties"),
             advertisedHost = "127.0.0.1",
@@ -5742,6 +5747,7 @@ class LocalGridServerTest {
             assertEquals(6, server.httpQueueCapacity)
             assertEquals(128, server.maxHttpBodyBytes)
             assertEquals(128 * 1024, server.targetUdpBufferBytes)
+            assertEquals(42, server.maxSavedLinksetSnapshots)
 
             val oversizedBody = ByteArray(256) { 'a'.code.toByte() }
             val response = http.post(
@@ -5801,8 +5807,35 @@ class LocalGridServerTest {
                     }
                 }
                 assertTrue("Expected PacketAck for UseCircuitCode", acked)
+
+                // Populate 4 XML-backed linkset snapshots via DeRezObject (TAKE_COPY) on default scene prims.
+                val objectsFolderId = login.inventorySkeleton.first { it.typeDefault == 6 }.id
+                val deRezTx = UUID.randomUUID()
+                val deRezMsg = Messages.deRezObject(
+                    agentId = aid,
+                    sessionId = sid,
+                    localIds = listOf(1L, 2L, 3L, 4L),
+                    destination = Messages.DEST_TAKE_COPY,
+                    destFolderId = objectsFolderId,
+                    transactionId = deRezTx,
+                )
+                val deRezBytes = PacketCodec.encode(2, PacketFlags.RELIABLE, deRezMsg.id, deRezMsg.body)
+                socket.send(DatagramPacket(deRezBytes, deRezBytes.size, target, login.simPort))
+                val deRezDeadline = System.currentTimeMillis() + 3_000L
+                var deRezzed = false
+                while (System.currentTimeMillis() < deRezDeadline && !deRezzed) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.DeRezAck) {
+                        val ack = Messages.parse(packet.messageId, packet.body) as Incoming.DeRezAck
+                        if (ack.transactionId == deRezTx && ack.success) deRezzed = true
+                    }
+                }
+                assertTrue("Expected DeRezAck for TAKE_COPY", deRezzed)
             }
             assertEquals(1, server.connectedPeerCount)
+            assertEquals(4, server.savedLinksetSnapshotCount)
 
             // 3. Record a single failed login attempt (not locked out) and let it expire.
             val _ = runCatching {
@@ -5813,10 +5846,11 @@ class LocalGridServerTest {
             // Advance past lockout window so the stale auth failure bucket becomes expired.
             nowMs += LocalGridServer.LOGIN_LOCKOUT_MS + 1_000L
 
-            // MODERATE trim clears cached map tile and expired auth failure without disconnecting peers.
+            // MODERATE trim clears cached map tile and expired auth failure without disconnecting peers or evicting snapshots.
             server.trimMemory(MemoryTrimTier.MODERATE)
             assertFalse("MODERATE trim must clear cached map tile", server.hasCachedMapTile)
             assertEquals("MODERATE trim must prune expired auth failures", 0, server.trackedLoginFailureCount)
+            assertEquals("MODERATE trim must keep cached linkset snapshots", 4, server.savedLinksetSnapshotCount)
             assertEquals("MODERATE trim must not disconnect active peers", 1, server.connectedPeerCount)
 
             // Map tile regenerates cleanly after trim.
@@ -5824,19 +5858,21 @@ class LocalGridServerTest {
             assertEquals(200, tileAfter.status)
             assertTrue(server.hasCachedMapTile)
 
-            // NORMAL trim clears map tile and tightens HTTP worker keep-alive time.
+            // NORMAL trim clears map tile, evicts oldest half of XML-backed snapshots, and tightens HTTP worker keep-alive time.
             server.trimMemory(MemoryTrimTier.NORMAL)
             assertFalse(server.hasCachedMapTile)
+            assertEquals("NORMAL trim must evict oldest half of XML-backed snapshots", 2, server.savedLinksetSnapshotCount)
             assertEquals(1_000L, server.currentHttpKeepAliveMs)
             assertEquals(1, server.connectedPeerCount)
 
-            // AGGRESSIVE trim clears non-locked-out failures, tightens keep-alive to 1ms, and still preserves active peer.
+            // AGGRESSIVE trim clears non-locked-out failures, evicts all XML-backed snapshots, tightens keep-alive to 1ms, and preserves active peer.
             val _ = runCatching {
                 LoginClient.login(http, LoginRequest(grid, "Wrong Resident", "bad-code", deviceId = "bad-peer-2"))
             }
             assertEquals(1, server.trackedLoginFailureCount)
             server.trimMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals("AGGRESSIVE trim must shed non-locked-out auth buckets", 0, server.trackedLoginFailureCount)
+            assertEquals("AGGRESSIVE trim must evict all XML-backed snapshots", 0, server.savedLinksetSnapshotCount)
             assertEquals(1L, server.currentHttpKeepAliveMs)
             assertEquals("LocalGridServer.trimMemory must not disconnect active peers", 1, server.connectedPeerCount)
         } finally {

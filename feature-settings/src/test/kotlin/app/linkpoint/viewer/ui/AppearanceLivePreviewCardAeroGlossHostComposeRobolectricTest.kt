@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -124,5 +126,138 @@ class AppearanceLivePreviewCardAeroGlossHostComposeRobolectricTest {
         )
         assertTrue("Reset preview boundary must enable Aero gloss shader backdrop", resetPolicy.useShaderBackdrop)
         assertFalse("Leaked inAeroGlossHost = true would suppress Aero gloss shader backdrop", leakedPolicy.useShaderBackdrop)
+    }
+
+    @Test
+    fun liveDesignPreviewCardPropagatesAeroGlossHostToInnerCardAndChipsWhenGlassEnabled() {
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aeroPalette,
+                layout = aeroPack,
+                glassEffectsEnabled = true,
+            ) {
+                LiveDesignPreviewCard(
+                    activePalette = aeroPalette,
+                    activeLayout = aeroPack,
+                    glassEffectsEnabled = true,
+                    crtEffectsEnabled = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_inner_card")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, true))
+        val _ = composeRule.onNodeWithTag("appearance_preview_chips")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, true))
+        val _ = composeRule.onNodeWithTag("appearance_v3_profile_summary")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+    }
+
+    @Test
+    fun liveDesignPreviewCardPropagatesAeroGlossHostToInnerCardAndChipsWhenGlassDisabled() {
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aeroPalette,
+                layout = aeroPack,
+                glassEffectsEnabled = false,
+            ) {
+                LiveDesignPreviewCard(
+                    activePalette = aeroPalette,
+                    activeLayout = aeroPack,
+                    glassEffectsEnabled = false,
+                    crtEffectsEnabled = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_inner_card")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, true))
+        val _ = composeRule.onNodeWithTag("appearance_preview_chips")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, true))
+        val _ = composeRule.onNodeWithTag("appearance_v3_profile_summary")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+    }
+
+    @Test
+    fun liveDesignPreviewCardDisablesAeroGlossHostInHighContrastMode() {
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aeroPalette,
+                layout = aeroPack,
+                glassEffectsEnabled = true,
+                highContrastOverride = true,
+            ) {
+                LiveDesignPreviewCard(
+                    activePalette = aeroPalette,
+                    activeLayout = aeroPack,
+                    glassEffectsEnabled = true,
+                    crtEffectsEnabled = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_inner_card")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+        val _ = composeRule.onNodeWithTag("appearance_preview_chips")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+        val _ = composeRule.onNodeWithTag("appearance_v3_profile_summary")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+    }
+
+    @Test
+    fun liveDesignPreviewCardKeepsAeroGlossHostFalseForNonAeroPacksEvenInsideAeroHost() {
+        val palette = Palettes.byKey("ink")
+        val nonAeroPack = LayoutPacks.LIQUID_GLASS
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.FRUTIGER_AERO,
+                glassEffectsEnabled = true,
+            ) {
+                CompositionLocalProvider(LocalAeroGlossHost provides true) {
+                    LiveDesignPreviewCard(
+                        activePalette = palette,
+                        activeLayout = nonAeroPack,
+                        glassEffectsEnabled = true,
+                        crtEffectsEnabled = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_inner_card")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+        if (nonAeroPack.look.chips) {
+            val _ = composeRule.onNodeWithTag("appearance_preview_chips")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
+        }
+        val _ = composeRule.onNodeWithTag("appearance_v3_profile_summary")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(PreviewAeroGlossHostActiveKey, false))
     }
 }

@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -77,12 +80,13 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -92,7 +96,7 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
     val borderColor = resolveSegmentedBlocksLinearBorderColor(
         look = look,
         colorScheme = cs,
-        trackOutline = lp.trackOutline,
+        trackOutline = options.borderColor ?: lp.trackOutline,
     )
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
@@ -104,13 +108,18 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
         glassEnabled = false,
     )
     val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 12.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -129,6 +138,7 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
                 indeterminatePhase = phase,
                 reducedMotion = reducedMotion,
             )
+            val fillBrush = options.fillBrush
 
             for (i in 0 until segments) {
                 val bounds = resolveRetroLinearProgressBlockBounds(
@@ -141,24 +151,52 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
                 )
                 if (bounds.widthPx <= 0f) continue
                 val isFilled = activeRange.contains(i)
-                drawRect(
-                    color = if (isFilled) colors.activeFill else colors.trackFill,
-                    topLeft = Offset(bounds.leftPx, 0f),
-                    size = Size(bounds.widthPx, size.height),
-                )
-                if (strokePx > 0f) {
+                if (isFilled && fillBrush != null) {
                     drawRect(
-                        color = if (isFilled) colors.activeFill else colors.trackBorder,
-                        topLeft = Offset(bounds.leftPx + strokePx / 2f, strokePx / 2f),
-                        size = Size(
-                            (bounds.widthPx - strokePx).coerceAtLeast(0f),
-                            (size.height - strokePx).coerceAtLeast(0f),
-                        ),
-                        style = Stroke(width = strokePx),
+                        brush = fillBrush,
+                        topLeft = Offset(bounds.leftPx, 0f),
+                        size = Size(bounds.widthPx, size.height),
                     )
+                } else {
+                    drawRect(
+                        color = if (isFilled) colors.activeFill else colors.trackFill,
+                        topLeft = Offset(bounds.leftPx, 0f),
+                        size = Size(bounds.widthPx, size.height),
+                    )
+                }
+                if (strokePx > 0f) {
+                    val strokeTopLeft = Offset(bounds.leftPx + strokePx / 2f, strokePx / 2f)
+                    val strokeSize = Size(
+                        (bounds.widthPx - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f),
+                    )
+                    if (isFilled && fillBrush != null) {
+                        drawRect(
+                            brush = fillBrush,
+                            topLeft = strokeTopLeft,
+                            size = strokeSize,
+                            style = Stroke(width = strokePx),
+                        )
+                    } else {
+                        drawRect(
+                            color = if (isFilled) colors.activeFill else colors.trackBorder,
+                            topLeft = strokeTopLeft,
+                            size = strokeSize,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -177,7 +215,7 @@ internal fun SkinSegmentedBlocksCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val segmentCount = 12
     val phase = rememberIndeterminateProgressPhase(
@@ -261,12 +299,13 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -278,7 +317,7 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = options.borderColor ?: lp.trackOutline,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -287,13 +326,18 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
     } else {
         look.controlBorderWidth
     }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = look.lcars.sliderSegmentHeight),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = look.lcars.sliderSegmentHeight),
     ) {
         Canvas(
             modifier = Modifier
@@ -321,6 +365,7 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
                 indeterminatePhase = phase,
                 reducedMotion = reducedMotion,
             )
+            val fillBrush = options.fillBrush
 
             for (i in 0 until geometry.segments) {
                 val leftPx = geometry.leftPxFor(i)
@@ -332,10 +377,17 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
                     height = geometry.segmentHeightPx,
                     cornerRadiusPx = geometry.segmentHeightPx / 2f,
                 )
-                drawPath(
-                    path = pillPath,
-                    color = if (isFilled) colors.activeFill else colors.trackFill,
-                )
+                if (isFilled && fillBrush != null) {
+                    drawPath(
+                        path = pillPath,
+                        brush = fillBrush,
+                    )
+                } else {
+                    drawPath(
+                        path = pillPath,
+                        color = if (isFilled) colors.activeFill else colors.trackFill,
+                    )
+                }
                 if (!isFilled && strokePx > 0f) {
                     val insetPath = buildCapsulePath(
                         left = leftPx + strokePx / 2f,
@@ -352,6 +404,15 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -370,7 +431,7 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val segmentCount = 10
     val phase = rememberIndeterminateProgressPhase(
@@ -490,12 +551,13 @@ internal fun SkinChamferedHudLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -507,18 +569,23 @@ internal fun SkinChamferedHudLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = options.borderColor ?: lp.trackOutline,
         highContrast = highContrast,
         glassEnabled = false,
     )
     val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 12.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -539,6 +606,7 @@ internal fun SkinChamferedHudLinearProgressIndicator(
                 reducedMotion = reducedMotion,
             )
             val chamferPath = Path()
+            val fillBrush = options.fillBrush
 
             for (i in 0 until segments) {
                 val bounds = resolveRetroLinearProgressBlockBounds(
@@ -567,19 +635,43 @@ internal fun SkinChamferedHudLinearProgressIndicator(
                 chamferPath.close()
 
                 val isFilled = activeRange.contains(i)
-                drawPath(
-                    path = chamferPath,
-                    color = if (isFilled) colors.activeFill else colors.trackFill,
-                )
-                if (strokePx > 0f) {
+                if (isFilled && fillBrush != null) {
                     drawPath(
                         path = chamferPath,
-                        color = if (isFilled) colors.activeFill else colors.trackBorder,
-                        style = Stroke(width = strokePx),
+                        brush = fillBrush,
                     )
+                } else {
+                    drawPath(
+                        path = chamferPath,
+                        color = if (isFilled) colors.activeFill else colors.trackFill,
+                    )
+                }
+                if (strokePx > 0f) {
+                    if (isFilled && fillBrush != null) {
+                        drawPath(
+                            path = chamferPath,
+                            brush = fillBrush,
+                            style = Stroke(width = strokePx),
+                        )
+                    } else {
+                        drawPath(
+                            path = chamferPath,
+                            color = if (isFilled) colors.activeFill else colors.trackBorder,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -598,7 +690,7 @@ internal fun SkinChamferedHudCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -705,12 +797,13 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -722,7 +815,7 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = options.borderColor ?: lp.trackOutline,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -732,13 +825,18 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }
     val strokeCache = remember { CachedProgressStroke() }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 12.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -763,6 +861,7 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
             )
             val maxTipPx = telemetry.chevronAccentMaxTip.toPx()
             val rawBorderPx = borderWidth.toPx()
+            val fillBrush = options.fillBrush
 
             for (segment in segments) {
                 val left = segment.left
@@ -778,19 +877,44 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
                 chevronPath.close()
 
                 val isFilled = activeRange.contains(segment.logicalIndex)
-                drawPath(
-                    path = chevronPath,
-                    color = if (isFilled) colors.activeFill else colors.trackFill,
-                )
-                if (strokePx > 0f) {
+                if (isFilled && fillBrush != null) {
                     drawPath(
                         path = chevronPath,
-                        color = if (isFilled) colors.activeFill else colors.trackBorder,
-                        style = strokeCache.getOrCreate(strokePx, StrokeCap.Butt),
+                        brush = fillBrush,
                     )
+                } else {
+                    drawPath(
+                        path = chevronPath,
+                        color = if (isFilled) colors.activeFill else colors.trackFill,
+                    )
+                }
+                if (strokePx > 0f) {
+                    val strokeStyle = strokeCache.getOrCreate(strokePx, StrokeCap.Butt)
+                    if (isFilled && fillBrush != null) {
+                        drawPath(
+                            path = chevronPath,
+                            brush = fillBrush,
+                            style = strokeStyle,
+                        )
+                    } else {
+                        drawPath(
+                            path = chevronPath,
+                            color = if (isFilled) colors.activeFill else colors.trackBorder,
+                            style = strokeStyle,
+                        )
+                    }
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -809,7 +933,7 @@ internal fun SkinStargateChevronsCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -907,24 +1031,26 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
         durationMillis = 1200,
         label = "hairline_rule_linear_progress",
     )
+    val resolvedBorder = options.borderColor?.takeIf { it != lp.trackOutline } ?: look.controlBorder
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = look.controlBorder,
+        borderColor = resolvedBorder,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -932,13 +1058,18 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
         highContrast = highContrast,
         baseWidth = look.controlBorderWidth,
     )
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 10.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 10.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -964,11 +1095,20 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
                 isRtl = isRtl,
             )
             if (bounds.widthPx > 0f) {
-                drawRect(
-                    color = colors.activeFill,
-                    topLeft = Offset(bounds.leftPx, centerY - ruleH / 2f),
-                    size = Size(bounds.widthPx, ruleH),
-                )
+                val fillBrush = options.fillBrush
+                if (fillBrush != null) {
+                    drawRect(
+                        brush = fillBrush,
+                        topLeft = Offset(bounds.leftPx, centerY - ruleH / 2f),
+                        size = Size(bounds.widthPx, ruleH),
+                    )
+                } else {
+                    drawRect(
+                        color = colors.activeFill,
+                        topLeft = Offset(bounds.leftPx, centerY - ruleH / 2f),
+                        size = Size(bounds.widthPx, ruleH),
+                    )
+                }
             }
             val tickH = size.height.coerceAtMost(8.dp.toPx())
             drawLine(
@@ -986,6 +1126,15 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
                 cap = StrokeCap.Butt,
             )
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -1005,7 +1154,7 @@ internal fun SkinHairlineRuleCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1100,13 +1249,60 @@ internal fun SkinSharpBlockLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
+
+    if (options.height != null) {
+        val resolvedBorderColor = options.borderColor ?: look.controlBorder
+        Box(
+            modifier = modifier
+                .then(semanticsMod)
+                .linearProgressTrackSize(options = options, defaultMinHeight = 10.dp)
+                .clip(RectangleShape)
+                .background(trackColor)
+                .themedBorder(color = resolvedBorderColor, width = borderWidth, shape = RectangleShape),
+        ) {
+            if (clampedProgress != null && clampedProgress > 0f) {
+                val fillBackgroundModifier = if (options.fillBrush != null) {
+                    Modifier.background(options.fillBrush)
+                } else {
+                    Modifier.background(color)
+                }
+                val hasCustomFillModifier = options.fillModifier !== Modifier
+                Box(
+                    modifier = options.fillModifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction = clampedProgress)
+                        .then(fillBackgroundModifier)
+                        .then(if (!hasCustomFillModifier) Modifier.testTag(SHARP_BLOCK_LINEAR_PROGRESS_TAG) else Modifier),
+                )
+                if (hasCustomFillModifier) {
+                    Box(modifier = Modifier.matchParentSize().testTag(SHARP_BLOCK_LINEAR_PROGRESS_TAG))
+                }
+            }
+            LinearTrackCeilingMarkerOverlay(
+                markerFraction = options.markerFraction,
+                markerColor = options.markerColor,
+                markerWidth = options.markerWidth,
+            )
+        }
+        return
+    }
+
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
         durationMillis = 1150,
@@ -1117,17 +1313,14 @@ internal fun SkinSharpBlockLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = look.controlBorder,
+        borderColor = options.borderColor ?: look.controlBorder,
         highContrast = highContrast,
         glassEnabled = false,
     )
-    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
+            .then(semanticsMod)
             .defaultMinSize(minWidth = 240.dp, minHeight = 10.dp)
             .clip(RectangleShape),
     ) {
@@ -1189,7 +1382,7 @@ internal fun SkinSharpBlockCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1273,13 +1466,14 @@ internal fun SkinGlassSpecularLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val glassEnabled = LocalGlassEffectsEnabled.current && !highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -1291,18 +1485,23 @@ internal fun SkinGlassSpecularLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = options.borderColor ?: lp.trackOutline,
         highContrast = highContrast,
         glassEnabled = glassEnabled,
     )
     val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else 1.dp
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 10.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 10.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -1331,11 +1530,20 @@ internal fun SkinGlassSpecularLinearProgressIndicator(
             )
             if (bounds.widthPx > 0f) {
                 clipPath(trackPath) {
-                    drawRect(
-                        color = colors.activeFill,
-                        topLeft = Offset(bounds.leftPx, 0f),
-                        size = Size(bounds.widthPx, size.height),
-                    )
+                    val fillBrush = options.fillBrush
+                    if (fillBrush != null) {
+                        drawRect(
+                            brush = fillBrush,
+                            topLeft = Offset(bounds.leftPx, 0f),
+                            size = Size(bounds.widthPx, size.height),
+                        )
+                    } else {
+                        drawRect(
+                            color = colors.activeFill,
+                            topLeft = Offset(bounds.leftPx, 0f),
+                            size = Size(bounds.widthPx, size.height),
+                        )
+                    }
                     if (glassEnabled && colors.specularHighlight.alpha > 0f) {
                         val sheenH = (size.height * 0.48f).coerceAtLeast(1f)
                         drawRect(
@@ -1356,6 +1564,15 @@ internal fun SkinGlassSpecularLinearProgressIndicator(
                 style = Stroke(width = borderPx),
             )
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -1376,7 +1593,7 @@ internal fun SkinGlassSpecularCircularProgressIndicator(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val glassEnabled = LocalGlassEffectsEnabled.current && !highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1476,13 +1693,60 @@ internal fun SkinSoftRoundedLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
+    val linearStyle = resolveThemedLinearProgressStyle(look)
+    val isSharpCap = linearStyle.strokeCap == StrokeCap.Butt
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+        }
+    } else {
+        Modifier
+    }
+
+    if (options.height != null) {
+        val resolvedShape = if (isSharpCap) RectangleShape else (options.shape ?: look.progressTrackShape)
+        val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
+        val resolvedBorderColor = options.borderColor ?: lp.trackOutline
+        Box(
+            modifier = modifier
+                .then(semanticsMod)
+                .linearProgressTrackSize(options = options, defaultMinHeight = 8.dp)
+                .clip(resolvedShape)
+                .background(trackColor)
+                .themedBorder(color = resolvedBorderColor, width = borderWidth, shape = resolvedShape),
+        ) {
+            if (clampedProgress != null && clampedProgress > 0f) {
+                val fillBackgroundModifier = if (options.fillBrush != null) {
+                    Modifier.background(options.fillBrush)
+                } else {
+                    Modifier.background(color)
+                }
+                Box(
+                    modifier = options.fillModifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction = clampedProgress)
+                        .clip(resolvedShape)
+                        .then(fillBackgroundModifier),
+                )
+            }
+            Box(modifier = Modifier.matchParentSize().testTag(SOFT_ROUNDED_LINEAR_PROGRESS_TAG))
+            LinearTrackCeilingMarkerOverlay(
+                markerFraction = options.markerFraction,
+                markerColor = options.markerColor,
+                markerWidth = options.markerWidth,
+            )
+        }
+        return
+    }
+
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
         durationMillis = 1200,
@@ -1493,18 +1757,14 @@ internal fun SkinSoftRoundedLinearProgressIndicator(
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = options.borderColor ?: lp.trackOutline,
         highContrast = highContrast,
         glassEnabled = false,
     )
-    val linearStyle = resolveThemedLinearProgressStyle(look)
-    val isSharpCap = linearStyle.strokeCap == StrokeCap.Butt
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
-            }
+            .then(semanticsMod)
             .defaultMinSize(minWidth = 240.dp, minHeight = 8.dp),
     ) {
         Canvas(
@@ -1584,7 +1844,7 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,

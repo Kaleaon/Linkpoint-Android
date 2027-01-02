@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -16,6 +17,8 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -472,6 +475,136 @@ class MaterialWriterTest {
             assertTrue(session.queueFaceMaterialApply(objectId, 1, Llsd.NIL_UUID))
             assertTrue(session.flushMaterialUpdates())
             assertEquals(emptyList<UUID>(), session.scene.get(7001L)?.materialIds)
+        } finally {
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test fun commitFacesMaterialEditBatchBatchesAcrossPrimsChunksAt255AndEnforcesGuards() = runBlocking {
+        val sim = FakeSim()
+        val scope = liveIoTestScope()
+        val modifyCapUrl = "http://sim.test:12043/cap/modify-material-params"
+        var modifyReply = successReply()
+        val modifyPosts = ArrayList<ByteArray>()
+        var blockNextPost: CompletableDeferred<Unit>? = null
+        val postEntered = CompletableDeferred<Unit>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ModifyMaterialParams" to modifyCapUrl)).toByteArray(),
+                )
+
+                modifyCapUrl -> {
+                    modifyPosts += body
+                    blockNextPost?.let { gate ->
+                        val _ = postEntered.complete(Unit)
+                        gate.await()
+                    }
+                    modifyReply
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://sim.test/seed",
+                firstName = "Test",
+                lastName = "Builder",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "ModifyMaterialParams") {
+                "ModifyMaterialParams" in it
+            }
+            assertEquals(modifyCapUrl, session.capabilities.value["ModifyMaterialParams"])
+
+            val primA = UUID.fromString("11111111-1111-1111-1111-111111111111")
+            val primB = UUID.fromString("22222222-2222-2222-2222-222222222222")
+            val mat = GltfMaterial(metallicFactor = 0.7f, roughnessFactor = 0.25f)
+
+            // Cross-prim targets deduplicate, filter invalid side/NIL_UUID, and issue a single HTTP POST.
+            val applied = session.commitFacesMaterialEditBatch(
+                targets = listOf(
+                    primA to 0,
+                    primA to 1,
+                    primA to 0, // duplicate
+                    primB to 2,
+                    primB to -1, // invalid negative side
+                    Llsd.NIL_UUID to 0, // invalid null object id
+                ),
+                material = mat,
+            )
+            assertEquals(3, applied)
+            assertEquals(1, modifyPosts.size)
+            val elements = elementsOf(modifyPosts[0].toString(Charsets.UTF_8))
+            assertEquals(3, elements.size)
+            assertEquals(
+                listOf(primA to 0, primA to 1, primB to 2),
+                elements.map { it["object_id"] to it["side"] },
+            )
+
+            // Synthetic local texture UUID must be rejected with 0 applied and 0 additional POSTs.
+            val syntheticId = UUID.fromString("4c504c54-4c54-4001-8000-000000000001")
+            assertTrue(LocalTextureRegistry.isLocalTextureId(syntheticId))
+            val syntheticMat = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to syntheticId))
+            assertEquals(0, session.commitFacesMaterialEditBatch(listOf(primA to 0, primB to 1), syntheticMat))
+            assertEquals(1, modifyPosts.size)
+
+            // Over 255 faces across multiple prims chunks into sequential 255 + 5 POSTs.
+            modifyPosts.clear()
+            val largeTargets = (0 until (MAX_MATERIAL_UPDATES + 5)).map { idx ->
+                val objId = UUID(0x1000L + (idx / 8), idx.toLong() + 1L)
+                objId to (idx % 8)
+            }
+            val largeApplied = session.commitFacesMaterialEditBatch(largeTargets, mat)
+            assertEquals(MAX_MATERIAL_UPDATES + 5, largeApplied)
+            assertEquals(2, modifyPosts.size)
+            assertEquals(MAX_MATERIAL_UPDATES, elementsOf(modifyPosts[0].toString(Charsets.UTF_8)).size)
+            assertEquals(5, elementsOf(modifyPosts[1].toString(Charsets.UTF_8)).size)
+
+            // Single-flight materialEditInFlight guard rejects overlapping batch commits.
+            modifyPosts.clear()
+            val gate = CompletableDeferred<Unit>()
+            blockNextPost = gate
+            val firstCommit = async {
+                session.commitFacesMaterialEditBatch(listOf(primA to 0, primB to 1), mat)
+            }
+            postEntered.await()
+            val overlappingApplied = session.commitFacesMaterialEditBatch(listOf(primA to 2), mat)
+            assertEquals(0, overlappingApplied)
+            val _ = gate.complete(Unit)
+            assertEquals(2, firstCommit.await())
+            assertEquals(1, modifyPosts.size)
         } finally {
             scope.cancel()
             sim.close()

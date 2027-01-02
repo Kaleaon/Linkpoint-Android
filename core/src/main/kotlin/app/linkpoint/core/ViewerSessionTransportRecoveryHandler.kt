@@ -100,6 +100,7 @@ internal suspend fun ViewerSession.enterSimulator(
             resetObjectMetadataState(clearKnownNames = false)
             requestedObjectProps.clear()
             clearTaskInventoryCaches()
+            val promotedCoarseLocations = promotedWorldEntry?.coarseLocations
             if (promotedWorldEntry != null) {
                 val promotedHeightmap = promotedWorldEntry.heightmapOrNull
                 if (promotedHeightmap != null && promotedHeightmap.patchCount > 0) {
@@ -119,13 +120,16 @@ internal suspend fun ViewerSession.enterSimulator(
             clearParcelOverlayState()
             clearLocalTypingPeers()
             if (promotedWorldEntry != null) {
-                coarse = promotedWorldEntry.coarseLocations
+                coarse = promotedCoarseLocations
                 rebuildAggregatedNearby(detectTransitions = false)
+                pruneRadarAvatarAgeLookupsForCurrentNearby(cancelActiveJob = false)
             } else {
                 _nearby.value = emptyList()
                 coarse = null
                 radarPresenceTracker.reset()
+                pruneRadarAvatarAgeLookupsForCurrentNearby(cancelActiveJob = true)
             }
+            pruneExpiredMeanCollisionCooldowns(clock())
             lastFetchedMediaVersion.clear()
             mediaFetchJobs.values.forEach { it.cancel() }
             mediaFetchJobs.clear()

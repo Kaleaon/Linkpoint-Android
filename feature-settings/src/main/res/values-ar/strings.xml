@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">يحد من معدل إطارات العرض بشكل مستقل عن موفر البطارية دون تقليل دقة العرض أو التأثيرات البصرية. تظل حدود الطاقة الأقل ذات أولوية.</string>
     <string name="friend_presence_alerts_desc">تحكم في كيفية ظهور تنبيهات تسجيل دخول وخروج الأصدقاء. لا تزال قواعد مجموعات جهات الاتصال تتجاوز الأصدقاء المكتومين أو المميزين.</string>
     <string name="friend_presence_alerts_title">تنبيهات حضور الأصدقاء</string>
+    <string name="friend_presence_clear_history_action">مسح سجل التواجد</string>
+    <string name="friend_presence_clear_history_done">تم مسح سجل التواجد المحفوظ.</string>
+    <string name="friend_presence_history_desc">حفظ ساعات اتصال الأصدقاء محلياً على هذا الجهاز فقط لخريطة اللقاءات. إيقاف هذا الخيار يمسح السجل المحفوظ.</string>
+    <string name="friend_presence_history_title">سجل التواجد المحلي</string>
     <string name="friend_presence_local_chat_desc">نشر إشعارات اتصال وانفصال الأصدقاء في الدردشة المحلية</string>
     <string name="friend_presence_local_chat_preview">النظام: Aria Linden متصل الآن</string>
     <string name="friend_presence_local_chat_title">إشعارات الدردشة المحلية</string>
@@ -441,6 +445,9 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_backup_size_unit_bytes">%1$s بايت</string>
+    <string name="settings_backup_size_unit_kb">%1$s ك.ب</string>
+    <string name="settings_backup_size_unit_mb">%1$s م.ب</string>
     <string name="settings_backup_store_chat_social_summary">سجلات المحادثة والرسائل الخاصة ومسودات المجموعات</string>
     <string name="settings_backup_store_chat_social_title">سجلات المحادثة والاجتماعيات</string>
     <string name="settings_backup_store_economy_summary">دفتر ⁦L$⁩ وعقود الإيجار والمستأجرين</string>
@@ -457,16 +464,37 @@
     <string name="settings_backup_vault_error_wrong_passphrase">تعذر فتح الخزنة: عبارة مرور غير صحيحة أو أرشيف معدل.</string>
     <string name="settings_backup_vault_export_desc">احمِ إعدادات العارض وبيانات المقيم المحلية بعبارة مرور قبل الحفظ.</string>
     <string name="settings_backup_vault_export_title">تصدير خزنة مشفرة</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d ملفات · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="zero">%1$d ملف · %2$s</item>
+        <item quantity="one">ملف واحد (%1$d) · %2$s</item>
+        <item quantity="two">ملفان (%1$d) · %2$s</item>
+        <item quantity="few">%1$d ملفات · %2$s</item>
+        <item quantity="many">%1$d ملفًا · %2$s</item>
+        <item quantity="other">%1$d ملف · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">الحد الأدنى 8 أحرف. لا يتم تصدير كلمات المرور المحفوظة أو مفاتيح الجهاز أبدًا.</string>
     <string name="settings_backup_vault_passphrase_label">عبارة مرور الخزنة</string>
     <string name="settings_backup_vault_passphrase_mismatch">عبارات المرور غير متطابقة.</string>
     <string name="settings_backup_vault_restore_desc">راجع متاجر المقيم وإعدادات العارض المكتشفة ثم اختر ما تريد تطبيقه.</string>
     <string name="settings_backup_vault_restore_stores_only_success">تمت استعادة نسخة متاجر المقيم الاحتياطية بنجاح.</string>
-    <string name="settings_backup_vault_restore_success">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="zero">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="one">تمت استعادة إعداد واحد (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="two">تمت استعادة إعدادين (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="few">تمت استعادة %1$d إعدادات و%2$d ملفات من متاجر المقيم.</item>
+        <item quantity="many">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</item>
+        <item quantity="other">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">استعادة خزنة مشفرة</string>
     <string name="settings_backup_vault_save_button">حفظ الخزنة (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="zero">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="one">إعدادات العارض (%1$d من فئة واحدة %2$d محددة · %3$d إدخالات)</item>
+        <item quantity="two">إعدادات العارض (%1$d من فئتين %2$d محددتين · %3$d إدخالات)</item>
+        <item quantity="few">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</item>
+        <item quantity="many">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="other">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">متاجر بيانات المقيم</string>
     <string name="settings_backup_vault_unlock_button">فتح الخزنة</string>
     <string name="settings_backup_vault_unlock_desc">أدخل عبارة مرور الخزنة لفحص محتوياتها واستعادتها انتقائيًا.</string>
@@ -648,6 +676,13 @@
     <string name="settings_chat_translation_title">ترجمة الدردشة على الجهاز</string>
     <string name="settings_chat_translation_wifi_only_summary">السؤال قبل تنزيل نماذج الترجمة غير المتصلة (~30 ميغابايت) عبر الشبكات المحدودة</string>
     <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
+    <string name="settings_chat_typing_sound_customize">تخصيص</string>
+    <string name="settings_chat_typing_sound_preview">معاينة</string>
+    <string name="settings_chat_typing_sound_status_custom">صوت الكتابة: صوت مخصص</string>
+    <string name="settings_chat_typing_sound_status_default">صوت الكتابة: النغمة الافتراضية</string>
+    <string name="settings_chat_typing_sound_summary_off">متوقف — البقاء صامتاً عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_summary_on">مفعّل — تشغيل نغمة هادئة عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_title">تشغيل صوت الكتابة في الدردشة القريبة</string>
     <string name="settings_clear_history_cancel">إلغاء</string>
     <string name="settings_clear_history_cat_chat_logs">سجلات الدردشة والرسائل الفورية</string>
     <string name="settings_clear_history_cat_linden_tx">سجل معاملات ليندن</string>
@@ -702,6 +737,13 @@
     <string name="settings_connection_open_cache_manager">فتح مدير ذاكرة التخزين المؤقت المتقدم</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_connection_web_browser_in_app_all">داخل التطبيق (كل الروابط)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">داخل التطبيق (روابط SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">يفتح روابط الويب في علامة تبويب داخل التطبيق ليبقى العارض ثلاثي الأبعاد نشطًا.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">يفتح روابط Second Life والشبكة داخل التطبيق؛ وتُفتح الروابط الأخرى في المتصفح الخارجي.</string>
+    <string name="settings_connection_web_browser_summary_system">يفتح جميع روابط الويب في تطبيق المتصفح الخارجي الافتراضي.</string>
+    <string name="settings_connection_web_browser_system">متصفح خارجي</string>
+    <string name="settings_connection_web_browser_title">متصفح الويب</string>
     <string name="settings_controller_action_short_crouch_fly_down">انحناء / هبوط</string>
     <string name="settings_controller_action_short_focus_chat">المحادثة المحلية</string>
     <string name="settings_controller_action_short_interact_reticle">تفاعل</string>
@@ -904,6 +946,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">بيئة التشغيل: %1$s · نشط (%2$s مم IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">معطل على الأجهزة محدودة الموارد لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
     <string name="settings_graphics_openxr_stereo_summary_off">بيئة التشغيل: %1$s · متوقف</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_pbr_materials_title">مواد وتضاريس PBR</string>
@@ -911,6 +954,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (&#x2066;32–128&#x2069; بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_preserve_avatar_summary_off">يطبّق شريط الإعداد المسبق والشرائح جميع إعدادات العالم والأفاتار معاً.</string>
@@ -919,6 +963,13 @@
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
     <string name="settings_graphics_preset_low_mid">منخفض-متوسط</string>
     <string name="settings_graphics_preset_mid_high">متوسط-عالٍ</string>
+    <string name="settings_graphics_preset_scope_all">الكل</string>
+    <string name="settings_graphics_preset_scope_avatar_only">الأفاتار فقط</string>
+    <string name="settings_graphics_preset_scope_summary_all">يطبق شريط التمرير وشرائح الإعدادات المسبقة جميع إعدادات العالم وأولوية الحمل والأفاتار معًا.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة إعدادات الأفاتار فقط، مع إبقاء جودة العالم وأولوية الحمل دون تغيير.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة جودة العالم وأولوية الحمل فقط، مع الاحتفاظ بإعدادات الأفاتار المخصصة.</string>
+    <string name="settings_graphics_preset_scope_title">نطاق تطبيق الإعداد المسبق</string>
+    <string name="settings_graphics_preset_scope_world_only">العالم فقط</string>
     <string name="settings_graphics_preset_texture_cap_notice">تبقى الأنسجة محدودة عند %1$d بكسل على هذا الجهاز.</string>
     <string name="settings_graphics_preset_ultra">فائق</string>
     <string name="settings_graphics_progressive_avatar_summary">يبث أفاتارك والمقيمين القريبين والمرفقات المرتداة قبل مشاهد العالم</string>
@@ -951,6 +1002,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">الشمس / القمر + الكشافات</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">ظلال الكشافات معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">تتوقف ظلال المصابيح الكاشفة مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadow_scale_cap_badge">حد %1$d بكسل</string>
     <string name="settings_graphics_shadow_scale_label">مقياس دقة خريطة الظلال</string>
@@ -964,6 +1016,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">ظلال الشمس والقمر في OpenGL ES معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">تُقيد ظلال الشمس والقمر بسلسلة واحدة على الأجهزة المحدودة لحماية معدل الإطارات</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">تتوقف ظلال الشمس والقمر مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadows_title">الظلال</string>
     <string name="settings_graphics_sky_aurora">الشفق القطبي الليلي والشفقي</string>
@@ -985,6 +1038,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">تفصيل بيانات القياس عن بُعد</string>
     <string name="settings_graphics_vram_budget_label">ذاكرة أنسجة GPU (حد VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">يحدد ذاكرة الأنسجة المفكوكة باستخدام إخلاء LRU لضمان سلاسة الأداء على الهاتف</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">تختلف إعدادات العالم عن الإعداد المسبق %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">تختلف إعدادات العالم عن المستوى %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">يبقي Linkpoint مقفلاً في وضع الضيف دون تشغيل تثبيت شاشة Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">يبدأ تثبيت شاشة Android عند تفعيل وضع الضيف ويحرره عند إلغاء القفل الموثّق.</string>
     <string name="settings_guest_handoff_screen_pinning_title">تثبيت التطبيق على الشاشة أثناء وضع الضيف</string>
@@ -1012,6 +1067,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">سحب, مسابقة, اشتراك</string>
     <string name="settings_keyword_alerts_preview_body">مرحباً Kalea، تبدأ فعالية الموسيقى الحية في الساحة بعد خمس دقائق!</string>
     <string name="settings_keyword_alerts_preview_time">7:14 م</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">هل تريد مسح قوائم تنبيهات الكلمات المفتاحية واستعادة إعدادات التنبيه الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">إعادة تعيين تنبيهات الكلمات المفتاحية؟</string>
     <string name="settings_keyword_alerts_subtitle">تمييز الإشارات وتجاوز القنوات المكتومة</string>
     <string name="settings_keyword_alerts_title">تنبيهات الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_watch_channels_label">القنوات المراقبة</string>
@@ -1216,6 +1273,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa من كائناتك ومن السكان الموثوقين المدرجين أدناه.</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">هل تريد إعادة تعيين قواعد RLVa وسياسات الثقة والمالِكين الموثوقين إلى القيم الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="settings_rlva_reset_confirm_title">إعادة تعيين إعدادات RLVa؟</string>
     <string name="settings_rlva_trusted_owner_empty">لم تتم إضافة أي ملاك موثوقين بعد. ابحث عن مقيم أو الصق معرف UUID أعلاه للسماح بكائناتهم.</string>
     <string name="settings_rlva_trusted_owner_invalid">اختر مقيماً من القائمة أو أدخل معرف UUID صالحاً غير صفري.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">تمت إزالة %1$s من ملاك RLVa الموثوقين</string>
@@ -1236,12 +1295,11 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر الألوان ألوان النص الطوابع الزمنية colors text colors</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
-    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms متصفح ويب روابط خارجي</string>
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة الأفاتار التعقيد البدائل الإعداد المسبق الحراري avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
     <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>
@@ -1363,6 +1421,9 @@
     <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">تُترجم مظللات .mat المخصصة محلياً على الجهاز إلى ملفات OpenGL ES الثنائية (.filamat) وتُحفظ في ذاكرة التخزين المؤقت.</string>
+    <string name="shell_bug_report_delete_confirm_action">حذف</string>
+    <string name="shell_bug_report_delete_confirm_message">هل تريد حذف \"%1$s\" نهائيًا من هذا الجهاز؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="shell_bug_report_delete_confirm_title">حذف تقرير الخطأ المحفوظ؟</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
     <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
     <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
@@ -1523,6 +1584,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">تثبيت %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">مثبّت</string>
     <string name="shell_help_hypergrid_passport_remove_cd">إزالة %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">تمت إزالة %1$s من جواز Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">إعادة تعيين الجواز</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">إعادة تعيين</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">هل تريد إزالة جميع أختام جواز Hypergrid المسجلة لهذا الحساب؟</string>
@@ -1599,6 +1661,7 @@
     <string name="shell_login_handoff_banner_local">التسليم جاهز — سيطلب تسجيل الدخول من جهازك الآخر على شبكة Wi-Fi هذه تسجيل الخروج بسلاسة أولاً.</string>
     <string name="shell_login_handoff_banner_region">جارٍ متابعة التسليم إلى %1$s (علامة التبويب %2$s).</string>
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
+    <string name="shell_login_hide_options">إخفاء خيارات تسجيل الدخول</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
@@ -1618,6 +1681,7 @@
     <string name="shell_login_mfa_required_label">رمز المصادقة (مطلوب)</string>
     <string name="shell_login_mfa_wait_next_code">انتظر الرمز التالي المكوّن من 6 أرقام في تطبيق المصادقة وحاول مجددًا.</string>
     <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
+    <string name="shell_login_more_options">خيارات تسجيل دخول إضافية</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
     <string name="shell_login_offline_build_studio">استوديو البناء دون اتصال</string>
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>

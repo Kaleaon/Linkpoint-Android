@@ -23,6 +23,7 @@ enum class ScreenHeaderDividerStyle {
     DOUBLE_EDITORIAL,
     ART_DECO_RULE,
     STARGATE_TACTICAL_RULE,
+    PIP_BOY_TELEMETRY_RULE,
 }
 
 /**
@@ -55,6 +56,17 @@ enum class ScreenHeaderSubtitlePresentation {
 }
 
 /**
+ * Semantic bevel treatment for [ScreenHeaderStyle] driven by [LookResolver.isSharpBevel] and
+ * [LookResolver.effectiveSurfaceTreatment].
+ */
+@Immutable
+enum class ScreenHeaderBevelStyle {
+    NONE,
+    SHARP_RETRO,
+    ROUNDED_TACTILE,
+}
+
+/**
  * Resolved semantic styling tokens for a screen header bar, driven by [LayoutPack.look]
  * (`HeadStyle` + `CardStyle`) and WCAG AA contrast checks via [LookResolver.headerColorsFor]
  * and [ColorContrast].
@@ -77,8 +89,21 @@ data class ScreenHeaderStyle(
     val showTopRule: Boolean,
     val showSweepEndcaps: Boolean,
     val useRaisedBevel: Boolean,
+    val bevelStyle: ScreenHeaderBevelStyle = if (useRaisedBevel) {
+        ScreenHeaderBevelStyle.SHARP_RETRO
+    } else {
+        ScreenHeaderBevelStyle.NONE
+    },
     val subtitlePresentation: ScreenHeaderSubtitlePresentation = ScreenHeaderSubtitlePresentation.INLINE,
     val subtitleContainerColor: Color = opaqueReferenceBackground,
+    val useFrostedBackdrop: Boolean = false,
+    val frostedBackdropBlurRadiusDp: Float = 0f,
+    val showLeadingDotIndicator: Boolean = false,
+    val leadingDotColor: Color = accentBandColor,
+    val useRoundedBorderedBackButton: Boolean = false,
+    val backButtonCornerRadius: Dp = 8.dp,
+    val backButtonContainerColor: Color = Color.Transparent,
+    val backButtonBorderColor: Color = Color.Transparent,
 ) {
     fun formatTitle(raw: String): String = titleCasing.format(raw)
 }
@@ -97,6 +122,8 @@ fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle {
 
         layout.navChrome == NavChrome.STARGATE_COMMAND -> ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE
 
+        layout.navChrome == NavChrome.PIP_BOY -> ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE
+
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> ScreenHeaderDividerStyle.NONE
 
         look.head == HeadStyle.TITLEBAR -> ScreenHeaderDividerStyle.NONE
@@ -114,10 +141,16 @@ fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle {
 fun resolveHeadStyleTitleTypography(
     layout: LayoutPack,
     typography: Typography,
-    lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+    lcarsSweepTitleLetterSpacing: TextUnit = LookResolver.lcarsTokensFor(layout).sweepTitleLetterSpacing,
 ): TextStyle {
     val look = layout.look
     val chromeProfile = resolveChromeProfile(layout)
+    if (layout.navChrome == NavChrome.PSP_XMB) {
+        return typography.titleSmall.copy(
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = layout.headerLetterSpacing.sp,
+        )
+    }
     return when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
             letterSpacing = if (look.card == CardStyle.CAP) {
@@ -171,6 +204,33 @@ fun resolveHeadStyleTitleTypography(
 }
 
 /**
+ * Shared [HeadStyle] -> subtitle [TextStyle] mapping used by both [resolveScreenHeaderStyle]
+ * and `ThemedToolPanelChromeStyle`.
+ */
+fun resolveHeadStyleSubtitleTypography(
+    layout: LayoutPack,
+    typography: Typography,
+    useEditorialMastheadStyle: Boolean = false,
+    lcarsSubtitleLetterSpacing: TextUnit = TextUnit.Unspecified,
+): TextStyle {
+    val look = layout.look
+    return when {
+        look.head == HeadStyle.EDITORIAL -> if (useEditorialMastheadStyle) {
+            LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+        } else {
+            typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
+        }
+
+        look.head == HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
+
+        look.card == CardStyle.CAP && lcarsSubtitleLetterSpacing != TextUnit.Unspecified ->
+            typography.labelSmall.copy(letterSpacing = lcarsSubtitleLetterSpacing)
+
+        else -> typography.labelSmall
+    }
+}
+
+/**
  * Shared [HeadStyle] -> title casing transform used by both [resolveScreenHeaderStyle]
  * and `ThemedToolPanelChromeStyle`.
  */
@@ -196,6 +256,7 @@ fun resolveScreenHeaderStyle(
     accentColor: Color = colorScheme.primary,
     extra: LinkpointColors? = null,
     highContrast: Boolean = false,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
 ): ScreenHeaderStyle {
     val look = layout.look
     val textFloor = ColorContrast.textFloor(highContrast)
@@ -213,15 +274,32 @@ fun resolveScreenHeaderStyle(
         highContrast = highContrast,
     )
 
+    val isPspXmb = layout.navChrome == NavChrome.PSP_XMB
+    val useFrostedBackdrop = isPspXmb && !highContrast
+    val pspFrostedEnvelope = if (useFrostedBackdrop) {
+        pspXmbFrostedHeaderCompositeEnvelope(
+            colorScheme = colorScheme,
+            extra = extra,
+            minTextContrast = textFloor,
+        )
+    } else {
+        emptyList()
+    }
+
     val rawContainerColor = when (look.head) {
         HeadStyle.EDITORIAL -> colorScheme.surface
         else -> resolvedBg
     }
     val rawOpaqueRefBg = rawContainerColor.copy(alpha = 1f)
-    val initialFg = if (look.head == HeadStyle.EDITORIAL) {
-        ColorContrast.ensureMinContrast(colorScheme.onSurface, rawOpaqueRefBg, textFloor)
-    } else {
-        ColorContrast.ensureMinContrast(resolvedFg, rawOpaqueRefBg, textFloor)
+    val initialFg = when {
+        look.head == HeadStyle.EDITORIAL ->
+            ColorContrast.ensureMinContrast(colorScheme.onSurface, rawOpaqueRefBg, textFloor)
+
+        pspFrostedEnvelope.isNotEmpty() ->
+            ColorContrast.ensureMinContrastAgainstAll(resolvedFg, pspFrostedEnvelope, textFloor)
+
+        else ->
+            ColorContrast.ensureMinContrast(resolvedFg, rawOpaqueRefBg, textFloor)
     }
     val canMeetFloorOnRawBg = ColorContrast.contrastRatio(initialFg, rawOpaqueRefBg) >= textFloor - 0.05
     val containerColor = if (highContrast && !canMeetFloorOnRawBg) {
@@ -258,9 +336,17 @@ fun resolveScreenHeaderStyle(
 
         else -> colorScheme.onSurfaceVariant
     }
-    val subtitleColor = ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueSubtitleRefBg, textFloor)
+    val subtitleColor = if (pspFrostedEnvelope.isNotEmpty() && subtitlePresentation == ScreenHeaderSubtitlePresentation.INLINE) {
+        ColorContrast.ensureMinContrastAgainstAll(rawSubtitleColor, pspFrostedEnvelope, textFloor)
+    } else {
+        ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueSubtitleRefBg, textFloor)
+    }
 
-    val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) 1.6.sp else layout.headerLetterSpacing.sp
+    val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+        lcars.sweepTitleLetterSpacing
+    } else {
+        layout.headerLetterSpacing.sp
+    }
     val baseTitleStyle = resolveHeadStyleTitleTypography(
         layout = layout,
         typography = typography,
@@ -271,22 +357,24 @@ fun resolveScreenHeaderStyle(
     } else {
         baseTitleStyle
     }
-    val compactTitleStyle = when (look.head) {
-        HeadStyle.PIVOT -> typography.titleMedium.copy(
+    val compactTitleStyle = when {
+        isPspXmb -> titleStyle
+
+        look.head == HeadStyle.PIVOT -> typography.titleMedium.copy(
             fontWeight = FontWeight.Light,
             letterSpacing = layout.headerLetterSpacing.sp,
         )
 
-        HeadStyle.EDITORIAL -> typography.titleMedium.copy(
+        look.head == HeadStyle.EDITORIAL -> typography.titleMedium.copy(
             fontFamily = layout.bodyFontFamily,
             fontWeight = FontWeight.SemiBold,
         )
 
-        HeadStyle.RULE -> titleStyle.copy(
+        look.head == HeadStyle.RULE -> titleStyle.copy(
             letterSpacing = 0.08.em,
         )
 
-        HeadStyle.STACK -> if (titleStyle.fontSize.isSp &&
+        look.head == HeadStyle.STACK -> if (titleStyle.fontSize.isSp &&
             typography.titleMedium.fontSize.isSp &&
             titleStyle.fontSize <= typography.titleMedium.fontSize
         ) {
@@ -301,11 +389,10 @@ fun resolveScreenHeaderStyle(
         else -> titleStyle
     }
 
-    val subtitleStyle = when (look.head) {
-        HeadStyle.EDITORIAL -> typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
-        HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
-        else -> typography.labelSmall
-    }
+    val subtitleStyle = resolveHeadStyleSubtitleTypography(
+        layout = layout,
+        typography = typography,
+    )
 
     // Art Deco RULE headers draw ArtDecoRuleHeaderDivider at the top (when showTopRule is true)
     // and a single contrast-verified outlineVariant hairline at the bottom, while tool panels keep
@@ -319,13 +406,18 @@ fun resolveScreenHeaderStyle(
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> colorScheme.onSurface
         ScreenHeaderDividerStyle.ART_DECO_RULE -> accentColor
         ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> accentColor
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> accentColor
         ScreenHeaderDividerStyle.SINGLE -> colorScheme.outlineVariant
         ScreenHeaderDividerStyle.NONE -> Color.Transparent
     }
-    val dividerColor = if (dividerStyle == ScreenHeaderDividerStyle.NONE) {
-        Color.Transparent
-    } else {
-        ColorContrast.ensureMinContrast(rawDividerColor, opaqueRefBg, chromeFloor)
+    val dividerColor = when {
+        dividerStyle == ScreenHeaderDividerStyle.NONE -> Color.Transparent
+
+        pspFrostedEnvelope.isNotEmpty() ->
+            ColorContrast.ensureMinContrastAgainstAll(rawDividerColor, pspFrostedEnvelope, chromeFloor)
+
+        else ->
+            ColorContrast.ensureMinContrast(rawDividerColor, opaqueRefBg, chromeFloor)
     }
     val dividerThickness = if (highContrast) {
         layout.borderWidth.coerceAtLeast(2.dp)
@@ -334,6 +426,46 @@ fun resolveScreenHeaderStyle(
     }
 
     val accentBandColor = ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, chromeFloor)
+    val leadingDotColor = when {
+        !isPspXmb -> accentBandColor
+
+        pspFrostedEnvelope.isNotEmpty() ->
+            ColorContrast.ensureMinContrastAgainstAll(accentColor, pspFrostedEnvelope, chromeFloor)
+
+        else ->
+            ColorContrast.ensureMinContrast(accentColor, opaqueRefBg, chromeFloor)
+    }
+    val pspIsLight = extra?.isLight ?: ColorContrast.isLightSurface(opaqueRefBg)
+    val backButtonContainerColor = when {
+        !isPspXmb -> Color.Transparent
+        highContrast -> colorScheme.surfaceContainer
+        pspIsLight -> colorScheme.onSurface.copy(alpha = 0.06f)
+        else -> colorScheme.onSurface.copy(alpha = 0.08f)
+    }
+    val backButtonBorderColor = when {
+        !isPspXmb -> Color.Transparent
+
+        pspFrostedEnvelope.isNotEmpty() ->
+            ColorContrast.ensureMinContrastAgainstAll(colorScheme.outlineVariant, pspFrostedEnvelope, chromeFloor)
+
+        else ->
+            ColorContrast.ensureMinContrast(
+                if (highContrast) colorScheme.outline else colorScheme.outlineVariant,
+                opaqueRefBg,
+                chromeFloor,
+            )
+    }
+
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelStyle = when {
+        isSharpBevel -> ScreenHeaderBevelStyle.SHARP_RETRO
+
+        !highContrast &&
+            LookResolver.effectiveSurfaceTreatment(layout, highContrast) == SurfaceTreatment.BEVEL ->
+            ScreenHeaderBevelStyle.ROUNDED_TACTILE
+
+        else -> ScreenHeaderBevelStyle.NONE
+    }
 
     return ScreenHeaderStyle(
         headStyle = look.head,
@@ -351,8 +483,17 @@ fun resolveScreenHeaderStyle(
         dividerThickness = dividerThickness,
         showTopRule = look.head == HeadStyle.RULE,
         showSweepEndcaps = look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER,
-        useRaisedBevel = LookResolver.isSharpBevel(layout),
+        useRaisedBevel = isSharpBevel,
+        bevelStyle = bevelStyle,
         subtitlePresentation = subtitlePresentation,
         subtitleContainerColor = subtitleContainerColor,
+        useFrostedBackdrop = useFrostedBackdrop,
+        frostedBackdropBlurRadiusDp = if (useFrostedBackdrop) 12f else 0f,
+        showLeadingDotIndicator = isPspXmb,
+        leadingDotColor = leadingDotColor,
+        useRoundedBorderedBackButton = isPspXmb,
+        backButtonCornerRadius = if (isPspXmb) layout.cornerSmall else 8.dp,
+        backButtonContainerColor = backButtonContainerColor,
+        backButtonBorderColor = backButtonBorderColor,
     )
 }

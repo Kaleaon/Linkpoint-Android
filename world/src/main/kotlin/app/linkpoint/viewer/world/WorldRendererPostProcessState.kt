@@ -47,6 +47,7 @@ internal class WorldRendererPostProcessState(
     var appliedQualityPostRequiresPost: Boolean = false
     var appliedDynamicResolutionEnabled: Boolean = false
     var appliedDynamicResolutionFsrActive: Boolean = false
+    var appliedDynamicResolutionMinScale: Float = 1.0f
     var appliedViewFogPlan: FilamentViewFogPlan? = null
 }
 
@@ -166,6 +167,11 @@ internal var WorldRenderer.appliedDynamicResolutionFsrActive: Boolean
     get() = postProcessState.appliedDynamicResolutionFsrActive
     set(value) {
         postProcessState.appliedDynamicResolutionFsrActive = value
+    }
+internal var WorldRenderer.appliedDynamicResolutionMinScale: Float
+    get() = postProcessState.appliedDynamicResolutionMinScale
+    set(value) {
+        postProcessState.appliedDynamicResolutionMinScale = value
     }
 internal var WorldRenderer.appliedViewFogPlan: FilamentViewFogPlan?
     get() = postProcessState.appliedViewFogPlan

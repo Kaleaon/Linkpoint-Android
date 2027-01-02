@@ -311,6 +311,9 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
 
             val agniScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Agni User", updatedGrids)
             val betaScope = host.prefs.canonicalAccountScope(customGrid.key, "Beta User", updatedGrids)
+            val _ = host.explorationPassportStore.recordVisit(agniScope, 1000, 1000, "Ahern", visitedAtEpochMs = 1_000L)
+            val _ = host.explorationPassportStore.recordVisit(betaScope, 1010, 1020, "Beta Plaza", visitedAtEpochMs = 2_000L)
+            assertTrue(host.explorationPassportStore.indexFile(betaScope).isFile)
             runBlocking {
                 seedAccountDocuments(testManager, agniScope, "agni")
                 seedAccountDocuments(testManager, betaScope, "beta")
@@ -359,6 +362,11 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
                 assertTrue("Deleted custom grid AppSearch docs must be purged", testManager.search("", accountScope = betaScope).isEmpty())
                 assertEquals("Agni AppSearch docs must remain intact", 3, testManager.search("", accountScope = agniScope).size)
             }
+            assertFalse(
+                "Deleted custom grid ExplorationPassportStore directory must be purged",
+                host.explorationPassportStore.accountDirectory(betaScope).exists(),
+            )
+            assertEquals(1, host.explorationPassportStore.loadVisitedRegions(agniScope).size)
         } finally {
             host.appSearchIndexManager = originalAppSearch
             host.webViewStorage.backend = originalWebView
@@ -575,6 +583,12 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             assertTrue(host.notecardDraftStore.save(sharedScope, draftKey, sharedDraft))
             assertTrue(host.notecardDraftStore.save(aliasOnlyScope, draftKey, aliasDraft))
 
+            // 7. Seed explorationPassportStore visited regions for both scopes.
+            val _ = host.explorationPassportStore.recordVisit(sharedScope, 1000, 1000, "Shared Ahern", visitedAtEpochMs = 1_000L)
+            val _ = host.explorationPassportStore.recordVisit(aliasOnlyScope, 1005, 1005, "Alias Plaza", visitedAtEpochMs = 2_000L)
+            assertEquals(1, host.explorationPassportStore.loadVisitedRegions(sharedScope).size)
+            assertEquals(1, host.explorationPassportStore.loadVisitedRegions(aliasOnlyScope).size)
+
             // Capture baseline cacheOverview before deleting the aliased custom grid.
             val beforeOverview = host.caches.overview()
             host.cacheOverview.value = beforeOverview
@@ -593,8 +607,13 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             assertFalse("Legacy alias chat log directory must be deleted", aliasLegacyChatDir.exists())
             assertTrue(host.lindenLedgerStore.loadAll(aliasOnlyScope).isEmpty())
             assertFalse(host.notecardDraftStore.exists(aliasOnlyScope, draftKey))
+            assertTrue(host.explorationPassportStore.loadVisitedRegions(aliasOnlyScope).isEmpty())
+            assertFalse(
+                "Exclusive alias ExplorationPassportStore directory must be deleted",
+                host.explorationPassportStore.accountDirectory(aliasOnlyScope).exists(),
+            )
 
-            // Surviving shared scope on AGNI must remain completely intact across all six disk stores.
+            // Surviving shared scope on AGNI must remain completely intact across all seven disk stores.
             assertTrue(host.outfitLookbookStore.hasThumbnail(sharedScope, sharedOutfitId))
             assertEquals(listOf(sharedSnapshot), host.snapshotJournalStore.loadEntries(sharedScope))
             assertEquals(1, testOutbox.loadItems(sharedScope).size)
@@ -602,6 +621,7 @@ class ViewerHostAppSearchGridPurgeRobolectricTest {
             assertTrue("Surviving shared legacy chat log dir must remain", sharedLegacyChatDir.exists())
             assertEquals(listOf(sharedLedgerRecord), host.lindenLedgerStore.loadAll(sharedScope))
             assertEquals(sharedDraft, host.notecardDraftStore.load(sharedScope, draftKey))
+            assertEquals(1, host.explorationPassportStore.loadVisitedRegions(sharedScope).size)
 
             // cacheOverview must be refreshed and reflect reduced per-grid byte count on AGNI.
             val afterOverview = host.cacheOverview.value

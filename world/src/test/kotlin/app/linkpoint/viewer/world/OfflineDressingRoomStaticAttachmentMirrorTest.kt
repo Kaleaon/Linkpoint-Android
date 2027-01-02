@@ -404,4 +404,45 @@ class OfflineDressingRoomStaticAttachmentMirrorTest {
         assertEquals(riggedAnimeshObj.rotation, riggedAnimeshFallback.rotation)
         assertEquals(Vec3(1f, 1f, 1f), riggedAnimeshFallback.scale)
     }
+
+    @Test
+    fun uploadOfflineStaticAttachmentFacesConsolidatesMultiFaceAttachmentsAndRefCountsRelease() {
+        val face0 = sampleMeshFace(faceIndex = 0)
+        val face1 = sampleMeshFace(faceIndex = 1)
+        val emptyFace = MeshFace(
+            faceIndex = 2,
+            positions = FloatArray(0),
+            normals = FloatArray(0),
+            uvs = FloatArray(0),
+            indices = IntArray(0),
+        )
+        var consolidatedCalls = 0
+        var uploadedCount = 0
+        val result = uploadOfflineStaticAttachmentFaces(
+            faces = listOf(face0, emptyFace, face1),
+            uploadConsolidated = { validFaces ->
+                consolidatedCalls++
+                uploadedCount = validFaces.size
+                val plan = Geometry.computeConsolidatedLayout(
+                    vertexCounts = IntArray(validFaces.size) { validFaces[it].vertexCount },
+                    indexCounts = IntArray(validFaces.size) { validFaces[it].indices.size },
+                )
+                List(validFaces.size) { idx ->
+                    validFaces[idx].faceIndex to plan.faceIndexOffsets[idx]
+                }
+            },
+        )
+        assertEquals(1, consolidatedCalls)
+        assertEquals(2, uploadedCount)
+        assertEquals(listOf(0 to 0, 1 to 3), result)
+
+        var destroyCalls = 0
+        val sharedHandle = SharedGpuBufferHandle(initialRefCount = 2) { destroyCalls++ }
+        // Simulates skipping one hidden face and later clearing the visible face on scene teardown.
+        assertFalse(sharedHandle.release())
+        assertEquals(0, destroyCalls)
+        assertTrue(sharedHandle.release())
+        assertEquals(1, destroyCalls)
+        assertTrue(sharedHandle.isDestroyed)
+    }
 }

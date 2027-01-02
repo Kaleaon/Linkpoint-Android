@@ -34,8 +34,8 @@ object NativeTextureCompressor : TextureBlockCompressor {
         val expectedRgbaBytes = pixelCount * 4L
         if (rgbaTopDown.size.toLong() < expectedRgbaBytes) return null
         if (usage == TextureUsage.TANGENT_NORMAL) {
-            if (format.isCompressed) return null
-        } else if (!format.isCompressed) {
+            if (format.isCompressed && format != TexturePixelFormat.EAC_RG11) return null
+        } else if (!format.isCompressed || format == TexturePixelFormat.EAC_RG11) {
             return null
         }
         val levels = runCatching {

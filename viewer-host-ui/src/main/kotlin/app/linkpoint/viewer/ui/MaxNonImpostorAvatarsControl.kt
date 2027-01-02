@@ -3,23 +3,28 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -190,6 +195,7 @@ fun MaxNonImpostorAvatarsSliderCard(
     effectiveMaxNonImpostorAvatars: Int? = null,
     governorBadgeLabel: String? = null,
     badgeTestTag: String? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val autoLabel = stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_auto)
@@ -222,13 +228,16 @@ fun MaxNonImpostorAvatarsSliderCard(
         stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_summary)
     }
 
-    ThemedCard(
+    AvatarBudgetControlHost(
+        embeddedInAccordion = embeddedInAccordion,
         containerColor = cs.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedLabeledSlider(
@@ -310,6 +319,8 @@ fun AvatarQualityBudgetControls(
     } else {
         null
     },
+    avatarPbrControlState: AvatarPbrControlState? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -353,8 +364,42 @@ fun AvatarQualityBudgetControls(
     val lodActiveBadgeLabel = if (lodScaledOrClamped) governorBadgeLabel else null
 
     // 2. Avatar PBR Materials active cap & badge
-    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan && avatarQuality?.secondaryMapsClampedBySafetyCeiling == true
-    val pbrActiveBadgeLabel = if (pbrSecondaryMapsClamped) governorBadgeLabel else null
+    val resolvedAvatarPbrState = avatarPbrControlState ?: run {
+        val pbrEnabled = !pbrAutoDisabledForVulkan
+        val clamped = pbrEnabled && avatarQuality?.secondaryMapsClampedBySafetyCeiling == true
+        val summaryKey = when {
+            pbrAutoDisabledForVulkan -> AvatarPbrSummaryKey.VULKAN_BELOW_1_2
+
+            clamped ||
+                (
+                    safetyCeilingActive &&
+                        (
+                            avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD ||
+                                avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL
+                            )
+                    ) -> AvatarPbrSummaryKey.SAFETY_CEILING
+
+            else -> AvatarPbrSummaryKey.AVAILABLE
+        }
+        AvatarPbrControlState(
+            requestedMode = avatarPbrMaterialsMode,
+            pbrControlEnabled = pbrEnabled,
+            isSecondaryMapsClamped = clamped,
+            badgeKey = if (!pbrEnabled) pbrMaterialsBadgeKey else null,
+            summaryKey = summaryKey,
+        )
+    }
+    val pbrSecondaryMapsClamped = resolvedAvatarPbrState.isSecondaryMapsClamped
+    val pbrPolicyBadgeLabel = if (!resolvedAvatarPbrState.pbrControlEnabled) {
+        resolvedAvatarPbrState.badgeKey?.localizedLabel()
+    } else {
+        null
+    }
+    val pbrActiveBadgeLabel = if (pbrSecondaryMapsClamped) {
+        resolvedAvatarPbrState.badgeKey?.localizedLabel() ?: governorBadgeLabel
+    } else {
+        null
+    }
     val pbrEffectiveReadout = if (pbrSecondaryMapsClamped) {
         val currentShortLabel = if (ViewerResourceBridge.isInstalled) {
             stringResource(avatarPbrMaterialsMode.shortLabelRes)
@@ -447,13 +492,16 @@ fun AvatarQualityBudgetControls(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
     ) {
-        ThemedCard(
+        AvatarBudgetControlHost(
+            embeddedInAccordion = embeddedInAccordion,
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(
@@ -512,14 +560,16 @@ fun AvatarQualityBudgetControls(
             }
         }
 
-        val pbrBadgeLabel = pbrMaterialsBadgeKey?.localizedLabel()
-        ThemedCard(
+        AvatarBudgetControlHost(
+            embeddedInAccordion = embeddedInAccordion,
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val frostedCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
             ) {
                 Row(
@@ -534,9 +584,9 @@ fun AvatarQualityBudgetControls(
                         modifier = Modifier.weight(1f),
                     )
                     when {
-                        pbrBadgeLabel != null -> {
+                        pbrPolicyBadgeLabel != null -> {
                             BackendCapabilityBadge(
-                                label = pbrBadgeLabel,
+                                label = pbrPolicyBadgeLabel,
                                 modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_vulkan_badge"),
                             )
                         }
@@ -559,19 +609,7 @@ fun AvatarQualityBudgetControls(
                     )
                 }
                 Text(
-                    text = when {
-                        pbrAutoDisabledForVulkan -> viewerStringResource(
-                            "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
-                            "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
-                        )
-
-                        pbrSecondaryMapsClamped ||
-                            (safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL)) ->
-                            stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling)
-
-                        else ->
-                            stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary)
-                    },
+                    text = avatarPbrSummaryText(resolvedAvatarPbrState.summaryKey),
                     style = MaterialTheme.typography.bodySmall,
                     color = frostedCs.onSurfaceVariant,
                 )
@@ -593,7 +631,7 @@ fun AvatarQualityBudgetControls(
                                 mode.shortLabel
                             },
                             selected = avatarPbrMaterialsMode == mode,
-                            enabled = !pbrAutoDisabledForVulkan || mode == AvatarPbrMaterialsMode.OFF,
+                            enabled = resolvedAvatarPbrState.isModeEnabled(mode),
                             role = Role.RadioButton,
                             onClick = { onAvatarPbrMaterialsModeChange(mode) },
                             modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_${mode.name.lowercase()}"),
@@ -603,13 +641,16 @@ fun AvatarQualityBudgetControls(
             }
         }
 
-        ThemedCard(
+        AvatarBudgetControlHost(
+            embeddedInAccordion = embeddedInAccordion,
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val innerCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(
@@ -668,13 +709,16 @@ fun AvatarQualityBudgetControls(
             }
         }
 
-        ThemedCard(
+        AvatarBudgetControlHost(
+            embeddedInAccordion = embeddedInAccordion,
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val surfaceCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
             ) {
                 ThemedLabeledSlider(
@@ -733,6 +777,30 @@ fun AvatarQualityBudgetControls(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AvatarBudgetControlHost(
+    embeddedInAccordion: Boolean,
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = containerColor,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        ThemedCard(
+            containerColor = containerColor,
+            modifier = modifier,
+        ) {
+            content(PaddingValues())
         }
     }
 }

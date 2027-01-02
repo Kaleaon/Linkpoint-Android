@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.notifications
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -16,13 +15,15 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.RlvaPrivacyRedactor
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.ImThreadSnooze
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notifyPrivateIm
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
 
@@ -38,9 +39,21 @@ object ImSnoozeReminderScheduler {
     private const val ALARM_REQUEST_CODE_BASE = 820_000
     private const val CONTENT_REQUEST_CODE_BASE = 840_000
 
-    fun defaultStore(context: Context): ImInboxTriageStore {
+    /** Optional test hook to intercept foreground chime playback in Robolectric tests. */
+    @Volatile
+    internal var foregroundChimeInvokerForTest: ((ViewerHost?) -> Unit)? = null
+
+    fun defaultStore(
+        context: Context,
+        maxBookmarksPerAccount: Int = ImInboxTriageStore.DEFAULT_MAX_BOOKMARKS_PER_ACCOUNT,
+        maxTotalBytes: Long = ImInboxTriageStore.DEFAULT_MAX_TOTAL_BYTES,
+    ): ImInboxTriageStore {
         val appContext = context.applicationContext ?: context
-        return ImInboxTriageStore(File(appContext.filesDir, STORE_DIR_NAME))
+        return ImInboxTriageStore(
+            rootDir = File(appContext.filesDir, STORE_DIR_NAME),
+            maxBookmarksPerAccount = maxBookmarksPerAccount,
+            maxTotalBytes = maxTotalBytes,
+        )
     }
 
     fun alarmIntentUri(accountScope: String, peerId: UUID): Uri = "linkpoint://im-snooze/${Uri.encode(accountScope)}/$peerId".toUri()
@@ -138,6 +151,21 @@ object ImSnoozeReminderScheduler {
         return exactUsed
     }
 
+    private fun cancelSingle(
+        appContext: Context,
+        alarmManager: AlarmManager?,
+        notificationManager: NotificationManager?,
+        accountScope: String,
+        peerId: UUID,
+    ) {
+        val existingPi = buildCancelPendingIntent(appContext, accountScope, peerId)
+        if (existingPi != null) {
+            alarmManager?.cancel(existingPi)
+            existingPi.cancel()
+        }
+        notificationManager?.cancel(notificationIdFor(accountScope, peerId))
+    }
+
     /** Cancels any pending [AlarmManager] alert and active snooze notification for [peerId]. */
     fun cancel(
         context: Context,
@@ -147,14 +175,68 @@ object ImSnoozeReminderScheduler {
     ) {
         val appContext = context.applicationContext ?: context
         val alarmManager = appContext.getSystemService(AlarmManager::class.java)
-        val existingPi = buildCancelPendingIntent(appContext, accountScope, peerId)
-        if (existingPi != null) {
-            alarmManager?.cancel(existingPi)
-            existingPi.cancel()
-        }
         val nm = appContext.getSystemService(NotificationManager::class.java)
-        nm?.cancel(notificationIdFor(accountScope, peerId))
+        cancelSingle(appContext, alarmManager, nm, accountScope, peerId)
         val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts and active snooze notifications for [accountScope].
+     *
+     * Call before deleting persisted triage files on disk so pending peer IDs can be read from
+     * [store]. Returns the number of snoozes cancelled.
+     */
+    fun cancelForAccount(
+        context: Context,
+        accountScope: String,
+        nowMs: Long = System.currentTimeMillis(),
+        store: ImInboxTriageStore = defaultStore(context),
+    ): Int {
+        if (accountScope.isBlank()) return 0
+        val appContext = context.applicationContext ?: context
+        val sanitizedScope = ImInboxTriageStore.sanitizeScope(accountScope)
+        val snoozedPeers = store.load(sanitizedScope).snoozedThreads.keys
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+        val nm = appContext.getSystemService(NotificationManager::class.java)
+        for (peerId in snoozedPeers) {
+            cancelSingle(appContext, alarmManager, nm, sanitizedScope, peerId)
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        return snoozedPeers.size
+    }
+
+    /**
+     * Cancels all pending [AlarmManager] alerts and active snooze notifications belonging to
+     * [gridScope] (and any [additionalScopes]).
+     *
+     * Call before deleting persisted triage files on disk so pending peer IDs can be read from
+     * [store]. Returns the number of snoozes cancelled.
+     */
+    fun cancelForGrid(
+        context: Context,
+        gridScope: String,
+        additionalScopes: Set<String> = emptySet(),
+        nowMs: Long = System.currentTimeMillis(),
+        store: ImInboxTriageStore = defaultStore(context),
+    ): Int {
+        val targets = buildSet {
+            if (gridScope.isNotBlank()) add(gridScope)
+            for (extra in additionalScopes) {
+                if (extra.isNotBlank()) add(extra)
+            }
+        }
+        if (targets.isEmpty()) return 0
+        val appContext = context.applicationContext ?: context
+        val matching = store.loadAllPendingSnoozes().filter { snooze ->
+            targets.any { target -> ImInboxTriageStore.matchesGrid(snooze.accountScope, target) }
+        }
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+        val nm = appContext.getSystemService(NotificationManager::class.java)
+        for (snooze in matching) {
+            cancelSingle(appContext, alarmManager, nm, snooze.accountScope, snooze.peerId)
+        }
+        val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        return matching.size
     }
 
     /** Returns `true` when any account has a future IM snooze alarm pending. */
@@ -195,28 +277,117 @@ object ImSnoozeReminderScheduler {
     }
 
     /**
+     * Evaluates the unified reminder delivery policy via [ReminderNotificationPolicyCoordinator]
+     * for a firing snoozed IM thread, respecting RLVA IM gating, Private IM toggles, Busy/DND,
+     * muted senders, foreground [app.linkpoint.viewer.audio.LocalUiSounds] routing, and
+     * per-account/cold-start notification channels.
+     */
+    fun deliverSnoozeNotification(
+        context: Context,
+        snooze: ImThreadSnooze,
+        isEnabled: Boolean,
+        isBusy: Boolean,
+        isMuted: Boolean,
+        isInForeground: Boolean,
+        playForegroundChime: () -> Unit = {},
+    ): ReminderDeliveryResult {
+        val appContext = context.applicationContext ?: context
+        val host = ViewerHostBridge.hostOrNull(appContext)
+        val rlvaHost = resolveRlvaHost(host, snooze.accountScope)
+        if (rlvaHost != null) {
+            val peerName = snooze.peerName.takeIf { it.isNotBlank() }
+            if (!RlvaImGate.canReceiveIm(rlvaHost.session.rlva, snooze.peerId, peerName)) {
+                return ReminderDeliveryResult.SUPPRESSED_DISABLED
+            }
+        }
+        return ReminderNotificationPolicyCoordinator.deliver(
+            isEnabled = isEnabled,
+            isBusy = isBusy,
+            isMuted = isMuted,
+            isInForeground = isInForeground,
+            playForegroundChime = playForegroundChime,
+            postNotification = { silent ->
+                postSnoozeNotification(
+                    appContext = appContext,
+                    host = host,
+                    snooze = snooze,
+                    silent = silent,
+                )
+            },
+        )
+    }
+
+    /**
      * Posts a local follow-up notification for a due snoozed IM thread with a deep link to
-     * [NotificationDestination.PRIVATE_IM]. Respects `POST_NOTIFICATIONS`, RLVA IM/name-redaction
-     * settings, and Privacy Shield.
+     * [NotificationDestination.PRIVATE_IM]. Respects `POST_NOTIFICATIONS`, `Prefs.notifyPrivateIm`,
+     * Busy/DND, muted senders, foreground chime + silent shade delivery, account-scoped RLVA
+     * IM/name-redaction settings, Privacy Shield (including cold-start fallback), and per-account
+     * channels & cold-start tones.
      */
     fun deliverSnoozeNotification(
         context: Context,
         snooze: ImThreadSnooze,
     ): Boolean {
         val appContext = context.applicationContext ?: context
+        val host = ViewerHostBridge.hostOrNull(appContext)
+        val notifyPrivateImEnabled = runCatching { Prefs(appContext).notifyPrivateIm }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrDefault(true)
+        val isEnabled = notifyPrivateImEnabled && host?.notifyPrivateIm?.value != false
+        val cleanScope = snooze.accountScope.trim().takeIf { it.isNotEmpty() }
+        val isBusy = host?.session?.doNotDisturb?.value == true ||
+            (cleanScope != null && host?.companionAlertFilterPolicy?.isDoNotDisturb(cleanScope) == true)
+        val isMuted = host != null && (
+            snooze.peerId in host.session.mutedIds.value ||
+                (cleanScope != null && snooze.peerId in host.companionAlertFilterPolicy.mutedIds(cleanScope))
+            )
+        val isInForeground = host?.appInForeground?.value == true
+        val result = deliverSnoozeNotification(
+            context = appContext,
+            snooze = snooze,
+            isEnabled = isEnabled,
+            isBusy = isBusy,
+            isMuted = isMuted,
+            isInForeground = isInForeground,
+            playForegroundChime = {
+                val invoker = foregroundChimeInvokerForTest
+                if (invoker != null) {
+                    invoker(host)
+                } else {
+                    host?.playImSnoozeForegroundChime(
+                        senderId = snooze.peerId,
+                        accountScope = cleanScope,
+                    )
+                }
+            },
+        )
+        return result.isDelivered
+    }
+
+    private fun postSnoozeNotification(
+        appContext: Context,
+        host: ViewerHost?,
+        snooze: ImThreadSnooze,
+        silent: Boolean,
+    ): Boolean {
         if (!EventReminderScheduler.hasNotificationPermission(appContext)) return false
         val nm = appContext.getSystemService(NotificationManager::class.java) ?: return false
 
-        val host = ViewerHostBridge.hostOrNull(appContext)
-        if (host != null && host.rlvaEnabled.value) {
-            val peerName = snooze.peerName.takeIf { it.isNotBlank() }
-            if (!RlvaImGate.canReceiveIm(host.session.rlva, snooze.peerId, peerName)) {
-                return false
-            }
+        val snoozeScope = snooze.accountScope.trim().takeIf { it.isNotEmpty() }
+        val rlvaHost = resolveRlvaHost(host, snooze.accountScope)
+        val privacyShieldActive = if (host != null) {
+            host.privacyShieldState.value.isActive
+        } else {
+            runCatching {
+                appContext
+                    .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+            }.getOrDefault(false)
         }
-        val privacyShieldActive = host?.privacyShieldState?.value?.isActive == true
-        val rlvaHideNames = if (host != null && host.rlvaEnabled.value) {
-            val policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = host.session.rlva)
+        val rlvaHideNames = if (rlvaHost != null) {
+            val policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = rlvaHost.session.rlva)
             policy.hideNames && !policy.canShowNameFor(snooze.peerId)
         } else {
             false
@@ -224,31 +395,44 @@ object ImSnoozeReminderScheduler {
         val redactNames = privacyShieldActive || rlvaHideNames
 
         val localized = LocalizedContextProvider.wrap(appContext)
-        val residentFallback = localized.getString(
-            ViewerResourceBridge.stringResByName("notif_fallback_resident", "Resident"),
+        val residentFallback = ViewerResourceBridge.getStringByName(
+            localized,
+            "notif_fallback_resident",
+            "Resident",
         )
         val visiblePeerName = if (redactNames) {
             residentFallback
         } else {
             snooze.peerName.ifBlank { residentFallback }
         }
-        val title = localized.getString(
-            ViewerResourceBridge.stringResByName("chat_im_snooze_notification_title", "IM follow-up: %1\$s"),
+        val title = ViewerResourceBridge.getStringByName(
+            localized,
+            "chat_im_snooze_notification_title",
+            "IM follow-up: %1\$s",
             visiblePeerName,
         )
         val body = if (redactNames) {
-            localized.getString(
-                ViewerResourceBridge.stringResByName("chat_im_snooze_notification_redacted_body", "Snoozed conversation reminder"),
+            ViewerResourceBridge.getStringByName(
+                localized,
+                "chat_im_snooze_notification_redacted_body",
+                "Snoozed conversation reminder",
             )
         } else {
             snooze.preview.ifBlank {
-                localized.getString(
-                    ViewerResourceBridge.stringResByName("chat_im_snooze_notification_default_body", "Tap to open conversation"),
+                ViewerResourceBridge.getStringByName(
+                    localized,
+                    "chat_im_snooze_notification_default_body",
+                    "Tap to open conversation",
                 )
             }
         }
 
-        val channelId = ensurePrivateImChannel(appContext, nm, localized)
+        val channelId = ReminderNotificationPolicyCoordinator.ensureChannel(
+            context = appContext,
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            accountScope = snoozeScope,
+            reconcileSoundMismatch = ReminderNotificationPolicyCoordinator.shouldReconcileSoundMismatch(appContext),
+        )
         val launchIntent = ViewerHostBridge.mainActivityIntent(appContext).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -259,6 +443,7 @@ object ImSnoozeReminderScheduler {
                 destination = NotificationDestination.PRIVATE_IM,
                 targetId = snooze.peerId,
                 displayName = visiblePeerName.takeUnless { redactNames },
+                accountScope = snoozeScope,
             )
             val _ = deepLink.applyToIntent(this)
         }
@@ -273,6 +458,7 @@ object ImSnoozeReminderScheduler {
             .setSmallIcon(android.R.drawable.ic_dialog_email)
             .setContentTitle(title)
             .setContentText(body)
+            .setSilent(silent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
@@ -286,29 +472,15 @@ object ImSnoozeReminderScheduler {
             false
         }
     }
-
-    private fun ensurePrivateImChannel(
-        context: Context,
-        nm: NotificationManager,
-        localized: Context,
-    ): String {
-        val host = ViewerHostBridge.hostOrNull(context)
-        host?.backgroundNotifications?.ensureChannelsRegistered(localized)
-        val revision = runCatching {
-            Prefs(context).notificationChannelRevision(BackgroundNotificationChannel.PRIVATE_IM.channelId)
-        }.getOrDefault(1).coerceAtLeast(1)
-        val channelId = BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(revision)
-        if (nm.getNotificationChannel(channelId) == null) {
-            val channel = NotificationChannel(
-                channelId,
-                localized.getString(BackgroundNotificationChannel.PRIVATE_IM.displayNameRes),
-                BackgroundNotificationChannel.PRIVATE_IM.importance,
-            ).apply {
-                description = localized.getString(BackgroundNotificationChannel.PRIVATE_IM.descriptionRes)
-                setShowBadge(BackgroundNotificationChannel.PRIVATE_IM.showBadge)
-            }
-            nm.createNotificationChannel(channel)
+    private fun resolveRlvaHost(
+        host: ViewerHost?,
+        accountScope: String,
+    ): ViewerHost? {
+        val snoozeScope = accountScope.trim().takeIf { it.isNotEmpty() }
+        val activeScope = host?.activeAccountKey()?.trim()?.takeIf { it.isNotEmpty() }
+        return host?.takeIf {
+            it.rlvaEnabled.value &&
+                (snoozeScope == null || (activeScope != null && snoozeScope.equals(activeScope, ignoreCase = true)))
         }
-        return channelId
     }
 }

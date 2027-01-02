@@ -9,9 +9,9 @@
         // `uLocalProbeParams.w = 1.0` so this block is skipped and `material.ambientOcclusion`
         // stays intact for Filament SSAO, bent normals, SSCT, and native clearcoat/sheen IBL.
         if (materialParams.uLocalProbeWeight > 0.001 && materialParams.uLocalProbeParams.w <= 0.5) {
-            vec3 probeFragPos = getWorldPosition();
-            vec3 probeRelPos = probeFragPos - materialParams.uLocalProbeCenter;
-            vec3 probeLocalPos = vec3(
+            highp vec3 probeFragPos = getWorldPosition();
+            highp vec3 probeRelPos = probeFragPos - materialParams.uLocalProbeCenter;
+            highp vec3 probeLocalPos = vec3(
                 dot(probeRelPos, materialParams.uLocalProbeAxisX),
                 dot(probeRelPos, materialParams.uLocalProbeAxisY),
                 dot(probeRelPos, materialParams.uLocalProbeAxisZ)
@@ -25,7 +25,7 @@
             float probeFade = 1.0 - smoothstep(0.85, 1.0, probeDistNorm);
             float probeBlend = clamp(materialParams.uLocalProbeWeight * probeFade, 0.0, 1.0);
             if (probeBlend > 0.001) {
-                vec3 probeToCam = getWorldCameraPosition() - probeFragPos;
+                highp vec3 probeToCam = getWorldCameraPosition() - probeFragPos;
                 vec3 probeV = probeToCam / max(length(probeToCam), 0.001);
                 vec3 probeR = reflect(-probeV, worldNormal);
                 vec3 probeLocalR = vec3(

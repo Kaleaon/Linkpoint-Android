@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
@@ -86,7 +85,7 @@ internal class FilamentLegacyBumpCache(
         ) ?: return null
         return Entry(
             texture = gpuTex.texture,
-            isRg8 = gpuTex.pixelFormat == TexturePixelFormat.RG8,
+            isRg8 = gpuTex.pixelFormat.isTwoChannel,
         )
     }
 

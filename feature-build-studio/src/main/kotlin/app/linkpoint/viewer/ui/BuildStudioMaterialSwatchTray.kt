@@ -44,11 +44,13 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -83,8 +85,7 @@ fun BuildStudioMaterialSwatchTray(
     val densityTokens = look.densityTokens
     val activeSwatch = swatches.firstOrNull { it.id == selectedSwatchId } ?: swatches.firstOrNull()
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
         modifier = modifier
@@ -94,8 +95,7 @@ fun BuildStudioMaterialSwatchTray(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // Card Header: Title + Pick Face + Save
@@ -403,10 +403,12 @@ private fun MaterialSwatchTile(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (swatch.pinned) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                    ThemedViewportOverlay(
                         shape = look.badgeShape,
                         containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowTacticalFrame = false,
                         enabled = enabled,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -420,26 +422,29 @@ private fun MaterialSwatchTile(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Pin,
                                 contentDescription = null,
-                                tint = contentCs.primaryContainer,
+                                tint = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier.size(12.dp),
                             )
                         }
                     }
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     shape = look.badgeShape,
                     containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                     enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(densityTokens.microSpacing),
                 ) {
+                    val overlayCs = MaterialTheme.colorScheme
                     Text(
                         text = modeBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = if (swatch.hasPbr) contentCs.primary else contentCs.onSurfaceVariant,
+                        color = if (swatch.hasPbr) overlayCs.primary else overlayCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = densityTokens.microSpacing, vertical = 1.dp),

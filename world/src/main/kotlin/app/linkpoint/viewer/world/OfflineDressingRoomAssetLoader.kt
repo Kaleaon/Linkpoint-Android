@@ -106,9 +106,6 @@ data class OfflineDecodedOutfitAssets(
     } else {
         copy(textures = emptyMap(), preparedTextures = emptyMap())
     }
-
-    /** Alias for [withoutTextureBuffers] retained for callers referencing CPU texture release. */
-    fun withoutCpuTextures(): OfflineDecodedOutfitAssets = withoutTextureBuffers()
 }
 
 /** Tier-scaled cap on resident GPU textures uploaded by [OfflineDressingRoomRenderer]. */
@@ -164,6 +161,20 @@ fun resolveOfflineStaticAttachmentFaces(
         rawFaces.map { Geometry.mirrorFace(it, mirrorMask) }
     }
     return PlanarUvProjector.applyIfNeeded(mirroredFaces, obj.scale, obj.textures)
+}
+
+/**
+ * Upload all non-degenerate static attachment faces for one attachment object through a single
+ * consolidated buffer upload call ([uploadConsolidated]) so multi-face attachments stay within
+ * `CONSTRAINED_DRESSING_ROOM` handle-arena budgets.
+ */
+internal fun <F> uploadOfflineStaticAttachmentFaces(
+    faces: List<MeshFace>,
+    uploadConsolidated: (List<MeshFace>) -> List<F>,
+): List<F> {
+    val validFaces = faces.filter { it.vertexCount > 0 && it.indices.isNotEmpty() }
+    if (validFaces.isEmpty()) return emptyList()
+    return uploadConsolidated(validFaces)
 }
 
 /**
@@ -473,7 +484,7 @@ object OfflineDressingRoomAssetLoader {
                     )
                     idBytes += entryBytes
                     val _ = preparedEntries.add(DressingRoomTextureKey.forUsage(id, usage) to prepared)
-                    if (usage == TextureUsage.SRGB_COLOR || metadataSource == null) {
+                    if (usage.isSrgbColor || metadataSource == null) {
                         metadataSource = base
                     }
                 }

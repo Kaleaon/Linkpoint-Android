@@ -196,4 +196,281 @@ class BrutalistBorderlessSurfaceGuardrailTest {
         assertEquals(4, violations[0].lineNumber)
         assertEquals(13, violations[1].lineNumber)
     }
+
+    @Test
+    fun scannerCoversSiblingSurfaceWrappersAndReportsWrapperNames() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadSiblingWrappers() {
+                ThemedViewportOverlay(
+                    useDefaultBorder = false,
+                ) {}
+                ThemedClickableSurface(
+                    onClick = {},
+                    useDefaultBorder = false,
+                ) {}
+                ThemedToggleableSurface(
+                    checked = false,
+                    onCheckedChange = {},
+                    useDefaultBorder = false,
+                ) {}
+            }
+            @Composable
+            fun GoodSiblingWrappers(customBorder: BorderStroke) {
+                ThemedViewportOverlay(
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
+                ) {}
+                ThemedClickableSurface(
+                    onClick = {},
+                    border = customBorder,
+                    useDefaultBorder = false,
+                ) {}
+                ThemedToggleableSurface(
+                    checked = true,
+                    onCheckedChange = {},
+                    borderColor = MaterialTheme.colorScheme.outline,
+                    useDefaultBorder = false,
+                ) {}
+            }
+            """.trimIndent()
+
+        val violations = BrutalistBorderlessSurfaceScanner.scanSource("SiblingWrappers.kt", sample)
+        assertEquals(
+            "Expected 3 violations across sibling surface wrappers, got:\n${violations.joinToString("\n")}",
+            3,
+            violations.size,
+        )
+        assertEquals(
+            listOf("ThemedViewportOverlay", "ThemedClickableSurface", "ThemedToggleableSurface"),
+            violations.map { it.wrapperName },
+        )
+        assertEquals(listOf(4, 7, 11), violations.map { it.lineNumber })
+        assertTrue(violations[0].toString().contains("ThemedViewportOverlay("))
+        assertTrue(violations[1].toString().contains("ThemedClickableSurface("))
+        assertTrue(violations[2].toString().contains("ThemedToggleableSurface("))
+    }
+
+    @Test
+    fun scannerRejectsNullableBorderExpressionsAndAllowsNonNullConditionals() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun NullableBorderExpressions(
+                flag: Boolean,
+                border: BorderStroke,
+                maybeBorder: BorderStroke?,
+                color: Color,
+            ) {
+                ThemedSurface(
+                    border = if (flag) null else border,
+                    useDefaultBorder = false,
+                ) {}
+                ThemedViewportOverlay(
+                    border = if (flag) border else null,
+                    useDefaultBorder = false,
+                ) {}
+                ThemedClickableSurface(
+                    onClick = {},
+                    border = color.takeIf { it != Color.Unspecified }?.let { BorderStroke(1.dp, it) },
+                    useDefaultBorder = false,
+                ) {}
+                ThemedToggleableSurface(
+                    checked = flag,
+                    onCheckedChange = {},
+                    borderColor = maybeBorder?.let { color },
+                    useDefaultBorder = false,
+                ) {}
+                ThemedSurface(
+                    border = if (maybeBorder != null) border else BorderStroke(1.dp, color),
+                    useDefaultBorder = false,
+                ) {}
+                ThemedSurface(
+                    border = if (flag) null else border,
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = flag,
+                ) {}
+            }
+            """.trimIndent()
+
+        val violations = BrutalistBorderlessSurfaceScanner.scanSource("NullableBorders.kt", sample)
+        assertEquals(
+            "Expected 4 violations for nullable border/borderColor expressions, got:\n${violations.joinToString("\n")}",
+            4,
+            violations.size,
+        )
+        assertEquals(
+            listOf(
+                "ThemedSurface",
+                "ThemedViewportOverlay",
+                "ThemedClickableSurface",
+                "ThemedToggleableSurface",
+            ),
+            violations.map { it.wrapperName },
+        )
+        assertEquals(listOf(9, 13, 17, 22), violations.map { it.lineNumber })
+    }
+
+    @Test
+    fun scannerFlagsDoubleBorderFlushLeadingAndTrailingDividersAcrossAllWrappers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadDoubleBorderBars(isOverlay: Boolean) {
+                ThemedSurface(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedHorizontalDivider()
+                        Text("Docked bottom status bar")
+                    }
+                }
+                ThemedViewportOverlay(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Column(Modifier.fillMaxWidth()) {
+                        if (!isOverlay) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                        Text("Conditional leading divider")
+                    }
+                }
+                ThemedClickableSurface(
+                    onClick = {},
+                    useDefaultBorder = true,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text("Docked top search bar")
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    }
+                }
+                ThemedToggleableSurface(
+                    checked = true,
+                    onCheckedChange = {},
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        Text("Horizontal-only padding still leaves bottom flush")
+                        if (isOverlay) {
+                            ThemedHorizontalDivider()
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = BrutalistBorderlessSurfaceScanner.scanSource("DoubleBorderBars.kt", sample)
+        assertEquals(
+            "Expected 4 double-border violations across all 4 surface wrappers, got:\n${violations.joinToString("\n")}",
+            4,
+            violations.size,
+        )
+        assertEquals(
+            listOf(
+                "ThemedSurface",
+                "ThemedViewportOverlay",
+                "ThemedClickableSurface",
+                "ThemedToggleableSurface",
+            ),
+            violations.map { it.wrapperName },
+        )
+        assertEquals(
+            List(4) { BrutalistBorderlessSurfaceScanner.ViolationKind.DOUBLE_BORDER_DOCKED_SURFACE },
+            violations.map { it.kind },
+        )
+        assertEquals(listOf(4, 13, 24, 33), violations.map { it.lineNumber })
+        assertTrue(violations[0].toString().contains("flush leading/trailing ThemedHorizontalDivider"))
+    }
+
+    @Test
+    fun scannerAllowsInteriorDividersPaddedColumnsOptedOutDockedBarsAndMaskedSources() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun ThemedSurface(content: @Composable () -> Unit) {
+                Column {
+                    ThemedHorizontalDivider()
+                    content()
+                }
+            }
+            @Composable
+            fun CleanSurfaces(items: List<String>, isViewportOverlay: Boolean) {
+                // Interior divider between content rows in a bordered card
+                ThemedSurface(containerColor = MaterialTheme.colorScheme.surface) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text("Row 1")
+                        ThemedHorizontalDivider()
+                        Text("Row 2")
+                    }
+                }
+                // Loop-interior dividers in a bordered list card
+                ThemedSurface(containerColor = MaterialTheme.colorScheme.surface) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        items.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
+                            Text(item)
+                        }
+                    }
+                }
+                // Intervening vertical padding on Column
+                ThemedSurface(containerColor = MaterialTheme.colorScheme.surface) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        ThemedHorizontalDivider()
+                        Text("Padded column")
+                        ThemedHorizontalDivider()
+                    }
+                }
+                // Intervening contentPadding on ThemedSurface
+                ThemedSurface(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentPadding = PaddingValues(12.dp),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedHorizontalDivider()
+                        Text("Padded surface")
+                    }
+                }
+                // Explicit Brutalist opt-out on docked bar
+                ThemedSurface(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedHorizontalDivider()
+                        Text("Properly opted-out docked bar")
+                    }
+                }
+                // Dynamic viewport-overlay vs docked bar opt-out
+                ThemedSurface(
+                    role = if (isViewportOverlay) ThemedSurfaceRole.VIEWPORT_OVERLAY else ThemedSurfaceRole.CARD,
+                    useDefaultBorder = isViewportOverlay,
+                    allowBorderlessInBrutalist = !isViewportOverlay,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (!isViewportOverlay) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                        Text("Dynamic docked/floating strip")
+                    }
+                }
+                /* ThemedSurface { Column { ThemedHorizontalDivider(); Text("Commented") } } */
+                val doc = "ThemedSurface { Column { ThemedHorizontalDivider(); Text(\"String\") } }"
+            }
+            """.trimIndent()
+
+        val violations = BrutalistBorderlessSurfaceScanner.scanSource("CleanSurfaces.kt", sample)
+        assertTrue(
+            "Expected zero violations for clean interior, padded, opted-out, and masked cases, got:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
 }

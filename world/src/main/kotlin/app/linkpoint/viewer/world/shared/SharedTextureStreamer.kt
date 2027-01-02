@@ -1061,17 +1061,19 @@ class SharedTextureStreamer internal constructor(
                 !decoded.isFullyTransparent &&
                 !decoded.usage.isTangentNormalMap
             val format = if (useRgb565) PreparedFilamentPixelFormat.RGB565 else PreparedFilamentPixelFormat.RGBA8
-            val isSrgbColor = decoded.usage == TextureUsage.SRGB_COLOR
+            val isSrgbColor = decoded.usage.isSrgbColor
             val resolvesToLinearFormat = useRgb565 || !config.supportsSrgb8A8
+            val needsAlphaCoverageCpuMips = decoded.usage.preservesAlphaCoverage && decoded.hasAlpha && !useRgb565
             val expectedMips = decoded.expectedGpuMipLevels()
 
-            if (isSrgbColor && resolvesToLinearFormat && expectedMips > 1) {
+            if (isSrgbColor && (resolvesToLinearFormat || needsAlphaCoverageCpuMips) && expectedMips > 1) {
                 val mipLevels = TextureOps.buildSrgbMipChain(
                     rgba = base,
                     w = decoded.width,
                     h = decoded.height,
                     flipSourceVertically = true,
                     packRgb565 = useRgb565,
+                    preserveAlphaCoverage = decoded.usage.preservesAlphaCoverage,
                 )
                 if (mipLevels.isEmpty()) return null
                 return PreparedFilamentTexture(
@@ -1112,7 +1114,7 @@ class SharedTextureStreamer internal constructor(
             val base = d.levels[0]
             val buf = stagingPool.acquire(base.size)
             val rowBytes = d.width * 4
-            if (d.height > 1 && base.size == rowBytes * d.height) {
+            if (!d.isTopDown && d.height > 1 && base.size == rowBytes * d.height) {
                 for (y in d.height - 1 downTo 0) {
                     val _ = buf.put(base, y * rowBytes, rowBytes)
                 }
@@ -1124,9 +1126,9 @@ class SharedTextureStreamer internal constructor(
         }
 
         /**
-         * Borrow a direct native-order staging slab from [stagingPool] and pack bottom-up RGBA8
-         * level-0 pixels into top-row-first native-order 16-bit RGB565 (`Texture.Type.USHORT_565`,
-         * 2 bytes/pixel) for Filament.
+         * Borrow a direct native-order staging slab from [stagingPool] and pack RGBA8 level-0
+         * pixels into top-row-first native-order 16-bit RGB565 (`Texture.Type.USHORT_565`,
+         * 2 bytes/pixel) for Filament, flipping rows only when [d.isTopDown] is false.
          *
          * Callers MUST return the returned buffer to [stagingPool] inside Filament's
          * `PixelBufferDescriptor` completion callback (never synchronously after `setImage`).
@@ -1141,7 +1143,8 @@ class SharedTextureStreamer internal constructor(
             val outBytes = w * h * 2
             val buf = stagingPool.acquire(outBytes)
             val rowBytes = w * 4
-            for (y in h - 1 downTo 0) {
+            val rowOrder = if (d.isTopDown) (0 until h) else (h - 1 downTo 0)
+            for (y in rowOrder) {
                 var s = y * rowBytes
                 for (x in 0 until w) {
                     val r = (base[s].toInt() and 0xFF) ushr 3

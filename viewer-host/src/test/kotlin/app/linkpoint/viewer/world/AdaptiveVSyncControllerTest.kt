@@ -608,6 +608,98 @@ class AdaptiveVSyncControllerTest {
     }
 
     @Test
+    fun `low unplugged battery caps all VSyncMode values to 30 FPS while charging and unknown telemetry stay uncapped`() {
+        val controller = AdaptiveVSyncController()
+        val refreshToDivisor = listOf(60f to 2, 90f to 3, 120f to 4)
+        val expectedModeBadges = mapOf(
+            VSyncMode.ADAPTIVE to (VSyncStatusBadgeKind.ADAPTIVE to "Adapt"),
+            VSyncMode.STRICT to (VSyncStatusBadgeKind.STRICT to "Strict"),
+            VSyncMode.LOW_LATENCY to (VSyncStatusBadgeKind.LOW_LATENCY to "Low-Lat"),
+        )
+
+        // 1%, 15%, and 20% unplugged battery all trigger isLowUnpluggedBattery and 30 FPS cap across all modes.
+        for (batteryPct in listOf(1, 15, DevicePowerState.LOW_BATTERY_THRESHOLD_PERCENT)) {
+            val lowBattery = DevicePowerState(isCharging = false, batteryPercent = batteryPct)
+            assertTrue(lowBattery.isLowUnpluggedBattery)
+            assertTrue(lowBattery.isPowerConstrained)
+
+            for (mode in VSyncMode.entries) {
+                val (expectedKind, expectedPrefix) = expectedModeBadges.getValue(mode)
+                for ((hz, expectedDivisor) in refreshToDivisor) {
+                    val decision = controller.resolve(mode, hz, lowBattery)
+                    assertEquals("vsyncInterval for $mode @ ${hz}Hz ($batteryPct%)", expectedDivisor, decision.vsyncInterval)
+                    assertEquals("targetFps for $mode @ ${hz}Hz ($batteryPct%)", 30f, decision.targetFps, 0.1f)
+                    assertEquals(30f, decision.surfaceFrameRateHint, 0.1f)
+                    assertTrue(decision.fixedSourceCompatibility)
+                    assertFalse(decision.steppedDownForLoad)
+                    assertEquals(expectedKind, decision.statusBadgeKind)
+                    assertEquals(VSyncStatusBadgeSuffix.LOW_BATTERY, decision.statusBadgeSuffix)
+                    assertEquals(30, decision.statusBadgeHz)
+                    assertEquals("$expectedPrefix 30Hz (low-bat)", decision.statusBadge)
+
+                    // Higher explicit cap (60 FPS) must not override 30 FPS low-battery cap.
+                    val with60Cap = controller.resolve(mode, hz, lowBattery, userFrameRateCap = FrameRateCap.FPS_60)
+                    assertEquals(expectedDivisor, with60Cap.vsyncInterval)
+                    assertEquals(30f, with60Cap.targetFps, 0.1f)
+                    assertEquals(expectedKind, with60Cap.statusBadgeKind)
+                    assertEquals(VSyncStatusBadgeSuffix.LOW_BATTERY, with60Cap.statusBadgeSuffix)
+                    assertEquals("$expectedPrefix 30Hz (low-bat)", with60Cap.statusBadge)
+
+                    // Lower explicit cap (24 FPS) clamps below 30 FPS with (cap) suffix.
+                    val with24Cap = controller.resolve(mode, hz, lowBattery, userFrameRateCap = FrameRateCap.FPS_24)
+                    assertEquals(24f, with24Cap.targetFps, 0.1f)
+                    assertEquals(expectedKind, with24Cap.statusBadgeKind)
+                    assertEquals(VSyncStatusBadgeSuffix.CAP, with24Cap.statusBadgeSuffix)
+                    assertEquals(24, with24Cap.statusBadgeHz)
+                    assertEquals("$expectedPrefix 24Hz (cap)", with24Cap.statusBadge)
+                }
+            }
+        }
+
+        // Higher-priority power constraints outrank low unplugged battery in status badge.
+        val higherPriorityCases = listOf(
+            DevicePowerState(isCharging = false, batteryPercent = 15, inPictureInPicture = true) to (VSyncStatusBadgeKind.PIP to "PiP 30Hz"),
+            DevicePowerState(isCharging = false, batteryPercent = 15, thermalThrottling = true) to (VSyncStatusBadgeKind.THERMAL to "Thermal 30Hz"),
+            DevicePowerState(isCharging = false, batteryPercent = 15, osPowerSaveMode = true) to (VSyncStatusBadgeKind.SAVER to "Saver 30Hz"),
+            DevicePowerState(isCharging = false, batteryPercent = 15, appBatterySaver = true) to (VSyncStatusBadgeKind.ECO to "Eco 30Hz"),
+            DevicePowerState(isCharging = false, batteryPercent = 15, gameMode = AndroidGameMode.BATTERY) to (VSyncStatusBadgeKind.GAME_ECO to "Game Eco 30Hz"),
+        )
+        for ((power, expected) in higherPriorityCases) {
+            val (expectedKind, expectedBadge) = expected
+            for (mode in VSyncMode.entries) {
+                val decision = controller.resolve(mode, 120f, power)
+                assertEquals(4, decision.vsyncInterval)
+                assertEquals(30f, decision.targetFps, 0.1f)
+                assertEquals(expectedKind, decision.statusBadgeKind)
+                assertEquals(VSyncStatusBadgeSuffix.NONE, decision.statusBadgeSuffix)
+                assertEquals(expectedBadge, decision.statusBadge)
+            }
+        }
+
+        // Charging at 15%, unknown batteryPercent=0, and 21% unplugged must NOT trigger low-battery cap.
+        val nonLowBatteryStates = listOf(
+            DevicePowerState(isCharging = true, batteryPercent = 15),
+            DevicePowerState(isCharging = false, batteryPercent = 0),
+            DevicePowerState(isCharging = false, batteryPercent = DevicePowerState.LOW_BATTERY_THRESHOLD_PERCENT + 1),
+        )
+        for (power in nonLowBatteryStates) {
+            assertFalse("Expected isLowUnpluggedBattery=false for $power", power.isLowUnpluggedBattery)
+            assertFalse("Expected isPowerConstrained=false for $power", power.isPowerConstrained)
+            for ((hz, _) in refreshToDivisor) {
+                val strict = controller.resolve(VSyncMode.STRICT, hz, power)
+                assertEquals(1, strict.vsyncInterval)
+                assertEquals(hz, strict.targetFps, 0.1f)
+                assertEquals(VSyncStatusBadgeSuffix.NONE, strict.statusBadgeSuffix)
+
+                val lowLat = controller.resolve(VSyncMode.LOW_LATENCY, hz, power)
+                assertEquals(1, lowLat.vsyncInterval)
+                assertEquals(hz, lowLat.targetFps, 0.1f)
+                assertEquals(VSyncStatusBadgeSuffix.NONE, lowLat.statusBadgeSuffix)
+            }
+        }
+    }
+
+    @Test
     fun `status badges distinguish PiP, thermal protection, OS Battery Saver, and in-app Battery Saver`() {
         val controller = AdaptiveVSyncController()
         val cases = listOf(

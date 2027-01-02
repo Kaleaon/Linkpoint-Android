@@ -157,7 +157,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         }
 
         val samples = 60
-        val incrementalBatchesPerSample = 25
+        val incrementalBatchesPerSample = 80
         val legacyNanos = LongArray(samples)
         val incrementalNanos = LongArray(samples)
         val blackhole = BenchmarkBlackhole()
@@ -166,7 +166,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         // Phase 1: Warm up and time incremental map ingest in isolation before legacy flatten+sort
         // so legacy 4,000-entry allocations do not trigger GC pauses during incremental sampling.
         val incrementalSnapshots = Array(incrementalBatchesPerSample) { nextSnapshot() }
-        repeat(200) {
+        repeat(600) {
             val snapshot = nextSnapshot()
             val queued = incrementalCoalescer.ingestGroupChat(snapshot, groupNames)
             blackhole.consume(queued)

@@ -78,9 +78,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AttachmentOccupancyAndConflictUiRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -249,8 +251,8 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
         // Verify Arms & Hands region auto-expanded with 2x Stacked badge on Right Hand (pointId = 6)
         composeRule.onNodeWithTag("slot_point_stack_badge_$RIGHT_HAND_ID").assertIsDisplayed()
         composeRule.onNodeWithText("2x Stacked").assertIsDisplayed()
-        composeRule.onNodeWithText("Gold Watch").assertIsDisplayed()
-        composeRule.onNodeWithText("Diamond Ring").assertIsDisplayed()
+        composeRule.onNodeWithText("Gold Watch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Diamond Ring").performScrollTo().assertIsDisplayed()
 
         // Verify Move to Free Slot and Detach buttons meet 48dp target and invoke callbacks
         composeRule.onNodeWithTag("slot_item_move_$watchId")

@@ -29,7 +29,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     pssSampler.destroy()
     performanceHintController.close()
     val _ = destroyFilamentRendererBounded(
-        timeoutNanos = WorldRenderer.DESTROY_FLUSH_TIMEOUT_NS,
+        timeoutNanos = resolveWorldDestroyFlushTimeoutNanos(postProcessingSupported = postProcessingSupported),
         flushAndWait = { ns -> engine.flushAndWait(ns) },
         hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
         onInitialFlushTimeout = { waitedNanos ->
@@ -51,6 +51,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
             destroyAllNeighborObjects()
+            textureDependencyIndex.clear()
             neighborTrimCooldown.clear()
             ownedDrawnGeometryTracker.clear()
             preparedStaticCandidateCache.clear()
@@ -278,6 +279,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     secondaryViews.abandonAll()
     drawn.clear()
     clearNeighborRenderablesCpuOnly()
+    textureDependencyIndex.clear()
     sharedTerrainPbrResources.clearCpuOnly()
     ownedDrawnGeometryTracker.clear()
     preparedStaticCandidateCache.clear()

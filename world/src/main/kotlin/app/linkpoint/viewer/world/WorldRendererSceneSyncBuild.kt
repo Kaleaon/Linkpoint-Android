@@ -11,7 +11,9 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.baseTextureUsageForFace
 import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
+import app.linkpoint.viewer.world.shared.isKnownAlphaMaskedFace
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
@@ -135,6 +137,7 @@ internal fun WorldRendererSceneSyncDelegate.tryReuseCachedStaticInstanceCandidat
                 localHalfExtents = cached.localHalfExtents,
             ),
             reusedFromCache = true,
+            usesSecondaryMaterialMaps = cached.usesSecondaryMaterialMaps,
         )
     }
 }
@@ -202,6 +205,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveOrPrepareStaticInstanceCandid
                     localHalfExtents = cached.localHalfExtents,
                 ),
                 reusedFromCache = true,
+                usesSecondaryMaterialMaps = cached.usesSecondaryMaterialMaps,
             )
         }
         return prepareStaticInstanceCandidate(
@@ -218,6 +222,127 @@ internal fun WorldRendererSceneSyncDelegate.resolveOrPrepareStaticInstanceCandid
             fingerprint = plan.fingerprint,
         )
     }
+}
+
+private class StaticFaceSecondaryMapPlan(
+    val normalId: UUID?,
+    val mrId: UUID?,
+    val occlusionId: UUID?,
+    val emissiveId: UUID?,
+    val specularId: UUID?,
+    val specularColorId: UUID?,
+    val specularMode: SpecularChannelMode,
+    val staticExtPlan: ExtendedPbrPlan,
+    val allowExtendedPbrPasses: Boolean,
+    val transmissionId: UUID?,
+    val thicknessId: UUID?,
+    val usesSecondaryMaterialMaps: Boolean,
+)
+
+private fun WorldRendererSceneSyncDelegate.resolveStaticFaceSecondaryMapPlan(
+    o: SimObject,
+    app: FaceAppearance?,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+    fingerprint: StaticCandidateInputFingerprint,
+): StaticFaceSecondaryMapPlan {
+    val allowSecondaryMaps = fingerprint.allowSecondaryMaps
+    val candidateNormalId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        resolveEffectiveNormalTextureId(pbr, legacyMat, null),
+        hasOwnerAvatar = false,
+    )
+    val normalId = if (allowSecondaryMaps) candidateNormalId else null
+    val candidateMrId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false),
+        hasOwnerAvatar = false,
+    )
+    val mrId = if (allowSecondaryMaps) candidateMrId else null
+    val candidateOcclusionId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null),
+        hasOwnerAvatar = false,
+    )
+    val occlusionId = if (allowSecondaryMaps) candidateOcclusionId else null
+    val candidateEmissiveId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null),
+        hasOwnerAvatar = false,
+    )
+    val emissiveId = if (allowSecondaryMaps) candidateEmissiveId else null
+    val candidateSpecularId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        pbr?.specularTextureId,
+        hasOwnerAvatar = false,
+    )
+    val specularId = if (allowSecondaryMaps) candidateSpecularId else null
+    val candidateSpecularColorId = AvatarAppearanceResolver.resolveSecondaryTexture(
+        pbr?.specularColorTextureId,
+        hasOwnerAvatar = false,
+    )
+    val specularColorId = if (allowSecondaryMaps) candidateSpecularColorId else null
+    val specularMode = if (pbr != null && allowSecondaryMaps) {
+        SpecularChannelMode.derive(
+            specularTextureId = specularId,
+            specularTextureTransform = pbr.specularTextureTransform,
+            specularColorTextureId = specularColorId,
+            specularColorTextureTransform = pbr.specularColorTextureTransform,
+        )
+    } else {
+        SpecularChannelMode.NONE
+    }
+    val candidateExtPlan = resolveExtendedPbrPlan(
+        pbr = pbr,
+        mediaId = null,
+        allowSecondaryMaps = true,
+        allowExtendedPbr = fingerprint.allowExtendedPbr,
+    ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
+    val staticExtPlan = if (allowSecondaryMaps) candidateExtPlan else ExtendedPbrPlan()
+    val allowExtendedPbrPasses = host.resolveExtendedPbrPassesAllowed(o, hud = false)
+    val canUseRefractionMaps = fingerprint.allowScreenSpaceRefraction && allowExtendedPbrPasses
+    val candidateTransmissionId = if (canUseRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
+        AvatarAppearanceResolver.resolveSecondaryTexture(
+            pbr.transmissionTextureId,
+            hasOwnerAvatar = false,
+        )
+    } else {
+        null
+    }
+    val candidateThicknessId = if (canUseRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
+        AvatarAppearanceResolver.resolveSecondaryTexture(
+            pbr.thicknessTextureId,
+            hasOwnerAvatar = false,
+        )
+    } else {
+        null
+    }
+    val hasLegacyBump = resolveEffectiveLegacyBumpiness(
+        pbr = pbr,
+        legacyMaterial = legacyMat,
+        bumpiness = app?.bumpiness ?: LegacySurfaceMaterial.BUMP_NONE,
+        hud = false,
+        allowSecondaryMaps = true,
+    ) != LegacySurfaceMaterial.BUMP_NONE
+    val usesSecondary = candidateNormalId != null ||
+        candidateMrId != null ||
+        candidateOcclusionId != null ||
+        candidateEmissiveId != null ||
+        candidateSpecularId != null ||
+        candidateSpecularColorId != null ||
+        candidateExtPlan.hasAnyId ||
+        candidateTransmissionId != null ||
+        candidateThicknessId != null ||
+        hasLegacyBump
+    return StaticFaceSecondaryMapPlan(
+        normalId = normalId,
+        mrId = mrId,
+        occlusionId = occlusionId,
+        emissiveId = emissiveId,
+        specularId = specularId,
+        specularColorId = specularColorId,
+        specularMode = specularMode,
+        staticExtPlan = staticExtPlan,
+        allowExtendedPbrPasses = allowExtendedPbrPasses,
+        transmissionId = if (allowSecondaryMaps) candidateTransmissionId else null,
+        thicknessId = if (allowSecondaryMaps) candidateThicknessId else null,
+        usesSecondaryMaterialMaps = usesSecondary,
+    )
 }
 
 private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
@@ -248,6 +373,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
         var hasPreviewMip = false
         var hasUnresolvedPbrMaterial = false
         var hasUnresolvedLegacyMaterial = false
+        var usesSecondaryMaterialMaps = false
         var matSig = faces.size
         if (o.isAvatar) {
             val jellyRgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
@@ -310,142 +436,44 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     shaderLabel = "hidden"
                 } else {
                     val effectiveId = resolvedBase.textureId
-                    val normalId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            resolveEffectiveNormalTextureId(pbr, legacyMat, null),
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val mrId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false),
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val occlusionId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null),
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val emissiveId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null),
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val specularId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            pbr?.specularTextureId,
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val specularColorId = if (allowSecondaryMaps) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            pbr?.specularColorTextureId,
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val specularMode = if (pbr != null && allowSecondaryMaps) {
-                        SpecularChannelMode.derive(
-                            specularTextureId = specularId,
-                            specularTextureTransform = pbr.specularTextureTransform,
-                            specularColorTextureId = specularColorId,
-                            specularColorTextureTransform = pbr.specularColorTextureTransform,
-                        )
-                    } else {
-                        SpecularChannelMode.NONE
-                    }
-                    val staticExtPlan = resolveExtendedPbrPlan(
+                    val secondaryPlan = resolveStaticFaceSecondaryMapPlan(
+                        o = o,
+                        app = app,
                         pbr = pbr,
-                        mediaId = null,
-                        allowSecondaryMaps = allowSecondaryMaps,
-                        allowExtendedPbr = fingerprint.allowExtendedPbr,
-                    ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
-                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
-                    val allowRefractionMaps = allowSecondaryMaps &&
-                        fingerprint.allowScreenSpaceRefraction &&
-                        allowExtendedPbrPasses
-                    val transmissionId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            pbr.transmissionTextureId,
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
+                        legacyMat = legacyMat,
+                        fingerprint = fingerprint,
+                    )
+                    if (secondaryPlan.usesSecondaryMaterialMaps) {
+                        usesSecondaryMaterialMaps = true
                     }
-                    val thicknessId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            pbr.thicknessTextureId,
-                            hasOwnerAvatar = false,
-                        )
-                    } else {
-                        null
-                    }
-                    val initialBaseColorSpace = baseColorSpaceForFace(
-                        hud = false,
+                    val normalId = secondaryPlan.normalId
+                    val mrId = secondaryPlan.mrId
+                    val occlusionId = secondaryPlan.occlusionId
+                    val emissiveId = secondaryPlan.emissiveId
+                    val specularId = secondaryPlan.specularId
+                    val specularColorId = secondaryPlan.specularColorId
+                    val specularMode = secondaryPlan.specularMode
+                    val staticExtPlan = secondaryPlan.staticExtPlan
+                    val allowExtendedPbrPasses = secondaryPlan.allowExtendedPbrPasses
+                    val transmissionId = secondaryPlan.transmissionId
+                    val thicknessId = secondaryPlan.thicknessId
+                    val resolvedStaticBase = resolveStaticFaceBaseTexture(
+                        effectiveId = effectiveId,
                         fullbright = app?.fullbright == true,
                         glow = app?.glow ?: 0f,
                         allowLitBlend = allowLitBlend,
                         faceAlpha = faceAlpha,
-                        isBom = false,
-                        textureHasAlpha = false,
-                        textureFullyTransparent = false,
                         pbr = pbr,
                         legacyMat = legacyMat,
+                        isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex),
+                        prioTier = prioTier,
+                        distMeters = distMeters,
+                        targetDim = targetDim,
+                        referencedTextures = referencedTextures,
                     )
-                    var baseColorSpace = initialBaseColorSpace
-                    var tex: GpuTexture? = null
-                    if (effectiveId != null) {
-                        referencedTextures += effectiveId
-                        tex = fetchResolvedBaseFaceTexture(
-                            effectiveId = effectiveId,
-                            isBaseMedia = false,
-                            colorSpace = initialBaseColorSpace,
-                            prioritize = false,
-                            prioTier = prioTier,
-                            distMeters = distMeters,
-                            targetDim = targetDim,
-                        )
-                    }
-                    if (effectiveId != null && tex != null) {
-                        val resolvedBaseColorSpace = baseColorSpaceForFace(
-                            hud = false,
-                            fullbright = app?.fullbright == true,
-                            glow = app?.glow ?: 0f,
-                            allowLitBlend = allowLitBlend,
-                            faceAlpha = faceAlpha,
-                            isBom = false,
-                            textureHasAlpha = tex.hasAlpha,
-                            textureFullyTransparent = tex.isFullyTransparent,
-                            pbr = pbr,
-                            legacyMat = legacyMat,
-                        )
-                        if (resolvedBaseColorSpace != initialBaseColorSpace) {
-                            baseColorSpace = resolvedBaseColorSpace
-                            tex = fetchResolvedBaseFaceTexture(
-                                effectiveId = effectiveId,
-                                isBaseMedia = false,
-                                colorSpace = resolvedBaseColorSpace,
-                                prioritize = false,
-                                prioTier = prioTier,
-                                distMeters = distMeters,
-                                targetDim = targetDim,
-                            )
-                        }
-                    }
+                    val baseColorSpace = resolvedStaticBase.colorSpace
+                    val baseUsage = resolvedStaticBase.usage
+                    val tex = resolvedStaticBase.texture
                     if (normalId != null) {
                         referencedTextures += normalId
                         val _ = fetchLinearSecondaryTexture(
@@ -547,7 +575,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                             targetDim = secondaryTargetMaxDimension,
                         )
                     }
-                    val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace) else null
+                    val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace, baseUsage) else null
                     val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                     val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
                     val liveOcclusionTex = if (occlusionId != null) gpuTextures.peekResident(occlusionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
@@ -755,12 +783,14 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                 geomKind = geomKind,
                 assetStr = assetStr,
                 batchKey = batchKey,
+                usesSecondaryMaterialMaps = usesSecondaryMaterialMaps,
             ),
             fingerprint = fingerprint,
             referencedTextures = referencedTextures,
             hasPreviewMip = hasPreviewMip,
             hasUnresolvedPbrMaterial = hasUnresolvedPbrMaterial,
             hasUnresolvedLegacyMaterial = hasUnresolvedLegacyMaterial,
+            usesSecondaryMaterialMaps = usesSecondaryMaterialMaps,
         )
         return PendingStaticInstance(
             candidate = candidate,
@@ -779,6 +809,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
             assetStr = assetStr,
             batchKey = batchKey,
             reusedFromCache = false,
+            usesSecondaryMaterialMaps = usesSecondaryMaterialMaps,
         )
     }
 }
@@ -1280,4 +1311,88 @@ internal fun WorldRendererSceneSyncDelegate.ensureSharedAvatarMorphTargetBuffer(
             throw t
         }
     }
+}
+
+private data class ResolvedStaticBaseFaceTexture(
+    val colorSpace: TextureColorSpace,
+    val usage: TextureUsage,
+    val texture: GpuTexture?,
+)
+
+private fun WorldRenderer.resolveStaticFaceBaseTexture(
+    effectiveId: UUID?,
+    fullbright: Boolean,
+    glow: Float,
+    allowLitBlend: Boolean,
+    faceAlpha: Float,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+    isFoliageCard: Boolean,
+    prioTier: Int,
+    distMeters: Float,
+    targetDim: Int,
+    referencedTextures: MutableSet<UUID>,
+): ResolvedStaticBaseFaceTexture {
+    val initialBaseColorSpace = baseColorSpaceForFace(
+        hud = false,
+        fullbright = fullbright,
+        glow = glow,
+        allowLitBlend = allowLitBlend,
+        faceAlpha = faceAlpha,
+        isBom = false,
+        textureHasAlpha = false,
+        textureFullyTransparent = false,
+        pbr = pbr,
+        legacyMat = legacyMat,
+    )
+    val isAlphaMasked = isKnownAlphaMaskedFace(
+        pbrAlphaMode = pbr?.alphaMode,
+        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+        isFoliageCard = isFoliageCard,
+    )
+    var baseColorSpace = initialBaseColorSpace
+    var baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
+    var tex: GpuTexture? = null
+    if (effectiveId != null) {
+        referencedTextures += effectiveId
+        tex = fetchResolvedBaseFaceTexture(
+            effectiveId = effectiveId,
+            isBaseMedia = false,
+            colorSpace = initialBaseColorSpace,
+            prioritize = false,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+            usage = baseUsage,
+        )
+    }
+    if (effectiveId != null && tex != null) {
+        val resolvedBaseColorSpace = baseColorSpaceForFace(
+            hud = false,
+            fullbright = fullbright,
+            glow = glow,
+            allowLitBlend = allowLitBlend,
+            faceAlpha = faceAlpha,
+            isBom = false,
+            textureHasAlpha = tex.hasAlpha,
+            textureFullyTransparent = tex.isFullyTransparent,
+            pbr = pbr,
+            legacyMat = legacyMat,
+        )
+        if (resolvedBaseColorSpace != initialBaseColorSpace) {
+            baseColorSpace = resolvedBaseColorSpace
+            baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
+            tex = fetchResolvedBaseFaceTexture(
+                effectiveId = effectiveId,
+                isBaseMedia = false,
+                colorSpace = resolvedBaseColorSpace,
+                prioritize = false,
+                prioTier = prioTier,
+                distMeters = distMeters,
+                targetDim = targetDim,
+                usage = baseUsage,
+            )
+        }
+    }
+    return ResolvedStaticBaseFaceTexture(baseColorSpace, baseUsage, tex)
 }

@@ -13,6 +13,7 @@ import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.data.defaultAccountScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val PANIC_RECENT_LOCAL_CHAT_LIMIT = 12
@@ -222,8 +223,9 @@ suspend fun ViewerHost.submitEvidenceDossier(
     versionString: String,
 ): AbuseReportResult {
     val accountScope = activeEvidenceAccountScope()
-    val dossier = incidentEvidenceLockerStore.getDossier(accountScope, dossierId)
-        ?: throw IllegalStateException("Incident dossier not found.")
+    val dossier = withContext(Dispatchers.IO) {
+        incidentEvidenceLockerStore.getDossier(accountScope, dossierId)
+    } ?: throw IllegalStateException("Incident dossier not found.")
     val category = dossier.selectedCategory
         ?: throw IllegalArgumentException("Abuse report category is required.")
     val cleanSummary = dossier.summary.trim()
@@ -232,7 +234,9 @@ suspend fun ViewerHost.submitEvidenceDossier(
     val selectedTarget = dossier.selectedTarget
     val hasScreenshotCap = session.hasAbuseReportScreenshotCapability()
     val j2kBytes = if (dossier.attachScreenshot && hasScreenshotCap) {
-        incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
+        withContext(Dispatchers.IO) {
+            incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
+        }
     } else {
         null
     }
@@ -252,40 +256,14 @@ suspend fun ViewerHost.submitEvidenceDossier(
             versionString = versionString,
         ),
     )
-    val _ = incidentEvidenceLockerStore.markSubmitted(
-        accountScope = accountScope,
-        dossierId = dossierId,
-        result = result,
-    )
-    return result
-}
-
-/** Opens [app.linkpoint.viewer.ui.ReportAbuseDialog] pre-populated from a saved dossier. */
-fun ViewerHost.openAbuseReportForDossier(dossierId: String) {
-    val accountScope = activeEvidenceAccountScope()
-    val dossier = incidentEvidenceLockerStore.getDossier(accountScope, dossierId) ?: return
-    val selectedTarget = dossier.selectedTarget
-    val frozenJ2k = if (dossier.attachScreenshot) {
-        incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
-    } else {
-        null
+    val _ = withContext(Dispatchers.IO) {
+        incidentEvidenceLockerStore.markSubmitted(
+            accountScope = accountScope,
+            dossierId = dossierId,
+            result = result,
+        )
     }
-    openAbuseReport(
-        ViewerHost.AbuseReportTarget(
-            abuserId = selectedTarget?.abuserId,
-            abuserName = selectedTarget?.abuserName,
-            objectId = selectedTarget?.objectId,
-            objectName = selectedTarget?.objectName,
-            position = selectedTarget?.position ?: dossier.position,
-            regionName = dossier.regionName,
-            regionId = dossier.regionId,
-            dossierId = dossier.id,
-            preCapturedScreenshotJ2kBytes = frozenJ2k,
-            initialCategory = dossier.selectedCategory,
-            initialSummary = dossier.summary,
-            initialDetails = dossier.details,
-        ),
-    )
+    return result
 }
 
 private fun NearbyAvatar.toEvidenceTarget(

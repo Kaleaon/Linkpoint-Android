@@ -46,8 +46,10 @@ import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 
@@ -70,6 +72,7 @@ fun TimelapseDimScreenOverlay(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val wakeLabel = stringResource(R.string.phototools_timelapse_dim_overlay_wake)
+    val performUiAudio = rememberUiAudioPerformer()
     val wakeFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     var overlayHasFocus by remember { mutableStateOf(false) }
@@ -101,8 +104,12 @@ fun TimelapseDimScreenOverlay(
 
     BackHandlerWithSoftKey(
         softKeyRightLabel = wakeLabel,
+        softKeyRightSound = null,
         priority = SoftKeyPriority.TOP_OVERLAY,
-        onBack = onWakeScreen,
+        onBack = {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            onWakeScreen()
+        },
     )
     NonModalPanelFocusEffect(
         panelFocusRequester = wakeFocusRequester,
@@ -137,6 +144,7 @@ fun TimelapseDimScreenOverlay(
             .linkpointFocusable()
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                     onWakeScreen()
                     true
                 } else {
@@ -144,6 +152,7 @@ fun TimelapseDimScreenOverlay(
                 }
             }
             .pointerInput(Unit) {
+                // ui-audio-quiet: scrim absorbs background viewport touches without triggering an action
                 detectTapGestures {}
             }
             .testTag("timelapse_dim_screen_overlay"),
@@ -217,7 +226,7 @@ fun TimelapseDimScreenOverlay(
                         ThemedChip(
                             label = stringResource(R.string.phototools_timelapse_dim_overlay_stop),
                             icon = LinkpointIcons.Media.Stop,
-                            checked = true,
+                            active = true,
                             accent = contentCs.error,
                             onClick = onStopCapture,
                             modifier = Modifier

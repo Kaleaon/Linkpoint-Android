@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -92,7 +93,11 @@ fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
         viewerStringResource("settings_graphics_game_mode_battery", "Battery"),
     )
 
+    GraphicsCapabilityBadgeKey.LOW_BATTERY -> stringResource(UiComponentsR.string.settings_graphics_badge_low_battery)
+
     GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> stringResource(UiComponentsR.string.settings_graphics_badge_thermal_limit)
+
+    GraphicsCapabilityBadgeKey.THERMAL_PRE_THROTTLE -> stringResource(UiComponentsR.string.settings_graphics_badge_thermal_pre_throttle)
 
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_badge_constrained_tier)
 
@@ -218,8 +223,10 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         telemetry = displayTelemetry,
     )
     val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val thermalPreThrottle = displayTelemetry.powerState.isThermalPreThrottle
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
+    val lowBatteryActive = displayTelemetry.powerState.isLowUnpluggedBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
     val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
@@ -227,9 +234,11 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         deviceTier,
         effectiveBatterySaver,
         thermalProtectionActive,
+        thermalPreThrottle,
         activeGovernorTier,
         osPowerSaveMode,
         gameModeBattery,
+        lowBatteryActive,
         maxAllowedTextureDimension,
         maxAllowedVramBudgetMb,
         backendLabels,
@@ -240,11 +249,13 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             batterySaverEnabled = effectiveBatterySaver,
             labels = backendLabels,
             thermalProtectionActive = thermalProtectionActive,
+            thermalPreThrottle = thermalPreThrottle,
             governorBudgetTier = activeGovernorTier,
             osPowerSaveMode = osPowerSaveMode,
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
             maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
+            lowBatteryActive = lowBatteryActive,
         )
     }
 }
@@ -438,38 +449,44 @@ fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
 fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
     val tierLabel = stringResource(effectsBudgetTierLabelRes(state.effectiveTier))
     return when (state.summaryKey) {
-        EffectsBudgetSummaryKey.BATTERY_SAVER -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_battery_saver,
+        EffectsBudgetSummaryKey.BATTERY_SAVER -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_battery_saver,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.THERMAL_THROTTLING -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_thermal,
+        EffectsBudgetSummaryKey.THERMAL_THROTTLING -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_thermal,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_constrained,
+        EffectsBudgetSummaryKey.CONSTRAINED_TIER -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_constrained,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GOVERNOR_CONSERVE -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_conserve,
+        EffectsBudgetSummaryKey.GOVERNOR_CONSERVE -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_governor_conserve,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GOVERNOR_BALANCED -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_balanced,
+        EffectsBudgetSummaryKey.GOVERNOR_BALANCED -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_governor_balanced,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GLES_LIGHT_CAP -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_gles,
+        EffectsBudgetSummaryKey.GLES_LIGHT_CAP -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_gles,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
@@ -568,8 +585,23 @@ fun pbrMaterialsSummaryText(
     vulkanVersionLabel: String,
 ): String = when (summaryKey) {
     PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2, vulkanVersionLabel)
+    PbrMaterialsSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_constrained)
     PbrMaterialsSummaryKey.ENABLED -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_on)
     PbrMaterialsSummaryKey.DISABLED -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_off)
+}
+
+@Composable
+fun avatarPbrSummaryText(summaryKey: AvatarPbrSummaryKey): String = when (summaryKey) {
+    AvatarPbrSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource(
+        "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
+        "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
+    )
+
+    AvatarPbrSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_constrained)
+
+    AvatarPbrSummaryKey.SAFETY_CEILING -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling)
+
+    AvatarPbrSummaryKey.AVAILABLE -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary)
 }
 
 @Composable
@@ -581,36 +613,74 @@ fun dynamicResolutionSummaryText(
     DynamicResolutionSummaryKey.UNSUPPORTED_ES2 -> backendCap.dynamicResolutionUnsupportedSummary
     DynamicResolutionSummaryKey.BATTERY_SAVER -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_battery_saver)
     DynamicResolutionSummaryKey.THERMAL_THROTTLING -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_thermal)
+    DynamicResolutionSummaryKey.THERMAL_PRE_THROTTLE -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_thermal_pre_throttle, controlCap.dynamicResolutionMaxScalePercent)
     DynamicResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_constrained, controlCap.dynamicResolutionMinScalePercent, controlCap.dynamicResolutionMaxScalePercent)
     DynamicResolutionSummaryKey.ENABLED -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_on)
     DynamicResolutionSummaryKey.DISABLED -> stringResource(UiComponentsR.string.settings_graphics_dynamic_res_summary_off)
 }
 
+@Composable
+fun anisotropySummaryText(summaryKey: AnisotropySummaryKey): String = when (summaryKey) {
+    AnisotropySummaryKey.BATTERY_SAVER -> stringResource(UiComponentsR.string.settings_graphics_anisotropy_summary_battery_saver)
+
+    AnisotropySummaryKey.THERMAL_THROTTLING -> stringResource(UiComponentsR.string.settings_graphics_anisotropy_summary_thermal)
+
+    AnisotropySummaryKey.THERMAL_PRE_THROTTLE -> stringResource(UiComponentsR.string.settings_graphics_anisotropy_summary_thermal_pre_throttle)
+
+    AnisotropySummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_anisotropy_summary_constrained)
+
+    AnisotropySummaryKey.GOVERNOR_CONSERVE -> stringResource(UiComponentsR.string.settings_graphics_anisotropy_summary_governor_conserve)
+
+    AnisotropySummaryKey.AVAILABLE -> viewerStringResource(
+        "settings_graphics_anisotropy_summary",
+        "Sharpens textures viewed at oblique angles; higher levels cost more GPU bandwidth.",
+    )
+}
+
 @StringRes
 fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey) {
     GlowBloomSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_glow_summary_battery_saver
-    GlowBloomSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_glow_summary_thermal
+
+    GlowBloomSummaryKey.THERMAL_THROTTLING,
+    GlowBloomSummaryKey.THERMAL_PRE_THROTTLE,
+    -> UiComponentsR.string.settings_graphics_glow_summary_thermal
+
     GlowBloomSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_glow_summary_constrained
+
+    GlowBloomSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_glow_summary_governor_conserve
+
     GlowBloomSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_glow_summary_on
+
     GlowBloomSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_glow_summary_off
 }
 
 @StringRes
 fun adaptiveExposureSummaryRes(summaryKey: AdaptiveExposureSummaryKey): Int = when (summaryKey) {
     AdaptiveExposureSummaryKey.UNSUPPORTED_ES2 -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_es2
+
     AdaptiveExposureSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_battery_saver
-    AdaptiveExposureSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_thermal
+
+    AdaptiveExposureSummaryKey.THERMAL_THROTTLING,
+    AdaptiveExposureSummaryKey.THERMAL_PRE_THROTTLE,
+    -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_thermal
+
     AdaptiveExposureSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_constrained
+
+    AdaptiveExposureSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_governor_conserve
+
     AdaptiveExposureSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_on
+
     AdaptiveExposureSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_off
 }
 
 @StringRes
 fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = when (summaryKey) {
     AntiAliasingSummaryKey.GLES -> UiComponentsR.string.settings_graphics_aa_summary_gles
+    AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK -> UiComponentsR.string.settings_graphics_aa_summary_gles3_depth_fallback
     AntiAliasingSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_aa_summary_battery_saver
     AntiAliasingSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_aa_summary_thermal
     AntiAliasingSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_aa_summary_constrained
+    AntiAliasingSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_aa_summary_governor_conserve
     AntiAliasingSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_aa_summary
 }
 
@@ -620,6 +690,7 @@ fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) {
     SsaoSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_ssao_summary_battery_saver
     SsaoSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_ssao_summary_thermal
     SsaoSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_ssao_summary_constrained
+    SsaoSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_ssao_summary_governor_conserve
     SsaoSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_ssao_summary
 }
 
@@ -629,6 +700,7 @@ fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
     SsrSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_battery_saver", "Paused while Battery Saver is active to protect frame pacing")
     SsrSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_thermal", "Paused while thermal protection is active to keep device temperatures safe")
     SsrSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_constrained", "Disabled on constrained devices to keep GPU frame times within budget")
+    SsrSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
     SsrSummaryKey.NEEDS_IBL -> UiComponentsR.string.settings_graphics_ssr_summary_needs_ibl
     SsrSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_ssr_summary_on
     SsrSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_ssr_summary_off
@@ -637,24 +709,46 @@ fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
 @StringRes
 fun godRaysSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summaryKey) {
     OptionalPostFxSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_battery_saver", "Paused while Battery Saver is active to protect battery life")
-    OptionalPostFxSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
+
+    OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+    OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+    -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
+
     OptionalPostFxSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_constrained", "Disabled on constrained devices while optional post-FX are capped off")
+
+    OptionalPostFxSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
+
     OptionalPostFxSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_god_rays_summary
 }
 
 @StringRes
 fun skyAuroraSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summaryKey) {
     OptionalPostFxSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_battery_saver", "Paused while Battery Saver is active to protect battery life")
-    OptionalPostFxSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
+
+    OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+    OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+    -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
+
     OptionalPostFxSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_constrained", "Disabled on constrained devices while optional post-FX are capped off")
+
+    OptionalPostFxSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
+
     OptionalPostFxSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_sky_aurora_summary
 }
 
 @StringRes
 fun bloomStrengthSummaryRes(summaryKey: BloomStrengthSummaryKey): Int = when (summaryKey) {
     BloomStrengthSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_battery_saver", "Paused while Battery Saver is active")
-    BloomStrengthSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_thermal", "Paused while thermal protection is active")
+
+    BloomStrengthSummaryKey.THERMAL_THROTTLING,
+    BloomStrengthSummaryKey.THERMAL_PRE_THROTTLE,
+    -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_thermal", "Paused while thermal protection is active")
+
     BloomStrengthSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_constrained", "Disabled on constrained devices while bloom is capped off")
+
+    BloomStrengthSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_governor_conserve", "Paused while the frame governor is in Conserve mode")
+
     BloomStrengthSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_bloom_strength_summary_on
+
     BloomStrengthSummaryKey.NEEDS_GLOW -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_needs_glow", "Enable Glow / Bloom above to apply bloom strength")
 }

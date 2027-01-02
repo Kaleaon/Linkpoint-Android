@@ -173,4 +173,376 @@ class CreativeStudioOverlayArchetypeContractTest {
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, zeroSafeHeight.presentation)
         assertEquals(480.dp, zeroSafeHeight.maxWidth)
     }
+
+    @Test
+    fun adaptiveDialogSafePaneHeightClampsTabletopToSingleColumnAndPreservesFallbacks() {
+        // TABLETOP: safePaneHeightDp < 480.dp disables twoColumn and keeps 460.dp standard max width
+        // even on wide unfolded tablet/desktop viewports.
+        for ((windowWidth, windowHeight) in listOf(600.dp to 800.dp, 840.dp to 800.dp, 1280.dp to 800.dp)) {
+            for (safePaneHeight in listOf(340.dp, 388.dp, 479.dp)) {
+                val tabletop = resolveAdaptiveDialogSpec(
+                    windowWidthDp = windowWidth,
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    windowHeightDp = windowHeight,
+                    safePaneWidthDp = windowWidth,
+                    safePaneHeightDp = safePaneHeight,
+                )
+                assertEquals(
+                    "Expected standard maxWidth at ${windowWidth}x$windowHeight with safePaneHeight=$safePaneHeight",
+                    ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
+                    tabletop.maxWidth,
+                )
+                assertFalse(
+                    "Expected twoColumn=false at ${windowWidth}x$windowHeight with safePaneHeight=$safePaneHeight",
+                    tabletop.twoColumn,
+                )
+                assertFalse(tabletop.applyReadingMeasure)
+            }
+        }
+
+        // Narrow safePaneWidthDp still clamps maxWidth below 460.dp when safePaneHeightDp is also compact.
+        val narrowCompact = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 360.dp,
+            safePaneHeightDp = 340.dp,
+        )
+        assertEquals(360.dp, narrowCompact.maxWidth)
+        assertFalse(narrowCompact.twoColumn)
+
+        // safePaneHeightDp == 480.dp and > 480.dp preserve tablet/desktop twoColumn studio layout.
+        val atThresholdTablet = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, atThresholdTablet.maxWidth)
+        assertTrue(atThresholdTablet.twoColumn)
+
+        val aboveThresholdDesktop = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 1280.dp,
+            safePaneHeightDp = 600.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP, aboveThresholdDesktop.maxWidth)
+        assertTrue(aboveThresholdDesktop.twoColumn)
+
+        // BOOK posture (tall safePaneHeightDp >= 480.dp, narrow safePaneWidthDp < 600.dp) preserves width clamping.
+        val bookPosture = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 410.dp,
+            safePaneHeightDp = 800.dp,
+        )
+        assertEquals(410.dp, bookPosture.maxWidth)
+        assertFalse(bookPosture.twoColumn)
+
+        // Non-positive and Unspecified safePaneHeightDp fall back to windowHeightDp.
+        for (fallbackHeight in listOf(Dp.Unspecified, 0.dp, (-16).dp)) {
+            val tallWindow = resolveAdaptiveDialogSpec(
+                windowWidthDp = 840.dp,
+                archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                windowHeightDp = 800.dp,
+                safePaneHeightDp = fallbackHeight,
+            )
+            assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, tallWindow.maxWidth)
+            assertTrue(tallWindow.twoColumn)
+
+            val shortWindow = resolveAdaptiveDialogSpec(
+                windowWidthDp = 840.dp,
+                archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                windowHeightDp = 400.dp,
+                safePaneHeightDp = fallbackHeight,
+            )
+            assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP, shortWindow.maxWidth)
+            assertFalse(shortWindow.twoColumn)
+        }
+
+        // Phone viewport remains single-column 460.dp regardless of tall safePaneHeightDp.
+        val phone = resolveAdaptiveDialogSpec(
+            windowWidthDp = 390.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 844.dp,
+            safePaneHeightDp = 844.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP, phone.maxWidth)
+        assertFalse(phone.twoColumn)
+    }
+
+    @Test
+    fun pressReadingMeasureRespectsCreativeStudioAndExplicitOptOut() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(520.dp, pressMeasure)
+
+        // CREATIVE_STUDIO expands to 720.dp on tablet and 860.dp on desktop under Press.
+        val tabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 800.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 900.dp,
+        )
+        assertEquals(
+            ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = tabletStudio,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertTrue(tabletStudio.twoColumn)
+
+        val desktopStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(
+            ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudio,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertTrue(desktopStudio.twoColumn)
+
+        // Explicit maxWidth = 540.dp with applyReadingMeasure = false (e.g. ReportAbuseDialog) is not clamped to 520.dp.
+        val standardSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(
+            540.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Default STANDARD dialog with maxWidth = 540.dp still clamps to Press's 520.dp reading measure.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+    }
+
+    @Test
+    fun creativeStudioSheetAlwaysOptsOutOfReadingMeasureWhileOtherArchetypesKeepIt() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        val viewports = listOf(
+            412.dp to 915.dp,
+            600.dp to 960.dp,
+            800.dp to 1280.dp,
+            840.dp to 1280.dp,
+            900.dp to 1440.dp,
+            1024.dp to 768.dp,
+            800.dp to 400.dp,
+        )
+        for ((width, height) in viewports) {
+            val studio = resolveAdaptiveSheetSpec(
+                windowWidthDp = width,
+                archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                windowHeightDp = height,
+                lookMeasure = pressMeasure,
+            )
+            assertFalse(
+                "Expected CREATIVE_STUDIO applyReadingMeasure=false at ${width}x$height",
+                studio.applyReadingMeasure,
+            )
+            for (other in listOf(
+                AdaptiveSheetArchetype.DEFAULT,
+                AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                AdaptiveSheetArchetype.CONTENT_READER,
+            )) {
+                val spec = resolveAdaptiveSheetSpec(
+                    windowWidthDp = width,
+                    archetype = other,
+                    windowHeightDp = height,
+                    lookMeasure = pressMeasure,
+                )
+                assertTrue(
+                    "Expected $other applyReadingMeasure=true at ${width}x$height",
+                    spec.applyReadingMeasure,
+                )
+            }
+        }
+
+        // Portrait 800x1280 tablet single-column CREATIVE_STUDIO uses full 640.dp without reading measure.
+        val portrait800 = resolveAdaptiveSheetSpec(
+            windowWidthDp = 800.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+            lookMeasure = pressMeasure,
+        )
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, portrait800.presentation)
+        assertEquals(640.dp, portrait800.maxWidth)
+        assertFalse(portrait800.twoColumn)
+        assertFalse(portrait800.applyReadingMeasure)
+    }
+
+    @Test
+    fun centeredModalMaxHeightForScalesProportionallyByArchetypeAndFormFactorWithFallback() {
+        // Portrait tablets: CREATIVE_STUDIO uses 88% (1126.4dp on 800x1280, 1267.2dp on 900x1440).
+        assertEquals(
+            1126.4f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 1280.dp,
+                archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                windowWidthDp = 800.dp,
+            ).value,
+            0.01f,
+        )
+        assertEquals(
+            1267.2f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 1440.dp,
+                archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                windowWidthDp = 900.dp,
+            ).value,
+            0.01f,
+        )
+        // Desktop (>= 1024dp): CREATIVE_STUDIO uses 84% (645.12dp on 1024x768).
+        assertEquals(
+            645.12f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 768.dp,
+                archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                windowWidthDp = 1024.dp,
+            ).value,
+            0.01f,
+        )
+
+        // CONTENT_READER: 90% on tablets, 82% on desktop.
+        assertEquals(
+            1152.0f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 1280.dp,
+                archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                windowWidthDp = 800.dp,
+            ).value,
+            0.01f,
+        )
+        assertEquals(
+            629.76f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 768.dp,
+                archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                windowWidthDp = 1024.dp,
+            ).value,
+            0.01f,
+        )
+
+        // Other centered modals (DEFAULT / WORLD_HUD_DRAWER) use 85%.
+        assertEquals(
+            1088.0f,
+            centeredModalMaxHeightFor(
+                windowHeightDp = 1280.dp,
+                archetype = AdaptiveSheetArchetype.DEFAULT,
+                windowWidthDp = 800.dp,
+            ).value,
+            0.01f,
+        )
+        assertEquals(
+            652.8f,
+            centeredModalMaxHeightFor(windowHeightDp = 768.dp).value,
+            0.01f,
+        )
+
+        // Non-positive and Unspecified heights preserve 680.dp fallback.
+        for (invalidHeight in listOf(0.dp, (-100).dp, Dp.Unspecified)) {
+            assertEquals(
+                CENTERED_MODAL_FALLBACK_MAX_HEIGHT_DP,
+                centeredModalMaxHeightFor(
+                    windowHeightDp = invalidHeight,
+                    archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                    windowWidthDp = 800.dp,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun creativeStudioDialogScalesProportionallyWhileStandardDialogKeeps680dpCeiling() {
+        val portrait800 = resolveAdaptiveDialogSpec(
+            windowWidthDp = 800.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, portrait800.maxWidth)
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_HEIGHT_FRACTION, portrait800.heightFraction, 0.001f)
+        assertEquals(1126.4f, portrait800.maxHeight.value, 0.01f)
+        assertEquals(
+            1126.4f,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 1280.dp,
+                dialogMaxHeight = portrait800.maxHeight,
+                heightFraction = portrait800.heightFraction,
+            ).value,
+            0.01f,
+        )
+
+        val portrait900 = resolveAdaptiveDialogSpec(
+            windowWidthDp = 900.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1440.dp,
+        )
+        assertEquals(1267.2f, portrait900.maxHeight.value, 0.01f)
+        assertEquals(
+            1267.2f,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 1440.dp,
+                dialogMaxHeight = portrait900.maxHeight,
+                heightFraction = portrait900.heightFraction,
+            ).value,
+            0.01f,
+        )
+
+        val landscape1024 = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1024.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 768.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_DESKTOP_HEIGHT_FRACTION, landscape1024.heightFraction, 0.001f)
+        assertEquals(645.12f, landscape1024.maxHeight.value, 0.01f)
+
+        // Foldable safePaneHeightDp scales proportionally against the safe pane height.
+        val foldableStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+            safePaneHeightDp = 500.dp,
+        )
+        assertEquals(440.0f, foldableStudio.maxHeight.value, 0.01f)
+
+        // STANDARD dialogs retain the 680.dp ceiling and 0.85f height fraction.
+        val standardPortrait = resolveAdaptiveDialogSpec(
+            windowWidthDp = 800.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 1280.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, standardPortrait.maxHeight)
+        assertEquals(ADAPTIVE_DIALOG_STANDARD_HEIGHT_FRACTION, standardPortrait.heightFraction, 0.001f)
+        assertTrue(standardPortrait.applyReadingMeasure)
+
+        // Non-positive and Unspecified heights preserve 680.dp fallback for headless tests.
+        for (invalidHeight in listOf(0.dp, (-64).dp, Dp.Unspecified)) {
+            val fallbackSpec = resolveAdaptiveDialogSpec(
+                windowWidthDp = 800.dp,
+                archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                windowHeightDp = invalidHeight,
+            )
+            assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP, fallbackSpec.maxHeight)
+        }
+    }
 }

@@ -84,7 +84,16 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
+def find_dropped_declutter_keys(existing_doc: dict, incoming_doc: dict) -> list[str]:
+    """Return sorted top-level keys present in existing_doc but missing from incoming_doc."""
+    return sorted(set(existing_doc.keys()) - set(incoming_doc.keys()))
+
+
+def verify_and_apply(
+    bundle_dir: Path,
+    repo_root: Path = REPO_ROOT,
+    allow_dropped_declutter_keys: bool = False,
+) -> dict:
     manifest_path = bundle_dir / "manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing manifest.json in {bundle_dir}")
@@ -108,6 +117,7 @@ def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
         "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
     }
 
+    verified_pairs: list[tuple[Path, Path]] = []
     for filename, dest in destinations.items():
         if filename not in bundles:
             raise ValueError(f"manifest.json is missing required bundle '{filename}'")
@@ -122,8 +132,29 @@ def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
                 f"SHA-256 mismatch for {filename}: expected {expected_sha}, got {actual_sha}"
             )
         # Ensure valid JSON before copying
-        json.loads(src.read_text(encoding="utf-8"))
+        incoming_parsed = json.loads(src.read_text(encoding="utf-8"))
 
+        if filename == "declutter-contracts.v1.json":
+            if not isinstance(incoming_parsed, dict):
+                raise ValueError("Incoming declutter-contracts.v1.json root must be a JSON object")
+            if dest.is_file():
+                existing_parsed = json.loads(dest.read_text(encoding="utf-8"))
+                if not isinstance(existing_parsed, dict):
+                    raise ValueError(
+                        f"Existing declutter-contracts.v1.json at {dest} root must be a JSON object"
+                    )
+                dropped_keys = find_dropped_declutter_keys(existing_parsed, incoming_parsed)
+                if dropped_keys and not allow_dropped_declutter_keys:
+                    raise ValueError(
+                        "Refusing to apply declutter-contracts.v1.json because it drops existing "
+                        f"top-level key(s): {', '.join(dropped_keys)}. "
+                        "Land the missing contract keys in Kaleaon/linkpoint-design first, or pass "
+                        "--allow-dropped-declutter-keys to explicitly allow removing keys."
+                    )
+
+        verified_pairs.append((src, dest))
+
+    for src, dest in verified_pairs:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
 
@@ -245,6 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     apply_p = sub.add_parser("apply", help="Verify and apply a downloaded release bundle directory")
     apply_p.add_argument("--bundle-dir", type=Path, required=True)
     apply_p.add_argument("--repo-root", type=Path, default=REPO_ROOT)
+    apply_p.add_argument(
+        "--allow-dropped-declutter-keys",
+        action="store_true",
+        help="Allow syncing declutter-contracts.v1.json even if existing top-level keys are removed.",
+    )
 
     drift_p = sub.add_parser("check-drift", help="Compare pinned release metadata against latest release/HEAD")
     drift_p.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
@@ -262,7 +298,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "apply":
-        manifest = verify_and_apply(args.bundle_dir, repo_root=args.repo_root)
+        try:
+            manifest = verify_and_apply(
+                args.bundle_dir,
+                repo_root=args.repo_root,
+                allow_dropped_declutter_keys=args.allow_dropped_declutter_keys,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"[sync-design-release] ERROR: {exc}", file=sys.stderr)
+            return 1
         print(
             f"[sync-design-release] Applied {manifest['releaseTag']} "
             f"({manifest['sourceCommit'][:12]}) with {len(manifest['bundles'])} verified bundles."

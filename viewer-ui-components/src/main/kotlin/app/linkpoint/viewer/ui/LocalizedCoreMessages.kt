@@ -246,23 +246,14 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
     SessionNoticeReason.RlvaGestureRestricted ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_gesture_restricted)
 
-    SessionNoticeReason.RlvaTeleportLocationRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_location_restricted)
-
-    SessionNoticeReason.RlvaTeleportHomeRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_home_restricted)
-
-    SessionNoticeReason.RlvaTeleportLandmarkRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_landmark_restricted)
-
-    SessionNoticeReason.RlvaTeleportSeatedRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_seated_restricted)
-
-    SessionNoticeReason.RlvaTeleportLureRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
-
-    SessionNoticeReason.RlvaTeleportRequestRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_request_restricted)
+    SessionNoticeReason.RlvaTeleportLocationRestricted,
+    SessionNoticeReason.RlvaTeleportHomeRestricted,
+    SessionNoticeReason.RlvaTeleportLandmarkRestricted,
+    SessionNoticeReason.RlvaTeleportSeatedRestricted,
+    SessionNoticeReason.RlvaTeleportLureRestricted,
+    SessionNoticeReason.RlvaTeleportRequestRestricted,
+    SessionNoticeReason.RlvaLocationRestricted,
+    -> toRlvaTeleportOrLocationSpec()
 
     SessionNoticeReason.RlvaFlyingRestricted ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_flying_restricted)
@@ -807,21 +798,11 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         }
     }
 
-    is SessionNoticeReason.CurrentOutfitFolderActionDisallowed -> LocalizedStringSpec(
-        when (action) {
-            OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_cof_folder_cannot_wear
-            OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_cof_folder_cannot_remove
-            OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_cof_folder_cannot_update
-        },
-    )
+    is SessionNoticeReason.CurrentOutfitFolderActionDisallowed ->
+        LocalizedStringSpec(action.toCofDisallowedStringRes())
 
-    is SessionNoticeReason.FolderInTrashBeforeOutfitAction -> LocalizedStringSpec(
-        when (action) {
-            OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_trash_folder_cannot_wear
-            OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_trash_folder_cannot_remove
-            OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_trash_folder_cannot_update
-        },
-    )
+    is SessionNoticeReason.FolderInTrashBeforeOutfitAction ->
+        LocalizedStringSpec(action.toTrashDisallowedStringRes())
 
     is SessionNoticeReason.OutfitFolderLoadFailed ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_outfit_folder_load_failed)
@@ -863,35 +844,74 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         if (isNewShape) UiComponentsR.string.core_notice_save_new_shape_failed else UiComponentsR.string.core_notice_save_shape_failed,
     )
 
-    is SessionNoticeReason.CofSyncFailed -> LocalizedStringSpec(
-        when (kind) {
-            CofSyncFailureKind.SAVE_LINK -> UiComponentsR.string.core_notice_cof_sync_save_link_failed
-            CofSyncFailureKind.REFRESH_AFTER_CREATE -> UiComponentsR.string.core_notice_cof_sync_refresh_failed
-            CofSyncFailureKind.SAVE_LAYER_ORDER -> UiComponentsR.string.core_notice_cof_sync_layer_order_failed
-            CofSyncFailureKind.LOAD_BEFORE_UPDATE -> UiComponentsR.string.core_notice_cof_sync_load_failed
-            CofSyncFailureKind.DELETE_LINK -> UiComponentsR.string.core_notice_cof_sync_delete_link_failed
-        },
-    )
+    is SessionNoticeReason.CofSyncFailed ->
+        LocalizedStringSpec(kind.toFailureStringRes())
 
     SessionNoticeReason.GesturesDisabled ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_gestures_disabled)
 
-    is SessionNoticeReason.GuestHandoffBlocked -> LocalizedStringSpec(
-        when (action) {
-            GuestHandoffBlockedAction.PAYMENT -> UiComponentsR.string.core_notice_guest_handoff_blocked_payment
-            GuestHandoffBlockedAction.LOCAL_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_local_chat
-            GuestHandoffBlockedAction.INSTANT_MESSAGE -> UiComponentsR.string.core_notice_guest_handoff_blocked_instant_message
-            GuestHandoffBlockedAction.GROUP_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_group_chat
-            GuestHandoffBlockedAction.CONFERENCE_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_conference_chat
-            GuestHandoffBlockedAction.INVENTORY_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_inventory_mutation
-            GuestHandoffBlockedAction.SOCIAL_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_social_mutation
-            GuestHandoffBlockedAction.TELEPORT -> UiComponentsR.string.core_notice_guest_handoff_blocked_teleport
-            GuestHandoffBlockedAction.BUILD_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_build_mutation
-        },
-    )
+    is SessionNoticeReason.GuestHandoffBlocked ->
+        LocalizedStringSpec(action.toBlockedStringRes())
 
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))
+}
+
+private fun SessionNoticeReason.toRlvaTeleportOrLocationSpec(): LocalizedMessageSpec = when (this) {
+    SessionNoticeReason.RlvaTeleportLocationRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_location_restricted)
+
+    SessionNoticeReason.RlvaTeleportHomeRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_home_restricted)
+
+    SessionNoticeReason.RlvaTeleportLandmarkRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_landmark_restricted)
+
+    SessionNoticeReason.RlvaTeleportSeatedRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_seated_restricted)
+
+    SessionNoticeReason.RlvaTeleportLureRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
+
+    SessionNoticeReason.RlvaTeleportRequestRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_request_restricted)
+
+    SessionNoticeReason.RlvaLocationRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+    else -> error("Unexpected non-teleport/location RLVa notice reason: $this")
+}
+
+private fun OutfitFolderAction.toCofDisallowedStringRes(): Int = when (this) {
+    OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_cof_folder_cannot_wear
+    OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_cof_folder_cannot_remove
+    OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_cof_folder_cannot_update
+}
+
+private fun OutfitFolderAction.toTrashDisallowedStringRes(): Int = when (this) {
+    OutfitFolderAction.WEAR -> UiComponentsR.string.core_notice_trash_folder_cannot_wear
+    OutfitFolderAction.REMOVE -> UiComponentsR.string.core_notice_trash_folder_cannot_remove
+    OutfitFolderAction.UPDATE -> UiComponentsR.string.core_notice_trash_folder_cannot_update
+}
+
+private fun CofSyncFailureKind.toFailureStringRes(): Int = when (this) {
+    CofSyncFailureKind.SAVE_LINK -> UiComponentsR.string.core_notice_cof_sync_save_link_failed
+    CofSyncFailureKind.REFRESH_AFTER_CREATE -> UiComponentsR.string.core_notice_cof_sync_refresh_failed
+    CofSyncFailureKind.SAVE_LAYER_ORDER -> UiComponentsR.string.core_notice_cof_sync_layer_order_failed
+    CofSyncFailureKind.LOAD_BEFORE_UPDATE -> UiComponentsR.string.core_notice_cof_sync_load_failed
+    CofSyncFailureKind.DELETE_LINK -> UiComponentsR.string.core_notice_cof_sync_delete_link_failed
+}
+
+private fun GuestHandoffBlockedAction.toBlockedStringRes(): Int = when (this) {
+    GuestHandoffBlockedAction.PAYMENT -> UiComponentsR.string.core_notice_guest_handoff_blocked_payment
+    GuestHandoffBlockedAction.LOCAL_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_local_chat
+    GuestHandoffBlockedAction.INSTANT_MESSAGE -> UiComponentsR.string.core_notice_guest_handoff_blocked_instant_message
+    GuestHandoffBlockedAction.GROUP_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_group_chat
+    GuestHandoffBlockedAction.CONFERENCE_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_conference_chat
+    GuestHandoffBlockedAction.INVENTORY_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_inventory_mutation
+    GuestHandoffBlockedAction.SOCIAL_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_social_mutation
+    GuestHandoffBlockedAction.TELEPORT -> UiComponentsR.string.core_notice_guest_handoff_blocked_teleport
+    GuestHandoffBlockedAction.BUILD_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_build_mutation
 }
 
 fun SessionNoticeReason.formatLocalized(context: Context): String = toSpec().resolve(context)

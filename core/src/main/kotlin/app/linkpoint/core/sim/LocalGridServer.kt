@@ -49,6 +49,7 @@ data class LocalGridServerConfig(
     val udpSocketBufferBytes: Int = LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES,
     val maxImportedAssetBytes: Long = LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES,
     val maxImportedAssetCount: Int = LocalGridIarCodec.MAX_TAR_ENTRIES,
+    val maxSavedLinksetSnapshots: Int = LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS,
 ) {
     init {
         require(maxHttpWorkers > 0) { "maxHttpWorkers must be positive" }
@@ -57,6 +58,7 @@ data class LocalGridServerConfig(
         require(udpSocketBufferBytes > 0) { "udpSocketBufferBytes must be positive" }
         require(maxImportedAssetBytes > 0L) { "maxImportedAssetBytes must be positive" }
         require(maxImportedAssetCount > 0) { "maxImportedAssetCount must be positive" }
+        require(maxSavedLinksetSnapshots > 0) { "maxSavedLinksetSnapshots must be positive" }
     }
 }
 
@@ -130,7 +132,7 @@ class LocalGridServer(
     private var nextAllocatedLocalId: Long = INITIAL_DYNAMIC_LOCAL_ID
     private val taskSerialByFullId = HashMap<UUID, Int>()
     private val savedLinksetSnapshotsByAssetId = object : LinkedHashMap<UUID, LocalGridSavedLinksetSnapshot>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > config.maxSavedLinksetSnapshots
     }
     private val taskXferStore = LocalGridTaskXferStore()
     private val activeHttpSockets = LocalGridHttpSocketRegistry()
@@ -267,6 +269,7 @@ class LocalGridServer(
     internal val maxHttpBodyBytes: Int get() = config.maxHttpBodyBytes
     internal val targetUdpBufferBytes: Int get() = config.udpSocketBufferBytes
     internal val maxImportedAssetBytes: Long get() = config.maxImportedAssetBytes
+    internal val maxSavedLinksetSnapshots: Int get() = config.maxSavedLinksetSnapshots
     internal val importedAssetBytesTotal: Long get() = importedAssets.retainedBytes()
     internal val importedAssetCount: Int get() = importedAssets.size()
     internal val hasCachedMapTile: Boolean get() = cachedMapTilePng != null
@@ -606,11 +609,32 @@ class LocalGridServer(
             cachedMapTilePng = null
         }
         httpRouter.trimLoginFailures(tier)
+        trimSavedLinksetSnapshots(tier)
         workers.purge()
         when (tier) {
             MemoryTrimTier.MODERATE -> Unit
             MemoryTrimTier.NORMAL -> workers.setKeepAliveTime(1L, TimeUnit.SECONDS)
             MemoryTrimTier.AGGRESSIVE -> workers.setKeepAliveTime(1L, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun trimSavedLinksetSnapshots(tier: MemoryTrimTier) {
+        if (tier == MemoryTrimTier.MODERATE) return
+        val snapshotKeys = synchronized(sceneLock) {
+            savedLinksetSnapshotsByAssetId.keys.toList()
+        }
+        if (snapshotKeys.isEmpty()) return
+        val backedKeys = snapshotKeys.filter { importedAssets.contains(it) }
+        if (backedKeys.isEmpty()) return
+        val keysToEvict = when (tier) {
+            MemoryTrimTier.MODERATE -> return
+            MemoryTrimTier.NORMAL -> backedKeys.subList(0, (backedKeys.size + 1) / 2)
+            MemoryTrimTier.AGGRESSIVE -> backedKeys
+        }
+        synchronized(sceneLock) {
+            for (assetId in keysToEvict) {
+                val _ = savedLinksetSnapshotsByAssetId.remove(assetId)
+            }
         }
     }
 
@@ -1583,7 +1607,7 @@ class LocalGridServer(
         const val MAX_UDP_DATAGRAM_BYTES = 4_096
         internal const val MAX_BULK_UPDATE_DATAGRAM_BYTES = 1_200
         private const val INITIAL_DYNAMIC_LOCAL_ID = 100L
-        internal const val MAX_SAVED_PRIM_SNAPSHOTS = 256
+        const val MAX_SAVED_PRIM_SNAPSHOTS = 256
         private val logger: Logger = Logger.getLogger("LocalGridServer")
         private const val DEST_RETURN_TO_LAST_OWNER = 10
         private const val FOLDER_TYPE_OBJECTS = 6

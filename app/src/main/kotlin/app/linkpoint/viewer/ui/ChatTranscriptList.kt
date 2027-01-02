@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,7 +40,6 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
@@ -59,6 +57,8 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
@@ -92,6 +93,8 @@ internal fun TranscriptList(
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
     onFocusCamera: ((id: UUID, name: String) -> Unit)? = null,
+    onQuoteReply: ((ChatMessageActionTarget) -> Unit)? = null,
+    onMentionSender: ((ChatMessageActionTarget) -> Unit)? = null,
     nearbyResidentIds: Set<UUID> = emptySet(),
     rlvaAllowsCameraLookup: Boolean = true,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -151,7 +154,7 @@ internal fun TranscriptList(
         )
     }
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeOpen = rememberEffectiveImeVisible()
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
@@ -169,31 +172,24 @@ internal fun TranscriptList(
         extraLayoutItems = (if (headerContent != null) 1 else 0) + (if (footerContent != null) 1 else 0),
     )
 
-    if (!readOnly) {
-        val linkClipboardLabel = stringResource(R.string.chat_link_clipboard_link_label)
-        actionTarget?.let { target ->
-            ChatMessageActionSheet(
-                target = target,
-                onDismiss = { actionTarget = null },
-                onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
-                onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
-                onToggleBlock = { id, name, isObject, currentlyMuted ->
-                    onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
-                },
-                onSendIm = onSendIm,
-                onFocusCamera = onFocusCamera,
-                onTranslateMessage = onTranslateMessage?.let { translate ->
-                    { action -> translate(action.messageId, action.bodyText) }
-                },
-                onToggleOriginal = onToggleOriginal,
-                onOpenLink = onLinkClick?.let { handler ->
-                    { uri -> handler(uri, target.senderName) }
-                },
-                onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
-                onClipToEvidenceLocker = onClipToEvidenceLocker,
-                onToggleBookmark = onToggleBookmark,
-            )
-        }
+    val activeActionTarget = if (!readOnly) actionTarget else null
+    if (activeActionTarget != null) {
+        TranscriptActionSheetHost(
+            target = activeActionTarget,
+            clipboardLabel = clipboardLabel,
+            onDismiss = { actionTarget = null },
+            onOpenProfile = onOpenProfile,
+            onToggleBlock = onToggleBlock,
+            onSendIm = onSendIm,
+            onFocusCamera = onFocusCamera,
+            onQuoteReply = onQuoteReply,
+            onMentionSender = onMentionSender,
+            onTranslateMessage = onTranslateMessage,
+            onToggleOriginal = onToggleOriginal,
+            onLinkClick = onLinkClick,
+            onClipToEvidenceLocker = onClipToEvidenceLocker,
+            onToggleBookmark = onToggleBookmark,
+        )
     }
 
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
@@ -245,6 +241,9 @@ internal fun TranscriptList(
             nearbyResidentIds = nearbyResidentIds,
             rlvaAllowsLookup = rlvaAllowsCameraLookup,
         )
+
+        val canQuoteReply = canQuoteReplyForMessage(readOnly = readOnly, hasQuoteReplyHandler = onQuoteReply != null, msg = msg)
+        val canMentionSender = canMentionSenderForMessage(readOnly = readOnly, hasMentionSenderHandler = onMentionSender != null, msg = msg, selfId = selfId)
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
             if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -287,6 +286,8 @@ internal fun TranscriptList(
                     isMuted = isMuted,
                     canSendIm = canSendIm,
                     canFocusCamera = canFocusCamera,
+                    canQuoteReply = canQuoteReply,
+                    canMentionSender = canMentionSender,
                     canTranslate = canTranslate,
                     translatedEntry = translatedEntry,
                     isBookmarked = isMessageBookmarked?.invoke(msg) == true,
@@ -560,7 +561,7 @@ internal fun TranscriptList(
                 isOutgoing = msg.outgoing,
                 isCommandPromptChrome = true,
                 highContrast = look.highContrast,
-                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                brutalist = look.usesWireframeChromePolicy,
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -795,7 +796,7 @@ internal fun TranscriptList(
                     if (headerContent != null) item(key = "transcript_header") { headerContent() }
                     if (isEmptyTranscript) {
                         item(key = "transcript_empty_state") {
-                            movableEmptyState()
+                            TranscriptEmptyStateSlot(emptyMessage, headerContent != null, availableHeight, movableEmptyState)
                         }
                     }
                     itemsIndexed(
@@ -881,6 +882,50 @@ private fun CompactTranscriptItems(
     }
 }
 
+@Composable
+private fun TranscriptActionSheetHost(
+    target: ChatMessageActionTarget,
+    clipboardLabel: String,
+    onDismiss: () -> Unit,
+    onOpenProfile: ((id: UUID, name: String) -> Unit)?,
+    onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)?,
+    onSendIm: ((id: UUID, name: String) -> Unit)?,
+    onFocusCamera: ((id: UUID, name: String) -> Unit)?,
+    onQuoteReply: ((ChatMessageActionTarget) -> Unit)?,
+    onMentionSender: ((ChatMessageActionTarget) -> Unit)?,
+    onTranslateMessage: ((messageId: Long, bodyText: String) -> Unit)?,
+    onToggleOriginal: ((messageId: Long) -> Unit)?,
+    onLinkClick: ((uri: String, sender: String) -> Unit)?,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)?,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)?,
+) {
+    val context = LocalContext.current
+    val linkClipboardLabel = stringResource(R.string.chat_link_clipboard_link_label)
+    ChatMessageActionSheet(
+        target = target,
+        onDismiss = onDismiss,
+        onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
+        onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
+        onToggleBlock = { id, name, isObject, currentlyMuted ->
+            onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
+        },
+        onSendIm = onSendIm,
+        onFocusCamera = onFocusCamera,
+        onQuoteReply = onQuoteReply,
+        onMentionSender = onMentionSender,
+        onTranslateMessage = onTranslateMessage?.let { translate ->
+            { action -> translate(action.messageId, action.bodyText) }
+        },
+        onToggleOriginal = onToggleOriginal,
+        onOpenLink = onLinkClick?.let { handler ->
+            { uri -> handler(uri, target.senderName) }
+        },
+        onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+        onClipToEvidenceLocker = onClipToEvidenceLocker,
+        onToggleBookmark = onToggleBookmark,
+    )
+}
+
 private fun buildChatMessageActionTarget(
     msg: TranscriptMessage,
     senderId: UUID?,
@@ -888,6 +933,8 @@ private fun buildChatMessageActionTarget(
     isMuted: Boolean,
     canSendIm: Boolean,
     canFocusCamera: Boolean,
+    canQuoteReply: Boolean,
+    canMentionSender: Boolean,
     canTranslate: Boolean,
     translatedEntry: MessageTranslationState.Translated?,
     isBookmarked: Boolean,
@@ -902,6 +949,9 @@ private fun buildChatMessageActionTarget(
     isMuted = isMuted,
     canSendIm = canSendIm,
     canFocusCamera = canFocusCamera,
+    canQuoteReply = canQuoteReply,
+    canMentionSender = canMentionSender,
+    namesHidden = msg.namesHidden,
     canTranslate = canTranslate,
     isTranslated = translatedEntry != null,
     showingOriginal = translatedEntry?.showingOriginal == true,
@@ -925,4 +975,58 @@ private fun buildTranscriptScrollItems(
     }
     queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
     lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
+}
+
+private val COMPACT_EMPTY_STATE_HEIGHT_THRESHOLD = 200.dp
+
+@Composable
+private fun TranscriptEmptyStateSlot(
+    message: String,
+    hasHeaderContent: Boolean,
+    availableHeight: Dp,
+    fallbackContent: @Composable () -> Unit,
+) {
+    if (hasHeaderContent && availableHeight < COMPACT_EMPTY_STATE_HEIGHT_THRESHOLD) {
+        CompactTranscriptEmptyState(message = message)
+    } else {
+        fallbackContent()
+    }
+}
+
+@Composable
+private fun CompactTranscriptEmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("chat_transcript_compact_empty_state")
+            .padding(
+                horizontal = look.densityTokens.compactSpacing,
+                vertical = look.densityTokens.microSpacing,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(
+            look.densityTokens.compactSpacing,
+            Alignment.CenterHorizontally,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = StatePrimitivesDefaults.defaultIcon(StateBlockKind.EMPTY),
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .linkpointPoliteStatus(),
+        )
+    }
 }

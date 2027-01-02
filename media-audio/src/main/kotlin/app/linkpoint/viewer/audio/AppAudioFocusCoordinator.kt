@@ -95,7 +95,19 @@ class AppAudioFocusCoordinator constructor(
 
     internal var mediaWanted: Boolean = false
     internal var mediaFocusHeld: Boolean = false
+    internal val _mediaFocusLostPermanently = MutableStateFlow(false)
+
+    /**
+     * Observable flag indicating whether parcel media focus was permanently lost (e.g. external
+     * `AUDIOFOCUS_LOSS` or noisy output disconnect) and awaits explicit user recovery.
+     */
+    val mediaFocusLostPermanently: StateFlow<Boolean> = _mediaFocusLostPermanently.asStateFlow()
+
     internal var mediaLostPermanently: Boolean = false
+        set(value) {
+            field = value
+            _mediaFocusLostPermanently.value = value
+        }
     internal var mediaFocusGeneration: Long = 0L
     internal var mediaFocusRequestToken: Long? = null
 

@@ -44,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -513,11 +512,11 @@ private fun SkeletonPlaceholderBox(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val fillColor = StatePrimitivesDefaults.resolveSkeletonPlaceholderFillColor(
         colorScheme = cs,
         shimmerAlpha = shimmer.alpha,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
         alphaScale = alphaScale,
         animated = shimmer.animated,
     )
@@ -526,12 +525,12 @@ private fun SkeletonPlaceholderBox(
             .clip(shape)
             .background(fillColor)
             .then(
-                if (isBrutalist) {
+                if (usesWireframeChrome) {
                     Modifier.themedBorder(
                         color = look.brutalistAwareBorderColor(
                             color = look.controlBorder,
                             alpha = 1f,
-                            opaqueFallback = cs.outlineVariant,
+                            opaqueFallback = look.wireframeInactiveBorderColor(cs),
                         ),
                         width = 1.dp,
                         shape = shape,

@@ -231,6 +231,58 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun `post process clamps bloomResolution strictly below post-dynamic-resolution minor viewport axis`() {
+        val settings = AuroraRenderSettings(bloomStrength = 0.8f)
+        val frame = sampleAuroraFrame(bloomStrength = 0.8f)
+
+        // 720p at 0.5x dynamic resolution -> scaled minor axis 360 -> bloomResolution < 360 (359).
+        val scaled720p = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            viewportWidth = 1280,
+            viewportHeight = 720,
+            dynamicResolutionActive = true,
+            dynamicResolutionMinScale = 0.50f,
+        )
+        assertTrue(scaled720p.bloomEnabled)
+        assertTrue("Expected bloomResolution < 360 on 720p@0.5x, got ${scaled720p.bloomResolution}", scaled720p.bloomResolution < 360)
+        assertEquals(359, scaled720p.bloomResolution)
+
+        // Picture-in-Picture 480x270 at 0.5x dynamic resolution -> scaled minor axis 135 -> 134.
+        val scaledPip = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            viewportWidth = 480,
+            viewportHeight = 270,
+            dynamicResolutionActive = true,
+            dynamicResolutionMinScale = 0.50f,
+        )
+        assertTrue(scaledPip.bloomEnabled)
+        assertTrue("Expected bloomResolution < 135 on PiP@0.5x, got ${scaledPip.bloomResolution}", scaledPip.bloomResolution < 135)
+        assertEquals(134, scaledPip.bloomResolution)
+
+        // Large 1080p viewport without dynamic resolution stays capped at 384.
+        val native1080p = FilamentRenderPolicy.resolvePostProcess(
+            glowOn = true,
+            auroraSettings = settings,
+            auroraFrame = frame,
+            viewportWidth = 2400,
+            viewportHeight = 1080,
+            dynamicResolutionActive = false,
+            dynamicResolutionMinScale = 0.50f,
+        )
+        assertEquals(FilamentRenderPolicy.MAX_FILAMENT_BLOOM_RESOLUTION, native1080p.bloomResolution)
+
+        // Unspecified viewport falls back to the 384 cap.
+        assertEquals(
+            FilamentRenderPolicy.MAX_FILAMENT_BLOOM_RESOLUTION,
+            FilamentRenderPolicy.resolveBloomResolution(baseResolution = 512),
+        )
+    }
+
+    @Test
     fun `post process reports active tone mapper curve and adaptive exposure only adjusts EV offset`() {
         val settings = AuroraRenderSettings(bloomStrength = 0.6f)
         val frame = sampleAuroraFrame(bloomStrength = 0.6f)
@@ -1404,9 +1456,30 @@ class FilamentRenderPolicyTest {
         )
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
-        assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
+        assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
         assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3))
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3, gpuOverloaded = true))
+        for (tier in DeviceTier.entries) {
+            for (detail in 0..4) {
+                for (overloaded in listOf(false, true)) {
+                    for (batterySaver in listOf(false, true)) {
+                        val maxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+                            shadowDetail = detail,
+                            gpuOverloaded = overloaded,
+                            batterySaver = batterySaver,
+                            deviceTier = tier,
+                        )
+                        assertTrue(
+                            "Expected power-of-two max shadow map size for tier=$tier detail=$detail overloaded=$overloaded battery=$batterySaver, got $maxSize",
+                            maxSize > 0 && (maxSize and (maxSize - 1)) == 0,
+                        )
+                        if (tier == DeviceTier.CONSTRAINED) {
+                            assertTrue("CONSTRAINED maxShadowMapSize must not exceed 1024, got $maxSize", maxSize <= 1024)
+                        }
+                    }
+                }
+            }
+        }
 
         val fullSplits = floatArrayOf(0.06f, 0.22f, 0.54f)
         for (c in 1..4) {

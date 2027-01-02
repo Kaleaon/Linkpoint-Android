@@ -71,6 +71,7 @@ class StagingCachesIntegrationRobolectricTest {
         val _ = File(app.cacheDir, "ui_sounds").deleteRecursively()
         val _ = File(app.cacheDir, "inbound_shares").deleteRecursively()
         val _ = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).deleteRecursively()
+        val _ = File(app.cacheDir, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME).deleteRecursively()
         val _ = OfflineColladaExportHelper.cleanupStaleFiles(app.cacheDir)
         val _ = OfflineColladaExportHelper.stageDir(app.cacheDir).deleteRecursively()
         val _ = ViewportVideoRecorder.cleanupOrphanClips(app.cacheDir)
@@ -344,6 +345,101 @@ class StagingCachesIntegrationRobolectricTest {
         } finally {
             val _ = BulkUploadSpooler.deleteSessionDir(activeSessionDir.absolutePath)
             val _ = tempCache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `BulkUploadSpooler accounts reclaims and sweeps legacy sound_studio_chunks files`() {
+        val tempCache = Files.createTempDirectory("legacy-sound-chunks-sweep").toFile()
+        try {
+            val legacyRoot = File(tempCache, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME).apply { val _ = mkdirs() }
+            val nestedDir = File(legacyRoot, "nested_session").apply { val _ = mkdirs() }
+            val oldLegacyWav = File(legacyRoot, "old_chunk.wav").apply {
+                writeBytes(ByteArray(4096) { 1 })
+                val _ = setLastModified(1_000L)
+            }
+            val newerNestedWav = File(nestedDir, "nested_chunk.wav").apply {
+                writeBytes(ByteArray(6144) { 2 })
+                val _ = setLastModified(2_000L)
+            }
+
+            // Works even when bulk_upload_spool directory does not exist at all.
+            assertEquals(4096L + 6144L, BulkUploadSpooler.spooledBytesUsed(tempCache))
+
+            val partialReclaim = BulkUploadSpooler.reclaimStaleBytes(
+                cacheDir = tempCache,
+                bytesToFree = 4096L,
+            )
+            assertEquals(1, partialReclaim.filesRemoved)
+            assertEquals(4096L, partialReclaim.bytesFreed)
+            assertFalse("Oldest legacy WAV must be reclaimed first", oldLegacyWav.exists())
+            assertTrue("Newer nested legacy WAV must remain until needed", newerNestedWav.isFile)
+            assertEquals(6144L, BulkUploadSpooler.spooledBytesUsed(tempCache))
+
+            val cleaned = BulkUploadSpooler.cleanupStaleDirs(tempCache)
+            assertEquals(1, cleaned)
+            assertFalse("Nested legacy WAV must be deleted on cleanup", newerNestedWav.exists())
+            assertFalse("Empty nested legacy dir must be deleted", nestedDir.exists())
+            assertFalse("Empty legacy sound_studio_chunks dir must be deleted", legacyRoot.exists())
+            assertEquals(0L, BulkUploadSpooler.spooledBytesUsed(tempCache))
+        } finally {
+            val _ = tempCache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `ViewerHost AssetCacheManager accounts reclaims and clears legacy sound_studio_chunks while preserving active spool`() {
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val spoolRoot = File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME).apply { val _ = mkdirs() }
+        val activeSpoolDir = File(spoolRoot, "spool_active_sound").apply { val _ = mkdirs() }
+        val activeSpoolFile = File(activeSpoolDir, "item_0.bin").apply {
+            writeBytes(ByteArray(2048) { 9 })
+            val _ = setLastModified(500L)
+        }
+        val legacyRoot = File(app.cacheDir, BulkUploadSpooler.LEGACY_SOUND_STUDIO_CHUNKS_DIR_NAME).apply { val _ = mkdirs() }
+        val legacyWavA = File(legacyRoot, "orphan_part_01.wav").apply {
+            writeBytes(ByteArray(3072) { 7 })
+            val _ = setLastModified(1_000L)
+        }
+        val legacyWavB = File(legacyRoot, "orphan_part_02.wav").apply {
+            writeBytes(ByteArray(5120) { 8 })
+            val _ = setLastModified(2_000L)
+        }
+
+        host.activeBulkUploadSpoolDirPath = activeSpoolDir.absolutePath
+        try {
+            val overview = host.caches.overview()
+            assertEquals(
+                2048L + 3072L + 5120L,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL],
+            )
+
+            val reclaimed = host.caches.reclaimBytes(bytesToFree = 3072L)
+            assertTrue("Expected at least 3072 bytes reclaimed, got ${reclaimed.bytesFreed}", reclaimed.bytesFreed >= 3072L)
+            assertFalse("Oldest legacy WAV must be reclaimed via AssetCacheManager", legacyWavA.exists())
+            assertTrue("Newer legacy WAV remains after partial reclaim", legacyWavB.isFile)
+            assertTrue("Active spool file must be preserved during reclaimBytes", activeSpoolFile.isFile)
+
+            val swept = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = host.activeBulkUploadSpoolDirPath,
+            )
+            assertEquals(1, swept)
+            assertFalse("cleanupStaleDirs must delete remaining legacy WAV", legacyWavB.exists())
+            assertFalse("cleanupStaleDirs must remove empty legacy sound_studio_chunks dir", legacyRoot.exists())
+            assertTrue("cleanupStaleDirs must preserve active bulk spool", activeSpoolFile.isFile)
+
+            val legacyWavC = File(legacyRoot.apply { val _ = mkdirs() }, "orphan_part_03.wav").apply {
+                writeBytes(ByteArray(1024) { 6 })
+            }
+            host.clearAllGridCaches()
+            awaitClearAllCacheOperationBlocking()
+
+            assertFalse("clearAllGridCaches must delete legacy WAV", legacyWavC.exists())
+            assertFalse("clearAllGridCaches must remove empty legacy sound_studio_chunks dir", legacyRoot.exists())
+        } finally {
+            host.webViewStorage.backend = originalBackend
         }
     }
 

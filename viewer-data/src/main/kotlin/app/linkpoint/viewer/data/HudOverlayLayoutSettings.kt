@@ -206,6 +206,49 @@ enum class OneHandedHudMode(
 }
 
 /**
+ * Curated grid subdivision presets for 2D World HUD cluster snapping and directional nudging.
+ */
+enum class Hud2dGridDensity(
+    val key: String,
+    val columns: Int,
+    val rows: Int,
+) {
+    COARSE(
+        key = "coarse_4x4",
+        columns = 4,
+        rows = 4,
+    ),
+    STANDARD(
+        key = "standard_6x6",
+        columns = 6,
+        rows = 6,
+    ),
+    FINE(
+        key = "fine_8x8",
+        columns = 8,
+        rows = 8,
+    ),
+    ULTRA_FINE(
+        key = "ultra_fine_12x12",
+        columns = 12,
+        rows = 12,
+    ),
+    ;
+
+    companion object {
+        val DEFAULT: Hud2dGridDensity = STANDARD
+
+        fun fromKey(key: String?): Hud2dGridDensity {
+            val normalized = key?.trim() ?: return DEFAULT
+            return entries.firstOrNull {
+                it.key.equals(normalized, ignoreCase = true) ||
+                    it.name.equals(normalized, ignoreCase = true)
+            } ?: DEFAULT
+        }
+    }
+}
+
+/**
  * Persisted HUD overlay scaling, edge-padding, and custom 2D HUD cluster grid coordinates
  * applied consistently to:
  * - Worn Second Life 3D HUD attachments via [globalScale] (Filament + OpenGL ES renderers, ray picking, and TalkBack bounds).
@@ -233,7 +276,15 @@ data class HudOverlayLayoutSettings(
     val soundRadarScale: Float = DEFAULT_CLUSTER_SCALE,
     val sideToolbarScale: Float = DEFAULT_CLUSTER_SCALE,
     val oneHandedMode: OneHandedHudMode = OneHandedHudMode.DEFAULT,
+    val gridDensity: Hud2dGridDensity = Hud2dGridDensity.DEFAULT,
+    val snapToGrid: Boolean = DEFAULT_SNAP_TO_GRID,
 ) {
+    val gridColumns: Int
+        get() = gridDensity.columns
+
+    val gridRows: Int
+        get() = gridDensity.rows
+
     /** Returns a copy with all fields validated and clamped within safe bounds. */
     fun normalized(): HudOverlayLayoutSettings = HudOverlayLayoutSettings(
         globalScale = if (globalScale.isFinite()) {
@@ -259,6 +310,8 @@ data class HudOverlayLayoutSettings(
         soundRadarScale = clampClusterScale(soundRadarScale),
         sideToolbarScale = clampClusterScale(sideToolbarScale),
         oneHandedMode = oneHandedMode,
+        gridDensity = gridDensity,
+        snapToGrid = snapToGrid,
     )
 
     val isDefault: Boolean
@@ -280,7 +333,9 @@ data class HudOverlayLayoutSettings(
             abs(hopItineraryScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(soundRadarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(sideToolbarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
-            oneHandedMode == OneHandedHudMode.DEFAULT
+            oneHandedMode == OneHandedHudMode.DEFAULT &&
+            gridDensity == Hud2dGridDensity.DEFAULT &&
+            snapToGrid == DEFAULT_SNAP_TO_GRID
 
     val hasCustomClusterPositions: Boolean
         get() = clusterPositions.isNotEmpty() || landscapeClusterPositions.isNotEmpty()
@@ -385,6 +440,14 @@ data class HudOverlayLayoutSettings(
         oneHandedMode = oneHandedMode.swapped(),
     ).normalized()
 
+    fun withGridDensity(density: Hud2dGridDensity): HudOverlayLayoutSettings = copy(
+        gridDensity = density,
+    ).normalized()
+
+    fun withSnapToGrid(enabled: Boolean): HudOverlayLayoutSettings = copy(
+        snapToGrid = enabled,
+    ).normalized()
+
     fun withClusterPositions(
         positions: Map<Hud2dClusterId, Hud2dClusterPosition>,
         orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
@@ -434,6 +497,7 @@ data class HudOverlayLayoutSettings(
         const val MAX_PADDING = 0.30f
         const val DEFAULT_GRID_COLUMNS = 6
         const val DEFAULT_GRID_ROWS = 6
+        const val DEFAULT_SNAP_TO_GRID = true
         private const val OVERLAY_DP_MULTIPLIER = 80f
         private const val EPSILON = 0.001f
         private const val PRESET_MATCH_TOLERANCE = 0.006f
@@ -503,7 +567,8 @@ data class HudOverlayLayoutSettings(
  * 3. Action Cluster (`showActionCluster`)
  * 4. Bottom Chat Bar (`showBottomChatBar`)
  * 5. Mini-Map (`showMiniMap`, backed by legacy `minimap_visible`)
- * 6. Performance / Diagnostics overlays (`performanceMonitorEnabled`, `showRenderStats`,
+ * 6. Performance / Diagnostics overlays (`performanceOverlaysMasterVisible`, backed by
+ *    `hud_show_performance_overlays`, gating `performanceMonitorEnabled`, `showRenderStats`,
  *    `showLagMeter`, backed by legacy `performance_monitor_enabled`, `show_render_stats`,
  *    and `show_lag_meter`)
  * 7. Inline CAM/GFX Strip (`showInlineCamGfxOverlay`)
@@ -519,6 +584,7 @@ data class HudClusterVisibilitySettings(
     val showActionCluster: Boolean = DEFAULT_SHOW_ACTION_CLUSTER,
     val showBottomChatBar: Boolean = DEFAULT_SHOW_BOTTOM_CHAT_BAR,
     val showMiniMap: Boolean = DEFAULT_SHOW_MINIMAP,
+    val performanceOverlaysMasterVisible: Boolean = DEFAULT_PERFORMANCE_OVERLAYS_MASTER_VISIBLE,
     val performanceMonitorEnabled: Boolean = DEFAULT_PERFORMANCE_MONITOR_ENABLED,
     val showRenderStats: Boolean = DEFAULT_SHOW_RENDER_STATS,
     val showLagMeter: Boolean = DEFAULT_SHOW_LAG_METER,
@@ -529,9 +595,9 @@ data class HudClusterVisibilitySettings(
     val showHopItinerary: Boolean = DEFAULT_SHOW_HOP_ITINERARY,
     val soundRadarMode: SoundRadarMode = DEFAULT_SOUND_RADAR_MODE,
 ) {
-    /** True when any performance or telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
+    /** True when the Performance Overlays cluster is enabled and at least one telemetry overlay (Perf Monitor, Render Stats, or Lag Meter) is enabled. */
     val showPerformanceOverlays: Boolean
-        get() = performanceMonitorEnabled || showRenderStats || showLagMeter
+        get() = performanceOverlaysMasterVisible && (performanceMonitorEnabled || showRenderStats || showLagMeter)
 
     /** True when the full-viewport Sound Radar overlay is enabled (`AUTO_WHEN_MUTED` or `ALWAYS_ON`). */
     val showSoundRadar: Boolean
@@ -563,6 +629,7 @@ data class HudClusterVisibilitySettings(
         const val DEFAULT_SHOW_ACTION_CLUSTER = true
         const val DEFAULT_SHOW_BOTTOM_CHAT_BAR = true
         const val DEFAULT_SHOW_MINIMAP = false
+        const val DEFAULT_PERFORMANCE_OVERLAYS_MASTER_VISIBLE = true
         const val DEFAULT_PERFORMANCE_MONITOR_ENABLED = false
         const val DEFAULT_SHOW_RENDER_STATS = false
         const val DEFAULT_SHOW_LAG_METER = false

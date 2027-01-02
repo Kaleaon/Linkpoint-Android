@@ -70,10 +70,10 @@ internal class ViewerSessionSocialState(
     val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
     val radarPresenceTracker = RadarPresenceTracker()
     val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
-    val avatarAgeDaysCache = ConcurrentHashMap<UUID, Int>()
+    val avatarAgeDaysCache = SynchronizedLruMap<UUID, Int>(session.tierDefaults.avatarAgeDaysCacheCap)
     val avatarAgeRequestLock = Any()
     val avatarAgePendingQueue = ArrayDeque<UUID>()
-    val avatarAgeRequestedIds = ConcurrentHashMap.newKeySet<UUID>()
+    val avatarAgeRequestedIds = SynchronizedLruSet<UUID>(session.tierDefaults.avatarAgeRequestedIdsCap)
     var avatarAgeRequestJob: Job? = null
 
     @Volatile var youngAvatarAlertEnabled: Boolean = false
@@ -123,7 +123,7 @@ internal class ViewerSessionSocialState(
     val regionExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     val groupExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
-    val meanCollisionCooldowns = java.util.concurrent.ConcurrentHashMap<Pair<UUID, Int>, Long>()
+    val meanCollisionCooldowns = SynchronizedLruMap<Pair<UUID, Int>, Long>(session.tierDefaults.meanCollisionCooldownsCap)
     val notificationsLock = Any()
 
     @Volatile

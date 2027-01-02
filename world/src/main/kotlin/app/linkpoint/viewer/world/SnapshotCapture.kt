@@ -1498,35 +1498,6 @@ object SnapshotCapture {
         }
     }
 
-    /**
-     * Stitch 6 captured square cubemap bitmaps (`+X, -X, +Y, -Y, +Z, -Z`) into a 2:1
-     * equirectangular JPEG with Google Photo Sphere (`GPano`) and optional SLURL EXIF/XMP metadata
-     * and save via MediaStore.
-     */
-    suspend fun stitchAndSave360Panorama(
-        context: Context,
-        faces: Array<Bitmap>,
-        outWidth: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_WIDTH,
-        outHeight: Int = DeviceTierDefaults.DEFAULT_PANORAMA_OUTPUT_HEIGHT,
-        metadata: SnapshotMetadata? = null,
-    ): String? {
-        val eqBmp = stitch360PanoramaBitmap(faces, outWidth, outHeight) ?: return null
-        return try {
-            saveBitmapToDevice(
-                context = context,
-                bitmap = eqBmp,
-                format = SnapshotFormat.JPEG,
-                resolution = SnapshotResolution.NATIVE,
-                fileNamePrefix = "Linkpoint_360_${timestamp()}",
-                metadata = metadata,
-                includePostcardBadge = false,
-                is360Panorama = true,
-            )
-        } finally {
-            if (!eqBmp.isRecycled) eqBmp.recycle()
-        }
-    }
-
     private fun bitmapCenterSquareToRgba(
         bmp: Bitmap,
         size: Int,

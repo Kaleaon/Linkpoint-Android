@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -70,6 +71,13 @@ internal open class FilamentSplitTransmissionThicknessCacheBase<T>(
      * [onBeforeDestroyTexture] and disposing each evicted GPU texture via deferred destruction.
      */
     fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached GPU split transmission/thickness textures whose
+     * [SplitTransmissionThicknessKey] references any synthetic Local Texture UUID, invoking
+     * [onBeforeDestroyTexture] and disposing each evicted GPU texture via deferred destruction.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     fun clear() {
         val entries = lru.drainAll()

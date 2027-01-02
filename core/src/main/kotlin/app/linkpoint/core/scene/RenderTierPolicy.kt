@@ -254,9 +254,11 @@ data class RenderTierPolicy(
 
     /**
      * Resolve the active minimum fraction of `effectiveMaxDrawnObjects` reserved for tier-2
-     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare]
-     * and lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when
-     * [degradationPriority] is [GovernorDegradationPriority.PROTECT_AVATARS].
+     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare],
+     * lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when [degradationPriority]
+     * is [GovernorDegradationPriority.PROTECT_AVATARS], and raising the active floor to
+     * [PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE] when [degradationPriority] is
+     * [GovernorDegradationPriority.PROTECT_WORLD].
      */
     fun resolveEffectiveMinWorldGeometryShare(
         floorShare: Float = 0f,
@@ -265,10 +267,15 @@ data class RenderTierPolicy(
         val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
         val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
         val baseShare = maxOf(tierShare, safeFloor)
-        return if (degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS && baseShare > 0f) {
-            minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
-        } else {
-            baseShare
+        if (baseShare <= 0f) return 0f
+        return when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS ->
+                minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
+
+            GovernorDegradationPriority.PROTECT_WORLD ->
+                maxOf(baseShare, PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE)
+
+            GovernorDegradationPriority.BALANCED -> baseShare
         }
     }
 
@@ -528,9 +535,12 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE: Float = 0.40f
 
         const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
+        const val PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 20
         const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
+        const val PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 16
         const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
         const val PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE: Float = 0.15f
+        const val PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE: Float = 0.55f
 
         const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
         const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2
@@ -539,24 +549,29 @@ data class RenderTierPolicy(
         const val CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 100_000
         const val MIN_CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 70_000
         const val CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 150_000
+        const val PROTECT_AVATARS_CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 250_000
 
         const val UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS: Int = Int.MAX_VALUE
         const val CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS: Int = 4
         const val CONSERVE_MAX_MORPHED_REMOTE_AVATARS: Int = 6
+        const val PROTECT_AVATARS_CONSERVE_MAX_MORPHED_REMOTE_AVATARS: Int = 12
         const val MIN_SCALED_MORPHED_REMOTE_AVATARS: Int = 1
 
         const val UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS: Float = Float.POSITIVE_INFINITY
         const val CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 20f
         const val CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 24f
+        const val PROTECT_AVATARS_CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 40f
         const val DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS: Float = 4f
 
         const val UNRESTRICTED_MAX_AVATAR_LOD_FACTOR: Float = 4.0f
         const val CONSTRAINED_MAX_AVATAR_LOD_FACTOR: Float = 1.5f
         const val CONSERVE_MAX_AVATAR_LOD_FACTOR: Float = 1.25f
+        const val PROTECT_AVATARS_CONSERVE_MAX_AVATAR_LOD_FACTOR: Float = 3.0f
 
         const val UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR: Int = Int.MAX_VALUE
         const val CONSTRAINED_MAX_ATTACHMENTS_PER_AVATAR: Int = 16
         const val CONSERVE_MAX_ATTACHMENTS_PER_AVATAR: Int = 12
+        const val PROTECT_AVATARS_CONSERVE_MAX_ATTACHMENTS_PER_AVATAR: Int = 24
         const val MIN_SCALED_ATTACHMENTS_PER_AVATAR: Int = 4
 
         fun allowsAvatarVertexMorphAtDistance(

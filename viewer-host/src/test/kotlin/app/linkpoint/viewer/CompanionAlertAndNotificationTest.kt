@@ -3292,4 +3292,155 @@ class CompanionAlertAndNotificationTest {
             playedCompanionEffects,
         )
     }
+
+    @Test
+    fun invalidateGridEvictsGridRulesAndTargetedAccountCachesWhilePreservingOthers() {
+        val oldGridKey = "custom_old_grid"
+        val otherGridKey = "custom_other_grid"
+        val migratedIdentity = "my-custom|alice.resident"
+        val unmappedIdentity = "my-custom|bob.resident"
+        val otherIdentity = "other-custom|carol.resident"
+        val vipSender = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        var vipLoadsOld = 0
+        var vipLoadsUnmapped = 0
+        var vipLoadsOther = 0
+        var keywordLoadsOld = 0
+        var keywordLoadsOther = 0
+        var groupRuleLoadsOld = 0
+        var groupRuleLoadsOther = 0
+        var gridScopeLoadsOld = 0
+
+        var activeGridForMigrated = oldGridKey
+        var oldGridMuted = true
+        var oldVipSet = setOf(vipSender)
+        var oldKeywordWord = "auction"
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { null },
+            vipFriendIdsLoader = { scope ->
+                when (scope) {
+                    migratedIdentity -> {
+                        vipLoadsOld++
+                        oldVipSet
+                    }
+
+                    unmappedIdentity -> {
+                        vipLoadsUnmapped++
+                        oldVipSet
+                    }
+
+                    otherIdentity -> {
+                        vipLoadsOther++
+                        setOf(vipSender)
+                    }
+
+                    else -> emptySet()
+                }
+            },
+            gridScopeForAccount = { scope ->
+                when (scope) {
+                    migratedIdentity -> {
+                        gridScopeLoadsOld++
+                        activeGridForMigrated
+                    }
+
+                    otherIdentity -> otherGridKey
+
+                    else -> null
+                }
+            },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { _, _ -> false },
+            groupMuteRulesLoader = { gridScope, _ ->
+                when (gridScope) {
+                    oldGridKey -> {
+                        groupRuleLoadsOld++
+                        if (oldGridMuted) mapOf(groupId to PersistedGroupSilence.Indefinite) else emptyMap()
+                    }
+
+                    otherGridKey -> {
+                        groupRuleLoadsOther++
+                        mapOf(groupId to PersistedGroupSilence.Indefinite)
+                    }
+
+                    else -> emptyMap()
+                }
+            },
+            keywordConfigLoader = { scope ->
+                when (scope) {
+                    migratedIdentity -> {
+                        keywordLoadsOld++
+                        KeywordAlertConfig(enabled = true, rawKeywords = oldKeywordWord)
+                    }
+
+                    otherIdentity -> {
+                        keywordLoadsOther++
+                        KeywordAlertConfig(enabled = true, rawKeywords = "other")
+                    }
+
+                    else -> null
+                }
+            },
+        )
+
+        // Warm all caches: VIP, keyword, accountGridScope, and direct grid-level mute lookup.
+        assertTrue(policy.isVipFriend(migratedIdentity, vipSender))
+        assertTrue(policy.isVipFriend(unmappedIdentity, vipSender))
+        assertTrue(policy.isVipFriend(otherIdentity, vipSender))
+        assertNotNull(policy.keywordMatcher(migratedIdentity))
+        assertNotNull(policy.keywordMatcher(otherIdentity))
+        assertTrue(policy.isGroupMuted(migratedIdentity, groupId, nowMs = 1_000L))
+        assertTrue(policy.isGroupMutedForGrid(oldGridKey, groupId, nowMs = 1_000L))
+        assertTrue(policy.isGroupMuted(otherIdentity, groupId, nowMs = 1_000L))
+        assertEquals(1, vipLoadsOld)
+        assertEquals(1, vipLoadsUnmapped)
+        assertEquals(1, vipLoadsOther)
+        assertEquals(1, keywordLoadsOld)
+        assertEquals(1, keywordLoadsOther)
+        assertEquals(1, groupRuleLoadsOld)
+        assertEquals(1, groupRuleLoadsOther)
+
+        // Mutate backing state and invalidate oldGridKey + unmappedIdentity.
+        oldGridMuted = false
+        oldVipSet = emptySet()
+        oldKeywordWord = "raffle"
+        activeGridForMigrated = "custom_new_grid"
+        policy.invalidateGrid(
+            gridScope = oldGridKey,
+            accountIdentities = listOf(migratedIdentity, unmappedIdentity),
+        )
+
+        // Old grid group rules and targeted accounts must reload fresh values.
+        assertFalse(policy.isGroupMutedForGrid(oldGridKey, groupId, nowMs = 1_000L))
+        assertFalse(policy.isVipFriend(migratedIdentity, vipSender))
+        assertFalse(policy.isVipFriend(unmappedIdentity, vipSender))
+        val refreshedMatcher = policy.keywordMatcher(migratedIdentity)
+        assertNotNull(refreshedMatcher)
+        assertEquals(2, groupRuleLoadsOld)
+        assertEquals(2, vipLoadsOld)
+        assertEquals(2, vipLoadsUnmapped)
+        assertEquals(2, keywordLoadsOld)
+
+        // Unrelated grid and account caches must remain warm without reloading.
+        assertTrue(policy.isVipFriend(otherIdentity, vipSender))
+        assertNotNull(policy.keywordMatcher(otherIdentity))
+        assertTrue(policy.isGroupMutedForGrid(otherGridKey, groupId, nowMs = 1_000L))
+        assertEquals(1, vipLoadsOther)
+        assertEquals(1, keywordLoadsOther)
+        assertEquals(1, groupRuleLoadsOther)
+
+        // Alias-safe invalidation (gridScope = null) evicts only the specified identity and keeps grid rules.
+        policy.invalidateGrid(
+            gridScope = null,
+            accountIdentities = listOf(otherIdentity),
+        )
+        assertTrue(policy.isVipFriend(otherIdentity, vipSender))
+        assertNotNull(policy.keywordMatcher(otherIdentity))
+        assertTrue(policy.isGroupMutedForGrid(otherGridKey, groupId, nowMs = 1_000L))
+        assertEquals(2, vipLoadsOther)
+        assertEquals(2, keywordLoadsOther)
+        assertEquals(1, groupRuleLoadsOther)
+    }
 }

@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -57,11 +56,6 @@ internal fun canPackTransmissionThicknessTransforms(
     transmission: TextureTransform,
     thickness: TextureTransform,
 ): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
-
-internal fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
-    transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
-    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
 
 internal fun SplitTransmissionThicknessKey.hasUnsupportedTransforms(): Boolean = !canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
 
@@ -419,44 +413,6 @@ internal fun pixelByteStride(format: TexturePixelFormat): Int? = when (format) {
     else -> null
 }
 
-internal fun sampleSplitPackBilinearChannel(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    stride: Int,
-    channelOffset: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-): Byte {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val vOriented = if (isTopDown) 1f - wv else wv
-    val fx = wu * width - 0.5f
-    val fy = vOriented * height - 0.5f
-    val x0i = floor(fx.toDouble()).toInt()
-    val y0i = floor(fy.toDouble()).toInt()
-    val tx = fx - x0i
-    val ty = fy - y0i
-    val x0 = Math.floorMod(x0i, width)
-    val x1 = Math.floorMod(x0i + 1, width)
-    val y0 = Math.floorMod(y0i, height)
-    val y1 = Math.floorMod(y0i + 1, height)
-
-    val c00 = src[(y0 * width + x0) * stride + channelOffset].toInt() and 0xFF
-    val c10 = src[(y0 * width + x1) * stride + channelOffset].toInt() and 0xFF
-    val c01 = src[(y1 * width + x0) * stride + channelOffset].toInt() and 0xFF
-    val c11 = src[(y1 * width + x1) * stride + channelOffset].toInt() and 0xFF
-
-    val w00 = (1f - tx) * (1f - ty)
-    val w10 = tx * (1f - ty)
-    val w01 = (1f - tx) * ty
-    val w11 = tx * ty
-
-    val blended = c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11
-    return blended.roundToInt().coerceIn(0, 255).toByte()
-}
-
 internal fun buildLinearRg8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
     val levels = ArrayList<ByteArray>()
     levels.add(base)
@@ -515,63 +471,38 @@ class SplitTransmissionThicknessPackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<SplitTransmissionThicknessKey, PackedTransmissionThicknessResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RG8,
+    isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<SplitTransmissionThicknessKey, PackedTransmissionThicknessResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-
-    /** Monotonically increasing counter incremented whenever a background pack completes. */
-    val readyGeneration: Long get() = delegate.readyGeneration
-
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-
-    /** Admitted current-generation work, including active jobs and permit waiters. */
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    /** Peek a packed result without triggering background work. */
-    fun get(key: SplitTransmissionThicknessKey): PackedTransmissionThicknessResult? = delegate.get(key)
-
-    /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
-    fun put(
-        key: SplitTransmissionThicknessKey,
-        result: PackedTransmissionThicknessResult,
-    ): List<SplitTransmissionThicknessKey> = delegate.put(key, result)
-
     /**
      * Returns the cached [PackedTransmissionThicknessResult] for [key] if resident, or enqueues a
      * single deduplicated background worker job that fetches both uncompressed source textures via
      * [fetchUncompressed], composites them with [packSplitTransmissionThicknessRg], and stores the
      * result.
      */
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: SplitTransmissionThicknessKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((SplitTransmissionThicknessKey) -> Unit)? = null,
-    ): PackedTransmissionThicknessResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((SplitTransmissionThicknessKey) -> Unit)?,
+    ): PackedTransmissionThicknessResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val (transData, thickData) = fetchTexturePairConcurrently(
             firstId = k.transmissionTextureId,
             secondId = k.thicknessTextureId,
             targetMaxDimension = k.targetMaxDimension,
             fetchUncompressed = fetchUncompressed,
-        ) ?: return@getOrEnqueue null
-        val (targetFormat, compressor) = synchronized(compressionLock) {
-            activeTargetPixelFormat to activeBlockCompressor
-        }
+        ) ?: return@enqueueOrGet null
+        val (targetFormat, compressor) = activeCompression()
         packSplitTransmissionThicknessRg(
             transmissionData = transData,
             thicknessData = thickData,
@@ -581,78 +512,6 @@ class SplitTransmissionThicknessPackCache(
             targetPixelFormat = targetFormat,
             blockCompressor = compressor,
         )
-    }
-
-    /**
-     * Configures background block compression for newly packed split transmission/thickness
-     * textures. Clears cached entries and cancels stale in-flight jobs whenever the effective
-     * output pixel format changes (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RG8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RG8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    /**
-     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
-     * pack jobs) whose [SplitTransmissionThicknessKey] references [sourceId] in either slot.
-     */
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    /**
-     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
-     * pack jobs) referencing any synthetic Local Texture UUID.
-     */
-    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
-
-    /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    /** Evicts cached CPU-packed results under OS memory pressure (all if [aggressive], half otherwise). */
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    /** Adjusts the maximum concurrent packing jobs for [deviceTier]. */
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
-    fun clear() {
-        delegate.clear()
-    }
-
-    /** Cancels background worker scope if owned by this cache and clears entries. */
-    fun close() {
-        delegate.close()
     }
 
     companion object {

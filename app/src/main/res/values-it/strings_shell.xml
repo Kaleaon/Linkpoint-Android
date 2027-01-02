@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Catturato</string>
     <string name="evidence_locker_captured_targets_header">Bersagli catturati (%1$d)</string>
     <string name="evidence_locker_clip_action">Salva prova</string>
-    <string name="evidence_locker_clip_to_locker_action">Salva nell\'archivio prove</string>
     <string name="evidence_locker_clipped_chat_header">Chat salvata (%1$d)</string>
     <string name="evidence_locker_delete_cd">Elimina prova</string>
     <string name="evidence_locker_delete_dossier">Elimina fascicolo</string>
@@ -1238,6 +1237,8 @@
     <string name="shell_subview_cache">Memoria cache</string>
     <string name="shell_subview_destinations_categories">Categorie</string>
     <string name="shell_subview_destinations_featured">In evidenza</string>
+    <string name="shell_subview_gestures_editor">Editor passaggi</string>
+    <string name="shell_subview_gestures_list">Elenco gesti</string>
     <string name="shell_subview_world_camera_short">CAME</string>
     <string name="shell_subview_world_graphics_short">GRAF</string>
     <plurals name="shell_tab_unread_count">

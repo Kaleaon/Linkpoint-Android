@@ -46,10 +46,10 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -58,7 +58,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -179,15 +182,28 @@ fun WardrobeLayerPickerSheet(
     // can miss an async update that finishes before the dialog window first composes.
     val currentCandidates = candidates
 
+    val sheetTitle = selectedSlot?.let { slot ->
+        stringResource(FeatureInventoryR.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
+    } ?: stringResource(FeatureInventoryR.string.bom_wardrobe_picker_title)
+    val sheetSubtitle = pluralStringResource(
+        FeatureInventoryR.plurals.bom_wardrobe_compatible_items,
+        currentCandidates.size,
+        currentCandidates.size,
+    )
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        title = sheetTitle,
+        subtitle = sheetSubtitle,
         paneTitleText = stringResource(FeatureInventoryR.string.bom_wardrobe_picker_pane_title),
+        closeTestTag = "bom_wardrobe_close",
+        closeContentDescription = stringResource(FeatureInventoryR.string.bom_wardrobe_picker_close_cd),
+        sheetState = sheetState,
+        scrollableBody = false,
         modifier = Modifier.testTag("bom_wardrobe_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val parentUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val availableMaxHeight = maxHeight
@@ -205,41 +221,6 @@ fun WardrobeLayerPickerSheet(
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selectedSlot?.let { slot ->
-                                stringResource(FeatureInventoryR.string.bom_wardrobe_picker_add_slot, stringResource(slot.labelRes()))
-                            } ?: stringResource(FeatureInventoryR.string.bom_wardrobe_picker_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                FeatureInventoryR.plurals.bom_wardrobe_compatible_items,
-                                currentCandidates.size,
-                                currentCandidates.size,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            emitModalCloseAudio?.invoke()
-                            onDismiss()
-                        },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_wardrobe_close"),
-                        playInteractionSound = false,
-                    ) {
-                        Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(FeatureInventoryR.string.bom_wardrobe_picker_close_cd))
-                    }
-                }
-
                 ThemedSearchTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -444,15 +425,31 @@ private fun WardrobeCandidateRow(
     attachBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
+    val requestedContainerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val resolvedContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = requestedContainerColor,
+        parentTonalTier = LocalTonalContainerTier.current,
+    )
     ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        shape = look.tileShape,
+        containerColor = requestedContainerColor,
         borderColor = if (candidate.isAlreadyWorn) cs.primary else null,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = look,
+                    defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    containerColor = resolvedContainerColor,
+                ),
+                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

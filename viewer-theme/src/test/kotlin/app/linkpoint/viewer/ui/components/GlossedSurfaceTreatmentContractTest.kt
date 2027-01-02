@@ -61,7 +61,11 @@ class GlossedSurfaceTreatmentContractTest {
                     rawContentColor = cs.onSurface,
                     containerAlpha = alpha,
                     minTextContrast = look.textFloor,
+                    linkpointColors = extra,
                 )
+                val calibratedLp = requireNotNull(spec.linkpointColors) {
+                    "${palette.key}[$caseName] expected non-null calibrated linkpointColors"
+                }
                 val opaqueBase = container.copy(alpha = 1f)
                 val agslPeak = ColorContrast.aeroGlossAgslCompositedSurface(opaqueBase, highlight)
                 val oklabPeak = ColorContrast.aeroGlossCompositedSurface(opaqueBase, highlight)
@@ -84,6 +88,11 @@ class GlossedSurfaceTreatmentContractTest {
                     "secondary" to spec.secondary,
                     "tertiary" to spec.tertiary,
                     "error" to spec.error,
+                    "lp.ok" to calibratedLp.ok,
+                    "lp.warn" to calibratedLp.warn,
+                    "lp.info" to calibratedLp.info,
+                    "lp.mutedOnSurface" to calibratedLp.mutedOnSurface,
+                    "lp.mutedTabOnBackground" to calibratedLp.mutedTabOnBackground,
                 )
                 for ((tokenName, fg) in tokens) {
                     for ((bgName, bg) in backgrounds) {
@@ -91,6 +100,16 @@ class GlossedSurfaceTreatmentContractTest {
                         if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
                             failures += "${palette.key}[$caseName] $tokenName vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
                         }
+                    }
+                }
+                for ((pairName, onFill, fill) in listOf(
+                    Triple("onOk/ok", calibratedLp.onOk, calibratedLp.ok),
+                    Triple("onWarn/warn", calibratedLp.onWarn, calibratedLp.warn),
+                    Triple("onInfo/info", calibratedLp.onInfo, calibratedLp.info),
+                )) {
+                    val onRatio = ColorContrast.contrastRatio(onFill, fill)
+                    if (onRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "${palette.key}[$caseName] $pairName: ${"%.2f".format(onRatio)}:1 < 4.5:1"
                     }
                 }
                 val errHueDist = ColorContrast.hueDistance(
@@ -106,6 +125,20 @@ class GlossedSurfaceTreatmentContractTest {
                         )
                 ) {
                     failures += "${palette.key}[$caseName] error not distinct from primary (dHue=$errHueDist, lumRatio=${"%.2f".format(errLumDist)})"
+                }
+                val warnOkHueDist = ColorContrast.hueDistance(
+                    ColorContrast.toHsl(calibratedLp.warn).h,
+                    ColorContrast.toHsl(calibratedLp.ok).h,
+                )
+                val warnOkLumDist = ColorContrast.contrastRatio(calibratedLp.warn, calibratedLp.ok)
+                if (
+                    calibratedLp.warn == calibratedLp.ok ||
+                    (
+                        warnOkHueDist < ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG &&
+                            warnOkLumDist < ColorContrast.STATUS_LUMINANCE_FALLBACK_RATIO
+                        )
+                ) {
+                    failures += "${palette.key}[$caseName] warn not distinct from ok (dHue=$warnOkHueDist, lumRatio=${"%.2f".format(warnOkLumDist)})"
                 }
             }
         }

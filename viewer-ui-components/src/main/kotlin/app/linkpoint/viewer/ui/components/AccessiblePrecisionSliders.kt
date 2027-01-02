@@ -690,6 +690,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canDecrease,
+                    // ui-audio-primitive: onApplyDiscreteValue dispatches slider detent audio
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
@@ -738,6 +739,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canIncrease,
+                    // ui-audio-primitive: onApplyDiscreteValue dispatches slider detent audio
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
@@ -1038,6 +1040,7 @@ private fun SliderNumericEntryDialog(
         confirmButton = {
             ThemedButton(
                 onClick = ::submitNumericEntry,
+                // ui-audio-primitive: submitNumericEntry dispatches apply or error audio
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)

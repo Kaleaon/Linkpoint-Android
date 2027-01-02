@@ -3,13 +3,16 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -30,6 +33,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudToolbarActionIds
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
@@ -43,9 +48,12 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HUD_CHIP_ICON_TEST_TAG
 import app.linkpoint.viewer.ui.components.HUD_CHIP_VISUAL_SURFACE_TEST_TAG
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -375,5 +383,235 @@ class HudChipScaleTokensComposeRobolectricTest {
         }
         val railBounds = composeRule.onNodeWithTag("world_toolbar_rail_left").getUnclippedBoundsInRoot()
         assertTrue("Side toolbar rail width must stay bounded (actual=${railBounds.width})", railBounds.width <= 220.dp + 1.dp)
+    }
+
+    private fun assertChipsScaleAcrossRange(
+        chips: List<Pair<String, Boolean>>,
+        setScale: (Float) -> Unit,
+        activeConfirmationTags: Set<String> = emptySet(),
+    ) {
+        composeRule.runOnUiThread { setScale(0.75f) }
+        composeRule.waitForIdle()
+        val pill075 = mutableMapOf<String, Float>()
+        val icon075 = mutableMapOf<String, Float>()
+        val font075 = mutableMapOf<String, Float>()
+        for ((tag, hasIcon) in chips) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            pill075[tag] = visualSurfaceHeightDp(tag)
+            font075[tag] = extractFontSizeSp(composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+            assertEquals("$tag pill height at 0.75x", 36.0f, pill075.getValue(tag), 2.0f)
+            if (hasIcon) {
+                icon075[tag] = chipIconSizeDp(tag)
+                val expected075 = if (tag in activeConfirmationTags) 10.5f else 12.0f
+                assertEquals("$tag icon size at 0.75x", expected075, icon075.getValue(tag), 1.0f)
+            }
+        }
+
+        composeRule.runOnUiThread { setScale(1.00f) }
+        composeRule.waitForIdle()
+        val pill100 = mutableMapOf<String, Float>()
+        val icon100 = mutableMapOf<String, Float>()
+        val font100 = mutableMapOf<String, Float>()
+        for ((tag, hasIcon) in chips) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            pill100[tag] = visualSurfaceHeightDp(tag)
+            font100[tag] = extractFontSizeSp(composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+            assertEquals("$tag pill height at 1.00x", 48.0f, pill100.getValue(tag), 2.0f)
+            if (hasIcon) {
+                icon100[tag] = chipIconSizeDp(tag)
+                val expected100 = if (tag in activeConfirmationTags) 14.0f else 16.0f
+                assertEquals("$tag icon size at 1.00x", expected100, icon100.getValue(tag), 1.0f)
+            }
+        }
+
+        composeRule.runOnUiThread { setScale(1.40f) }
+        composeRule.waitForIdle()
+        for ((tag, hasIcon) in chips) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(66.dp)
+            val pill140 = visualSurfaceHeightDp(tag)
+            val font140 = extractFontSizeSp(composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+            assertEquals("$tag pill height at 1.40x", 67.2f, pill140, 2.0f)
+            assertTrue("$tag pill height must strictly increase", pill075.getValue(tag) < pill100.getValue(tag) && pill100.getValue(tag) < pill140)
+            assertTrue("$tag font size must strictly increase", font075.getValue(tag) < font100.getValue(tag) && font100.getValue(tag) < font140)
+            if (hasIcon) {
+                val icon140 = chipIconSizeDp(tag)
+                val expected140 = if (tag in activeConfirmationTags) 19.6f else 22.4f
+                assertEquals("$tag icon size at 1.40x", expected140, icon140, 1.0f)
+                assertTrue("$tag icon size must strictly increase", icon075.getValue(tag) < icon100.getValue(tag) && icon100.getValue(tag) < icon140)
+            }
+        }
+    }
+
+    @Test
+    fun desktopCameraHudTaskbarToggleScalesChipAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                DesktopCameraHudTaskbarToggle(
+                    visible = false,
+                    onToggle = {},
+                    hudScale = hudScale,
+                )
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf("desktop_taskbar_cam_hud_toggle" to true),
+            setScale = { hudScale = it },
+        )
+    }
+
+    @Test
+    fun worldHudRestoreControlsScalesChipAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val focusRequester = remember { FocusRequester() }
+                Row {
+                    WorldHudRestoreControls(
+                        quickPrefsOpen = false,
+                        quickPrefsTriggerFocusRequester = focusRequester,
+                        onToggleQuickPrefs = {},
+                        onRestoreAllHud = {},
+                        scale = hudScale,
+                    )
+                }
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf("world_hud_restore_chip" to true),
+            setScale = { hudScale = it },
+        )
+    }
+
+    @Test
+    fun mcpHudKillSwitchChipScalesChipAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                McpHudKillSwitchChip(
+                    killSwitchEngaged = false,
+                    pendingCount = 2,
+                    onKillSwitch = {},
+                    onOpenCenter = {},
+                    scale = hudScale,
+                )
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf("world_mcp_kill_switch_chip" to true),
+            setScale = { hudScale = it },
+        )
+    }
+
+    @Test
+    fun minimapBottomControlsScalesChipsAcrossRange() {
+        var minimapScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.width(320.dp)) {
+                    MinimapBottomControls(
+                        state = MiniMapState(visible = true, panOffsetX = 12f),
+                        stackBottomControls = false,
+                        onRecenter = {},
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        minimapScale = minimapScale,
+                    )
+                }
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf(
+                "minimap_recenter_button" to true,
+                "minimap_zoom_button" to false,
+                "minimap_rotate_button" to true,
+            ),
+            setScale = { minimapScale = it },
+        )
+    }
+
+    @Test
+    fun worldTouchCockpitContextualBannerScalesChipsAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val cameraRig = remember { CameraRig() }
+                Box(modifier = Modifier.size(width = 720.dp, height = 960.dp)) {
+                    WorldTouchCockpit(
+                        presentationState = ExternalPresentationState(theaterModeEnabled = true),
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = { 0f },
+                        onToggleShowWornHuds = {},
+                        onExitTheaterMode = {},
+                        chatContent = {},
+                        radarContent = {},
+                        inventoryContent = {},
+                        phototoolsContent = {},
+                        driveState = TouchCockpitDriveState(
+                            isConnected = true,
+                            camMode = CameraMode.MOUSELOOK,
+                            scriptControls = ScriptControlState(capturedMask = 1L),
+                        ),
+                        hudScale = hudScale,
+                    )
+                }
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf(
+                "world_touch_cockpit_exit_mouselook_button" to true,
+                "world_touch_cockpit_release_keys_chip" to true,
+            ),
+            setScale = { hudScale = it },
+        )
+    }
+
+    @Test
+    fun decoupledCameraResetPillScalesChipAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                DecoupledCameraResetPill(
+                    camMode = CameraMode.FREE_PAN,
+                    focusTarget = null,
+                    onReset = {},
+                    hudScale = hudScale,
+                )
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf("world_cam_reset_pill" to true),
+            setScale = { hudScale = it },
+        )
+    }
+
+    @Test
+    fun viewportGizmoOverlayScalesModeBarChipsAcrossRange() {
+        var hudScale by mutableFloatStateOf(0.75f)
+        val gizmoState = MutableStateFlow(ProjectedGizmoState(active = true))
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 960.dp, height = 640.dp)) {
+                    ViewportGizmoOverlay(
+                        stateFlow = gizmoState,
+                        visible = true,
+                        onModeChange = {},
+                        onCoordFrameToggle = {},
+                        onSnapToggle = {},
+                        hudScale = hudScale,
+                    )
+                }
+            }
+        }
+        assertChipsScaleAcrossRange(
+            chips = listOf(
+                "gizmo_mode_translate" to true,
+                "gizmo_mode_rotate" to true,
+                "gizmo_frame_toggle" to true,
+                "gizmo_snap_toggle" to true,
+            ),
+            setScale = { hudScale = it },
+            activeConfirmationTags = setOf("gizmo_mode_translate"),
+        )
     }
 }

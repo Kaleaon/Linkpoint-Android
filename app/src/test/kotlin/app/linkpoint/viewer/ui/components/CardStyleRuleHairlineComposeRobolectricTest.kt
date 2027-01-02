@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
@@ -67,6 +68,7 @@ import app.linkpoint.viewer.ui.resolveLayoutPackTileBorder
 import app.linkpoint.viewer.ui.resolveMaterialYouPaletteTileBorder
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolvePaletteRowBorder
+import app.linkpoint.viewer.ui.resolveQueuedChatRowSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -848,6 +850,49 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             assertTrue(
                 ColorContrast.contrastRatio(activeSearchRule.ruleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
             )
+
+            // QueuedChatRow styles (standard and high-contrast)
+            for (highContrast in listOf(false, true)) {
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = highContrast)
+                for (status in QueuedChatStatus.entries) {
+                    val isFailed = status == QueuedChatStatus.FAILED
+                    val rawAccent = if (isFailed) hcCs.error else hcExtra.warn
+                    val bubbleBg = if (isFailed) {
+                        hcCs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast)
+                    } else {
+                        hcCs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f, highContrast = highContrast)
+                    }
+                    val queuedStyle = resolveQueuedChatRowSurfaceStyle(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        rawAccentColor = rawAccent,
+                        bubbleBg = bubbleBg,
+                        bubbleBorder = rawAccent.copy(alpha = 0.50f),
+                    )
+                    val expectedContainer = if (highContrast) hcCs.surface.copy(alpha = 1f) else Color.Transparent
+                    assertEquals(expectedContainer, queuedStyle.containerColor)
+                    assertEquals(hcLook.cardSurface, queuedStyle.containerColor)
+                    assertNull(queuedStyle.border)
+                    assertEquals(rawAccent, queuedStyle.borderColor)
+                    assertTrue(queuedStyle.useDefaultBorder)
+                    val queuedRule = resolveThemedSurfaceRuleStyle(
+                        look = hcLook,
+                        role = ThemedSurfaceRole.CARD,
+                        useDefaultBorder = queuedStyle.useDefaultBorder,
+                        border = queuedStyle.border,
+                        borderColor = queuedStyle.borderColor,
+                        containerColor = queuedStyle.containerColor,
+                        colorScheme = hcCs,
+                    )
+                    assertEquals(hcLook.cardTopRuleWidth, queuedRule.topRuleWidth)
+                    assertEquals(0.dp, queuedRule.bottomRuleWidth)
+                    assertTrue(
+                        ColorContrast.contrastRatio(queuedRule.ruleColor, hcLook.cardContrastSurface) >= hcLook.chromeFloor,
+                    )
+                }
+            }
         }
     }
 

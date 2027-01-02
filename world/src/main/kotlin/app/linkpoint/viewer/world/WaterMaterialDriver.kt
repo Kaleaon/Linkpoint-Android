@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterNormalBind
@@ -960,20 +961,16 @@ class WaterMaterialDriver(
         const val DEFAULT_WAVE_DISPLACEMENT_SCALE: Float = 0f
 
         /** Region water vertex wave displacement scale on [DeviceTier.CONSTRAINED]. */
-        const val CONSTRAINED_WAVE_DISPLACEMENT_SCALE: Float = 0f
+        const val CONSTRAINED_WAVE_DISPLACEMENT_SCALE: Float = RegionWaterMeshPolicy.CONSTRAINED_WAVE_DISPLACEMENT_SCALE
 
         /** Region water vertex wave displacement scale on [DeviceTier.STANDARD] (moderate swells). */
-        const val STANDARD_WAVE_DISPLACEMENT_SCALE: Float = 0.14f
+        const val STANDARD_WAVE_DISPLACEMENT_SCALE: Float = RegionWaterMeshPolicy.STANDARD_WAVE_DISPLACEMENT_SCALE
 
         /** Region water vertex wave displacement scale on [DeviceTier.HIGH_END] (full swells). */
-        const val HIGH_END_WAVE_DISPLACEMENT_SCALE: Float = 0.22f
+        const val HIGH_END_WAVE_DISPLACEMENT_SCALE: Float = RegionWaterMeshPolicy.HIGH_END_WAVE_DISPLACEMENT_SCALE
 
         /** Resolve region water vertex wave displacement scale for [deviceTier]. */
-        fun waveDisplacementScaleForTier(deviceTier: DeviceTier): Float = when (deviceTier) {
-            DeviceTier.CONSTRAINED -> CONSTRAINED_WAVE_DISPLACEMENT_SCALE
-            DeviceTier.STANDARD -> STANDARD_WAVE_DISPLACEMENT_SCALE
-            DeviceTier.HIGH_END -> HIGH_END_WAVE_DISPLACEMENT_SCALE
-        }
+        fun waveDisplacementScaleForTier(deviceTier: DeviceTier): Float = RegionWaterMeshPolicy.resolve(deviceTier = deviceTier).waveDisplacementScale
 
         private val IDENTITY_MATRIX_4X4: FloatArray = floatArrayOf(
             1f, 0f, 0f, 0f,

@@ -20,7 +20,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -64,8 +63,10 @@ class TextureFetcher(
     maxLocalPreparedBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
     failureRetryAfterMs: Long = DEFAULT_FAILURE_RETRY_AFTER_MS,
     failureClock: () -> Long = System::currentTimeMillis,
+    maxPreloadDecodeConcurrent: Int = DEFAULT_MAX_PRELOAD_DECODE_CONCURRENT,
 ) {
     private val capLock = Any()
+    private val concurrencyLock = Any()
 
     @Volatile
     private var _tierMaxDimension: Int = tierMaxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
@@ -213,12 +214,7 @@ class TextureFetcher(
             newCap = computeEffectiveMaxDimensionLocked()
             _maxDimension = newCap
         }
-        updateDecodeConcurrency(
-            maxConcurrent = tier.maxConcurrent,
-            maxAvatarConcurrent = tier.maxAvatarConcurrent,
-            maxPreloadConcurrent = tier.maxPreloadConcurrent,
-            maxHttpConcurrent = tier.maxHttpConcurrent,
-        )
+        updateBaselineConcurrencyLimits(TextureConcurrencyLimits.fromTier(tier))
         synchronized(localPreparedLock) {
             _maxLocalPreparedEntries = tier.maxLocalPreparedEntries.coerceAtLeast(1)
             _maxLocalPreparedBytes = tier.maxLocalPreparedBytes.coerceAtLeast(1L)
@@ -299,7 +295,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         distantOrPressured: Boolean = false,
     ): TexturePixelFormat = if (usage.isTangentNormalMap) {
-        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+        if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else profile.normalMapFormat
     } else {
         profile.formatFor(
             hasAlpha = hasAlpha,
@@ -321,7 +317,7 @@ class TextureFetcher(
         if (!profile.isEnabled) {
             return format == TexturePixelFormat.RGBA8
         }
-        if (usage != TextureUsage.SRGB_COLOR) {
+        if (!usage.isSrgbColor) {
             return format == profile.formatFor(hasAlpha)
         }
         return format == profile.formatFor(hasAlpha) ||
@@ -438,15 +434,76 @@ class TextureFetcher(
         isHighPriority = { it.isHighPriority },
         clockMs = failureClock,
     )
-    internal val preloadHttpGate = DynamicConcurrencyGate(maxPreloadConcurrent)
-    internal val worldDecodeGate = DynamicConcurrencyGate(maxConcurrent)
-    internal val avatarDecodeGate = DynamicConcurrencyGate(maxAvatarConcurrent)
-    internal val preloadDecodeGate = Semaphore(PRELOAD_DECODE_CONCURRENCY)
+    private var baselineConcurrencyLimits: TextureConcurrencyLimits = TextureConcurrencyLimits(
+        maxConcurrent = maxConcurrent,
+        maxAvatarConcurrent = maxAvatarConcurrent,
+        maxPreloadConcurrent = maxPreloadConcurrent,
+        maxHttpConcurrent = computeHttpConcurrencyLimit(
+            maxConcurrent = maxConcurrent,
+            maxPreloadConcurrent = maxPreloadConcurrent,
+            maxAvatarConcurrent = maxAvatarConcurrent,
+            maxHttpConcurrent = maxHttpConcurrent,
+        ),
+        maxPreloadDecodeConcurrent = maxPreloadDecodeConcurrent,
+    ).normalized()
+
+    private var thermalConcurrencyCeiling: TextureConcurrencyLimits? = null
+    private var dataSaverConcurrencyCeiling: TextureConcurrencyLimits? = null
+
+    internal val preloadHttpGate = DynamicConcurrencyGate(baselineConcurrencyLimits.maxPreloadConcurrent)
+    internal val worldDecodeGate = DynamicConcurrencyGate(baselineConcurrencyLimits.maxConcurrent)
+    internal val avatarDecodeGate = DynamicConcurrencyGate(baselineConcurrencyLimits.maxAvatarConcurrent)
+    internal val preloadDecodeGate = DynamicConcurrencyGate(baselineConcurrencyLimits.maxPreloadDecodeConcurrent)
 
     val maxConcurrent: Int get() = worldDecodeGate.maxPermits
     val maxPreloadConcurrent: Int get() = preloadHttpGate.maxPermits
     val maxAvatarConcurrent: Int get() = avatarDecodeGate.maxPermits
+    val maxPreloadDecodeConcurrent: Int get() = preloadDecodeGate.maxPermits
     val httpConcurrencyLimit: Int get() = httpGate.maxPermits
+
+    /**
+     * Update the independent thermal / Battery Saver concurrency ceiling (`null` clears this
+     * constraint) and recompose active gate limits with baseline tier and Cellular Data Saver caps
+     * without cancelling in-flight requests or decodes.
+     */
+    fun updateThermalConcurrencyCeiling(ceiling: TextureConcurrencyLimits?) {
+        synchronized(concurrencyLock) {
+            thermalConcurrencyCeiling = ceiling?.normalized()
+            applyEffectiveConcurrencyLimitsLocked()
+        }
+    }
+
+    /**
+     * Update the independent Cellular Data Saver concurrency ceiling (`null` clears this
+     * constraint) and recompose active gate limits with baseline tier and thermal / Battery Saver
+     * caps without cancelling in-flight requests or decodes.
+     */
+    fun updateDataSaverConcurrencyCeiling(ceiling: TextureConcurrencyLimits?) {
+        synchronized(concurrencyLock) {
+            dataSaverConcurrencyCeiling = ceiling?.normalized()
+            applyEffectiveConcurrencyLimitsLocked()
+        }
+    }
+
+    internal fun updateBaselineConcurrencyLimits(limits: TextureConcurrencyLimits) {
+        synchronized(concurrencyLock) {
+            baselineConcurrencyLimits = limits.normalized()
+            applyEffectiveConcurrencyLimitsLocked()
+        }
+    }
+
+    private fun applyEffectiveConcurrencyLimitsLocked() {
+        val effective = TextureConcurrencyPolicy.compose(
+            baseline = baselineConcurrencyLimits,
+            thermalCeiling = thermalConcurrencyCeiling,
+            dataSaverCeiling = dataSaverConcurrencyCeiling,
+        )
+        httpGate.updateLimit(effective.maxHttpConcurrent)
+        preloadHttpGate.updateLimit(effective.maxPreloadConcurrent)
+        worldDecodeGate.updateLimit(effective.maxConcurrent)
+        avatarDecodeGate.updateLimit(effective.maxAvatarConcurrent)
+        preloadDecodeGate.updateLimit(effective.maxPreloadDecodeConcurrent)
+    }
     internal val stagedRawBytes = AtomicLong(0L)
 
     internal val currentStagedRawBytes: Long get() = stagedRawBytes.get()
@@ -637,7 +694,10 @@ class TextureFetcher(
             synchronized(decodedLock) { val _ = fullDecodedLru[key] }
             return value
         }
-        return bakedTextureResolver?.invoke(id)
+        if (bakedTextureResolver != null) {
+            return peekBakedTexture(id)
+        }
+        return null
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
@@ -841,6 +901,10 @@ class TextureFetcher(
         }
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id)
+        }
+        bakedTextureResolver?.invoke(id)?.let { baked ->
+            telemetry.recordRamHit()
+            return baked
         }
         if (compressionProfile.isEnabled && activeBlockCompressor != null) {
             val cacheKey = cacheKeyFor(id)
@@ -1151,7 +1215,7 @@ class TextureFetcher(
         const val DEFAULT_MAX_MIP_CACHE_BYTES: Long = 6L * 1024 * 1024
         private const val DISK_CONCURRENCY: Int = 4
         const val DEFAULT_HTTP_CONCURRENCY: Int = 8
-        private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
+        const val DEFAULT_MAX_PRELOAD_DECODE_CONCURRENT: Int = 1
         const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         const val DEFAULT_MAX_FAILURE_ENTRIES: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES
         const val DEFAULT_FAILURE_RETRY_AFTER_MS: Long = BoundedFailureCache.DEFAULT_RETRY_AFTER_MS
