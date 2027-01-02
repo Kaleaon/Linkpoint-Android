@@ -84,11 +84,12 @@ fun stepDesktopFloaterRect(
     shaded: Boolean = false,
     headerHeightDp: Int = FloaterGeometryHelpers.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
+    val effectiveDeltaHeightDp = if (shaded) 0 else deltaHeightDp
     val next = rect.copy(
         xDp = rect.xDp + deltaXDp,
         yDp = rect.yDp + deltaYDp,
         widthDp = rect.widthDp + deltaWidthDp,
-        heightDp = rect.heightDp + deltaHeightDp,
+        heightDp = rect.heightDp + effectiveDeltaHeightDp,
     )
     return FloaterGeometryHelpers.enforceFloaterRect(
         rect = next,
@@ -421,12 +422,14 @@ fun DesktopWindowGeometryPopover(
                                 contentDescription = shorterLabel,
                                 onClick = { applyStep(deltaHeightDp = -stepDp) },
                                 testTag = "floater_resize_shorter_$panelId",
+                                enabled = !shaded,
                             ),
                             down = LpDirectionalPadAction(
                                 icon = LinkpointIcons.Nav.ChevronDown,
                                 contentDescription = tallerLabel,
                                 onClick = { applyStep(deltaHeightDp = stepDp) },
                                 testTag = "floater_resize_taller_$panelId",
+                                enabled = !shaded,
                             ),
                             left = LpDirectionalPadAction(
                                 icon = LinkpointIcons.Action.Decrease,

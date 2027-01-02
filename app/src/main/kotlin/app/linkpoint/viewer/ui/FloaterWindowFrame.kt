@@ -553,6 +553,11 @@ private fun FloaterWindowSurface(
                             state.measuredExtraActionWidthDp = measured
                         }
                     },
+                    onMeasuredHeightChange = { measured ->
+                        if (state.measuredWrappedExtraActionRowHeightDp != measured) {
+                            state.measuredWrappedExtraActionRowHeightDp = measured
+                        }
+                    },
                     titleBarExtraAction = titleBarExtraAction,
                 )
             }
@@ -1005,12 +1010,18 @@ private fun FloaterWrappedExtraActionRow(
     titleBarBackgroundBrush: Brush?,
     titleBarPadding: PaddingValues,
     onMeasuredWidthChange: (Dp) -> Unit,
+    onMeasuredHeightChange: (Dp) -> Unit,
     titleBarExtraAction: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onSizeChanged { size ->
+                if (size.height > 0) {
+                    onMeasuredHeightChange(with(density) { size.height.toDp() })
+                }
+            }
             .then(
                 if (titleBarBackgroundBrush != null) {
                     Modifier.background(titleBarBackgroundBrush)

@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -281,5 +283,68 @@ class LpDirectionalPadComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, resetCount)
         assertEquals(false, dismissed)
+    }
+
+    @Test
+    fun desktopWindowGeometryPopoverDisablesVerticalResizeWhenShadedAndReEnablesWhenUnshaded() {
+        var rect by mutableStateOf(LpRect(xDp = 120, yDp = 120, widthDp = 360, heightDp = 280))
+        var shaded by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                Box(Modifier.size(840.dp, 640.dp)) {
+                    DesktopWindowGeometryPopover(
+                        panelId = "chat",
+                        windowTitle = "Chat",
+                        rect = rect,
+                        viewport = LpViewport(widthDp = 840, heightDp = 640),
+                        shaded = shaded,
+                        headerHeightDp = 48,
+                        onFocus = {},
+                        onRectChange = { rect = it },
+                        onReset = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Vertical resize buttons stay in the 3x3 pad but are disabled while shaded.
+        val _ = composeRule.onNodeWithTag("floater_resize_shorter_chat")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floater_resize_taller_chat")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        // Horizontal resize and all four movement controls remain enabled while shaded.
+        val _ = composeRule.onNodeWithTag("floater_resize_narrower_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_resize_wider_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_move_up_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_move_down_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_move_left_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_move_right_chat").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("floater_move_right_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_move_down_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_resize_wider_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(120 + DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, rect.xDp)
+        assertEquals(120 + DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, rect.yDp)
+        assertEquals(360 + DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, rect.widthDp)
+        assertEquals(280, rect.heightDp)
+
+        // Unshading re-enables vertical resize buttons and allows height changes.
+        composeRule.runOnIdle { shaded = false }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_resize_shorter_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_resize_taller_chat").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floater_resize_taller_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(280 + DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, rect.heightDp)
     }
 }

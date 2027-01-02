@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
@@ -95,5 +97,46 @@ class FloaterWindowChromeHelpersTest {
             buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs),
         ).resolveFloaterChrome(isActive = true, isShaded = false)
         assertEquals("Inventory", resolveFloaterDisplayTitle("Inventory", polishedChrome))
+    }
+
+    @Test
+    fun resolveEffectiveShadedFloaterOuterHeightDpPreservesSingleRowAndAddsFallbackOrMeasuredWrappedRow() {
+        val padding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+
+        // Single-row shaded clamping height is unchanged when not wrapping.
+        assertEquals(
+            48.dp,
+            resolveEffectiveShadedFloaterOuterHeightDp(
+                singleRowOuterHeightDp = 48.dp,
+                wrapExtraActionToSecondRow = false,
+                measuredWrappedExtraActionRowHeightDp = 56.dp,
+                minTouchTarget = 48.dp,
+                titleBarPadding = padding,
+            ),
+        )
+
+        // Before first layout measurement completes, adds safe minimum fallback (minTouchTarget + vertical padding).
+        assertEquals(
+            48.dp + 48.dp + 8.dp,
+            resolveEffectiveShadedFloaterOuterHeightDp(
+                singleRowOuterHeightDp = 48.dp,
+                wrapExtraActionToSecondRow = true,
+                measuredWrappedExtraActionRowHeightDp = null,
+                minTouchTarget = 48.dp,
+                titleBarPadding = padding,
+            ),
+        )
+
+        // Once measured, adds the exact rendered height of the wrapped row.
+        assertEquals(
+            56.dp + 60.dp,
+            resolveEffectiveShadedFloaterOuterHeightDp(
+                singleRowOuterHeightDp = 56.dp,
+                wrapExtraActionToSecondRow = true,
+                measuredWrappedExtraActionRowHeightDp = 60.dp,
+                minTouchTarget = 48.dp,
+                titleBarPadding = padding,
+            ),
+        )
     }
 }

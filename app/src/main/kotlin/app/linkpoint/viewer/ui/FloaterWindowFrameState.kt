@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.CancellationException
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal data class FloaterWindowA11yLabels(
@@ -85,6 +87,7 @@ internal class FloaterWindowFrameState(
     var lastTitlebarTapUptimeMs by mutableLongStateOf(0L)
     var measuredElbowBadgeWidthDp by mutableStateOf<Dp?>(null)
     var measuredExtraActionWidthDp by mutableStateOf<Dp?>(null)
+    var measuredWrappedExtraActionRowHeightDp by mutableStateOf<Dp?>(null)
 
     val hasEffectiveFocus: Boolean
         get() = hasComposeFocus || overflowMenuOpen || geometryPopoverOpen
@@ -215,18 +218,20 @@ internal fun rememberFloaterWindowFrameSnapshot(
     val displayTitle = resolveFloaterDisplayTitle(title = title, chrome = chrome)
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
     val shadedOuterHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
-    val shadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
-    val clampedRect = LayoutPackStateController.enforceFloaterRect(
+    val singleRowShadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
+    val widthClampedRect = LayoutPackStateController.enforceFloaterRect(
         rect = rect,
         viewport = viewport,
         shaded = shaded,
-        headerHeightDp = shadedHeaderHeightDp,
+        headerHeightDp = singleRowShadedHeaderHeightDp,
     )
 
     val currentRectState = rememberUpdatedState(rect)
     val currentViewportState = rememberUpdatedState(viewport)
     val currentShadedState = rememberUpdatedState(shaded)
-    val currentShadedHeaderHeightDpState = rememberUpdatedState(shadedHeaderHeightDp)
+    val currentShadedHeaderHeightDpState = remember(panelId) {
+        mutableIntStateOf(singleRowShadedHeaderHeightDp)
+    }
     val currentOnFocusState = rememberUpdatedState(onFocus)
     val currentOnRectChangeState = rememberUpdatedState(onRectChange)
     val currentOnResetRectState = rememberUpdatedState(onResetRect)
@@ -248,7 +253,7 @@ internal fun rememberFloaterWindowFrameSnapshot(
             overflowTriggerFocusRequester = FocusRequester(),
             focusInteractionSource = MutableInteractionSource(),
             titlebarInteractionSource = MutableInteractionSource(),
-            initialClampedRect = clampedRect,
+            initialClampedRect = widthClampedRect,
             currentRectState = currentRectState,
             currentViewportState = currentViewportState,
             currentShadedState = currentShadedState,
@@ -279,6 +284,7 @@ internal fun rememberFloaterWindowFrameSnapshot(
     }
     LaunchedEffect(panelId, hasExtraAction) {
         state.measuredExtraActionWidthDp = null
+        state.measuredWrappedExtraActionRowHeightDp = null
     }
 
     SideEffect {
@@ -318,7 +324,7 @@ internal fun rememberFloaterWindowFrameSnapshot(
     } else {
         null
     }
-    val innerFloaterWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp)
+    val innerFloaterWidthDp = (widthClampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp)
     val useCompactOverflow = shouldCollapseFloaterCaptionActions(
         floaterWidthDp = innerFloaterWidthDp,
         chrome = chrome,
@@ -341,6 +347,29 @@ internal fun rememberFloaterWindowFrameSnapshot(
         measuredElbowBadgeWidth = effectiveElbowBadgeWidth,
         layoutDirection = layoutDirection,
     )
+    val effectiveShadedOuterHeightDp = resolveEffectiveShadedFloaterOuterHeightDp(
+        singleRowOuterHeightDp = shadedOuterHeightDp,
+        wrapExtraActionToSecondRow = wrapExtraActionToSecondRow,
+        measuredWrappedExtraActionRowHeightDp = state.measuredWrappedExtraActionRowHeightDp,
+        minTouchTarget = minTouchTarget,
+        titleBarPadding = chrome.titleBarPadding,
+    )
+    val shadedHeaderHeightDp = if (wrapExtraActionToSecondRow) {
+        ceil(effectiveShadedOuterHeightDp.value).toInt().coerceAtLeast(1)
+    } else {
+        singleRowShadedHeaderHeightDp
+    }
+    currentShadedHeaderHeightDpState.intValue = shadedHeaderHeightDp
+    val clampedRect = if (shaded && wrapExtraActionToSecondRow) {
+        LayoutPackStateController.enforceFloaterRect(
+            rect = rect,
+            viewport = viewport,
+            shaded = true,
+            headerHeightDp = shadedHeaderHeightDp,
+        )
+    } else {
+        widthClampedRect
+    }
 
     LaunchedEffect(useCompactOverflow) {
         if (!useCompactOverflow && state.overflowMenuOpen) {
