@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 
 /**
  * 32dp desktop menu bar featuring the 7 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
@@ -504,7 +505,7 @@ internal fun DesktopMenuButtonsRow(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
-    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
+    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel()
     val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
     val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
         colorScheme = cs,
