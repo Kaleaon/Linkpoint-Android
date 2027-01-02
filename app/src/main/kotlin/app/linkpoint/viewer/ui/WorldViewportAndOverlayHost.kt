@@ -339,7 +339,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
             }
             .dragAndDropTarget(
-                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                shouldStartDragAndDrop = ExternalDragCoordinator::hasSupportedDragMimeType,
                 target = worldDropTarget,
             ),
     ) {
@@ -449,6 +449,24 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             )
         }
         WorldTheaterAndSnapshotOverlays()
+        dragAndStylusState.pendingExternalTextureDrop?.let { pendingDrop ->
+            ExternalTextureDropConfirmationSheet(
+                drop = pendingDrop,
+                host = host,
+                onDismiss = {
+                    dragAndStylusState.clearPendingExternalTextureDrop(deleteFile = true)
+                },
+                onFeedback = { message, isError ->
+                    performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
+                    val snackbarHost = worldSnackbarHost
+                    if (snackbarHost != null) {
+                        scope.launch {
+                            val _ = snackbarHost.showSnackbar(message)
+                        }
+                    }
+                },
+            )
+        }
         if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {
