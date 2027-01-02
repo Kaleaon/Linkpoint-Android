@@ -31,6 +31,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -103,6 +104,7 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     @Volatile private var clientAddress: SocketAddress? = null
     private val clientAddressByRegion = ConcurrentHashMap<Int, SocketAddress>()
+    private val localAvatarFlying = AtomicBoolean(false)
 
     @Volatile private var activeRegionIndex: Int = 0
     private val sequenceNumber = AtomicInteger(0)
@@ -179,10 +181,13 @@ internal class AndroidLoopbackMultiRegionGrid(
     fun triggerRegionCrossing(
         targetRegionIndex: Int,
         sourceRegionIndex: Int = activeRegionIndex,
-        position: Vec3 = Vec3(4f, 128f, 26f),
+        position: Vec3? = null,
         lookAt: Vec3 = Vec3(1f, 0f, 0f),
+        preserveFlight: Boolean = false,
     ) {
         val target = regions[targetRegionIndex]
+        val resolvedPosition = position ?: if (preserveFlight) Vec3(4f, 128f, 36f) else Vec3(4f, 128f, 26f)
+        localAvatarFlying.set(preserveFlight)
         pendingRegionCrossingTarget.set(targetRegionIndex)
         val _ = regionCrossingHistory.add(target.name)
         val ipBytes = InetAddress.getByName(advertisedHost).address
@@ -193,7 +198,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                 ipBytes = ipBytes,
                 port = regionUdpPort(targetRegionIndex),
                 seedCapability = seedUrl,
-                position = position,
+                position = resolvedPosition,
                 lookAt = lookAt,
             ),
         )
@@ -666,6 +671,8 @@ internal class AndroidLoopbackMultiRegionGrid(
         generation: Int,
         target: SocketAddress,
     ) {
+        val airborne = localAvatarFlying.get()
+        val spawnZ = if (airborne) 36f else 26f
         send(
             socket,
             Outgoing(
@@ -673,7 +680,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                 WireWriter()
                     .uuid(agentId)
                     .uuid(sessionId)
-                    .vec3(122f, 122f, 26f)
+                    .vec3(122f, 122f, spawnZ)
                     .vec3(1f, 0f, 0f)
                     .u64(region.regionHandle)
                     .u32(0L)
@@ -687,7 +694,11 @@ internal class AndroidLoopbackMultiRegionGrid(
 
         if (generation != scenarioGeneration.get()) return
 
-        val plan = engine.buildRegionScene(region.canonical, agentId)
+        val plan = engine.buildRegionScene(
+            region = region.canonical,
+            agentId = agentId,
+            localAvatarFlying = airborne,
+        )
         for (pkt in plan.packets) {
             if (generation != scenarioGeneration.get()) return
             send(socket, pkt, target)

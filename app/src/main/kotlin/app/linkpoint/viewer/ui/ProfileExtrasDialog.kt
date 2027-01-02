@@ -33,11 +33,13 @@ import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -541,121 +543,83 @@ fun ProfileExtrasDialog(
                 )
             }
 
-            val imeVisible = rememberImeVisible()
-            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
-            val quickActionsBarContent: @Composable () -> Unit = {
-                QuickActionsBar(
-                    host = host,
-                    id = id,
-                    isOwnProfile = isOwnProfile,
-                    showSocialQuickActions = showSocialQuickActions,
-                    isConnected = isConnected,
-                    isBlocked = isBlocked,
-                    friendRecord = friendRecord,
-                    isFriendOfferSent = isFriendOfferSent,
-                    resolvedTitle = resolvedTitle,
-                    onSendIm = onSendIm,
-                    onPayResident = onPayResident,
-                    onDismiss = dismissDialog,
-                )
-            }
-            val latestQuickActionsBar by rememberUpdatedState(quickActionsBarContent)
-            val movableQuickActionsBar = remember {
-                movableContentOf { latestQuickActionsBar() }
-            }
-            BoxWithConstraints(
+            ProfileExtrasBodyWithQuickActions(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
-            ) {
-                val foldQuickActionsIntoBody = shouldFoldProfileQuickActionsIntoBody(
-                    containerWidth = maxWidth,
-                    imeVisible = imeVisible,
-                    unifiedScroll = unifiedScroll,
-                    effectiveFontScale = currentEffectiveFontScale(),
-                    isBookPosture = isBookPosture,
-                )
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Scrollable body
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (unifiedScroll) {
-                                    Modifier
-                                } else {
-                                    Modifier
-                                        .weight(1f, fill = false)
-                                        .verticalScroll(rememberScrollState())
-                                },
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        when (tab) {
-                            ProfileTab.ABOUT -> {
-                                AboutTabContent(
-                                    host = host,
-                                    id = id,
-                                    isOwnProfile = isOwnProfile,
-                                    resolvedTitle = resolvedTitle,
-                                    knownNames = knownNames,
-                                    loadingLabel = loadingLabel,
-                                    profileLoadFailedMsg = profileLoadFailedMsg,
-                                )
-                            }
-
-                            ProfileTab.GROUPS -> {
-                                GroupsTabContent(
-                                    host = host,
-                                    id = id,
-                                    isOwnProfile = isOwnProfile,
-                                    isConnected = isConnected,
-                                    publicGroups = publicGroups,
-                                    loadingLabel = loadingLabel,
-                                )
-                            }
-
-                            ProfileTab.PICKS -> {
-                                PicksTabContent(
-                                    host = host,
-                                    id = id,
-                                    isOwnProfile = isOwnProfile,
-                                    currentRegion = currentRegion,
-                                    picksLoadFailedMsg = picksLoadFailedMsg,
-                                    onDismiss = dismissDialog,
-                                )
-                            }
-
-                            ProfileTab.CLASSIFIEDS -> {
-                                ClassifiedsTabContent(
-                                    host = host,
-                                    id = id,
-                                    isOwnProfile = isOwnProfile,
-                                    currentRegion = currentRegion,
-                                    classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
-                                    onDismiss = dismissDialog,
-                                )
-                            }
-
-                            ProfileTab.NOTES -> {
-                                NotesTabContent(
-                                    host = host,
-                                    id = id,
-                                    notesLoadFailedMsg = notesLoadFailedMsg,
-                                )
-                            }
+                    .then(if (LocalCompactChromeUnifiedScroll.current) Modifier else Modifier.weight(1f, fill = false)),
+                quickActionsContent = {
+                    QuickActionsBar(
+                        host = host,
+                        id = id,
+                        isOwnProfile = isOwnProfile,
+                        showSocialQuickActions = showSocialQuickActions,
+                        isConnected = isConnected,
+                        isBlocked = isBlocked,
+                        friendRecord = friendRecord,
+                        isFriendOfferSent = isFriendOfferSent,
+                        resolvedTitle = resolvedTitle,
+                        onSendIm = onSendIm,
+                        onPayResident = onPayResident,
+                        onDismiss = dismissDialog,
+                    )
+                },
+                bodyContent = {
+                    when (tab) {
+                        ProfileTab.ABOUT -> {
+                            AboutTabContent(
+                                host = host,
+                                id = id,
+                                isOwnProfile = isOwnProfile,
+                                resolvedTitle = resolvedTitle,
+                                knownNames = knownNames,
+                                loadingLabel = loadingLabel,
+                                profileLoadFailedMsg = profileLoadFailedMsg,
+                            )
                         }
-                        if (foldQuickActionsIntoBody) {
-                            movableQuickActionsBar()
+
+                        ProfileTab.GROUPS -> {
+                            GroupsTabContent(
+                                host = host,
+                                id = id,
+                                isOwnProfile = isOwnProfile,
+                                isConnected = isConnected,
+                                publicGroups = publicGroups,
+                                loadingLabel = loadingLabel,
+                            )
+                        }
+
+                        ProfileTab.PICKS -> {
+                            PicksTabContent(
+                                host = host,
+                                id = id,
+                                isOwnProfile = isOwnProfile,
+                                currentRegion = currentRegion,
+                                picksLoadFailedMsg = picksLoadFailedMsg,
+                                onDismiss = dismissDialog,
+                            )
+                        }
+
+                        ProfileTab.CLASSIFIEDS -> {
+                            ClassifiedsTabContent(
+                                host = host,
+                                id = id,
+                                isOwnProfile = isOwnProfile,
+                                currentRegion = currentRegion,
+                                classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
+                                onDismiss = dismissDialog,
+                            )
+                        }
+
+                        ProfileTab.NOTES -> {
+                            NotesTabContent(
+                                host = host,
+                                id = id,
+                                notesLoadFailedMsg = notesLoadFailedMsg,
+                            )
                         }
                     }
-
-                    if (!foldQuickActionsIntoBody) {
-                        movableQuickActionsBar()
-                    }
-                }
-            }
+                },
+            )
         }
 
         if (showEditDisplayName) {
@@ -810,6 +774,59 @@ fun ProfileExtrasDialog(
                 ad = ad,
                 onStatus = { message, isError -> setStatus(message, isError = isError) },
             )
+        }
+    }
+}
+
+@Composable
+private fun ProfileExtrasBodyWithQuickActions(
+    modifier: Modifier,
+    quickActionsContent: @Composable () -> Unit,
+    bodyContent: @Composable ColumnScope.() -> Unit,
+) {
+    val imeVisible = rememberImeVisible()
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
+    val bodyScrollState = rememberScrollState()
+    val quickActionsFocusController = remember { MovableFocusController(null) }
+    val movableQuickActionsBar = rememberMovableSlot(focusController = quickActionsFocusController) { slotModifier ->
+        Column(modifier = slotModifier.fillMaxWidth()) {
+            quickActionsContent()
+        }
+    }
+    BoxWithConstraints(modifier = modifier) {
+        val foldQuickActionsIntoBody = shouldFoldProfileQuickActionsIntoBody(
+            containerWidth = maxWidth,
+            imeVisible = imeVisible,
+            unifiedScroll = unifiedScroll,
+            effectiveFontScale = currentEffectiveFontScale(),
+            isBookPosture = isBookPosture,
+        )
+        quickActionsFocusController.onTransitionKey(foldQuickActionsIntoBody)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(bodyScrollState)
+                        },
+                    ),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                bodyContent()
+                if (foldQuickActionsIntoBody) {
+                    movableQuickActionsBar(Modifier)
+                }
+            }
+
+            if (!foldQuickActionsIntoBody) {
+                movableQuickActionsBar(Modifier)
+            }
         }
     }
 }

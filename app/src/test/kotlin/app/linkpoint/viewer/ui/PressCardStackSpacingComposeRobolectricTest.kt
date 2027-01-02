@@ -1399,8 +1399,11 @@ class PressCardStackSpacingComposeRobolectricTest {
             ).all { it == Color.Transparent },
         )
 
-        // All 7 AttachmentSlotsOccupancySection cards stack with 0.dp gap under Press.
-        val pressBounds = sectionTags.map { tag ->
+        // All 7 AttachmentSlotsOccupancySection cards/accordions stack with 0.dp gap under Press.
+        val stackSectionTags = listOf("hud_anchor_grid") +
+            AttachmentBodyRegion.BODY_REGIONS.map { "slot_region_section_${it.name.lowercase()}" } +
+            listOf("slot_region_card_other")
+        val pressBounds = stackSectionTags.map { tag ->
             tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         }
         for (index in 0 until pressBounds.lastIndex) {
