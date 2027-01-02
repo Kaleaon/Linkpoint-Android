@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dGridDensity
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -84,6 +85,8 @@ fun HudOverlayLayoutControls(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
     onOneHandedModeChange: (OneHandedHudMode) -> Unit = {},
+    onGridDensityChange: (Hud2dGridDensity) -> Unit = {},
+    onSnapToGridChange: (Boolean) -> Unit = {},
     onEdit2dLayout: (() -> Unit)? = null,
     onCustomizeToolbarButtons: (() -> Unit)? = null,
     onTopEssentialsScaleChange: (Float) -> Unit = {},
@@ -191,6 +194,59 @@ fun HudOverlayLayoutControls(
                     color = cs.secondary,
                     modifier = Modifier.testTag("${tagPrefix}_one_handed_custom_positions_notice"),
                 )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = viewerStringResource("hud_layout_grid_section_label", "2D HUD Snap Grid"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+            )
+            ThemedSwitchRow(
+                title = viewerStringResource("hud_layout_snap_to_grid_title", "Snap to Grid"),
+                summary = viewerStringResource(
+                    "hud_layout_snap_to_grid_summary",
+                    "Align dragged 2D HUD clusters to grid intersections; turn off for freeform placement",
+                ),
+                checked = normalized.snapToGrid,
+                onCheckedChange = onSnapToGridChange,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("${tagPrefix}_snap_to_grid_toggle"),
+            )
+            Text(
+                text = viewerStringResource("hud_layout_grid_density_label", "Grid Density"),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (densityPreset in Hud2dGridDensity.entries) {
+                    val presetLabel = hud2dGridDensityPresetLabel(densityPreset)
+                    val presetCd = viewerStringResource(
+                        "hud_layout_grid_density_cd",
+                        "Grid density %1\$d by %2\$d",
+                        densityPreset.columns,
+                        densityPreset.rows,
+                    )
+                    ThemedChip(
+                        selected = normalized.gridDensity == densityPreset,
+                        onClick = { onGridDensityChange(densityPreset) },
+                        label = { Text(presetLabel) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = presetCd }
+                            .testTag("${tagPrefix}_grid_density_${densityPreset.key}"),
+                    )
+                }
             }
         }
 
@@ -1539,4 +1595,12 @@ private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset)
     HudOverlayPaddingPreset.COMPACT -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_compact", "Compact")
     HudOverlayPaddingPreset.COMFORTABLE -> FeatureSettingsR.string.hud_layout_padding_preset_comfortable
     HudOverlayPaddingPreset.SAFE_INSET -> FeatureSettingsR.string.hud_layout_padding_preset_safe_inset
+}
+
+@Composable
+private fun hud2dGridDensityPresetLabel(density: Hud2dGridDensity): String = when (density) {
+    Hud2dGridDensity.COARSE -> viewerStringResource("hud_layout_grid_density_coarse", "4×4")
+    Hud2dGridDensity.STANDARD -> viewerStringResource("hud_layout_grid_density_standard", "6×6")
+    Hud2dGridDensity.FINE -> viewerStringResource("hud_layout_grid_density_fine", "8×8")
+    Hud2dGridDensity.ULTRA_FINE -> viewerStringResource("hud_layout_grid_density_ultra_fine", "12×12")
 }

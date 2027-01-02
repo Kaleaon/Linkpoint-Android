@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.GlossedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
@@ -250,6 +252,9 @@ fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+internal val PreviewAeroGlossHostActiveKey: SemanticsPropertyKey<Boolean> =
+    SemanticsPropertyKey("PreviewAeroGlossHostActive")
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
 fun LiveDesignPreviewCard(
@@ -420,6 +425,7 @@ fun LiveDesignPreviewCard(
     }
 
     val outerCardIsFrostedHost = previewLook.previewCardChrome == PreviewCardChrome.LIQUID_GLASS && effectiveGlassEnabled
+    val outerCardIsAeroGlossHost = previewLook.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && !highContrast
     val isFrostedPreview = previewLook.surfaceTreatment == SurfaceTreatment.FROSTED && effectiveGlassEnabled
 
     MaterialTheme(
@@ -461,326 +467,292 @@ fun LiveDesignPreviewCard(
                         applySurfaceTreatment = false,
                         modifier = cardModifier.testTag("appearance_live_preview_card"),
                     ) {
-                        val clippedBackdropModifier = if (
-                            previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
-                            previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
-                        ) {
-                            Modifier.macAquaPinstripe()
-                        } else {
-                            Modifier
-                        }
-                        Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
-                            if (
-                                previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
-                                previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
+                        CompositionLocalProvider(LocalAeroGlossHost provides outerCardIsAeroGlossHost) {
+                            GlossedBackdropScope(
+                                active = outerCardIsAeroGlossHost,
+                                containerColor = cs.surfaceContainerHigh,
                             ) {
-                                XmbSilkWaveBackdrop(
-                                    modifier = Modifier.matchParentSize(),
-                                    animate = false,
-                                    testTag = "appearance_live_preview_xmb_wave",
-                                )
-                            }
-                            if (topRuleWidth > 0.dp && !useEditorialInkRules) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(topRuleWidth)
-                                        .drawTopHairlineRule(
-                                            width = topRuleWidth,
-                                            color = previewLook.headerDividerColor,
-                                        )
-                                        .align(Alignment.TopCenter)
-                                        .testTag("appearance_live_preview_top_rule"),
-                                )
-                            }
-                            val previewPad = activeLayout.spacingUnit.coerceIn(10.dp, 16.dp)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(previewPad),
-                                verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
-                            ) {
-                                val innerContainerColor = previewCardInnerContainerColor(
-                                    useEditorialInkRules = useHairlineInnerFrame,
-                                    colorScheme = cs,
-                                    previewCardChrome = previewLook.previewCardChrome,
-                                    highContrast = previewLook.highContrast,
-                                )
-                                val opaqueInnerContainerColor = if (innerContainerColor.alpha < 1f) {
-                                    innerContainerColor.compositeOver(cardColor.takeIf { it.alpha > 0f } ?: cs.surface)
-                                } else {
-                                    innerContainerColor
-                                }.copy(alpha = 1f)
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.CARD,
-                                    shape = previewLook.cardShape,
-                                    containerColor = innerContainerColor,
-                                    contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
-                                    border = previewCardInnerBorder(
-                                        useEditorialInkRules = useHairlineInnerFrame,
-                                        previewLook = previewLook,
-                                        colorScheme = cs,
-                                        glassEnabled = effectiveGlassEnabled,
-                                    ),
-                                    useDefaultBorder = previewCardInnerUseDefaultBorder(
-                                        outerCardIsFrostedHost = outerCardIsFrostedHost,
-                                        useHairlineInnerFrame = useHairlineInnerFrame,
-                                        cardStyle = previewLook.look.card,
-                                    ),
-                                    applySurfaceTreatment = !useHairlineInnerFrame,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(
-                                            when {
-                                                useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
-
-                                                previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
-                                                    useHairlineInnerFrame ->
-                                                    Modifier.testTag("appearance_live_preview_swiss_frame")
-
-                                                previewLook.previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED &&
-                                                    useHairlineInnerFrame ->
-                                                    Modifier.testTag("appearance_live_preview_art_deco_frame")
-
-                                                previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
-                                                    Modifier.testTag("appearance_live_preview_brutalist_frame")
-
-                                                else -> Modifier
-                                            },
-                                        ),
+                                val clippedBackdropModifier = if (
+                                    previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                                    previewLook.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
                                 ) {
-                                    val contentCs = MaterialTheme.colorScheme
-                                    Row(
+                                    Modifier.macAquaPinstripe()
+                                } else {
+                                    Modifier
+                                }
+                                Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
+                                    if (
+                                        previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
+                                        previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
+                                    ) {
+                                        XmbSilkWaveBackdrop(
+                                            modifier = Modifier.matchParentSize(),
+                                            animate = false,
+                                            testTag = "appearance_live_preview_xmb_wave",
+                                        )
+                                    }
+                                    if (topRuleWidth > 0.dp && !useEditorialInkRules) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(topRuleWidth)
+                                                .drawTopHairlineRule(
+                                                    width = topRuleWidth,
+                                                    color = previewLook.headerDividerColor,
+                                                )
+                                                .align(Alignment.TopCenter)
+                                                .testTag("appearance_live_preview_top_rule"),
+                                        )
+                                    }
+                                    val previewPad = activeLayout.spacingUnit.coerceIn(10.dp, 16.dp)
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = previewPad, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                            .padding(previewPad),
+                                        verticalArrangement = Arrangement.spacedBy(activeLayout.look.gap.coerceIn(6.dp, 16.dp)),
                                     ) {
-                                        LayoutWireframePreview(
-                                            chrome = chrome,
-                                            selected = true,
-                                            modifier = Modifier.size(width = 72.dp, height = 48.dp),
+                                        val innerContainerColor = previewCardInnerContainerColor(
+                                            useEditorialInkRules = useHairlineInnerFrame,
+                                            colorScheme = cs,
+                                            previewCardChrome = previewLook.previewCardChrome,
+                                            highContrast = previewLook.highContrast,
                                         )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                        val opaqueInnerContainerColor = if (innerContainerColor.alpha < 1f) {
+                                            innerContainerColor.compositeOver(cardColor.takeIf { it.alpha > 0f } ?: cs.surface)
+                                        } else {
+                                            innerContainerColor
+                                        }.copy(alpha = 1f)
+                                        val innerCardSeesAeroGlossHost = LocalAeroGlossHost.current
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.CARD,
+                                            shape = previewLook.cardShape,
+                                            containerColor = innerContainerColor,
+                                            contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
+                                            border = previewCardInnerBorder(
+                                                useEditorialInkRules = useHairlineInnerFrame,
+                                                previewLook = previewLook,
+                                                colorScheme = cs,
+                                                glassEnabled = effectiveGlassEnabled,
+                                            ),
+                                            useDefaultBorder = previewCardInnerUseDefaultBorder(
+                                                outerCardIsFrostedHost = outerCardIsFrostedHost,
+                                                useHairlineInnerFrame = useHairlineInnerFrame,
+                                                cardStyle = previewLook.look.card,
+                                            ),
+                                            applySurfaceTreatment = !useHairlineInnerFrame,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .semantics { this[PreviewAeroGlossHostActiveKey] = innerCardSeesAeroGlossHost }
+                                                .then(
+                                                    when {
+                                                        useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
+
+                                                        previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+                                                            useHairlineInnerFrame ->
+                                                            Modifier.testTag("appearance_live_preview_swiss_frame")
+
+                                                        previewLook.previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED &&
+                                                            useHairlineInnerFrame ->
+                                                            Modifier.testTag("appearance_live_preview_art_deco_frame")
+
+                                                        previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
+                                                            Modifier.testTag("appearance_live_preview_brutalist_frame")
+
+                                                        else -> Modifier.testTag("appearance_live_preview_inner_card")
+                                                    },
+                                                ),
                                         ) {
-                                            val activeLayoutName = activeLayout.localizedName()
-                                            val activePaletteName = activePalette.localizedName()
+                                            val contentCs = MaterialTheme.colorScheme
                                             Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = previewPad, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                             ) {
-                                                if (chrome == NavChrome.MAC_AQUA) {
-                                                    MacAquaTrafficLights()
-                                                }
-                                                val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
-                                                val rawPreviewTitle = "$activeLayoutName · $activePaletteName"
-                                                val titleStyle = previewCardTitleStyle(
-                                                    useEditorialInkRules = useEditorialInkRules,
-                                                    activeLayout = activeLayout,
-                                                    typography = MaterialTheme.typography,
+                                                LayoutWireframePreview(
+                                                    chrome = chrome,
+                                                    selected = true,
+                                                    modifier = Modifier.size(width = 72.dp, height = 48.dp),
                                                 )
-                                                Text(
-                                                    text = SettingsThemeStyle.formatTitle(
-                                                        if (useBracketedTitle) "[ $rawPreviewTitle ]" else rawPreviewTitle,
-                                                        activeLayout,
-                                                    ),
-                                                    style = titleStyle,
-                                                    fontWeight = if (useEditorialInkRules) titleStyle.fontWeight else FontWeight.Bold,
-                                                    color = resolveFrostedAccentInk(
-                                                        isFrosted = isFrostedPreview,
-                                                        look = previewLook,
-                                                        fallback = contentCs.primary,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .then(
-                                                            if (useBracketedTitle) {
-                                                                Modifier.semantics { contentDescription = rawPreviewTitle }
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .testTag("appearance_live_preview_title"),
-                                                )
-                                            }
-                                            Text(
-                                                text = activeLayout.localizedSubtitle(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = resolveFrostedSecondaryInk(
-                                                    isFrosted = isFrostedPreview,
-                                                    look = previewLook,
-                                                    fallback = contentCs.onSurfaceVariant,
-                                                ),
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (chrome == NavChrome.WINAMP_CLASSIC) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("appearance_live_preview_winamp_eq_well")
-                                                        .background(contentCs.background)
-                                                        .bevel3DFrame(sunken = true, doubleBevel = false)
-                                                        .padding(
-                                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
-                                                            vertical = LocalLinkpointDensity.current.microSpacing,
-                                                        ),
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                 ) {
-                                                    // Omitted levels is intentional here: appearance picker renders a static theme preview.
-                                                    WinampEqVisualizer(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(14.dp),
-                                                        bars = 12,
-                                                    )
-                                                }
-                                            }
-                                            if (chrome == NavChrome.STARGATE_COMMAND) {
-                                                StargateChevronTelemetryAccent(
-                                                    activeIndex = 2,
-                                                    accentColor = contentCs.primary,
-                                                    surfaceBackground = opaqueInnerContainerColor,
-                                                    highContrast = previewLook.highContrast,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(6.dp)
-                                                        .testTag("appearance_live_preview_stargate_chevron_accent"),
-                                                )
-                                            }
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                            ) {
-                                                SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = contentCs.secondary)
-                                                if (LayoutPacks.isCanonical(activeLayout.key)) {
-                                                    SettingsAccentBadge(text = stringResource(FeatureSettingsR.string.shell_appearance_canonical_badge), accent = contentCs.primary)
-                                                }
-                                                if (largeTypeEnabled) {
-                                                    SettingsAccentBadge(
-                                                        text = stringResource(FeatureSettingsR.string.settings_large_type_badge_on),
-                                                        accent = contentCs.primary,
-                                                    )
-                                                }
-                                                when {
-                                                    isPipBoy -> {
-                                                        SettingsAccentBadge(
-                                                            text = stringResource(
-                                                                when (crtStatus) {
-                                                                    CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
-
-                                                                    CrtStatus.ON ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
-
-                                                                    CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
-                                                                },
+                                                    val activeLayoutName = activeLayout.localizedName()
+                                                    val activePaletteName = activePalette.localizedName()
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                                    ) {
+                                                        if (chrome == NavChrome.MAC_AQUA) {
+                                                            MacAquaTrafficLights()
+                                                        }
+                                                        val useBracketedTitle = isPipBoy || chrome == NavChrome.BOTTOM_TERMINAL
+                                                        val rawPreviewTitle = "$activeLayoutName · $activePaletteName"
+                                                        val titleStyle = previewCardTitleStyle(
+                                                            useEditorialInkRules = useEditorialInkRules,
+                                                            activeLayout = activeLayout,
+                                                            typography = MaterialTheme.typography,
+                                                        )
+                                                        Text(
+                                                            text = SettingsThemeStyle.formatTitle(
+                                                                if (useBracketedTitle) "[ $rawPreviewTitle ]" else rawPreviewTitle,
+                                                                activeLayout,
                                                             ),
-                                                            accent = when (crtStatus) {
-                                                                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
-                                                                CrtStatus.ON -> lp.ok
-                                                                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> contentCs.onSurfaceVariant
-                                                            },
+                                                            style = titleStyle,
+                                                            fontWeight = if (useEditorialInkRules) titleStyle.fontWeight else FontWeight.Bold,
+                                                            color = resolveFrostedAccentInk(
+                                                                isFrosted = isFrostedPreview,
+                                                                look = previewLook,
+                                                                fallback = contentCs.primary,
+                                                            ),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .then(
+                                                                    if (useBracketedTitle) {
+                                                                        Modifier.semantics { contentDescription = rawPreviewTitle }
+                                                                    } else {
+                                                                        Modifier
+                                                                    },
+                                                                )
+                                                                .testTag("appearance_live_preview_title"),
                                                         )
                                                     }
-
-                                                    supportsGlass -> {
-                                                        val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)
-                                                        SettingsAccentBadge(
-                                                            text = stringResource(
-                                                                when {
-                                                                    glassPaused ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_paused", "GLASS PAUSED")
-
-                                                                    effectiveGlassEnabled ->
-                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_on", "GLASS ON")
-
-                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_off", "GLASS OFF")
-                                                                },
-                                                            ),
-                                                            accent = when {
-                                                                glassPaused -> lp.warn
-                                                                effectiveGlassEnabled -> lp.info
-                                                                else -> contentCs.onSurfaceVariant
-                                                            },
-                                                        )
-                                                    }
-
-                                                    else -> SettingsAccentBadge(
-                                                        text = stringResource(
-                                                            if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
-                                                                ViewerResourceBridge.stringResByName("enum_palette_family_daylight", "Daylight")
-                                                            } else {
-                                                                FeatureSettingsR.string.settings_appearance_mode_dark
-                                                            },
+                                                    Text(
+                                                        text = activeLayout.localizedSubtitle(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = resolveFrostedSecondaryInk(
+                                                            isFrosted = isFrostedPreview,
+                                                            look = previewLook,
+                                                            fallback = contentCs.onSurfaceVariant,
                                                         ),
-                                                        accent = lp.info,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
+                                                    if (chrome == NavChrome.WINAMP_CLASSIC) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .testTag("appearance_live_preview_winamp_eq_well")
+                                                                .background(contentCs.background)
+                                                                .bevel3DFrame(sunken = true, doubleBevel = false)
+                                                                .padding(
+                                                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                                                ),
+                                                        ) {
+                                                            // Omitted levels is intentional here: appearance picker renders a static theme preview.
+                                                            WinampEqVisualizer(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(14.dp),
+                                                                bars = 12,
+                                                            )
+                                                        }
+                                                    }
+                                                    if (chrome == NavChrome.STARGATE_COMMAND) {
+                                                        StargateChevronTelemetryAccent(
+                                                            activeIndex = 2,
+                                                            accentColor = contentCs.primary,
+                                                            surfaceBackground = opaqueInnerContainerColor,
+                                                            highContrast = previewLook.highContrast,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(6.dp)
+                                                                .testTag("appearance_live_preview_stargate_chevron_accent"),
+                                                        )
+                                                    }
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                                    ) {
+                                                        SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = contentCs.secondary)
+                                                        if (LayoutPacks.isCanonical(activeLayout.key)) {
+                                                            SettingsAccentBadge(text = stringResource(FeatureSettingsR.string.shell_appearance_canonical_badge), accent = contentCs.primary)
+                                                        }
+                                                        if (largeTypeEnabled) {
+                                                            SettingsAccentBadge(
+                                                                text = stringResource(FeatureSettingsR.string.settings_large_type_badge_on),
+                                                                accent = contentCs.primary,
+                                                            )
+                                                        }
+                                                        when {
+                                                            isPipBoy -> {
+                                                                SettingsAccentBadge(
+                                                                    text = stringResource(
+                                                                        when (crtStatus) {
+                                                                            CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
+                                                                                ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+
+                                                                            CrtStatus.ON ->
+                                                                                ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+
+                                                                            CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
+                                                                                ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                        },
+                                                                    ),
+                                                                    accent = when (crtStatus) {
+                                                                        CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
+                                                                        CrtStatus.ON -> lp.ok
+                                                                        CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> contentCs.onSurfaceVariant
+                                                                    },
+                                                                )
+                                                            }
+
+                                                            supportsGlass -> {
+                                                                val glassPaused = glassPausedByPowerPolicy || (glassEffectsEnabled && highContrast)
+                                                                SettingsAccentBadge(
+                                                                    text = stringResource(
+                                                                        when {
+                                                                            glassPaused ->
+                                                                                ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_paused", "GLASS PAUSED")
+
+                                                                            effectiveGlassEnabled ->
+                                                                                ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_on", "GLASS ON")
+
+                                                                            else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_glass_off", "GLASS OFF")
+                                                                        },
+                                                                    ),
+                                                                    accent = when {
+                                                                        glassPaused -> lp.warn
+                                                                        effectiveGlassEnabled -> lp.info
+                                                                        else -> contentCs.onSurfaceVariant
+                                                                    },
+                                                                )
+                                                            }
+
+                                                            else -> SettingsAccentBadge(
+                                                                text = stringResource(
+                                                                    if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
+                                                                        ViewerResourceBridge.stringResByName("enum_palette_family_daylight", "Daylight")
+                                                                    } else {
+                                                                        FeatureSettingsR.string.settings_appearance_mode_dark
+                                                                    },
+                                                                ),
+                                                                accent = lp.info,
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                                if (activeLayout.look.chips) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("appearance_preview_chips"),
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        val previewChips = listOf(
-                                            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
-                                            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
-                                            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
-                                        )
-                                        previewChips.forEachIndexed { idx, chipLabel ->
-                                            val isSelectedChip = idx == 0
-                                            ThemedSurface(
-                                                role = ThemedSurfaceRole.BADGE,
-                                                shape = previewLook.chipShape,
-                                                containerColor = if (isSelectedChip) {
-                                                    previewLook.chipActiveContainer
-                                                } else {
-                                                    previewLook.chipInactiveContainer
-                                                },
-                                                border = previewLook.borderStroke(
-                                                    color = if (isSelectedChip) {
-                                                        previewLook.chipActiveContainer
-                                                    } else {
-                                                        previewLook.chipBorderColor
-                                                    },
-                                                ),
-                                            ) {
-                                                Text(
-                                                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
-                                                    color = if (isSelectedChip) {
-                                                        previewLook.chipActiveContent
-                                                    } else {
-                                                        previewLook.chipInactiveContent
-                                                    },
-                                                    modifier = Modifier.padding(
-                                                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                                                        vertical = LocalLinkpointDensity.current.microSpacing,
-                                                    ),
-                                                )
-                                            }
+                                        if (activeLayout.look.chips) {
+                                            LiveDesignPreviewChipsRow(
+                                                activeLayout = activeLayout,
+                                                previewLook = previewLook,
+                                            )
                                         }
                                     }
+                                    if (isPipBoy && effectiveCrtEnabled) {
+                                        CrtScanlineOverlay(
+                                            enabled = true,
+                                            modifier = Modifier.matchParentSize(),
+                                        )
+                                    }
                                 }
-                            }
-                            if (isPipBoy && effectiveCrtEnabled) {
-                                CrtScanlineOverlay(
-                                    enabled = true,
-                                    modifier = Modifier.matchParentSize(),
-                                )
                             }
                         }
                     }
@@ -792,13 +764,71 @@ fun LiveDesignPreviewCard(
 }
 
 @Composable
+private fun LiveDesignPreviewChipsRow(
+    activeLayout: LayoutPack,
+    previewLook: ResolvedLook,
+) {
+    val chipsSeeAeroGlossHost = LocalAeroGlossHost.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this[PreviewAeroGlossHostActiveKey] = chipsSeeAeroGlossHost }
+            .testTag("appearance_preview_chips"),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val previewChips = listOf(
+            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
+            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
+            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
+        )
+        previewChips.forEachIndexed { idx, chipLabel ->
+            val isSelectedChip = idx == 0
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = previewLook.chipShape,
+                containerColor = if (isSelectedChip) {
+                    previewLook.chipActiveContainer
+                } else {
+                    previewLook.chipInactiveContainer
+                },
+                border = previewLook.borderStroke(
+                    color = if (isSelectedChip) {
+                        previewLook.chipActiveContainer
+                    } else {
+                        previewLook.chipBorderColor
+                    },
+                ),
+            ) {
+                Text(
+                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelectedChip) {
+                        previewLook.chipActiveContent
+                    } else {
+                        previewLook.chipInactiveContent
+                    },
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveDesignProfileSummaryRow(
     activeLayout: LayoutPack,
 ) {
     val cs = MaterialTheme.colorScheme
+    val summarySeesAeroGlossHost = LocalAeroGlossHost.current
     ThemedFlowActionRow(
         modifier = Modifier
             .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
+            .semantics { this[PreviewAeroGlossHostActiveKey] = summarySeesAeroGlossHost }
             .testTag("appearance_v3_profile_summary"),
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,

@@ -470,6 +470,7 @@ internal fun SoundRadarOverlayContent(
                                             interactionSource = blipInteractionSource,
                                             indication = null,
                                             role = Role.Button,
+                                            // ui-audio-quiet: tapping radar blip opens quick-mute popover with transition audio
                                             sound = null,
                                         ) {
                                             restoreBlipFocusRequester = blipFocusRequester
@@ -774,6 +775,7 @@ internal fun SoundRadarQuickMutePopover(
                         label = stringResource(R.string.world_sound_radar_open_mixer),
                         onClick = onOpenMixer,
                         variant = ThemedButtonVariant.OUTLINED,
+                        // ui-audio-quiet: opening sound mixer emits modal transition audio
                         playInteractionSound = false,
                         testTag = SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG,
                     ),
