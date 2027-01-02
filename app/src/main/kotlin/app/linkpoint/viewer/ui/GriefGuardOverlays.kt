@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardIncidentDetail
 import app.linkpoint.core.scene.GriefGuardSpamChannel
@@ -191,6 +192,7 @@ internal fun GriefGuardHudBanner(
     onUndoIncident: (UUID) -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
+    onPromoteWatchlist: (GriefGuardIncident) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -284,6 +286,27 @@ internal fun GriefGuardHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
             ) {
                 if (!showPanicMode && latestIncident != null) {
+                    if (GriefGuardCoordinator.resolveWatchlistOffenderId(latestIncident) != null) {
+                        ThemedButton(
+                            onClick = { onPromoteWatchlist(latestIncident) },
+                            enabled = !latestIncident.promotedWatchlist,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_grief_guard_watchlist_button"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (latestIncident.promotedWatchlist) {
+                                        R.string.world_grief_guard_status_watchlisted
+                                    } else {
+                                        R.string.world_grief_guard_action_watchlist
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
                     ThemedButton(
                         onClick = { onUndoIncident(latestIncident.targetId) },
                         variant = ThemedButtonVariant.TEXT,
@@ -361,6 +384,7 @@ internal fun GriefGuardQuarantineTraySheet(
     onReportAbuse: (GriefGuardIncident) -> Unit,
     modifier: Modifier = Modifier,
     onUnblockAll: () -> Unit = {},
+    onPromoteWatchlist: (GriefGuardIncident) -> Unit = {},
     onClipToEvidenceLocker: (GriefGuardIncident) -> Unit = {},
     onOpenEvidenceLocker: () -> Unit = {},
     evidenceDossierCount: Int = 0,
@@ -480,6 +504,7 @@ internal fun GriefGuardQuarantineTraySheet(
                         incident = incident,
                         onRestore = { onRestoreIncident(incident.targetId) },
                         onPromotePermanent = { onPromotePermanent(incident) },
+                        onPromoteWatchlist = { onPromoteWatchlist(incident) },
                         onClipToEvidenceLocker = { onClipToEvidenceLocker(incident) },
                         onReportAbuse = { onReportAbuse(incident) },
                     )
@@ -494,6 +519,7 @@ private fun GriefGuardIncidentCard(
     incident: GriefGuardIncident,
     onRestore: () -> Unit,
     onPromotePermanent: () -> Unit,
+    onPromoteWatchlist: () -> Unit,
     onClipToEvidenceLocker: () -> Unit,
     onReportAbuse: () -> Unit,
 ) {
@@ -584,6 +610,32 @@ private fun GriefGuardIncidentCard(
                         text = stringResource(R.string.world_grief_guard_action_blacklist),
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
+                }
+                if (GriefGuardCoordinator.resolveWatchlistOffenderId(incident) != null) {
+                    ThemedButton(
+                        onClick = onPromoteWatchlist,
+                        enabled = !incident.promotedWatchlist,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grief_guard_watchlist_${incident.id}"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Security,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (incident.promotedWatchlist) {
+                                    R.string.world_grief_guard_status_watchlisted
+                                } else {
+                                    R.string.world_grief_guard_action_watchlist
+                                },
+                            ),
+                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+                        )
+                    }
                 }
                 ThemedButton(
                     onClick = onClipToEvidenceLocker,

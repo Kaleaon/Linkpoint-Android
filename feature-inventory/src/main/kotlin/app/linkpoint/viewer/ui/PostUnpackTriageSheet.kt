@@ -251,6 +251,7 @@ fun PostUnpackTriageSheet(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("post_unpack_triage_choose_folder"),
+                                playInteractionSound = false,
                             ) {
                                 Text(stringResource(FeatureInventoryR.string.unpack_triage_choose_folder))
                             }
