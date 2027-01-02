@@ -615,7 +615,9 @@
         <item quantity="many">Упомянуть %1$s, в %2$d метрах от вас</item>
         <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
     </plurals>
+    <string name="social_chat_mention_sender">Упомянуть отправителя</string>
     <string name="social_chat_open_profile">Открыть профиль</string>
+    <string name="social_chat_quote_reply">Ответить с цитатой</string>
     <string name="social_chat_remove_bookmark">Удалить закладку</string>
     <string name="social_chat_save_bookmark">Сохранить в закладки</string>
     <string name="social_chat_send_im">Отправить ЛС</string>

@@ -782,6 +782,8 @@ private fun GroupActiveSessionPane(
                         keywordAlertStyle = keywordAlertStyle,
                         onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                         onSendIm = onSendIm,
+                        onQuoteReply = { appendQuoteReplyToDraft(host.chatDrafts, groupDraftKey, it) },
+                        onMentionSender = { appendMentionSenderToDraft(host.chatDrafts, groupDraftKey, it) },
                         onClipToEvidenceLocker = { target ->
                             val _ = host.clipChatMessageToEvidenceLocker(
                                 messageId = target.messageId,

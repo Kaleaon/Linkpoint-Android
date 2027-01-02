@@ -567,7 +567,9 @@
         <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
         <item quantity="other">%1$s erwähnen, %2$d Meter entfernt</item>
     </plurals>
+    <string name="social_chat_mention_sender">Absender erwähnen</string>
     <string name="social_chat_open_profile">Offenes Profil</string>
+    <string name="social_chat_quote_reply">Zitieren &amp; antworten</string>
     <string name="social_chat_remove_bookmark">Lesezeichen entfernen</string>
     <string name="social_chat_save_bookmark">Lesezeichen speichern</string>
     <string name="social_chat_send_im">IM senden</string>

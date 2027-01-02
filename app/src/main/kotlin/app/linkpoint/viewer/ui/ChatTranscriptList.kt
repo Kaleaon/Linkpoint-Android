@@ -91,6 +91,8 @@ internal fun TranscriptList(
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
     onFocusCamera: ((id: UUID, name: String) -> Unit)? = null,
+    onQuoteReply: ((ChatMessageActionTarget) -> Unit)? = null,
+    onMentionSender: ((ChatMessageActionTarget) -> Unit)? = null,
     nearbyResidentIds: Set<UUID> = emptySet(),
     rlvaAllowsCameraLookup: Boolean = true,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -168,31 +170,24 @@ internal fun TranscriptList(
         extraLayoutItems = (if (headerContent != null) 1 else 0) + (if (footerContent != null) 1 else 0),
     )
 
-    if (!readOnly) {
-        val linkClipboardLabel = stringResource(R.string.chat_link_clipboard_link_label)
-        actionTarget?.let { target ->
-            ChatMessageActionSheet(
-                target = target,
-                onDismiss = { actionTarget = null },
-                onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
-                onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
-                onToggleBlock = { id, name, isObject, currentlyMuted ->
-                    onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
-                },
-                onSendIm = onSendIm,
-                onFocusCamera = onFocusCamera,
-                onTranslateMessage = onTranslateMessage?.let { translate ->
-                    { action -> translate(action.messageId, action.bodyText) }
-                },
-                onToggleOriginal = onToggleOriginal,
-                onOpenLink = onLinkClick?.let { handler ->
-                    { uri -> handler(uri, target.senderName) }
-                },
-                onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
-                onClipToEvidenceLocker = onClipToEvidenceLocker,
-                onToggleBookmark = onToggleBookmark,
-            )
-        }
+    val activeActionTarget = if (!readOnly) actionTarget else null
+    if (activeActionTarget != null) {
+        TranscriptActionSheetHost(
+            target = activeActionTarget,
+            clipboardLabel = clipboardLabel,
+            onDismiss = { actionTarget = null },
+            onOpenProfile = onOpenProfile,
+            onToggleBlock = onToggleBlock,
+            onSendIm = onSendIm,
+            onFocusCamera = onFocusCamera,
+            onQuoteReply = onQuoteReply,
+            onMentionSender = onMentionSender,
+            onTranslateMessage = onTranslateMessage,
+            onToggleOriginal = onToggleOriginal,
+            onLinkClick = onLinkClick,
+            onClipToEvidenceLocker = onClipToEvidenceLocker,
+            onToggleBookmark = onToggleBookmark,
+        )
     }
 
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
@@ -244,6 +239,9 @@ internal fun TranscriptList(
             nearbyResidentIds = nearbyResidentIds,
             rlvaAllowsLookup = rlvaAllowsCameraLookup,
         )
+
+        val canQuoteReply = canQuoteReplyForMessage(readOnly = readOnly, hasQuoteReplyHandler = onQuoteReply != null, msg = msg)
+        val canMentionSender = canMentionSenderForMessage(readOnly = readOnly, hasMentionSenderHandler = onMentionSender != null, msg = msg, selfId = selfId)
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
             if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -286,6 +284,8 @@ internal fun TranscriptList(
                     isMuted = isMuted,
                     canSendIm = canSendIm,
                     canFocusCamera = canFocusCamera,
+                    canQuoteReply = canQuoteReply,
+                    canMentionSender = canMentionSender,
                     canTranslate = canTranslate,
                     translatedEntry = translatedEntry,
                     isBookmarked = isMessageBookmarked?.invoke(msg) == true,
@@ -880,6 +880,50 @@ private fun CompactTranscriptItems(
     }
 }
 
+@Composable
+private fun TranscriptActionSheetHost(
+    target: ChatMessageActionTarget,
+    clipboardLabel: String,
+    onDismiss: () -> Unit,
+    onOpenProfile: ((id: UUID, name: String) -> Unit)?,
+    onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)?,
+    onSendIm: ((id: UUID, name: String) -> Unit)?,
+    onFocusCamera: ((id: UUID, name: String) -> Unit)?,
+    onQuoteReply: ((ChatMessageActionTarget) -> Unit)?,
+    onMentionSender: ((ChatMessageActionTarget) -> Unit)?,
+    onTranslateMessage: ((messageId: Long, bodyText: String) -> Unit)?,
+    onToggleOriginal: ((messageId: Long) -> Unit)?,
+    onLinkClick: ((uri: String, sender: String) -> Unit)?,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)?,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)?,
+) {
+    val context = LocalContext.current
+    val linkClipboardLabel = stringResource(R.string.chat_link_clipboard_link_label)
+    ChatMessageActionSheet(
+        target = target,
+        onDismiss = onDismiss,
+        onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
+        onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
+        onToggleBlock = { id, name, isObject, currentlyMuted ->
+            onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
+        },
+        onSendIm = onSendIm,
+        onFocusCamera = onFocusCamera,
+        onQuoteReply = onQuoteReply,
+        onMentionSender = onMentionSender,
+        onTranslateMessage = onTranslateMessage?.let { translate ->
+            { action -> translate(action.messageId, action.bodyText) }
+        },
+        onToggleOriginal = onToggleOriginal,
+        onOpenLink = onLinkClick?.let { handler ->
+            { uri -> handler(uri, target.senderName) }
+        },
+        onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+        onClipToEvidenceLocker = onClipToEvidenceLocker,
+        onToggleBookmark = onToggleBookmark,
+    )
+}
+
 private fun buildChatMessageActionTarget(
     msg: TranscriptMessage,
     senderId: UUID?,
@@ -887,6 +931,8 @@ private fun buildChatMessageActionTarget(
     isMuted: Boolean,
     canSendIm: Boolean,
     canFocusCamera: Boolean,
+    canQuoteReply: Boolean,
+    canMentionSender: Boolean,
     canTranslate: Boolean,
     translatedEntry: MessageTranslationState.Translated?,
     isBookmarked: Boolean,
@@ -901,6 +947,9 @@ private fun buildChatMessageActionTarget(
     isMuted = isMuted,
     canSendIm = canSendIm,
     canFocusCamera = canFocusCamera,
+    canQuoteReply = canQuoteReply,
+    canMentionSender = canMentionSender,
+    namesHidden = msg.namesHidden,
     canTranslate = canTranslate,
     isTranslated = translatedEntry != null,
     showingOriginal = translatedEntry?.showingOriginal == true,

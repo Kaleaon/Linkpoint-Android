@@ -591,7 +591,9 @@
         <item quantity="many">Menziona %1$s, a %2$d metri di distanza</item>
         <item quantity="other">Menziona %1$s, a %2$d metri di distanza</item>
     </plurals>
+    <string name="social_chat_mention_sender">Menziona mittente</string>
     <string name="social_chat_open_profile">Apri profilo</string>
+    <string name="social_chat_quote_reply">Rispondi citando</string>
     <string name="social_chat_remove_bookmark">Rimuovi segnalibro</string>
     <string name="social_chat_save_bookmark">Salva segnalibro</string>
     <string name="social_chat_send_im">Invia IM</string>

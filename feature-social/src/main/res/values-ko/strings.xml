@@ -543,7 +543,9 @@
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
     </plurals>
+    <string name="social_chat_mention_sender">보낸 사람 멘션</string>
     <string name="social_chat_open_profile">공지사항</string>
+    <string name="social_chat_quote_reply">원문 포함 답장</string>
     <string name="social_chat_remove_bookmark">북마크 제거</string>
     <string name="social_chat_save_bookmark">북마크 저장</string>
     <string name="social_chat_send_im">IM 보내기</string>

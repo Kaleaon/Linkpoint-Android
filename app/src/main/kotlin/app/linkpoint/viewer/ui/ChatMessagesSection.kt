@@ -999,9 +999,9 @@ internal fun Messages(
                         }
                     },
                     onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
-                    onTeleportLandmark = { dest ->
-                        host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
-                    },
+                    onQuoteReply = { appendQuoteReplyToDraft(host.chatDrafts, imDraftKey, it) },
+                    onMentionSender = { appendMentionSenderToDraft(host.chatDrafts, imDraftKey, it) },
+                    onTeleportLandmark = { dest -> host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat()) },
                     onViewLandmarkOnMap = host::openLocationOnMap,
                     onSaveLandmark = host::saveLandmarkDestination,
                     isConnected = isConnected,
