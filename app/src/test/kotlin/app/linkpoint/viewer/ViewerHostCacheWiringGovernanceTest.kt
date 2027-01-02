@@ -13,6 +13,8 @@ import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.viewer.data.FileBackedPrefsBlobStore
+import app.linkpoint.viewer.data.GroupTitleRegionRuleReducer
+import app.linkpoint.viewer.data.GroupTitleRegionRulesSnapshot
 import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RegionTrackerSnapshot
@@ -129,7 +131,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 16 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 20 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -147,6 +149,10 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
             AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
             AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+            AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+            AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
+            AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+            AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -540,11 +546,14 @@ class ViewerHostCacheWiringGovernanceTest {
 
         val diskStoreContributorMap = mapOf(
             "chatLogStore" to AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+            "explorationPassportStore" to AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
             "gestureSoundboardStore" to AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
             "groupNoticeComposerStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
             "groupNoticeDigestCacheStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,
+            "groupTitleRegionRuleStore" to AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
             "hopItineraryStore" to AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             "hypergridPassportStore" to AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+            "incidentEvidenceLockerStore" to AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
             "inventoryItemTagStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
             "inventorySmartCollectionStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
             "lindenLedgerStore" to AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
@@ -615,5 +624,113 @@ class ViewerHostCacheWiringGovernanceTest {
                 contributorId in registeredIds,
             )
         }
+    }
+
+    @Test
+    fun fourLocalStoresAccountReclaimUnderLowDiskSpaceAndScaleOnConstrainedTier() {
+        val sp = app.getSharedPreferences("cache_wiring_four_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_four")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val inactiveScope = "aditi_${"e".repeat(64)}"
+        val _ = host.incidentEvidenceLockerStore.clearAccount(inactiveScope)
+        val _ = host.explorationPassportStore.clearAccount(inactiveScope)
+        host.groupTitleRegionRuleStore.clearAccount(inactiveScope)
+        val _ = host.imInboxTriage.clearAccount(inactiveScope)
+
+        val _ = requireNotNull(
+            host.incidentEvidenceLockerStore.createDossier(
+                accountScope = inactiveScope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Evidence governance test",
+                j2kBytes = ByteArray(1_024) { 0x11 },
+            ),
+        )
+        val _ = host.explorationPassportStore.recordVisit(
+            accountScope = inactiveScope,
+            gridX = 1000,
+            gridY = 1000,
+            regionName = "GovernanceRegion",
+            visitedAtEpochMs = 1_000L,
+        )
+        host.groupTitleRegionRuleStore.save(
+            inactiveScope,
+            GroupTitleRegionRuleReducer.assignRegion(
+                GroupTitleRegionRulesSnapshot(),
+                regionName = "GovernanceRegion",
+                groupId = UUID.randomUUID(),
+                roleId = UUID.randomUUID(),
+            ),
+        )
+        host.imInboxTriage.bindAccount(inactiveScope)
+        assertTrue(host.imInboxTriage.setPinned(UUID.randomUUID(), pinned = true))
+        host.imInboxTriage.clearSessionState()
+
+        val lockerBytes = host.incidentEvidenceLockerStore.totalBytesOnDisk()
+        val passportBytes = host.explorationPassportStore.totalBytesOnDisk()
+        val groupRuleBytes = host.groupTitleRegionRuleStore.totalBytesOnDisk()
+        val triageBytes = host.imInboxTriage.totalBytesOnDisk()
+        assertTrue(lockerBytes > 0L)
+        assertTrue(passportBytes > 0L)
+        assertTrue(groupRuleBytes > 0L)
+        assertTrue(triageBytes > 0L)
+
+        val totalSeeded = lockerBytes + passportBytes + groupRuleBytes + triageBytes
+        assertTrue(host.caches.allGridsTotalBytesUsed() >= totalSeeded)
+
+        // Constrained device-tier reclassification scales all four stores.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+            host.incidentEvidenceLockerStore.maxDossiersPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+            host.incidentEvidenceLockerStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+            host.explorationPassportStore.maxEntriesPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_EXPLORATION_PASSPORT_MAX_BYTES,
+            host.explorationPassportStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+            host.groupTitleRegionRuleStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+            host.imInboxTriage.maxBookmarksPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_IM_INBOX_TRIAGE_MAX_BYTES,
+            host.imInboxTriage.maxTotalBytes,
+        )
+
+        // Tier 2a cache limit reclamation preserves all four user-authored stores.
+        val _ = host.caches.reclaimBytes(bytesToFree = totalSeeded)
+        assertEquals(lockerBytes, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(passportBytes, host.explorationPassportStore.totalBytesOnDisk())
+        assertEquals(groupRuleBytes, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+        assertEquals(triageBytes, host.imInboxTriage.totalBytesOnDisk())
+
+        // Tier 4 LOW_DISK_SPACE emergency reclamation reclaims all four stores.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val lowDisk = host.caches.autoPurgeIfNeeded(nowMs = 1_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, lowDisk.reason)
+        assertTrue(lowDisk.bytesFreed >= totalSeeded)
+        assertEquals(0L, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(0L, host.explorationPassportStore.totalBytesOnDisk())
+        assertEquals(0L, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+        assertEquals(0L, host.imInboxTriage.totalBytesOnDisk())
     }
 }

@@ -11,11 +11,13 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.viewer.data.ExplorationPassportStore
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
+import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
@@ -447,6 +449,18 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     for (accountScope in exclusiveScopesToPurge) {
         val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
     }
+    val _ = explorationPassportStore.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ExplorationPassportStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = explorationPassportStore.clearAccount(accountScope)
+        }
+    }
+    val _ = imInboxTriage.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ImInboxTriageStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = imInboxTriage.clearAccount(accountScope)
+        }
+    }
     val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
@@ -653,6 +667,8 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
                                 val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
+                                val _ = explorationPassportStore.clearAccount(accountScope)
+                                val _ = imInboxTriage.clearAccount(accountScope)
                                 val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                 val _ = gestureSoundboardStore.clearAccount(accountScope)
                                 val _ = trackJournalStore.clearAccount(accountScope)

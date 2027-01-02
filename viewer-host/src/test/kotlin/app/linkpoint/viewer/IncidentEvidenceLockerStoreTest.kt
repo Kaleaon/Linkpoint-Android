@@ -514,4 +514,79 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(listOf(seeded.id), observed.value.map { it.id })
         assertEquals("Seeded on disk", observed.value.single().summary)
     }
+
+    @Test
+    fun enforcesGlobalByteCapDiskMetricsUpdateLimitsAndReclaimBytes() {
+        val root = tempFolder.newFolder("locker_caps")
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { nowMs },
+            maxDossiersPerAccount = 4,
+            maxTotalBytes = 1024L * 1024L,
+        )
+
+        val oldScope = "agni_${"a".repeat(64)}"
+        val activeScope = "aditi_${"b".repeat(64)}"
+        val payload = ByteArray(2_048) { 0x42 }
+
+        val oldDossier = requireNotNull(
+            store.createDossier(
+                accountScope = oldScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Old incident",
+                j2kBytes = payload,
+            ),
+        )
+        nowMs += 10_000L
+        val activeDossier = requireNotNull(
+            store.createDossier(
+                accountScope = activeScope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Active incident",
+                j2kBytes = payload,
+            ),
+        )
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) >= payload.size.toLong())
+        assertTrue((perGrid["aditi"] ?: 0L) >= payload.size.toLong())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+
+        // ReclaimBytes prioritizes inactive scopes while protecting activeAccountScope.
+        val reclaimed = store.reclaimBytes(bytesToFree = 1L, activeAccountScope = activeScope)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertTrue(store.loadDossiers(oldScope).isEmpty())
+        assertEquals(listOf(activeDossier.id), store.loadDossiers(activeScope).map { it.id })
+
+        // Re-seed oldScope and tighten limits via updateLimits() to evict oldest account + cap dossiers.
+        val _ = requireNotNull(
+            store.createDossier(
+                accountScope = oldScope,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                summary = "Old incident 2",
+                j2kBytes = payload,
+            ),
+        )
+        val oldDir = java.io.File(java.io.File(root, "agni"), "a".repeat(64))
+        oldDir.listFiles()?.forEach { val _ = it.setLastModified(1_000L) }
+        val activeDir = java.io.File(java.io.File(root, "aditi"), "b".repeat(64))
+        activeDir.listFiles()?.forEach { val _ = it.setLastModified(90_000L) }
+        val activeBytes = store.perGridBytesOnDisk()["aditi"] ?: 0L
+
+        store.updateLimits(maxDossiersPerAccount = 2, maxTotalBytes = activeBytes)
+        assertEquals(2, store.maxDossiersPerAccount)
+        assertEquals(activeBytes, store.maxTotalBytes)
+        assertTrue(store.loadDossiers(oldScope).isEmpty())
+        assertEquals(listOf(activeDossier.id), store.loadDossiers(activeScope).map { it.id })
+
+        // Per-account dossier cap applies on subsequent creates.
+        nowMs += 1_000L
+        val _ = store.createDossier(accountScope = activeScope, source = IncidentEvidenceSource.MANUAL, summary = "Two")
+        nowMs += 1_000L
+        val _ = store.createDossier(accountScope = activeScope, source = IncidentEvidenceSource.MANUAL, summary = "Three")
+        assertEquals(2, store.loadDossiers(activeScope).size)
+        assertFalse(oldDossier.id in store.loadDossiers(oldScope).map { it.id })
+    }
 }

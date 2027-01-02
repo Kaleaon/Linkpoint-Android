@@ -701,6 +701,58 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+                purgePriority = 34,
+                bytesUsedProvider = { runtime.incidentEvidenceLockerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.incidentEvidenceLockerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    runtime.incidentEvidenceLockerStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        activeAccountScope = activeAccountKey(),
+                    ) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
+                purgePriority = 35,
+                bytesUsedProvider = { runtime.explorationPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.explorationPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    runtime.explorationPassportStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        activeAccountScope = activeAccountKey(),
+                    ) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+                purgePriority = 36,
+                bytesUsedProvider = { runtime.groupTitleRegionRuleStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.groupTitleRegionRuleStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    runtime.groupTitleRegionRuleStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        activeAccountScope = activeAccountKey(),
+                    ) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+                purgePriority = 37,
+                bytesUsedProvider = { runtime.imInboxTriageStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.imInboxTriageStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    runtime.imInboxTriageStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        activeAccountScope = activeAccountKey(),
+                    ) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
