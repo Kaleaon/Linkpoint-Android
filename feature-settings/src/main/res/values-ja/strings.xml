@@ -913,6 +913,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">両眼描画による GPU 負荷を抑えるため、バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">両眼描画による GPU 負荷を避けるため、制約のあるデバイスでは無効です</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">両眼描画による GPU 負荷を抑えるため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_openxr_stereo_summary_off">ランタイム: %1$s · オフ</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">GPU の発熱を抑えるため、熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_pbr_materials_title">PBRマテリアルと地形</string>
