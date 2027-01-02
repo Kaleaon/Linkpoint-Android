@@ -100,6 +100,11 @@
   ],
   "legacyNonArchetypeOverlays": [
     {
+      "androidSource": "AttachmentFitterStudioSheet.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/AttachmentFitterStudioSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
       "androidSource": "CameraColorEyedropperDialog.kt",
       "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraColorEyedropperDialog.kt",
       "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
