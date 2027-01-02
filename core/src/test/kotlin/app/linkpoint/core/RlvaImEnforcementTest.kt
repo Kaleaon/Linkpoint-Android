@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -15,17 +17,23 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.voice.IncomingVoiceCall
+import app.linkpoint.core.voice.VoiceActionResult
+import app.linkpoint.core.voice.VoiceChannelInfo
+import app.linkpoint.core.voice.VoiceFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -575,6 +583,513 @@ class RlvaImEnforcementTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun chatterBoxInvitationEnforcesRlvaAcrossGroupChatConferencesAndVoiceInvites() = runTest {
+        val chatSessionPosts = CopyOnWriteArrayList<Map<String, Any?>>()
+        val http = FakeHttp { url, body ->
+            if (url == "https://sim.example/cap/chat-session") {
+                val decoded = Llsd.parseXml(body).asLlsdMap()
+                if (decoded != null) {
+                    val _ = chatSessionPosts.add(decoded)
+                }
+                HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("session_id" to (decoded?.get("session-id") ?: Messages.NULL_UUID))).toByteArray(),
+                )
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http, backgroundScope)
+        try {
+            val selfId = UUID.randomUUID()
+            session.agentIdBacking = selfId
+            session._capabilities.value = mapOf("ChatSessionRequest" to "https://sim.example/cap/chat-session")
+            session.setRlvaEnabled(true)
+
+            val collarId = UUID.randomUUID()
+            val blockedGroupId = UUID.randomUUID()
+            val exemptGroupId = UUID.randomUUID()
+            val blockedConfId = UUID.randomUUID()
+            val exemptConfId = UUID.randomUUID()
+            val directConfId = UUID.randomUUID()
+            val voiceCallId = UUID.randomUUID()
+            val exemptVoiceCallId = UUID.randomUUID()
+            val lindenVoiceCallId = UUID.randomUUID()
+            val groupVoiceCallId = UUID.randomUUID()
+            val blockedSender = UUID.randomUUID()
+            val exemptSender = UUID.randomUUID()
+            val lindenSender = UUID.randomUUID()
+
+            session._groups.value = listOf(
+                GroupInfo(id = blockedGroupId, name = "Roleplay Guild", acceptNotices = true),
+                GroupInfo(id = exemptGroupId, name = "Builders Brewery", acceptNotices = true),
+                GroupInfo(id = groupVoiceCallId, name = "Builders Voice", acceptNotices = true),
+            )
+            session._activeGroupSessions.value = setOf(blockedGroupId, exemptGroupId)
+
+            val _ = session.rlva.processCommand(
+                collarId,
+                "Collar",
+                "@recvim=n,recvim:Builders Brewery=add,recvim:Builders Voice=add,recvim:$exemptConfId=add,recvim:$exemptSender=add",
+            )
+
+            // 1. Formal group ChatterBoxInvitation under @recvim=n drops chat and does not POST accept invitation.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to blockedGroupId,
+                        "session_name" to "Roleplay Guild",
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Member",
+                                "from_group" to true,
+                                "message" to "blocked group eq msg",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            runCurrent()
+            assertTrue("Blocked group must not post accept invitation", chatSessionPosts.isEmpty())
+            assertTrue(session.groupChat.value[blockedGroupId].orEmpty().none { it.text == "blocked group eq msg" })
+
+            // 2. Formal group ChatterBoxInvitation from Linden Lab staff succeeds under @recvim=n.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to blockedGroupId,
+                        "session_name" to "Roleplay Guild",
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to lindenSender,
+                                "from_name" to "Governor Linden",
+                                "from_group" to true,
+                                "message" to "linden group eq msg",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            runCurrent()
+            assertTrue(
+                chatSessionPosts.any { it["method"] == "accept invitation" && it["session-id"] == blockedGroupId },
+            )
+            assertTrue(session.groupChat.value[blockedGroupId].orEmpty().any { it.text == "linden group eq msg" })
+            chatSessionPosts.clear()
+
+            // 3. Formal group ChatterBoxInvitation with @recvim:<groupName>=add exception succeeds.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to exemptGroupId,
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Member",
+                                "from_group" to true,
+                                "message" to "exempt group eq msg",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            runCurrent()
+            assertTrue(chatSessionPosts.any { it["method"] == "accept invitation" && it["session-id"] == exemptGroupId })
+            assertTrue(session.groupChat.value[exemptGroupId].orEmpty().any { it.text == "exempt group eq msg" })
+            chatSessionPosts.clear()
+
+            // 4. Self-originated formal group message stays consistent with onInstantMessage.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to blockedGroupId,
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to selfId,
+                                "from_name" to "Self Resident",
+                                "from_group" to true,
+                                "message" to "self group echo",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            runCurrent()
+            assertTrue(session.groupChat.value[blockedGroupId].orEmpty().any { it.text == "self group echo" && it.outgoing })
+            chatSessionPosts.clear()
+
+            // 5. Ad-hoc conference ChatterBoxInvitation under @recvim=n creates no offer, system chat, or notification.
+            val chatCountBefore = session.chat.value.size
+            val notificationsBefore = session.notifications.value.size
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to blockedConfId,
+                        "session_name" to "Blocked Conf",
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Host",
+                                "from_group" to false,
+                                "message" to "join blocked conf",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(session.offers.value.none { it is PendingOffer.ConferenceInvitation && it.sessionId == blockedConfId })
+            assertEquals(chatCountBefore, session.chat.value.size)
+            assertEquals(notificationsBefore, session.notifications.value.size)
+
+            // 6. Direct handleIncomingConferenceInvitation defense-in-depth guard drops restricted invites.
+            session.handleIncomingConferenceInvitation(
+                confSessionId = directConfId,
+                senderId = blockedSender,
+                senderName = "Blocked Host",
+                sessionName = "Direct Blocked Conf",
+                messageText = "hello direct",
+            )
+            assertTrue(session.offers.value.none { it is PendingOffer.ConferenceInvitation && it.sessionId == directConfId })
+            assertEquals(chatCountBefore, session.chat.value.size)
+
+            // 7. Exempt conference session and Linden conference invite both deliver PendingOffer.ConferenceInvitation.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to exemptConfId,
+                        "session_name" to "Exempt Conf",
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Host",
+                                "from_group" to false,
+                                "message" to "join exempt conf",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(session.offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == exemptConfId })
+
+            val lindenConfId = UUID.randomUUID()
+            session.handleIncomingConferenceInvitation(
+                confSessionId = lindenConfId,
+                senderId = lindenSender,
+                senderName = "Support Linden",
+                sessionName = "Linden Support",
+                messageText = "need help?",
+            )
+            assertTrue(session.offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == lindenConfId })
+
+            // 8. Incoming voice invite over ChatterBoxInvitation under @recvim=n does not ring or set voice.incomingCall.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to voiceCallId,
+                        "session_name" to "Blocked Caller",
+                        "voice_channel_info" to mapOf("channel" to "webrtc://blocked", "credentials" to "cred-1"),
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Caller",
+                                "from_group" to false,
+                                "message" to "",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertNull("Blocked voice invite must not populate voice.incomingCall", session.voice.incomingCall.value)
+
+            // 9. Incoming voice invite from @recvim:<uuid>=add exempted caller succeeds.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to exemptVoiceCallId,
+                        "session_name" to "Exempt Caller",
+                        "voice_channel_info" to mapOf("channel" to "webrtc://exempt", "credentials" to "cred-2"),
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to exemptSender,
+                                "from_name" to "Exempt Caller",
+                                "from_group" to false,
+                                "message" to "",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertEquals(exemptVoiceCallId, session.voice.incomingCall.value?.sessionId)
+            session.voice.clearIncomingCall()
+
+            // 10. Incoming voice invite from Linden Lab staff succeeds under @recvim=n.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to lindenVoiceCallId,
+                        "session_name" to "Governor Linden",
+                        "voice_channel_info" to mapOf("channel" to "webrtc://linden", "credentials" to "cred-3"),
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to lindenSender,
+                                "from_name" to "Governor Linden",
+                                "from_group" to false,
+                                "message" to "",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertEquals(lindenVoiceCallId, session.voice.incomingCall.value?.sessionId)
+            session.voice.clearIncomingCall()
+
+            // 11. Incoming group voice invite succeeds when group has @recvim:<groupName>=add exception.
+            session.onEvent(
+                SimEvent(
+                    "ChatterBoxInvitation",
+                    mapOf(
+                        "session_id" to groupVoiceCallId,
+                        "voice_channel_info" to mapOf("channel" to "webrtc://group", "credentials" to "cred-4"),
+                        "instantmessage" to mapOf(
+                            "message_params" to mapOf(
+                                "from_id" to blockedSender,
+                                "from_name" to "Blocked Caller",
+                                "from_group" to true,
+                                "message" to "",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            assertEquals(groupVoiceCallId, session.voice.incomingCall.value?.sessionId)
+            session.voice.clearIncomingCall()
+        } finally {
+            session.logout()
+        }
+    }
+
+    @Test
+    fun multiagentVoiceCallHandlersEnforceRlvaClearStaleIncomingCallsAndHonorExemptions() = runTest {
+        val chatSessionPosts = CopyOnWriteArrayList<Map<String, Any?>>()
+        val http = FakeHttp { url, body ->
+            if (url == "https://sim.example/cap/chat-session") {
+                val decoded = Llsd.parseXml(body).asLlsdMap()
+                if (decoded != null) {
+                    val _ = chatSessionPosts.add(decoded)
+                }
+                HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("session_id" to (decoded?.get("session-id") ?: Messages.NULL_UUID))).toByteArray(),
+                )
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http, backgroundScope)
+        try {
+            session._capabilities.value = mapOf("ChatSessionRequest" to "https://sim.example/cap/chat-session")
+            session.setRlvaEnabled(true)
+
+            val collarId = UUID.randomUUID()
+            val blockedPeer = UUID.randomUUID()
+            val exemptPeer = UUID.randomUUID()
+            val lindenPeer = UUID.randomUUID()
+            val blockedGroupId = UUID.randomUUID()
+            val exemptGroupId = UUID.randomUUID()
+            val directSessionId = UUID.randomUUID()
+
+            session._groups.value = listOf(
+                GroupInfo(id = blockedGroupId, name = "Roleplay Guild", acceptNotices = true),
+                GroupInfo(id = exemptGroupId, name = "Builders Brewery", acceptNotices = true),
+            )
+
+            // 1. startVoiceCallResult blocked under @startim=n -> VoiceFailure.RlvaRestricted + RlvaImRestricted notice + 0 POSTs.
+            val _ = session.rlva.processCommand(collarId, "Collar", "@startim=n,startim:$exemptPeer=add,startim:Builders Brewery=add")
+            val startNotice1 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            val startBlocked = session.startVoiceCallResult(
+                sessionId = directSessionId,
+                label = "Blocked Peer",
+                isGroupCall = false,
+                targetAgentId = blockedPeer,
+            )
+            assertEquals(VoiceActionResult.Failure(VoiceFailure.RlvaRestricted()), startBlocked)
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (startNotice1.await() as ViewerNotice.Error).typedReason)
+            assertTrue("Blocked startVoiceCallResult must not post ChatSessionRequest", chatSessionPosts.isEmpty())
+
+            // Exempt peer and Linden peer can start calls under @startim=n.
+            val startExempt = session.startVoiceCallResult(
+                sessionId = directSessionId,
+                label = "Exempt Peer",
+                isGroupCall = false,
+                targetAgentId = exemptPeer,
+            )
+            assertEquals(VoiceActionResult.Success, startExempt)
+            assertTrue(chatSessionPosts.any { it["method"] == "call" && it["session-id"] == directSessionId })
+            chatSessionPosts.clear()
+
+            val startLinden = session.startVoiceCallResult(
+                sessionId = directSessionId,
+                label = "Governor Linden",
+                isGroupCall = false,
+                targetAgentId = lindenPeer,
+            )
+            assertEquals(VoiceActionResult.Success, startLinden)
+            assertTrue(chatSessionPosts.any { it["method"] == "call" && it["session-id"] == directSessionId })
+            chatSessionPosts.clear()
+
+            // Group call honors @startim:<groupName>=add while blocking non-exempt groups.
+            val startBlockedGroup = session.startVoiceCallResult(
+                sessionId = blockedGroupId,
+                label = "Roleplay Guild",
+                isGroupCall = true,
+            )
+            assertEquals(VoiceActionResult.Failure(VoiceFailure.RlvaRestricted()), startBlockedGroup)
+            assertTrue(chatSessionPosts.isEmpty())
+
+            val startExemptGroup = session.startVoiceCallResult(
+                sessionId = exemptGroupId,
+                label = "Builders Brewery",
+                isGroupCall = true,
+            )
+            assertEquals(VoiceActionResult.Success, startExemptGroup)
+            assertTrue(chatSessionPosts.any { it["method"] == "call" && it["session-id"] == exemptGroupId })
+            chatSessionPosts.clear()
+
+            // 2. startVoiceCallResult also blocked under @sendim=n.
+            session.rlva.clearAll()
+            val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=n")
+            val startNotice2 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            val startSendBlocked = session.startVoiceCallResult(
+                sessionId = directSessionId,
+                label = "Blocked Peer",
+                isGroupCall = false,
+                targetAgentId = blockedPeer,
+            )
+            assertEquals(VoiceActionResult.Failure(VoiceFailure.RlvaRestricted()), startSendBlocked)
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (startNotice2.await() as ViewerNotice.Error).typedReason)
+            assertTrue(chatSessionPosts.isEmpty())
+
+            // 3. acceptVoiceCallResult blocked under @recvim=n clears stale voice.incomingCall and emits notice with 0 POSTs.
+            session.rlva.clearAll()
+            val pendingCall1 = IncomingVoiceCall(
+                callId = "call-1",
+                sessionId = UUID.randomUUID(),
+                callerId = blockedPeer,
+                callerName = "Blocked Caller",
+                sessionName = "Blocked Caller",
+                channelUri = "webrtc://call-1",
+                channelCredentials = "cred-1",
+                isGroupCall = false,
+            )
+            session.voice.onIncomingCallInvite(pendingCall1)
+            assertNotNull(session.voice.incomingCall.value)
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n")
+
+            val acceptNotice1 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            val acceptBlocked1 = session.acceptVoiceCallResult(pendingCall1)
+            assertEquals(VoiceActionResult.Failure(VoiceFailure.RlvaRestricted()), acceptBlocked1)
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (acceptNotice1.await() as ViewerNotice.Error).typedReason)
+            assertNull("Stale pending incoming call must be cleared on accept block", session.voice.incomingCall.value)
+            assertTrue("Blocked acceptVoiceCallResult must not post ChatSessionRequest", chatSessionPosts.isEmpty())
+            assertNull(session.activeMultiagentCall.value)
+
+            // 4. acceptVoiceCallResult blocked under @sendim=n also clears stale voice.incomingCall with 0 POSTs.
+            session.rlva.clearAll()
+            val pendingCall2 = IncomingVoiceCall(
+                callId = "call-2",
+                sessionId = UUID.randomUUID(),
+                callerId = blockedPeer,
+                callerName = "Blocked Caller",
+                sessionName = "Blocked Caller",
+                channelUri = "webrtc://call-2",
+                channelCredentials = "cred-2",
+                isGroupCall = false,
+            )
+            session.voice.onIncomingCallInvite(pendingCall2)
+            val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=n")
+
+            val acceptNotice2 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            val acceptBlocked2 = session.acceptVoiceCallResult(pendingCall2)
+            assertEquals(VoiceActionResult.Failure(VoiceFailure.RlvaRestricted()), acceptBlocked2)
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (acceptNotice2.await() as ViewerNotice.Error).typedReason)
+            assertNull(session.voice.incomingCall.value)
+            assertTrue(chatSessionPosts.isEmpty())
+
+            // 5. acceptIncomingVoiceCall blocked under @recvim=n and @sendim=n returns false, clears stale call, emits notice, 0 POSTs.
+            session.rlva.clearAll()
+            val pendingCall3 = IncomingVoiceCall(
+                callId = "call-3",
+                sessionId = UUID.randomUUID(),
+                callerId = blockedPeer,
+                callerName = "Blocked Caller",
+                sessionName = "Blocked Caller",
+                channelUri = "webrtc://call-3",
+                channelCredentials = "cred-3",
+                isGroupCall = false,
+            )
+            session.voice.onIncomingCallInvite(pendingCall3)
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n")
+
+            val acceptIncomingNotice1 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            assertFalse(session.acceptIncomingVoiceCall("call-3"))
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (acceptIncomingNotice1.await() as ViewerNotice.Error).typedReason)
+            assertNull("Stale pending incoming call must be cleared on acceptIncomingVoiceCall block", session.voice.incomingCall.value)
+            assertTrue(chatSessionPosts.isEmpty())
+
+            session.rlva.clearAll()
+            val pendingCall4 = IncomingVoiceCall(
+                callId = "call-4",
+                sessionId = UUID.randomUUID(),
+                callerId = blockedPeer,
+                callerName = "Blocked Caller",
+                sessionName = "Blocked Caller",
+                channelUri = "webrtc://call-4",
+                channelCredentials = "cred-4",
+                isGroupCall = false,
+            )
+            session.voice.onIncomingCallInvite(pendingCall4)
+            val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=n")
+
+            val acceptIncomingNotice2 = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+            assertFalse(session.acceptIncomingVoiceCall("call-4"))
+            assertEquals(SessionNoticeReason.RlvaImRestricted, (acceptIncomingNotice2.await() as ViewerNotice.Error).typedReason)
+            assertNull(session.voice.incomingCall.value)
+            assertTrue(chatSessionPosts.isEmpty())
+
+            // 6. Linden Lab staff call accept is exempted under @recvim=n and @sendim=n (reaches ChatSessionRequest).
+            session.rlva.clearAll()
+            val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,sendim=n")
+            val lindenCall = IncomingVoiceCall(
+                sessionId = UUID.randomUUID(),
+                label = "Support Linden",
+                fromAgentId = lindenPeer,
+                fromName = "Support Linden",
+                channelInfo = VoiceChannelInfo("webrtc://linden", "cred-linden"),
+                isGroupCall = false,
+            )
+            val lindenAcceptRes = session.acceptVoiceCallResult(lindenCall)
+            assertTrue(
+                "Linden accept must bypass RLVa gate (fails only on missing engine in test, never RlvaRestricted)",
+                lindenAcceptRes.failureOrNull !is VoiceFailure.RlvaRestricted,
+            )
+            assertTrue(chatSessionPosts.any { it["method"] == "accept invitation" && it["session-id"] == lindenCall.sessionId })
+        } finally {
+            session.logout()
         }
     }
 

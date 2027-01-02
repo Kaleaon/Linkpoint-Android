@@ -264,116 +264,72 @@ fun SharedMediaSheet(
         implState = targetId?.let { session.mediaImplFor(it, activeFaceIndex) }
     }
 
-    LaunchedEffect(canNavigate) { if (!canNavigate) isUrlFieldFocused = false }
-    LaunchedEffect(observedMedia.impl) {
-        implState = observedMedia.impl
-        observedMedia.impl?.state?.let { s -> isPlaying = s != MediaPlaybackState.PAUSED && s != MediaPlaybackState.STOPPED }
-    }
-    LaunchedEffect(liveObj.mediaVersion, activeEntry) {
-        val key = liveObj.mediaVersion to activeEntry
-        if (key == lastSyncedMediaKey) return@LaunchedEffect
-        lastSyncedMediaKey = key
-        val nextUrl = SharedMediaLogic.activeUrlFor(activeEntry, observedMedia.impl)
-        if (nextUrl != activeUrl) {
-            activeUrl = nextUrl
-            if (!isUrlFieldFocused) urlInput = nextUrl
-            reloadNonce++
-        } else if (!isUrlFieldFocused && urlInput != nextUrl) {
-            urlInput = nextUrl
-        }
-    }
+    SharedMediaSyncEffects(
+        canNavigate = canNavigate,
+        observedImpl = observedMedia.impl,
+        mediaVersion = liveObj.mediaVersion,
+        activeEntry = activeEntry,
+        lastSyncedMediaKey = lastSyncedMediaKey,
+        activeUrl = activeUrl,
+        urlInput = urlInput,
+        isUrlFieldFocused = isUrlFieldFocused,
+        onUrlFieldFocusedChange = { isUrlFieldFocused = it },
+        onImplStateChange = { implState = it },
+        onPlayingChange = { isPlaying = it },
+        onLastSyncedMediaKeyChange = { lastSyncedMediaKey = it },
+        onActiveUrlChange = { activeUrl = it },
+        onUrlInputChange = { urlInput = it },
+        onBumpReloadNonce = { reloadNonce++ },
+    )
 
     fun performReloadOrRetry() {
-        val previousTarget = activeStatus?.recoveryTarget
-        activeStatus = null
-        if (resolvedPlugin == MediaPlugin.WEB) {
-            val wv = webViewRef
-            if (previousTarget == SharedMediaRecoveryTarget.WEBVIEW_REMOUNT || wv == null) {
-                webViewGeneration++
-                reloadNonce++
-            } else {
-                wv.reload()
-            }
-        } else {
-            reloadNonce++
-        }
-        if (targetId != null && canControl) {
-            session.playObjectMedia(targetId, activeFaceIndex)
-            refreshImpl()
-        }
-        isPlaying = true
+        performSharedMediaReloadOrRetry(
+            activeStatus = activeStatus,
+            resolvedPlugin = resolvedPlugin,
+            webViewRef = webViewRef,
+            targetId = targetId,
+            activeFaceIndex = activeFaceIndex,
+            canControl = canControl,
+            session = session,
+            onClearStatus = { activeStatus = null },
+            onBumpWebViewGeneration = { webViewGeneration++ },
+            onBumpReloadNonce = { reloadNonce++ },
+            onRefreshImpl = ::refreshImpl,
+            onPlayingChange = { isPlaying = it },
+        )
     }
 
-    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
-    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
-    val openCastPicker = rememberCastRoutePickerLauncher(
-        isConnected = castState.isConnected,
-        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    val domainFilterCheck = rememberSharedMediaDomainFilterCheck(host = host, audioSettings = audioSettings)
+    val openCastPicker = rememberSharedMediaCastEffects(
+        host = host,
+        resolvedPlugin = resolvedPlugin,
+        activeUrl = activeUrl,
+        pageTitle = pageTitle,
+        displayName = displayName,
+        exoPlayerRef = exoPlayerRef,
+        domainFilterCheck = domainFilterCheck,
     )
-    LaunchedEffect(resolvedPlugin) {
-        if (resolvedPlugin == MediaPlugin.VIDEO) {
-            host.castCoordinator.initializeIfAvailable()
-        }
-    }
-    val domainFilterCheck: (String) -> MediaDomainEvaluation = remember(
-        audioSettings.mediaFilterEnabled,
-        mediaFilterSnapshot,
-    ) {
-        { candidateUrl ->
-            host.mediaDomainFilterStore.evaluateUrl(
-                url = candidateUrl,
-                filterEnabled = audioSettings.mediaFilterEnabled,
-            )
-        }
-    }
-    LaunchedEffect(castState.isConnected, resolvedPlugin, activeUrl) {
-        if (resolvedPlugin == MediaPlugin.VIDEO && castState.isConnected && activeUrl.isNotBlank()) {
-            exoPlayerRef?.let { exo ->
-                exo.playWhenReady = false
-                exo.pause()
-            }
-            val _ = host.castCoordinator.castMedia(
-                rawUrl = activeUrl,
-                source = CastMediaSource.SHARED_MEDIA_VIDEO,
-                title = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
-                isVideo = true,
-                domainFilterEvaluator = domainFilterCheck,
-            )
-        }
-    }
 
     fun openExternalUrl() {
-        val eval = domainFilterCheck(activeUrl)
-        if (eval == MediaDomainEvaluation.PROMPT_REQUIRED) {
-            val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
-            return
-        }
-        if (eval == MediaDomainEvaluation.BLOCKED) {
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
-            return
-        }
-        if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) return
-        scope.launch {
-            runCatchingCancellable {
-                val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(intent)
-            }.onFailure {
-                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_no_browser)
-            }
-        }
+        openSharedMediaExternalUrl(
+            host = host,
+            ctx = ctx,
+            scope = scope,
+            activeUrl = activeUrl,
+            isBlockedByGuard = isBlockedByGuard,
+            domainFilterCheck = domainFilterCheck,
+            onStatus = { activeStatus = it },
+        )
     }
 
     fun stopLocalOverlayPlayback() {
-        exoPlayerRef?.let { exo ->
-            exo.playWhenReady = false
-            exo.stop()
+        exoPlayerRef?.let {
+            it.playWhenReady = false
+            it.stop()
         }
-        webViewRef?.let { wv ->
-            wv.stopLoading()
-            wv.onPause()
+        webViewRef?.let {
+            it.stopLoading()
+            it.onPause()
         }
     }
 
@@ -386,179 +342,83 @@ fun SharedMediaSheet(
         stopLocalOverlayPlayback()
     }
 
-    // Stream-driven dismissal when an observed scene object leaves the region.
-    LaunchedEffect(targetId, observedMedia.obj) {
-        if (targetId == null) return@LaunchedEffect
-        if (observedMedia.obj != null) {
-            seenInScene = true
-        } else if (seenInScene) {
-            stopAllPlayback()
-            onDismiss()
-        }
-    }
-
-    // Probe the active URL with OkHttp HEAD and dispatch navigateObjectMedia + playObjectMedia.
-    LaunchedEffect(
-        activeUrl,
-        activeFaceIndex,
-        reloadNonce,
-        audioSettings.mediaFilterEnabled,
-        mediaFilterSnapshot.allowedDomains,
-        mediaFilterSnapshot.blockedDomains,
-        mediaFilterSnapshot.sessionAllowedDomains,
-        mediaFilterSnapshot.sessionDeniedDomains,
-    ) {
-        if (activeUrl.isBlank()) {
-            isBlockedByGuard = false
-            resolvedPlugin = MediaPlugin.UNKNOWN
-            probing = false
-            return@LaunchedEffect
-        }
-        isBlockedByGuard = false
-        probing = true
-        val probe = SharedMediaProber.probe(activeUrl, domainFilterCheck = domainFilterCheck)
-        probing = false
-        isBlockedByGuard = probe.blockedByGuard
-        if (probe.blockedByGuard) {
-            resolvedPlugin = MediaPlugin.UNKNOWN
-            activeStatus = when {
-                probe.pendingDomainPrompt -> {
-                    val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
-                    SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
-                }
-
-                probe.blockedByDomainFilter -> {
-                    SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
-                }
-
-                else -> SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-            }
-            webViewRef?.stopLoading()
-            return@LaunchedEffect
-        }
-        if (activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending) ||
-            activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
-        ) {
-            activeStatus = null
-        }
-        resolvedPlugin = probe.plugin
-        if (targetId != null) {
-            session.navigateObjectMedia(targetId, activeFaceIndex, activeUrl, probe.contentType)
-            if (isPlaying) {
-                session.playObjectMedia(targetId, activeFaceIndex)
-            }
-            refreshImpl()
-        }
-        if (probe.plugin == MediaPlugin.WEB &&
-            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl, domainFilterCheck) &&
-            webViewRef?.url != activeUrl
-        ) {
-            webViewRef?.loadUrlWithAppLocale(activeUrl, host)
-        }
-    }
-
-    // Poll ExoPlayer playback position for the timeline scrubber.
-    LaunchedEffect(exoPlayerRef, resolvedPlugin) {
-        val exo = exoPlayerRef ?: return@LaunchedEffect
-        if (resolvedPlugin != MediaPlugin.VIDEO) return@LaunchedEffect
-        while (true) {
-            val dur = exo.duration.coerceAtLeast(0L)
-            val pos = exo.currentPosition.coerceAtLeast(0L)
-            exoDurationMs = dur
-            if (!isScrubbing) {
-                exoPositionMs = pos
-            }
-            delay(400L)
-        }
-    }
+    SharedMediaProbeAndPollingEffects(
+        host = host,
+        session = session,
+        targetId = targetId,
+        observedObjPresent = observedMedia.obj != null,
+        seenInScene = seenInScene,
+        onSeenInScene = { seenInScene = true },
+        onStopAllPlayback = ::stopAllPlayback,
+        onDismiss = onDismiss,
+        activeUrl = activeUrl,
+        activeFaceIndex = activeFaceIndex,
+        reloadNonce = reloadNonce,
+        domainFilterCheck = domainFilterCheck,
+        isPlaying = isPlaying,
+        activeStatus = activeStatus,
+        onActiveStatusChange = { activeStatus = it },
+        onBlockedByGuardChange = { isBlockedByGuard = it },
+        onProbingChange = { probing = it },
+        onResolvedPluginChange = { resolvedPlugin = it },
+        webViewRef = webViewRef,
+        refreshImpl = ::refreshImpl,
+        exoPlayerRef = exoPlayerRef,
+        resolvedPlugin = resolvedPlugin,
+        isScrubbing = isScrubbing,
+        onExoDurationChange = { exoDurationMs = it },
+        onExoPositionChange = { exoPositionMs = it },
+    )
 
     // Target volume for ExoPlayer; ducking and mute synchronization are handled by MediaOverlayAudioBinder.
     val targetVolume = if (isMuted) 0f else audioSettings.effectiveMediaVolume.coerceIn(0f, 1f)
 
     fun handleBounceBack(bounceUrl: String) {
-        if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(bounceUrl)) {
-            lastBounceBackUrl = null
-            resolvedPlugin = MediaPlugin.UNKNOWN
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-            stopAllPlayback()
-            refreshImpl()
-            return
-        }
-        if (SharedMediaLogic.isAboutBlank(bounceUrl)) {
-            lastBounceBackUrl = bounceUrl
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
-            activeUrl = bounceUrl
-            urlInput = bounceUrl
-            webViewRef?.loadUrl(bounceUrl)
-            refreshImpl()
-            return
-        }
-        scope.launch {
-            val allowed = withContext(Dispatchers.IO) {
-                SharedMediaWebViewGuard.isAllowedPublicHttpUrl(bounceUrl, domainFilterCheck = domainFilterCheck)
-            }
-            if (!allowed) {
-                lastBounceBackUrl = null
-                resolvedPlugin = MediaPlugin.UNKNOWN
-                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-                stopAllPlayback()
-                refreshImpl()
-            } else {
-                lastBounceBackUrl = bounceUrl
-                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce)
-                activeUrl = bounceUrl
-                urlInput = bounceUrl
-                webViewRef?.loadUrlWithAppLocale(bounceUrl, host)
-                refreshImpl()
-            }
-        }
+        handleSharedMediaBounceBack(
+            host = host,
+            scope = scope,
+            bounceUrl = bounceUrl,
+            domainFilterCheck = domainFilterCheck,
+            webViewRef = webViewRef,
+            onLastBounceBackUrlChange = { lastBounceBackUrl = it },
+            onResolvedPluginChange = { resolvedPlugin = it },
+            onStatus = { activeStatus = it },
+            onActiveUrlAndInputChange = { nextUrl ->
+                activeUrl = nextUrl
+                urlInput = nextUrl
+            },
+            onStopAllPlayback = ::stopAllPlayback,
+            onRefreshImpl = ::refreshImpl,
+        )
     }
 
     fun navigateFromControls(rawCandidate: String) {
-        if (!canNavigate) {
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled)
-            return
-        }
-        val normalized = SharedMediaLogic.normalizeUserUrl(rawCandidate)
-        if (normalized.isEmpty()) return
-        focusManager.clearFocus()
-        if (!SharedMediaLogic.isAllowedWebViewScheme(normalized)) {
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_unsupported_scheme)
-            return
-        }
-        if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(normalized)) {
-            activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-            return
-        }
-        if (targetId != null) {
-            when (val res = session.onMediaLocationChanged(targetId, activeFaceIndex, normalized, isOwner, isGroupMember)) {
-                MediaNavigateResult.Allowed -> {
-                    lastBounceBackUrl = null
-                    activeStatus = null
-                    activeUrl = normalized
-                    urlInput = normalized
-                    isPlaying = true
-                    reloadNonce++
-                    refreshImpl()
-                }
-
-                is MediaNavigateResult.BounceBack -> {
-                    handleBounceBack(res.url)
-                }
-
-                MediaNavigateResult.Failed -> {
-                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
-                    stopAllPlayback()
-                    refreshImpl()
-                }
-            }
-        } else {
-            activeStatus = null
-            activeUrl = normalized
-            urlInput = normalized
-            isPlaying = true
-            reloadNonce++
-        }
+        navigateSharedMediaFromControls(
+            rawCandidate = rawCandidate,
+            canNavigate = canNavigate,
+            focusManager = focusManager,
+            session = session,
+            targetId = targetId,
+            activeFaceIndex = activeFaceIndex,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
+            onStatus = { activeStatus = it },
+            onAllowed = { normalized ->
+                lastBounceBackUrl = null
+                activeStatus = null
+                activeUrl = normalized
+                urlInput = normalized
+                isPlaying = true
+                reloadNonce++
+                if (targetId != null) refreshImpl()
+            },
+            onBounceBack = ::handleBounceBack,
+            onBlocked = {
+                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
+                stopAllPlayback()
+                refreshImpl()
+            },
+        )
     }
 
     fun navigateWebHistory(steps: Int) {
@@ -624,27 +484,16 @@ fun SharedMediaSheet(
 
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .selectableGroup()
-                    .testTag("shared_media_face_row"),
-            ) {
-                for ((faceIdx, _) in mediaFaces) {
-                    ThemedChip(
-                        selected = faceIdx == activeFaceIndex,
-                        onClick = {
-                            if (faceIdx != activeFaceIndex) {
-                                stopLocalOverlayPlayback()
-                                activeFaceIndex = faceIdx
-                            }
-                        },
-                        label = { Text(stringResource(R.string.world_shared_media_face_chip, faceIdx)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("shared_media_face_$faceIdx"),
-                    )
-                }
-            }
+            SharedMediaFaceSelectorRow(
+                mediaFaces = mediaFaces,
+                activeFaceIndex = activeFaceIndex,
+                onSelectFace = { faceIdx ->
+                    if (faceIdx != activeFaceIndex) {
+                        stopLocalOverlayPlayback()
+                        activeFaceIndex = faceIdx
+                    }
+                },
+            )
         }
 
         SharedMediaAddressBar(
@@ -668,361 +517,951 @@ fun SharedMediaSheet(
         }
 
         // 16:9 Media Canvas
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .viewportBoundedAspectRatio(
-                    ratio = 16f / 9f,
-                    compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
-                    minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
-                    widthFraction = sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn),
-                )
-                .clip(LocalLinkpointLook.current.cardShape)
-                .background(contentCs.surfaceContainerLowest)
-                .themedBorder(role = ThemedSurfaceRole.CARD)
-                .testTag("shared_media_canvas"),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                activeUrl.isBlank() -> {
-                    Text(
-                        text = stringResource(R.string.world_shared_media_no_url, activeFaceIndex),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
+        SharedMediaCanvasHost(
+            host = host,
+            session = session,
+            lp = lp,
+            contentCs = contentCs,
+            targetId = targetId,
+            activeFaceIndex = activeFaceIndex,
+            activeEntry = activeEntry,
+            activeUrl = activeUrl,
+            probing = probing,
+            activeStatus = activeStatus,
+            isBlockedByGuard = isBlockedByGuard,
+            resolvedPlugin = resolvedPlugin,
+            isMuted = isMuted,
+            activeGridCacheKey = activeGridCacheKey,
+            webViewGeneration = webViewGeneration,
+            canInteract = canInteract,
+            canControl = canControl,
+            isPlaying = isPlaying,
+            isOwner = isOwner,
+            isGroupMember = isGroupMember,
+            isUrlFieldFocused = isUrlFieldFocused,
+            lastBounceBackUrl = lastBounceBackUrl,
+            domainFilterCheck = domainFilterCheck,
+            reloadNonce = reloadNonce,
+            targetVolume = targetVolume,
+            displayName = displayName,
+            pageTitle = pageTitle,
+            exoDurationMs = exoDurationMs,
+            exoPositionMs = exoPositionMs,
+            isScrubbing = isScrubbing,
+            scrubPositionFraction = scrubPositionFraction,
+            twoColumn = adaptiveSpec.twoColumn,
+            onPerformReloadOrRetry = ::performReloadOrRetry,
+            onOpenExternalUrl = ::openExternalUrl,
+            onPlayingChange = { isPlaying = it },
+            onWebViewReady = { webViewRef = it },
+            onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
+            onPageTitleChange = { pageTitle = it },
+            onWebNavStateChange = { back, fwd, current ->
+                webCanGoBack = back
+                webCanGoForward = fwd
+                if (!isUrlFieldFocused && current.isNotBlank() && current != "about:blank") {
+                    urlInput = current
                 }
-
-                probing -> {
-                    LinkpointLoadingState(
-                        layout = LinkpointLoadingLayout.Block,
-                        size = 44.dp,
-                        label = stringResource(R.string.world_shared_media_probing),
-                    )
-                }
-
-                activeStatus?.isFatalCanvas == true -> {
-                    val fatalStatus = activeStatus!!
-                    SharedMediaRecoveryOverlay(
-                        status = fatalStatus,
-                        canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck),
-                        onRetry = { performReloadOrRetry() },
-                        onOpenExternal = { openExternalUrl() },
-                    )
-                }
-
-                resolvedPlugin == MediaPlugin.WEB -> {
-                    SharedMediaWebViewCanvas(
-                        url = activeUrl,
-                        isMuted = isMuted,
-                        gridCacheKey = activeGridCacheKey,
-                        generation = webViewGeneration,
-                        webViewStorage = host.webViewStorage,
-                        canInteract = canInteract,
-                        appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
-                        audioFocusCoordinator = host.audioFocusCoordinator,
-                        isPlaybackActive = isPlaying,
-                        domainFilterCheck = domainFilterCheck,
-                        onDomainPromptRequired = { candidateUrl ->
-                            val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
-                        },
-                        onPausedByLifecycleOrFocus = { isPlaying = false },
-                        onWebViewReady = { wv ->
-                            webViewRef = wv
-                        },
-                        onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
-                        onPageTitleChanged = { title -> pageTitle = title },
-                        onNavStateChanged = { back, fwd, current ->
-                            webCanGoBack = back
-                            webCanGoForward = fwd
-                            if (!isUrlFieldFocused && current.isNotBlank() && current != "about:blank") {
-                                urlInput = current
-                            }
-                        },
-                        onInterceptNavigation = { candidateUrl ->
-                            if (!SharedMediaLogic.isAllowedWebViewScheme(candidateUrl)) {
-                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_unsupported_scheme)
-                                return@SharedMediaWebViewCanvas true
-                            }
-                            if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(candidateUrl)) {
-                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-                                return@SharedMediaWebViewCanvas true
-                            }
-                            when (domainFilterCheck(candidateUrl)) {
-                                MediaDomainEvaluation.BLOCKED -> {
-                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
-                                    return@SharedMediaWebViewCanvas true
-                                }
-
-                                MediaDomainEvaluation.PROMPT_REQUIRED -> {
-                                    val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
-                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
-                                    return@SharedMediaWebViewCanvas true
-                                }
-
-                                MediaDomainEvaluation.INVALID_HOST -> {
-                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
-                                    return@SharedMediaWebViewCanvas true
-                                }
-
-                                MediaDomainEvaluation.ALLOWED -> Unit
-                            }
-                            if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(activeUrl, candidateUrl)) {
-                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade)
-                                return@SharedMediaWebViewCanvas true
-                            }
-                            if (candidateUrl == lastBounceBackUrl) {
-                                lastBounceBackUrl = null
-                                return@SharedMediaWebViewCanvas false
-                            }
-                            if (!canInteract) {
-                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled)
-                                return@SharedMediaWebViewCanvas true
-                            }
-                            if (targetId == null) return@SharedMediaWebViewCanvas false
-                            when (val result = session.onMediaLocationChanged(targetId, activeFaceIndex, candidateUrl, isOwner, isGroupMember)) {
-                                MediaNavigateResult.Allowed -> {
-                                    activeStatus = null
-                                    activeUrl = candidateUrl
-                                    urlInput = candidateUrl
-                                    refreshImpl()
-                                    false
-                                }
-
-                                is MediaNavigateResult.BounceBack -> {
-                                    handleBounceBack(result.url)
-                                    true
-                                }
-
-                                MediaNavigateResult.Failed -> {
-                                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
-                                    stopAllPlayback()
-                                    refreshImpl()
-                                    true
-                                }
-                            }
-                        },
-                        onError = { status ->
-                            activeStatus = status
-                        },
-                    )
-                }
-
-                resolvedPlugin == MediaPlugin.VIDEO -> {
-                    if (castState.isConnected) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(LocalLinkpointDensity.current.screenPadding),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ActiveCastRouteStrip(
-                                castState = castState,
-                                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
-                                onStop = { host.castCoordinator.stopRemote() },
-                                onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
-                                onDisconnect = { host.castCoordinator.disconnect() },
-                                testTagPrefix = "shared_media_cast_strip",
-                            )
-                        }
-                    } else {
-                        SharedMediaExoPlayerCanvas(
-                            host = host,
-                            url = activeUrl,
-                            reloadNonce = reloadNonce,
-                            autoLoop = activeEntry.autoLoop,
-                            volume = targetVolume,
-                            onPlayerReady = { exo -> exoPlayerRef = exo },
-                            onPlayerDisposed = { disposed ->
-                                if (exoPlayerRef === disposed) {
-                                    exoPlayerRef = null
-                                }
-                            },
-                            onPlayingChanged = { playing -> isPlaying = playing },
-                            onPausedByLifecycleOrFocus = { isPlaying = false },
-                            onError = { status ->
-                                activeStatus = status
-                            },
-                        )
-
-                        SharedMediaVideoOverlayScrubber(
-                            lp = lp,
-                            contentCs = contentCs,
-                            title = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
-                            exoDurationMs = exoDurationMs,
-                            exoPositionMs = exoPositionMs,
-                            isScrubbing = isScrubbing,
-                            scrubPositionFraction = scrubPositionFraction,
-                            canControl = canControl,
-                            onScrubChange = { frac ->
-                                isScrubbing = true
-                                scrubPositionFraction = frac
-                            },
-                            onScrubFinished = {
-                                isScrubbing = false
-                                val durationMs = exoDurationMs.coerceAtLeast(0L)
-                                if (durationMs > 0L) {
-                                    val targetMs = (scrubPositionFraction * durationMs).toLong()
-                                    exoPlayerRef?.seekTo(targetMs)
-                                    exoPositionMs = targetMs
-                                    if (targetId != null) {
-                                        session.seekObjectMedia(targetId, activeFaceIndex, targetMs / 1000f)
-                                        refreshImpl()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+            },
+            onActiveStatusChange = { activeStatus = it },
+            onClearLastBounceBackUrl = { lastBounceBackUrl = null },
+            onActiveUrlAndInputChange = { nextUrl ->
+                activeUrl = nextUrl
+                urlInput = nextUrl
+            },
+            onHandleBounceBack = ::handleBounceBack,
+            onStopAllPlayback = ::stopAllPlayback,
+            onRefreshImpl = ::refreshImpl,
+            onExoPlayerReady = { exoPlayerRef = it },
+            onExoPlayerDisposed = { disposed -> if (exoPlayerRef === disposed) exoPlayerRef = null },
+            onScrubChange = { frac ->
+                isScrubbing = true
+                scrubPositionFraction = frac
+            },
+            onScrubFinished = {
+                isScrubbing = false
+                val durationMs = exoDurationMs.coerceAtLeast(0L)
+                if (durationMs > 0L) {
+                    val targetMs = (scrubPositionFraction * durationMs).toLong()
+                    exoPlayerRef?.seekTo(targetMs)
+                    exoPositionMs = targetMs
+                    if (targetId != null) {
+                        session.seekObjectMedia(targetId, activeFaceIndex, targetMs / 1000f)
+                        refreshImpl()
                     }
                 }
+            },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
 
-                else -> {
-                    Text(
-                        text = activeStatus?.message?.resolve() ?: stringResource(R.string.world_shared_media_unsupported),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+        SharedMediaTransportAndActionsSection(
+            host = host,
+            session = session,
+            hit = hit,
+            props = props,
+            ownerName = ownerName,
+            creatorName = creatorName,
+            implState = implState,
+            targetId = targetId,
+            activeFaceIndex = activeFaceIndex,
+            activeEntry = activeEntry,
+            activeUrl = activeUrl,
+            activeStatus = activeStatus,
+            isBlockedByGuard = isBlockedByGuard,
+            resolvedPlugin = resolvedPlugin,
+            canNavigate = canNavigate,
+            webCanGoBack = webCanGoBack,
+            webCanGoForward = webCanGoForward,
+            canControl = canControl,
+            isPlaying = isPlaying,
+            isMuted = isMuted,
+            showDetails = showDetails,
+            isHud = isHud,
+            contentCs = contentCs,
+            exoPlayerRef = exoPlayerRef,
+            webViewRef = webViewRef,
+            domainFilterCheck = domainFilterCheck,
+            openCastPicker = openCastPicker,
+            onNavigateWebHistory = ::navigateWebHistory,
+            onNavigateHome = { navigateFromControls(activeEntry.homeUrl) },
+            onActiveStatusChange = { activeStatus = it },
+            onPlayingChange = { isPlaying = it },
+            onPerformReloadOrRetry = ::performReloadOrRetry,
+            onRefreshImpl = ::refreshImpl,
+            onBumpReloadNonce = { reloadNonce++ },
+            onBumpWebViewRemount = {
+                webViewGeneration++
+                reloadNonce++
+            },
+            onStopAllPlayback = ::stopAllPlayback,
+            onToggleMute = { isMuted = !isMuted },
+            onToggleDetails = { showDetails = !showDetails },
+            onFocusCamera = { onFocusCamera(hit.worldPoint) },
+            onOpenExternalUrl = ::openExternalUrl,
+        )
+    }
+}
+
+@Composable
+private fun SharedMediaSyncEffects(
+    canNavigate: Boolean,
+    observedImpl: app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState?,
+    mediaVersion: String?,
+    activeEntry: MediaEntry,
+    lastSyncedMediaKey: Pair<String?, MediaEntry>,
+    activeUrl: String,
+    urlInput: String,
+    isUrlFieldFocused: Boolean,
+    onUrlFieldFocusedChange: (Boolean) -> Unit,
+    onImplStateChange: (app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState?) -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onLastSyncedMediaKeyChange: (Pair<String?, MediaEntry>) -> Unit,
+    onActiveUrlChange: (String) -> Unit,
+    onUrlInputChange: (String) -> Unit,
+    onBumpReloadNonce: () -> Unit,
+) {
+    LaunchedEffect(canNavigate) { if (!canNavigate) onUrlFieldFocusedChange(false) }
+    LaunchedEffect(observedImpl) {
+        onImplStateChange(observedImpl)
+        observedImpl?.state?.let { s ->
+            onPlayingChange(s != MediaPlaybackState.PAUSED && s != MediaPlaybackState.STOPPED)
+        }
+    }
+    LaunchedEffect(mediaVersion, activeEntry) {
+        val key = mediaVersion to activeEntry
+        if (key == lastSyncedMediaKey) return@LaunchedEffect
+        onLastSyncedMediaKeyChange(key)
+        val nextUrl = SharedMediaLogic.activeUrlFor(activeEntry, observedImpl)
+        if (nextUrl != activeUrl) {
+            onActiveUrlChange(nextUrl)
+            if (!isUrlFieldFocused) onUrlInputChange(nextUrl)
+            onBumpReloadNonce()
+        } else if (!isUrlFieldFocused && urlInput != nextUrl) {
+            onUrlInputChange(nextUrl)
+        }
+    }
+}
+
+private fun performSharedMediaReloadOrRetry(
+    activeStatus: SharedMediaStatus?,
+    resolvedPlugin: MediaPlugin,
+    webViewRef: WebView?,
+    targetId: java.util.UUID?,
+    activeFaceIndex: Int,
+    canControl: Boolean,
+    session: ViewerSession,
+    onClearStatus: () -> Unit,
+    onBumpWebViewGeneration: () -> Unit,
+    onBumpReloadNonce: () -> Unit,
+    onRefreshImpl: () -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+) {
+    val previousTarget = activeStatus?.recoveryTarget
+    onClearStatus()
+    if (resolvedPlugin == MediaPlugin.WEB) {
+        if (previousTarget == SharedMediaRecoveryTarget.WEBVIEW_REMOUNT || webViewRef == null) {
+            onBumpWebViewGeneration()
+            onBumpReloadNonce()
+        } else {
+            webViewRef.reload()
+        }
+    } else {
+        onBumpReloadNonce()
+    }
+    if (targetId != null && canControl) {
+        session.playObjectMedia(targetId, activeFaceIndex)
+        onRefreshImpl()
+    }
+    onPlayingChange(true)
+}
+
+@Composable
+private fun rememberSharedMediaDomainFilterCheck(
+    host: ViewerHost,
+    audioSettings: app.linkpoint.viewer.audio.AudioSettings,
+): (String) -> MediaDomainEvaluation {
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    return remember(audioSettings.mediaFilterEnabled, mediaFilterSnapshot) {
+        { candidateUrl ->
+            host.mediaDomainFilterStore.evaluateUrl(
+                url = candidateUrl,
+                filterEnabled = audioSettings.mediaFilterEnabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberSharedMediaCastEffects(
+    host: ViewerHost,
+    resolvedPlugin: MediaPlugin,
+    activeUrl: String,
+    pageTitle: String?,
+    displayName: String,
+    exoPlayerRef: ExoPlayer?,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+): () -> Unit {
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
+    val openCastPicker = rememberCastRoutePickerLauncher(
+        isConnected = castState.isConnected,
+        onEnsureInitialized = { host.castCoordinator.initializeIfAvailable() },
+    )
+    LaunchedEffect(resolvedPlugin) {
+        if (resolvedPlugin == MediaPlugin.VIDEO) {
+            host.castCoordinator.initializeIfAvailable()
+        }
+    }
+    LaunchedEffect(castState.isConnected, resolvedPlugin, activeUrl) {
+        if (resolvedPlugin == MediaPlugin.VIDEO && castState.isConnected && activeUrl.isNotBlank()) {
+            exoPlayerRef?.let { exo ->
+                exo.playWhenReady = false
+                exo.pause()
+            }
+            val _ = host.castCoordinator.castMedia(
+                rawUrl = activeUrl,
+                source = CastMediaSource.SHARED_MEDIA_VIDEO,
+                title = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
+                isVideo = true,
+                domainFilterEvaluator = domainFilterCheck,
+            )
+        }
+    }
+    return openCastPicker
+}
+
+@Composable
+private fun SharedMediaFaceSelectorRow(
+    mediaFaces: List<Pair<Int, MediaEntry>>,
+    activeFaceIndex: Int,
+    onSelectFace: (Int) -> Unit,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .selectableGroup()
+            .testTag("shared_media_face_row"),
+    ) {
+        for ((faceIdx, _) in mediaFaces) {
+            ThemedChip(
+                selected = faceIdx == activeFaceIndex,
+                onClick = { onSelectFace(faceIdx) },
+                label = { Text(stringResource(R.string.world_shared_media_face_chip, faceIdx)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("shared_media_face_$faceIdx"),
+            )
+        }
+    }
+}
+
+private fun openSharedMediaExternalUrl(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    activeUrl: String,
+    isBlockedByGuard: Boolean,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+    onStatus: (SharedMediaStatus) -> Unit,
+) {
+    val eval = domainFilterCheck(activeUrl)
+    if (eval == MediaDomainEvaluation.PROMPT_REQUIRED) {
+        val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending))
+        return
+    }
+    if (eval == MediaDomainEvaluation.BLOCKED) {
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked))
+        return
+    }
+    if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) return
+    val _ = scope.launch {
+        runCatchingCancellable {
+            val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }.onFailure {
+            onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_no_browser))
+        }
+    }
+}
+
+private fun handleSharedMediaBounceBack(
+    host: ViewerHost,
+    scope: kotlinx.coroutines.CoroutineScope,
+    bounceUrl: String,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+    webViewRef: WebView?,
+    onLastBounceBackUrlChange: (String?) -> Unit,
+    onResolvedPluginChange: (MediaPlugin) -> Unit,
+    onStatus: (SharedMediaStatus) -> Unit,
+    onActiveUrlAndInputChange: (String) -> Unit,
+    onStopAllPlayback: () -> Unit,
+    onRefreshImpl: () -> Unit,
+) {
+    if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(bounceUrl)) {
+        onLastBounceBackUrlChange(null)
+        onResolvedPluginChange(MediaPlugin.UNKNOWN)
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+        onStopAllPlayback()
+        onRefreshImpl()
+        return
+    }
+    if (SharedMediaLogic.isAboutBlank(bounceUrl)) {
+        onLastBounceBackUrlChange(bounceUrl)
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce))
+        onActiveUrlAndInputChange(bounceUrl)
+        webViewRef?.loadUrl(bounceUrl)
+        onRefreshImpl()
+        return
+    }
+    val _ = scope.launch {
+        val allowed = withContext(Dispatchers.IO) {
+            SharedMediaWebViewGuard.isAllowedPublicHttpUrl(bounceUrl, domainFilterCheck = domainFilterCheck)
+        }
+        if (!allowed) {
+            onLastBounceBackUrlChange(null)
+            onResolvedPluginChange(MediaPlugin.UNKNOWN)
+            onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+            onStopAllPlayback()
+            onRefreshImpl()
+        } else {
+            onLastBounceBackUrlChange(bounceUrl)
+            onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_whitelist_bounce))
+            onActiveUrlAndInputChange(bounceUrl)
+            webViewRef?.loadUrlWithAppLocale(bounceUrl, host)
+            onRefreshImpl()
+        }
+    }
+}
+
+private fun navigateSharedMediaFromControls(
+    rawCandidate: String,
+    canNavigate: Boolean,
+    focusManager: androidx.compose.ui.focus.FocusManager,
+    session: ViewerSession,
+    targetId: java.util.UUID?,
+    activeFaceIndex: Int,
+    isOwner: Boolean,
+    isGroupMember: Boolean,
+    onStatus: (SharedMediaStatus) -> Unit,
+    onAllowed: (String) -> Unit,
+    onBounceBack: (String) -> Unit,
+    onBlocked: () -> Unit,
+) {
+    if (!canNavigate) {
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled))
+        return
+    }
+    val normalized = SharedMediaLogic.normalizeUserUrl(rawCandidate)
+    if (normalized.isEmpty()) return
+    focusManager.clearFocus()
+    if (!SharedMediaLogic.isAllowedWebViewScheme(normalized)) {
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_unsupported_scheme))
+        return
+    }
+    if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(normalized)) {
+        onStatus(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+        return
+    }
+    if (targetId != null) {
+        when (val res = session.onMediaLocationChanged(targetId, activeFaceIndex, normalized, isOwner, isGroupMember)) {
+            MediaNavigateResult.Allowed -> onAllowed(normalized)
+            is MediaNavigateResult.BounceBack -> onBounceBack(res.url)
+            MediaNavigateResult.Failed -> onBlocked()
+        }
+    } else {
+        onAllowed(normalized)
+    }
+}
+
+@Composable
+private fun SharedMediaProbeAndPollingEffects(
+    host: ViewerHost,
+    session: ViewerSession,
+    targetId: java.util.UUID?,
+    observedObjPresent: Boolean,
+    seenInScene: Boolean,
+    onSeenInScene: () -> Unit,
+    onStopAllPlayback: () -> Unit,
+    onDismiss: () -> Unit,
+    activeUrl: String,
+    activeFaceIndex: Int,
+    reloadNonce: Int,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+    isPlaying: Boolean,
+    activeStatus: SharedMediaStatus?,
+    onActiveStatusChange: (SharedMediaStatus?) -> Unit,
+    onBlockedByGuardChange: (Boolean) -> Unit,
+    onProbingChange: (Boolean) -> Unit,
+    onResolvedPluginChange: (MediaPlugin) -> Unit,
+    webViewRef: WebView?,
+    refreshImpl: () -> Unit,
+    exoPlayerRef: ExoPlayer?,
+    resolvedPlugin: MediaPlugin,
+    isScrubbing: Boolean,
+    onExoDurationChange: (Long) -> Unit,
+    onExoPositionChange: (Long) -> Unit,
+) {
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+
+    LaunchedEffect(targetId, observedObjPresent) {
+        if (targetId == null) return@LaunchedEffect
+        if (observedObjPresent) {
+            onSeenInScene()
+        } else if (seenInScene) {
+            onStopAllPlayback()
+            onDismiss()
+        }
+    }
+
+    LaunchedEffect(
+        activeUrl,
+        activeFaceIndex,
+        reloadNonce,
+        audioSettings.mediaFilterEnabled,
+        mediaFilterSnapshot.allowedDomains,
+        mediaFilterSnapshot.blockedDomains,
+        mediaFilterSnapshot.sessionAllowedDomains,
+        mediaFilterSnapshot.sessionDeniedDomains,
+    ) {
+        if (activeUrl.isBlank()) {
+            onBlockedByGuardChange(false)
+            onResolvedPluginChange(MediaPlugin.UNKNOWN)
+            onProbingChange(false)
+            return@LaunchedEffect
+        }
+        onBlockedByGuardChange(false)
+        onProbingChange(true)
+        val probe = SharedMediaProber.probe(activeUrl, domainFilterCheck = domainFilterCheck)
+        onProbingChange(false)
+        onBlockedByGuardChange(probe.blockedByGuard)
+        if (probe.blockedByGuard) {
+            onResolvedPluginChange(MediaPlugin.UNKNOWN)
+            onActiveStatusChange(
+                when {
+                    probe.pendingDomainPrompt -> {
+                        val _ = host.mediaDomainFilterStore.requestPrompt(activeUrl, MediaFilterSource.SHARED_MEDIA)
+                        SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending)
+                    }
+
+                    probe.blockedByDomainFilter -> {
+                        SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+                    }
+
+                    else -> SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address)
+                },
+            )
+            webViewRef?.stopLoading()
+            return@LaunchedEffect
+        }
+        if (activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending) ||
+            activeStatus == SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked)
+        ) {
+            onActiveStatusChange(null)
+        }
+        onResolvedPluginChange(probe.plugin)
+        if (targetId != null) {
+            session.navigateObjectMedia(targetId, activeFaceIndex, activeUrl, probe.contentType)
+            if (isPlaying) {
+                session.playObjectMedia(targetId, activeFaceIndex)
+            }
+            refreshImpl()
+        }
+        if (probe.plugin == MediaPlugin.WEB &&
+            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl, domainFilterCheck) &&
+            webViewRef?.url != activeUrl
+        ) {
+            webViewRef?.loadUrlWithAppLocale(activeUrl, host)
+        }
+    }
+
+    LaunchedEffect(exoPlayerRef, resolvedPlugin) {
+        val exo = exoPlayerRef ?: return@LaunchedEffect
+        if (resolvedPlugin != MediaPlugin.VIDEO) return@LaunchedEffect
+        while (true) {
+            val dur = exo.duration.coerceAtLeast(0L)
+            val pos = exo.currentPosition.coerceAtLeast(0L)
+            onExoDurationChange(dur)
+            if (!isScrubbing) {
+                onExoPositionChange(pos)
+            }
+            delay(400L)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SharedMediaCanvasHost(
+    host: ViewerHost,
+    session: ViewerSession,
+    lp: LinkpointColors,
+    contentCs: androidx.compose.material3.ColorScheme,
+    targetId: java.util.UUID?,
+    activeFaceIndex: Int,
+    activeEntry: MediaEntry,
+    activeUrl: String,
+    probing: Boolean,
+    activeStatus: SharedMediaStatus?,
+    isBlockedByGuard: Boolean,
+    resolvedPlugin: MediaPlugin,
+    isMuted: Boolean,
+    activeGridCacheKey: String,
+    webViewGeneration: Int,
+    canInteract: Boolean,
+    canControl: Boolean,
+    isPlaying: Boolean,
+    isOwner: Boolean,
+    isGroupMember: Boolean,
+    isUrlFieldFocused: Boolean,
+    lastBounceBackUrl: String?,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+    reloadNonce: Int,
+    targetVolume: Float,
+    displayName: String,
+    pageTitle: String?,
+    exoDurationMs: Long,
+    exoPositionMs: Long,
+    isScrubbing: Boolean,
+    scrubPositionFraction: Float,
+    twoColumn: Boolean,
+    onPerformReloadOrRetry: () -> Unit,
+    onOpenExternalUrl: () -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onWebViewReady: (WebView) -> Unit,
+    onWebViewDisposed: (WebView) -> Unit,
+    onPageTitleChange: (String?) -> Unit,
+    onWebNavStateChange: (Boolean, Boolean, String) -> Unit,
+    onActiveStatusChange: (SharedMediaStatus?) -> Unit,
+    onClearLastBounceBackUrl: () -> Unit,
+    onActiveUrlAndInputChange: (String) -> Unit,
+    onHandleBounceBack: (String) -> Unit,
+    onStopAllPlayback: () -> Unit,
+    onRefreshImpl: () -> Unit,
+    onExoPlayerReady: (ExoPlayer) -> Unit,
+    onExoPlayerDisposed: (ExoPlayer) -> Unit,
+    onScrubChange: (Float) -> Unit,
+    onScrubFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
+    Box(
+        modifier = modifier
+            .viewportBoundedAspectRatio(
+                ratio = 16f / 9f,
+                compactHeightFraction = SHARED_MEDIA_COMPACT_HEIGHT_FRACTION,
+                minHeight = SHARED_MEDIA_COMPACT_MIN_HEIGHT,
+                widthFraction = sharedMediaCanvasWidthFraction(twoColumn),
+            )
+            .clip(LocalLinkpointLook.current.cardShape)
+            .background(contentCs.surfaceContainerLowest)
+            .themedBorder(role = ThemedSurfaceRole.CARD)
+            .testTag("shared_media_canvas"),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            activeUrl.isBlank() -> {
+                Text(
+                    text = stringResource(R.string.world_shared_media_no_url, activeFaceIndex),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.onSurfaceVariant,
+                )
+            }
+
+            probing -> {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Block,
+                    size = 44.dp,
+                    label = stringResource(R.string.world_shared_media_probing),
+                )
+            }
+
+            activeStatus?.isFatalCanvas == true -> {
+                SharedMediaRecoveryOverlay(
+                    status = activeStatus,
+                    canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck),
+                    onRetry = onPerformReloadOrRetry,
+                    onOpenExternal = onOpenExternalUrl,
+                )
+            }
+
+            resolvedPlugin == MediaPlugin.WEB -> {
+                SharedMediaWebViewCanvas(
+                    url = activeUrl,
+                    isMuted = isMuted,
+                    gridCacheKey = activeGridCacheKey,
+                    generation = webViewGeneration,
+                    webViewStorage = host.webViewStorage,
+                    canInteract = canInteract,
+                    appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
+                    audioFocusCoordinator = host.audioFocusCoordinator,
+                    isPlaybackActive = isPlaying,
+                    domainFilterCheck = domainFilterCheck,
+                    onDomainPromptRequired = { candidateUrl ->
+                        val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
+                    },
+                    onPausedByLifecycleOrFocus = { onPlayingChange(false) },
+                    onWebViewReady = onWebViewReady,
+                    onWebViewDisposed = onWebViewDisposed,
+                    onPageTitleChanged = onPageTitleChange,
+                    onNavStateChanged = onWebNavStateChange,
+                    onInterceptNavigation = { candidateUrl ->
+                        if (!SharedMediaLogic.isAllowedWebViewScheme(candidateUrl)) {
+                            onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_unsupported_scheme))
+                            return@SharedMediaWebViewCanvas true
+                        }
+                        if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(candidateUrl)) {
+                            onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+                            return@SharedMediaWebViewCanvas true
+                        }
+                        when (domainFilterCheck(candidateUrl)) {
+                            MediaDomainEvaluation.BLOCKED -> {
+                                onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked))
+                                return@SharedMediaWebViewCanvas true
+                            }
+
+                            MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                                val _ = host.mediaDomainFilterStore.requestPrompt(candidateUrl, MediaFilterSource.SHARED_MEDIA)
+                                onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending))
+                                return@SharedMediaWebViewCanvas true
+                            }
+
+                            MediaDomainEvaluation.INVALID_HOST -> {
+                                onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+                                return@SharedMediaWebViewCanvas true
+                            }
+
+                            MediaDomainEvaluation.ALLOWED -> Unit
+                        }
+                        if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(activeUrl, candidateUrl)) {
+                            onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade))
+                            return@SharedMediaWebViewCanvas true
+                        }
+                        if (candidateUrl == lastBounceBackUrl) {
+                            onClearLastBounceBackUrl()
+                            return@SharedMediaWebViewCanvas false
+                        }
+                        if (!canInteract) {
+                            onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled))
+                            return@SharedMediaWebViewCanvas true
+                        }
+                        if (targetId == null) return@SharedMediaWebViewCanvas false
+                        when (val result = session.onMediaLocationChanged(targetId, activeFaceIndex, candidateUrl, isOwner, isGroupMember)) {
+                            MediaNavigateResult.Allowed -> {
+                                onActiveStatusChange(null)
+                                onActiveUrlAndInputChange(candidateUrl)
+                                onRefreshImpl()
+                                false
+                            }
+
+                            is MediaNavigateResult.BounceBack -> {
+                                onHandleBounceBack(result.url)
+                                true
+                            }
+
+                            MediaNavigateResult.Failed -> {
+                                onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked))
+                                onStopAllPlayback()
+                                onRefreshImpl()
+                                true
+                            }
+                        }
+                    },
+                    onError = onActiveStatusChange,
+                )
+            }
+
+            resolvedPlugin == MediaPlugin.VIDEO -> {
+                if (castState.isConnected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(LocalLinkpointDensity.current.screenPadding),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ActiveCastRouteStrip(
+                            castState = castState,
+                            onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
+                            onStop = { host.castCoordinator.stopRemote() },
+                            onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
+                            onDisconnect = { host.castCoordinator.disconnect() },
+                            testTagPrefix = "shared_media_cast_strip",
+                        )
+                    }
+                } else {
+                    SharedMediaExoPlayerCanvas(
+                        host = host,
+                        url = activeUrl,
+                        reloadNonce = reloadNonce,
+                        autoLoop = activeEntry.autoLoop,
+                        volume = targetVolume,
+                        onPlayerReady = onExoPlayerReady,
+                        onPlayerDisposed = onExoPlayerDisposed,
+                        onPlayingChanged = onPlayingChange,
+                        onPausedByLifecycleOrFocus = { onPlayingChange(false) },
+                        onError = onActiveStatusChange,
+                    )
+
+                    SharedMediaVideoOverlayScrubber(
+                        lp = lp,
+                        contentCs = contentCs,
+                        title = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
+                        exoDurationMs = exoDurationMs,
+                        exoPositionMs = exoPositionMs,
+                        isScrubbing = isScrubbing,
+                        scrubPositionFraction = scrubPositionFraction,
+                        canControl = canControl,
+                        onScrubChange = onScrubChange,
+                        onScrubFinished = onScrubFinished,
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
-        }
 
-        SharedMediaTransportRow(
-            canNavigate = canNavigate,
-            resolvedPlugin = resolvedPlugin,
-            webCanGoBack = webCanGoBack,
-            webCanGoForward = webCanGoForward,
-            hasHomeUrl = activeEntry.homeUrl.isNotBlank(),
-            canControl = canControl,
-            hasActiveUrl = activeUrl.isNotBlank(),
-            isPlaying = isPlaying,
-            isMuted = isMuted,
-            contentCs = contentCs,
-            onBack = { navigateWebHistory(-1) },
-            onForward = { navigateWebHistory(1) },
-            onHome = { navigateFromControls(activeEntry.homeUrl) },
-            onTogglePlayPause = {
-                if (!canControl) {
-                    activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_playback_denied)
+            else -> {
+                Text(
+                    text = activeStatus?.message?.resolve() ?: stringResource(R.string.world_shared_media_unsupported),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun SharedMediaTransportAndActionsSection(
+    host: ViewerHost,
+    session: ViewerSession,
+    hit: PickHit,
+    props: app.linkpoint.core.model.ObjectInspectInfo?,
+    ownerName: String,
+    creatorName: String,
+    implState: app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState?,
+    targetId: java.util.UUID?,
+    activeFaceIndex: Int,
+    activeEntry: MediaEntry,
+    activeUrl: String,
+    activeStatus: SharedMediaStatus?,
+    isBlockedByGuard: Boolean,
+    resolvedPlugin: MediaPlugin,
+    canNavigate: Boolean,
+    webCanGoBack: Boolean,
+    webCanGoForward: Boolean,
+    canControl: Boolean,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    showDetails: Boolean,
+    isHud: Boolean,
+    contentCs: androidx.compose.material3.ColorScheme,
+    exoPlayerRef: ExoPlayer?,
+    webViewRef: WebView?,
+    domainFilterCheck: (String) -> MediaDomainEvaluation,
+    openCastPicker: () -> Unit,
+    onNavigateWebHistory: (Int) -> Unit,
+    onNavigateHome: () -> Unit,
+    onActiveStatusChange: (SharedMediaStatus?) -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onPerformReloadOrRetry: () -> Unit,
+    onRefreshImpl: () -> Unit,
+    onBumpReloadNonce: () -> Unit,
+    onBumpWebViewRemount: () -> Unit,
+    onStopAllPlayback: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleDetails: () -> Unit,
+    onFocusCamera: () -> Unit,
+    onOpenExternalUrl: () -> Unit,
+) {
+    val castState by host.castCoordinator.routeState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
+    val obj = hit.obj
+
+    SharedMediaTransportRow(
+        canNavigate = canNavigate,
+        resolvedPlugin = resolvedPlugin,
+        webCanGoBack = webCanGoBack,
+        webCanGoForward = webCanGoForward,
+        hasHomeUrl = activeEntry.homeUrl.isNotBlank(),
+        canControl = canControl,
+        hasActiveUrl = activeUrl.isNotBlank(),
+        isPlaying = isPlaying,
+        isMuted = isMuted,
+        contentCs = contentCs,
+        onBack = { onNavigateWebHistory(-1) },
+        onForward = { onNavigateWebHistory(1) },
+        onHome = onNavigateHome,
+        onTogglePlayPause = {
+            if (!canControl) {
+                onActiveStatusChange(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_playback_denied))
+                return@SharedMediaTransportRow
+            }
+            if (isPlaying) {
+                if (targetId != null) {
+                    session.pauseObjectMedia(targetId, activeFaceIndex)
+                    onRefreshImpl()
+                }
+                exoPlayerRef?.pause()
+                webViewRef?.onPause()
+                onPlayingChange(false)
+            } else {
+                val wasFatal = activeStatus?.isFatalCanvas == true
+                onActiveStatusChange(null)
+                if (wasFatal) {
+                    onPerformReloadOrRetry()
                     return@SharedMediaTransportRow
                 }
-                if (isPlaying) {
-                    if (targetId != null) {
-                        session.pauseObjectMedia(targetId, activeFaceIndex)
-                        refreshImpl()
-                    }
-                    exoPlayerRef?.pause()
-                    webViewRef?.onPause()
-                    isPlaying = false
-                } else {
-                    val wasFatal = activeStatus?.isFatalCanvas == true
-                    activeStatus = null
-                    if (wasFatal) {
-                        performReloadOrRetry()
-                        return@SharedMediaTransportRow
-                    }
-                    if (targetId != null) {
-                        session.playObjectMedia(targetId, activeFaceIndex)
-                        refreshImpl()
-                    }
-                    if (resolvedPlugin == MediaPlugin.VIDEO) {
-                        val exo = exoPlayerRef
-                        if (exo == null) {
-                            reloadNonce++
-                        } else {
-                            if (exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) {
-                                exo.prepare()
-                            }
-                            exo.playWhenReady = true
-                            exo.play()
-                        }
-                    } else if (resolvedPlugin == MediaPlugin.WEB) {
-                        val wv = webViewRef
-                        if (wv == null) {
-                            webViewGeneration++
-                            reloadNonce++
-                        } else {
-                            wv.onResume()
-                            if ((wv.url.isNullOrBlank() || wv.url == "about:blank") &&
-                                SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)
-                            ) {
-                                wv.loadUrlWithAppLocale(activeUrl, host)
-                            }
-                        }
-                    }
-                    isPlaying = true
+                if (targetId != null) {
+                    session.playObjectMedia(targetId, activeFaceIndex)
+                    onRefreshImpl()
                 }
-            },
-            onStop = { stopAllPlayback() },
-            onToggleMute = { isMuted = !isMuted },
-            castButton = {
                 if (resolvedPlugin == MediaPlugin.VIDEO) {
-                    CastRouteButton(
-                        castState = castState,
-                        onClick = openCastPicker,
-                        testTag = "shared_media_cast_button",
-                    )
+                    val exo = exoPlayerRef
+                    if (exo == null) {
+                        onBumpReloadNonce()
+                    } else {
+                        if (exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) {
+                            exo.prepare()
+                        }
+                        exo.playWhenReady = true
+                        exo.play()
+                    }
+                } else if (resolvedPlugin == MediaPlugin.WEB) {
+                    val wv = webViewRef
+                    if (wv == null) {
+                        onBumpWebViewRemount()
+                    } else {
+                        wv.onResume()
+                        if ((wv.url.isNullOrBlank() || wv.url == "about:blank") &&
+                            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl)
+                        ) {
+                            wv.loadUrlWithAppLocale(activeUrl, host)
+                        }
+                    }
                 }
-            },
-        )
+                onPlayingChange(true)
+            }
+        },
+        onStop = onStopAllPlayback,
+        onToggleMute = onToggleMute,
+        castButton = {
+            if (resolvedPlugin == MediaPlugin.VIDEO) {
+                CastRouteButton(
+                    castState = castState,
+                    onClick = openCastPicker,
+                    testTag = "shared_media_cast_button",
+                )
+            }
+        },
+    )
 
-        val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
-            session.queryRlvaTouchReach(
-                localId = obj.localId,
-                position = hit.worldPoint,
-                rlvaEnabled = rlvaEnabled,
-            )
-        }
-        val touchBlockedByRlva = touchReach.blockedByRlva
-        val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-        SharedMediaActionStripAndDetails(
-            touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
-            onTouch = {
-                if (touchBlockedByRlva) {
-                    activeStatus = SharedMediaRecovery.touchBlockedNotice(
+    val touchReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, obj.localId, hit.worldPoint) {
+        session.queryRlvaTouchReach(
+            localId = obj.localId,
+            position = hit.worldPoint,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val touchBlockedByRlva = touchReach.blockedByRlva
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    SharedMediaActionStripAndDetails(
+        touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
+        onTouch = {
+            if (touchBlockedByRlva) {
+                onActiveStatusChange(
+                    SharedMediaRecovery.touchBlockedNotice(
                         touchReach.maxDistanceMeters.takeIf {
                             touchReach.blockReason == RlvaTouchBlockReason.DISTANCE_EXCEEDED
                         },
-                    )
-                } else if (runConnectedSessionAction(
-                        session = session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            activeStatus = SharedMediaRecovery.policyNotice(
+                    ),
+                )
+            } else if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = {
+                        onActiveStatusChange(
+                            SharedMediaRecovery.policyNotice(
                                 R.string.shell_reconnecting_action_unavailable,
-                            )
-                        },
-                    ) {
-                        val _ = session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
-                    }
+                            ),
+                        )
+                    },
                 ) {
-                    activeStatus = SharedMediaRecovery.politeInfo(
+                    val _ = session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
+                }
+            ) {
+                onActiveStatusChange(
+                    SharedMediaRecovery.politeInfo(
                         R.string.world_shared_media_status_touched_face,
                         activeFaceIndex,
-                    )
-                }
-            },
-            showDetails = showDetails,
-            onToggleDetails = { showDetails = !showDetails },
-            isHud = isHud,
-            onFocusCamera = { onFocusCamera(hit.worldPoint) },
-            canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck),
-            onOpenExternal = { openExternalUrl() },
-            detailsContent = {
-                ObjectDetailsSummary(
-                    hit = hit,
-                    props = props,
-                    ownerName = ownerName,
-                    creatorName = creatorName,
-                    mediaFace = SharedMediaLogic.ResolvedMediaFace(
-                        faceIndex = activeFaceIndex,
-                        entry = activeEntry,
-                        isPickedFace = activeFaceIndex == hit.faceIndex,
                     ),
-                    mediaImpl = implState,
                 )
-            },
-        )
-    }
+            }
+        },
+        showDetails = showDetails,
+        onToggleDetails = onToggleDetails,
+        isHud = isHud,
+        onFocusCamera = onFocusCamera,
+        canOpenExternal = SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck),
+        onOpenExternal = onOpenExternalUrl,
+        detailsContent = {
+            ObjectDetailsSummary(
+                hit = hit,
+                props = props,
+                ownerName = ownerName,
+                creatorName = creatorName,
+                mediaFace = SharedMediaLogic.ResolvedMediaFace(
+                    faceIndex = activeFaceIndex,
+                    entry = activeEntry,
+                    isPickedFace = activeFaceIndex == hit.faceIndex,
+                ),
+                mediaImpl = implState,
+            )
+        },
+    )
 }
 
 @Composable
