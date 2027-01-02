@@ -385,6 +385,7 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.Status.Info,
                     onClick = onOpenParcelStatus,
                     testTag = "topbar_parcel_status_menu_item",
+                    // ui-audio-quiet: parcel status sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )

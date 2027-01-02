@@ -438,6 +438,7 @@ internal fun metroFoldedHeaderOverflowActions(
                     icon = LinkpointIcons.Status.Info,
                     onClick = onOpenParcelStatus,
                     testTag = "metro_appbar_action_parcel_status",
+                    // ui-audio-quiet: parcel status sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
