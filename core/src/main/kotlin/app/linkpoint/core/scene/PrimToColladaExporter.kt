@@ -462,13 +462,15 @@ object PrimToColladaExporter {
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: (SimObject, Int) -> PrimMesh = ::defaultSimObjectMesh,
         pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
+        primNameResolver: ((SimObject, Int) -> String)? = null,
     ): ColladaExportSummary {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
             PrimExportNode.fromSimObject(
                 obj = obj,
                 mesh = null,
-                name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                name = primNameResolver?.invoke(obj, idx)?.takeIf { it.isNotBlank() }
+                    ?: "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
                 pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
@@ -1060,13 +1062,15 @@ object PrimToColladaExporter {
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: ((SimObject, Int) -> PrimMesh)? = null,
         pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
+        primNameResolver: ((SimObject, Int) -> String)? = null,
     ): ColladaLodFilePackage {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
             PrimExportNode.fromSimObject(
                 obj = obj,
                 mesh = null,
-                name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                name = primNameResolver?.invoke(obj, idx)?.takeIf { it.isNotBlank() }
+                    ?: "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
                 pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }

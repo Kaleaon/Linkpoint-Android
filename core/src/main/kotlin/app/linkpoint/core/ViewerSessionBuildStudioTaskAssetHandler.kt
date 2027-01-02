@@ -8,6 +8,7 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.MeshSliceDownloader
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -448,6 +449,33 @@ internal suspend fun ViewerSession.fetchRawTextureBytesForExportImpl(textureId: 
         withContext(Dispatchers.IO) {
             rawTextureCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
         }
+    }
+    return bytes
+}
+
+/**
+ * Fetch raw `application/vnd.ll.mesh` bytes for COLLADA export, checking the disk cache first
+ * and falling back to the verbatim [Caps.resolveMeshCapability] URL with `mesh_id`.
+ */
+internal suspend fun ViewerSession.fetchRawMeshBytesForExportImpl(meshId: UUID): ByteArray? {
+    if (isSentinelTextAssetId(meshId)) return null
+    val cacheKey = MeshSliceDownloader.legacyDiskKey(meshId)
+    val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+    if (cached != null && cached.isNotEmpty()) return cached
+    if (_state.value != ConnectionState.CONNECTED) return null
+    val expectedDirGen = assetDiskCache?.dirGeneration()
+    val meshCap = Caps.resolveMeshCapability(_capabilities.value) ?: return null
+    val url = viewerAssetUrl(meshCap, MeshSliceDownloader.QUERY_PARAM, meshId)
+    val resp = try {
+        http.get(url, mapOf("Accept" to "application/vnd.ll.mesh, application/octet-stream"), 20_000)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    val bytes = resp?.takeIf { it.ok && it.body.isNotEmpty() }?.body ?: return null
+    withContext(Dispatchers.IO) {
+        assetDiskCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
     }
     return bytes
 }

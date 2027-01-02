@@ -1,6 +1,8 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.mock.ObjectPackets
@@ -13,12 +15,18 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -393,6 +402,584 @@ class InWorldColladaExportCoordinatorTest {
         )
     }
 
+    @Test
+    fun `uploaded mesh prim exports real mesh geometry in single dae and 4-LOD zip with audited name`() = runTest {
+        val sphereDae = PrimToColladaExporter.exportPrimParams(
+            params = PrimParams(pathCurve = 0x20, profileCurve = 5),
+            name = "UploadSphere",
+        )
+        val uploadModel = MeshUploadEncoder.parseCollada(sphereDae.daeBytes, "UploadSphere.dae")
+        val llMeshBytes = MeshUploadEncoder.encodeMultiLodPackage(uploadModel).llMeshBytes
+        val expectedMeshTris = LlMesh.decode(llMeshBytes, preferred = "high_lod").faces.sumOf { it.indices.size / 3 }
+        val fallbackBoxTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 }
+        assertTrue("Sphere mesh should have different triangle count than box", expectedMeshTris != fallbackBoxTris)
+
+        val rootFullId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 200L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(200L) {
+            it.copy(sculpt = SculptInfo(assetId = meshId, type = 5))
+        }
+
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to fullPermInspect(rootFullId, "Sculpted Crystal Orb", creatorId),
+            ),
+            rawMeshes = mapOf(meshId to llMeshBytes),
+        )
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 200L, includeContents = false)
+        assertTrue(audit.canExportAnything)
+
+        // Single .dae
+        val singleOut = ByteArrayOutputStream()
+        val singleOutcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.SINGLE_DAE,
+                includePermittedTextures = false,
+            ),
+            output = singleOut,
+        )
+        assertTrue("Expected Completed, got $singleOutcome", singleOutcome is InWorldColladaExportOutcome.Completed)
+        val singleCompleted = singleOutcome as InWorldColladaExportOutcome.Completed
+        assertEquals(expectedMeshTris, singleCompleted.triangleCount)
+        assertTrue("Expected no warnings, got ${singleCompleted.warnings}", singleCompleted.warnings.isEmpty())
+        assertTrue(meshId in session.fetchedMeshIds)
+        val singleXml = singleOut.toString(Charsets.UTF_8.name())
+        assertTrue("Audited node name must be preserved", singleXml.contains("Sculpted Crystal Orb"))
+
+        // 4-LOD .zip
+        val lodOut = ByteArrayOutputStream()
+        val lodOutcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.LOD_ZIP_PACKAGE,
+                includePermittedTextures = false,
+            ),
+            output = lodOut,
+        )
+        assertTrue("Expected Completed, got $lodOutcome", lodOutcome is InWorldColladaExportOutcome.Completed)
+        val lodCompleted = lodOutcome as InWorldColladaExportOutcome.Completed
+        assertEquals(expectedMeshTris, lodCompleted.triangleCount)
+        val zipEntries = readZipEntries(lodOut.toByteArray())
+        val highXml = zipEntries["high_lod.dae"]?.toString(Charsets.UTF_8).orEmpty()
+        assertTrue("Audited node name must be preserved in high_lod.dae", highXml.contains("Sculpted Crystal Orb"))
+    }
+
+    @Test
+    fun `sculpt prim exports sculpt geometry when permitted and falls back with warning without fetching when restricted`() = runTest {
+        val sculptJ2k = createValidSculptJ2kBytes()
+        val permittedSculptId = UUID.randomUUID()
+        val restrictedSculptId = UUID.randomUUID()
+        val permittedFullId = UUID.randomUUID()
+        val restrictedFullId = UUID.randomUUID()
+        val fallbackBoxTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 }
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 300L, fullId = permittedFullId, position = Vec3(128f, 128f, 25f))),
+            ),
+        )
+        scene.updateObjectLocal(300L) {
+            it.copy(sculpt = SculptInfo(assetId = permittedSculptId, type = 1))
+        }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(localId = 301L, parent = 300L, fullId = restrictedFullId, position = Vec3(2f, 0f, 0f)),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(301L) {
+            it.copy(sculpt = SculptInfo(assetId = restrictedSculptId, type = 1))
+        }
+
+        val folderId = UUID.randomUUID()
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(
+                permittedFullId to fullPermInspect(permittedFullId, "Permitted Sculpt Arch", creatorId),
+                restrictedFullId to fullPermInspect(restrictedFullId, "Restricted Sculpt Pillar", creatorId),
+            ),
+            inventoryState = InventoryState(
+                items = mapOf(
+                    folderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Permitted Sculpt Map",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            description = "",
+                            assetId = permittedSculptId,
+                            creatorId = creatorId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Restricted Sculpt Map",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            description = "",
+                            assetId = restrictedSculptId,
+                            creatorId = otherResidentId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                        ),
+                    ),
+                ),
+            ),
+            rawTextures = mapOf(
+                permittedSculptId to sculptJ2k,
+                restrictedSculptId to sculptJ2k,
+            ),
+        )
+
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 300L, includeContents = false)
+        assertEquals(2, audit.permittedPrims.size)
+        assertTrue(audit.permittedAssets.any { it.assetId == permittedSculptId })
+        assertTrue(audit.blockedAssets.any { it.assetId == restrictedSculptId })
+
+        val out = ByteArrayOutputStream()
+        val outcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.SINGLE_DAE,
+                includePermittedTextures = false,
+            ),
+            output = out,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is InWorldColladaExportOutcome.Completed)
+        val completed = outcome as InWorldColladaExportOutcome.Completed
+        assertTrue("Permitted sculpt map should be fetched", permittedSculptId in session.fetchedTextureIds)
+        assertFalse("Restricted sculpt map must NEVER be fetched", restrictedSculptId in session.fetchedTextureIds)
+        assertTrue(
+            "Total triangles (${completed.triangleCount}) should exceed two fallback boxes (${fallbackBoxTris * 2})",
+            completed.triangleCount > fallbackBoxTris * 2,
+        )
+        assertTrue(
+            "Expected fallback warning for restricted sculpt map, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Restricted Sculpt Pillar") && it.contains(restrictedSculptId.toString()) },
+        )
+    }
+
+    @Test
+    fun `foliage prim exports foliage geometry instead of generic prim box`() = runTest {
+        val rootFullId = UUID.randomUUID()
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 400L, fullId = rootFullId, position = Vec3(128f, 128f, 25f))),
+            ),
+        )
+        scene.updateObjectLocal(400L) {
+            it.copy(pcode = PCode.TREE)
+        }
+        val foliagePrim = checkNotNull(scene.get(400L))
+        val expectedFoliageTris = FoliageMeshGenerator.build(
+            foliagePrim,
+            detailTier = MeshLod.detailTierForPrimDetail(MeshLod.primDetailForTier(3)),
+            heightmap = null,
+        ).sumOf { it.indices.size / 3 }
+        val boxTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 }
+        assertTrue("Foliage triangles should differ from box", expectedFoliageTris != boxTris)
+
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to fullPermInspect(rootFullId, "Pine Tree", creatorId),
+            ),
+        )
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 400L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val outcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.SINGLE_DAE,
+                includePermittedTextures = false,
+            ),
+            output = out,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is InWorldColladaExportOutcome.Completed)
+        val completed = outcome as InWorldColladaExportOutcome.Completed
+        assertEquals(expectedFoliageTris, completed.triangleCount)
+        assertTrue(out.toString(Charsets.UTF_8.name()).contains("Pine Tree"))
+    }
+
+    @Test
+    fun `pbr material and MaterialOverride bundle permitted BASE_COLOR PNGs, exclude restricted textures, and emit lossy-PBR warnings`() = runTest {
+        val rootFullId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        val baseColorTexId = UUID.randomUUID()
+        val overrideBaseColorTexId = UUID.randomUUID()
+        val restrictedOverrideTexId = UUID.randomUUID()
+
+        val gltfJson = """
+            {
+              "asset": { "version": "2.0" },
+              "images": [ { "uri": "$baseColorTexId" } ],
+              "textures": [ { "source": 0 } ],
+              "materials": [
+                {
+                  "name": "BrushedMetal",
+                  "pbrMetallicRoughness": {
+                    "baseColorFactor": [0.9, 0.85, 0.8, 1.0],
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.85,
+                    "roughnessFactor": 0.25
+                  }
+                }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 500L, fullId = rootFullId, position = Vec3(128f, 128f, 25f))),
+            ),
+        )
+        scene.updateObjectLocal(500L) {
+            it.copy(materialIds = listOf(matId))
+        }
+        // Face 1 has a permitted MaterialOverride BASE_COLOR texture; face 2 has a restricted one.
+        scene.setLocalFaceOverride(
+            localId = 500L,
+            faceIndex = 1,
+            override = MaterialOverride(
+                baseColor = floatArrayOf(0.5f, 0.7f, 0.9f, 1.0f),
+                metallicFactor = 0.6f,
+                textures = listOf(overrideBaseColorTexId),
+            ),
+        )
+        scene.setLocalFaceOverride(
+            localId = 500L,
+            faceIndex = 2,
+            override = MaterialOverride(
+                textures = listOf(restrictedOverrideTexId),
+            ),
+        )
+
+        val folderId = UUID.randomUUID()
+        val j2kBytes = createValidJ2kBytes()
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to fullPermInspect(rootFullId, "PBR Console", creatorId),
+            ),
+            inventoryState = InventoryState(
+                items = mapOf(
+                    folderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Brushed Metal Material",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                            invType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                            description = "",
+                            assetId = matId,
+                            creatorId = creatorId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Metal Albedo",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            description = "",
+                            assetId = baseColorTexId,
+                            creatorId = creatorId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Override Panel Albedo",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            description = "",
+                            assetId = overrideBaseColorTexId,
+                            creatorId = creatorId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "Restricted Override Texture",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            description = "",
+                            assetId = restrictedOverrideTexId,
+                            creatorId = otherResidentId,
+                            ownerId = creatorId,
+                            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                        ),
+                    ),
+                ),
+            ),
+            rawTextures = mapOf(
+                baseColorTexId to j2kBytes,
+                overrideBaseColorTexId to j2kBytes,
+                restrictedOverrideTexId to j2kBytes,
+            ),
+            rawAssets = mapOf(
+                (matId to OxpArchiveCodec.ASSET_TYPE_MATERIAL) to gltfJson,
+            ),
+        )
+
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 500L, includeContents = false)
+        assertTrue(audit.permittedAssets.any { it.assetId == matId })
+        assertTrue(audit.permittedAssets.any { it.assetId == baseColorTexId })
+        assertTrue(audit.permittedAssets.any { it.assetId == overrideBaseColorTexId })
+        assertTrue(audit.blockedAssets.any { it.assetId == restrictedOverrideTexId })
+
+        val out = ByteArrayOutputStream()
+        val outcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.LOD_ZIP_PACKAGE,
+                includePermittedTextures = true,
+            ),
+            output = out,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is InWorldColladaExportOutcome.Completed)
+        val completed = outcome as InWorldColladaExportOutcome.Completed
+        assertEquals(2, completed.textureCount)
+        assertTrue(baseColorTexId in session.fetchedTextureIds)
+        assertTrue(overrideBaseColorTexId in session.fetchedTextureIds)
+        assertFalse("Restricted PBR override texture must never be fetched", restrictedOverrideTexId in session.fetchedTextureIds)
+        assertTrue(
+            "Expected lossy-PBR warning in outcome, got ${completed.warnings}",
+            completed.warnings.any { it.contains("PBR", ignoreCase = true) },
+        )
+
+        val zipEntries = readZipEntries(out.toByteArray())
+        assertTrue("Expected baseColor texture PNG in zip", zipEntries.containsKey("textures/$baseColorTexId.png"))
+        assertTrue("Expected override BASE_COLOR texture PNG in zip", zipEntries.containsKey("textures/$overrideBaseColorTexId.png"))
+        assertFalse("Restricted texture must not be bundled", zipEntries.containsKey("textures/$restrictedOverrideTexId.png"))
+        val highXml = zipEntries["high_lod.dae"]?.toString(Charsets.UTF_8).orEmpty()
+        assertTrue(highXml.contains("PBR Console"))
+        assertTrue(highXml.contains("textures/$baseColorTexId.png"))
+        assertTrue(highXml.contains("textures/$overrideBaseColorTexId.png"))
+        assertFalse(highXml.contains(restrictedOverrideTexId.toString()))
+    }
+
+    @Test
+    fun `missing or undecodable mesh, sculpt, and PBR assets fall back safely with explicit warnings`() = runTest {
+        val meshPrimId = UUID.randomUUID()
+        val sculptPrimId = UUID.randomUUID()
+        val pbrPrimId = UUID.randomUUID()
+        val badMeshId = UUID.randomUUID()
+        val badSculptId = UUID.randomUUID()
+        val badMatId = UUID.randomUUID()
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 600L, fullId = meshPrimId, position = Vec3(128f, 128f, 25f))),
+            ),
+        )
+        scene.updateObjectLocal(600L) {
+            it.copy(sculpt = SculptInfo(assetId = badMeshId, type = 5))
+        }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 601L, parent = 600L, fullId = sculptPrimId, position = Vec3(1f, 0f, 0f))),
+            ),
+        )
+        scene.updateObjectLocal(601L) {
+            it.copy(sculpt = SculptInfo(assetId = badSculptId, type = 1))
+        }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 602L, parent = 600L, fullId = pbrPrimId, position = Vec3(2f, 0f, 0f))),
+            ),
+        )
+        scene.updateObjectLocal(602L) {
+            it.copy(materialIds = listOf(badMatId))
+        }
+
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            rawMeshes = mapOf(badMeshId to byteArrayOf(1, 2, 3, 4)),
+            rawTextures = mapOf(badSculptId to byteArrayOf(5, 6, 7, 8)),
+            rawAssets = mapOf((badMatId to OxpArchiveCodec.ASSET_TYPE_MATERIAL) to "not valid gltf".toByteArray()),
+        )
+
+        // Construct audit report directly with permitted entries so the coordinator attempts to fetch & decode all three.
+        val audit = OxpExportAuditReport(
+            rootName = "Corrupt Build",
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            gridName = "Second Life",
+            primEntries = listOf(
+                OxpPrimAuditEntry(checkNotNull(scene.get(600L)), 1, true, "Broken Mesh", null, ObjectPermissionsLogic.ExportEligibility(allowed = true)),
+                OxpPrimAuditEntry(checkNotNull(scene.get(601L)), 2, false, "Broken Sculpt", null, ObjectPermissionsLogic.ExportEligibility(allowed = true)),
+                OxpPrimAuditEntry(checkNotNull(scene.get(602L)), 3, false, "Broken PBR", null, ObjectPermissionsLogic.ExportEligibility(allowed = true)),
+            ),
+            assetEntries = listOf(
+                OxpAssetAuditEntry(badSculptId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Bad Sculpt Map", ObjectPermissionsLogic.ExportEligibility(allowed = true)),
+                OxpAssetAuditEntry(badMatId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "Bad PBR Mat", ObjectPermissionsLogic.ExportEligibility(allowed = true)),
+            ),
+            contentEntries = emptyList(),
+        )
+
+        val out = ByteArrayOutputStream()
+        val outcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.SINGLE_DAE,
+                includePermittedTextures = false,
+            ),
+            output = out,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is InWorldColladaExportOutcome.Completed)
+        val completed = outcome as InWorldColladaExportOutcome.Completed
+        assertEquals(3, completed.primCount)
+        assertTrue(
+            "Expected mesh decode fallback warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Broken Mesh") && it.contains("could not be decoded") },
+        )
+        assertTrue(
+            "Expected sculpt decode fallback warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Broken Sculpt") && it.contains("could not be decoded") },
+        )
+        assertTrue(
+            "Expected PBR decode fallback warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Broken PBR") && it.contains("could not be decoded") },
+        )
+    }
+
+    @Test
+    fun `disconnect during mesh pre-fetch returns Interrupted`() = runTest {
+        val rootFullId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 700L, fullId = rootFullId, position = Vec3(128f, 128f, 25f))),
+            ),
+        )
+        scene.updateObjectLocal(700L) {
+            it.copy(sculpt = SculptInfo(assetId = meshId, type = 5))
+        }
+        lateinit var session: FakeColladaExportSession
+        session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(rootFullId to fullPermInspect(rootFullId, "Mesh Chair", creatorId)),
+            onFetchMesh = {
+                session.state.value = ConnectionState.DISCONNECTED
+                null
+            },
+        )
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 700L, includeContents = false)
+        val outcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(includePermittedTextures = false),
+            output = ByteArrayOutputStream(),
+        )
+        assertTrue("Expected Interrupted, got $outcome", outcome is InWorldColladaExportOutcome.Interrupted)
+    }
+
+    @Test
+    fun `ViewerSessionOxpExportAdapter fetchRawMeshBytes uses verbatim http GetMesh2 capability with mesh_id and caches on disk`() = runTest {
+        val cacheDir = Files.createTempDirectory("collada-mesh-cap-cache-").toFile()
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        try {
+            val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
+            val requestedUrls = ArrayList<String>()
+            val expectedMeshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x45, 0x53, 0x48)
+            val fakeHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    requestedUrls += url
+                    return HttpResponse(status = 200, headers = emptyMap(), body = expectedMeshBytes)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(status = 404, headers = emptyMap(), body = ByteArray(0))
+            }
+            val session = createTestViewerSession(
+                http = fakeHttp,
+                scope = scope,
+                assetDiskCache = cache,
+            )
+            session._state.value = ConnectionState.CONNECTED
+            session._capabilities.value = mapOf(
+                "GetMesh2" to "http://sim.example.org:9000/CAPS/mesh2-token?existing=1",
+                "GetMesh" to "http://sim.example.org:9000/CAPS/mesh1-token",
+            )
+
+            val adapter = ViewerSessionOxpExportAdapter(session)
+            val meshId = UUID.randomUUID()
+            val first = adapter.fetchRawMeshBytes(meshId)
+            assertNotNull(first)
+            assertArrayEquals(expectedMeshBytes, first)
+            assertEquals(
+                listOf("http://sim.example.org:9000/CAPS/mesh2-token?existing=1&mesh_id=$meshId"),
+                requestedUrls,
+            )
+
+            // Second fetch must hit DiskByteCache without another HTTP request.
+            val second = adapter.fetchRawMeshBytes(meshId)
+            assertNotNull(second)
+            assertArrayEquals(expectedMeshBytes, second)
+            assertEquals(1, requestedUrls.size)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
     private fun buildLinksetScene(rootFullId: UUID, childFullId: UUID): SceneStore {
         val scene = SceneStore()
         scene.process(
@@ -448,6 +1035,26 @@ class InWorldColladaExportCoordinatorTest {
         return J2kEncoder.encode(width = width, height = height, components = 4, pixels = rgba).bytes
     }
 
+    private fun createValidSculptJ2kBytes(): ByteArray {
+        val width = 16
+        val height = 16
+        val rgb = ByteArray(width * height * 3) { idx ->
+            val pixel = idx / 3
+            when (idx % 3) {
+                0 -> (255 * (pixel % width) / (width - 1)).toByte()
+                1 -> (255 * (pixel / width) / (height - 1)).toByte()
+                else -> 128.toByte()
+            }
+        }
+        return J2kEncoder.encodeCodestream(
+            pixels = rgb,
+            width = width,
+            height = height,
+            components = 3,
+            levels = 0,
+        )
+    }
+
     private fun readZipEntries(zipBytes: ByteArray): Map<String, ByteArray> {
         val result = LinkedHashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
@@ -469,7 +1076,10 @@ class InWorldColladaExportCoordinatorTest {
         properties: Map<UUID, ObjectInspectInfo> = emptyMap(),
         inventoryState: InventoryState = InventoryState(),
         private val rawTextures: Map<UUID, ByteArray> = emptyMap(),
+        private val rawMeshes: Map<UUID, ByteArray> = emptyMap(),
+        private val rawAssets: Map<Pair<UUID, Int>, ByteArray> = emptyMap(),
         private val onFetchTexture: (suspend (UUID) -> ByteArray?)? = null,
+        private val onFetchMesh: (suspend (UUID) -> ByteArray?)? = null,
     ) : OxpExportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val objectProperties = MutableStateFlow(properties)
@@ -477,6 +1087,7 @@ class InWorldColladaExportCoordinatorTest {
         override val taskInventoryStates = MutableStateFlow<Map<UUID, TaskInventoryLoadState>>(emptyMap())
         override val inventory = MutableStateFlow(inventoryState)
         val fetchedTextureIds = LinkedHashSet<UUID>()
+        val fetchedMeshIds = LinkedHashSet<UUID>()
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) = Unit
         override fun requestTaskInventory(localId: Long) = Unit
@@ -487,7 +1098,13 @@ class InWorldColladaExportCoordinatorTest {
             return rawTextures[textureId]
         }
 
-        override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = null
+        override suspend fun fetchRawMeshBytes(meshId: UUID): ByteArray? {
+            val _ = fetchedMeshIds.add(meshId)
+            onFetchMesh?.let { return it(meshId) }
+            return rawMeshes[meshId]
+        }
+
+        override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = rawAssets[assetId to assetType]
 
         override suspend fun fetchTaskAssetBytes(
             taskId: UUID,
