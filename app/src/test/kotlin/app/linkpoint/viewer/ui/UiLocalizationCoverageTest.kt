@@ -373,7 +373,7 @@ class UiLocalizationCoverageTest : UiLocalizationCoverageTestBase() {
 
         val localizedFallbackSrc = """
             val a = name.ifBlank { residentFallback }
-            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val b = dest.name.ifBlank { ctx.getString(FeatureInventoryR.string.inventory_picker_root_my_inventory) }
             val c = label ?: folderFallback
         """.trimIndent()
         assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
@@ -585,7 +585,7 @@ class UiLocalizationCoverageTest : UiLocalizationCoverageTestBase() {
         }
 
         val subViewShortLabelHits = findWrapperAndAccessibilityHardcodedLiterals(
-            """SubViewEntry(id = "marketplace", labelRes = R.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
+            """SubViewEntry(id = "marketplace", labelRes = FeatureInventoryR.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
         )
         assertTrue(
             "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",

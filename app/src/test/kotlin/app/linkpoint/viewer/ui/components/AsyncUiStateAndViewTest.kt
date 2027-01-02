@@ -250,8 +250,8 @@ class AsyncUiStateAndViewTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("propertiesFeedback"))
-        assertTrue(infoScreens.contains("R.string.inventory_attach_failed"))
-        assertTrue(infoScreens.contains("R.string.inventory_takeoff_failed"))
+        assertTrue(infoScreens.contains("FeatureInventoryR.string.inventory_attach_failed"))
+        assertTrue(infoScreens.contains("FeatureInventoryR.string.inventory_takeoff_failed"))
 
         val buildStudio = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",

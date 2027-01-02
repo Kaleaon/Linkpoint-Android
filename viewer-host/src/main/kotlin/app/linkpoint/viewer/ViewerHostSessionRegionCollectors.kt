@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.data.loadAssetBlacklist
 import app.linkpoint.viewer.data.loadContactSets
 import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadSafetyWatchlist
 import app.linkpoint.viewer.data.loadVipFriendIds
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
@@ -230,6 +231,9 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
     if (prefs.mcpEnabled || prefs.externalRoutineIntentEnabled) {
         ensureMcpTokensLoadedAsync()
     }
+    if (prefs.outboundEventBridgeEnabled) {
+        mcpController.ensureOutboundBroadcastSecretLoadedAsync()
+    }
     val _ = scope.launch(Dispatchers.IO) {
         val activeUpload = pendingInboundUpload.value
         val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -256,6 +260,16 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
         val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
     }
     McpRuntime.quickRoutineRunner = quickRoutineRunner
+    quickRoutineRunner.outboundStepDispatcher = { step, stepContext ->
+        outboundEventBridge.dispatchRoutineStepAsync(step, stepContext)
+    }
+    val _ = scope.launch {
+        automationRuleEngine.events.collect { event ->
+            if (event is app.linkpoint.core.mcp.AutomationRuleEvent.Fired) {
+                outboundEventBridge.mirrorRuleFiredAsync(event)
+            }
+        }
+    }
     McpRuntime.routinesProvider = { allRoutinesState.value }
     McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
     McpRuntime.externalRoutineIntentEnabledProvider = { externalRoutineIntentEnabled.value }
@@ -1076,6 +1090,11 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
+                    safetyWatchlistStore.load(
+                        newEntries = prefs.loadSafetyWatchlist(accountKey, legacyAccount),
+                        selfAvatarId = session.selfId,
+                    )
+                    latestWatchlistAlert.value = null
                     mediaDomainFilterStore.loadPermanent(
                         rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
                         clearSession = true,

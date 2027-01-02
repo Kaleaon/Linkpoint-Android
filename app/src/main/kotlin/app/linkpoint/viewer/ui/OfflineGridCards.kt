@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -123,6 +124,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Metadata displayed in the dashed OAR Archive Preview card. */
 internal data class OfflineGridOarPreview(
@@ -569,7 +572,7 @@ internal fun OfflineGridServerHeroCard(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        Text(stringResource(R.string.qr_action_show))
+                        Text(stringResource(FeatureWorldToolsR.string.qr_action_show))
                     }
                     if (showLocalRegionQr) {
                         QrPairingSheet(
@@ -998,30 +1001,31 @@ internal fun OfflineGridAssetUploadCard(
         accentColor = cs.primary,
         modifier = modifier.testTag("offline_grid_asset_upload_card"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalAlignment = Alignment.Top,
-        ) {
-            ThemedTextField(
-                value = assetTitleInput,
-                onValueChange = { assetTitleInput = it },
-                label = { Text(stringResource(R.string.offline_grid_asset_title_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("offline_grid_asset_title_input"),
-            )
-            ThemedTextField(
-                value = assetTypeInput,
-                onValueChange = { assetTypeInput = it },
-                label = { Text(stringResource(R.string.offline_grid_asset_type_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(0.8f)
-                    .testTag("offline_grid_asset_type_input"),
-            )
-        }
+        AdaptiveTwoColumnFormRow(
+            firstWeight = 1f,
+            secondWeight = 0.8f,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+            itemVerticalAlignment = Alignment.Top,
+            first = { fieldModifier ->
+                ThemedTextField(
+                    value = assetTitleInput,
+                    onValueChange = { assetTitleInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_asset_title_label)) },
+                    singleLine = true,
+                    modifier = fieldModifier.testTag("offline_grid_asset_title_input"),
+                )
+            },
+            second = { fieldModifier ->
+                ThemedTextField(
+                    value = assetTypeInput,
+                    onValueChange = { assetTypeInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_asset_type_label)) },
+                    singleLine = true,
+                    modifier = fieldModifier.testTag("offline_grid_asset_type_input"),
+                )
+            },
+        )
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -1303,7 +1307,7 @@ internal fun OfflineGridAssetUploadFeeDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offline_grid_asset_fee_cancel"),
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(UiComponentsR.string.action_cancel))
                 }
                 ThemedButton(
                     onClick = onConfirm,
@@ -1617,7 +1621,7 @@ internal fun OfflineGridPfsProjectPanel(
                 enabled = !pfsWorking,
                 onClick = {
                     val _ = openPfsLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) {
-                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                         pfsNoticeIsError = true
                     }
                 },
@@ -1633,7 +1637,7 @@ internal fun OfflineGridPfsProjectPanel(
                 enabled = !pfsWorking,
                 onClick = {
                     val _ = savePfsLauncher.safeLaunch("linkpoint-studio-project.pfs") {
-                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                         pfsNoticeIsError = true
                     }
                 },

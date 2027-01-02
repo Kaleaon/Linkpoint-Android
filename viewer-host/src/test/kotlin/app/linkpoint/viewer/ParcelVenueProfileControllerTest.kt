@@ -1211,6 +1211,36 @@ class ParcelVenueProfileControllerTest {
     }
 
     @Test
+    fun captureViewerBaselineRecordsMatchedWorldPresetKeyWhenGovernorPriorityIsNonDefault() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("venue_baseline_priority_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+        try {
+            for (priority in listOf(
+                GovernorDegradationPriority.PROTECT_AVATARS,
+                GovernorDegradationPriority.PROTECT_WORLD,
+            )) {
+                host.applyGraphicsPreset(GraphicsPreset.HIGH, scope = GraphicsPresetApplyScope.ALL)
+                host.setGovernorDegradationPriority(priority)
+
+                val baseline = ParcelVenueProfileController.captureViewerBaseline(host)
+                assertEquals(
+                    "captureViewerBaseline must record matched world preset key for $priority",
+                    GraphicsPreset.HIGH.key,
+                    baseline.venueSnapshot.graphicsPresetKey,
+                )
+                assertEquals(priority.key, baseline.venueSnapshot.governorDegradationPriorityKey)
+                assertEquals(priority, baseline.graphicsSnapshot.governorDegradationPriority)
+                assertEquals(priority, baseline.venueSnapshot.graphicsSnapshot?.governorDegradationPriority)
+            }
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
     fun reloadForGridWithNewScopeRevertsBaselineClearsTransientStateAndDisablesPendingBannerAction() {
         val (store, fake, controller) = createHarness()
         val clubUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
