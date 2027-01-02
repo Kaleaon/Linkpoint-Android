@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,20 +33,30 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -74,9 +85,10 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
-import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
@@ -143,8 +155,25 @@ internal fun Win95StartButtonWithMenu(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val inputModeManager = LocalInputModeManager.current
     var startMenuExpanded by remember { mutableStateOf(false) }
+    var pendingStartButtonFocusRestore by remember { mutableStateOf(false) }
+    var startButtonHasFocus by remember { mutableStateOf(false) }
     var anchorHeightPx by remember { mutableIntStateOf(0) }
+    val startButtonFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(startMenuExpanded, pendingStartButtonFocusRestore) {
+        if (!startMenuExpanded && pendingStartButtonFocusRestore) {
+            pendingStartButtonFocusRestore = false
+            repeat(4) {
+                if (startButtonHasFocus) return@LaunchedEffect
+                val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
+                val focused = startButtonFocusRequester.requestFocusSafely()
+                if (focused && startButtonHasFocus) return@LaunchedEffect
+                withFrameNanos { }
+            }
+        }
+    }
 
     val startSelected =
         if (state.isWide) {
@@ -201,13 +230,38 @@ internal fun Win95StartButtonWithMenu(
                     pointerIcon = PointerIcon.Hand,
                     drawBorder = false,
                 )
+                .focusRequester(startButtonFocusRequester)
+                .onFocusChanged { focusState ->
+                    startButtonHasFocus = focusState.isFocused
+                }
+                .onKeyEvent { keyEvent ->
+                    if (
+                        keyEvent.type == KeyEventType.KeyDown &&
+                        (
+                            keyEvent.key == Key.Enter ||
+                                keyEvent.key == Key.NumPadEnter ||
+                                keyEvent.key == Key.Spacebar ||
+                                keyEvent.key == Key.DirectionCenter
+                            )
+                    ) {
+                        pendingStartButtonFocusRestore = false
+                        startMenuExpanded = !startMenuExpanded
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .focusable(interactionSource = startInteractionSource)
                 .audioClickable(
                     interactionSource = startInteractionSource,
                     indication = ripple(),
                     role = Role.Button,
                     // ui-audio-quiet: start menu popup emits menu open and close transition audio
                     sound = null,
-                    onClick = { startMenuExpanded = !startMenuExpanded },
+                    onClick = {
+                        pendingStartButtonFocusRestore = false
+                        startMenuExpanded = !startMenuExpanded
+                    },
                 )
                 .padding(horizontal = density.compactSpacing, vertical = density.microSpacing)
                 .testTag("win95_start_button"),
@@ -240,6 +294,10 @@ internal fun Win95StartButtonWithMenu(
                 state = state,
                 anchorHeightPx = anchorHeightPx,
                 onDismissRequest = { startMenuExpanded = false },
+                onDismissWithFocusRestore = {
+                    pendingStartButtonFocusRestore = true
+                    startMenuExpanded = false
+                },
             )
         }
     }
@@ -250,6 +308,7 @@ private fun Win95StartMenuPopup(
     state: ShellChromeState,
     anchorHeightPx: Int,
     onDismissRequest: () -> Unit,
+    onDismissWithFocusRestore: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val windowSize = LocalWindowInfo.current.containerSize
@@ -312,22 +371,34 @@ private fun Win95StartMenuPopup(
         resolveWin95PrimaryDestinations(state)
     }
 
+    val guestHandoffActive = state.host.guestHandoffState.collectAsStateWithLifecycle().value.active
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = state.host,
+        snackbarHostState = state.snack,
+    )
+
     ThemedPopup(
         onDismissRequest = onDismissRequest,
         alignment = Alignment.BottomStart,
         offset = IntOffset(0, -anchorHeightPx),
         properties = PopupProperties(
             focusable = true,
-            dismissOnBackPress = true,
+            dismissOnBackPress = false,
             dismissOnClickOutside = true,
         ),
         playTransitionSound = true,
         autoEmitOpen = true,
         lifecycleKey = Unit,
     ) {
-        val popupFocusRequester = remember { FocusRequester() }
+        val popupInputModeManager = LocalInputModeManager.current
+        val totalItemCount = primaryDestinations.size + if (guestHandoffActive) 2 else 5
+        val itemFocusRequesters = remember(totalItemCount) {
+            List(totalItemCount) { FocusRequester() }
+        }
+        var activeItemIndex by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) {
-            popupFocusRequester.requestFocusSafely()
+            val _ = popupInputModeManager.requestInputMode(InputMode.Keyboard)
+            val _ = itemFocusRequesters.firstOrNull()?.requestFocusSafely()
         }
         Box(
             modifier = Modifier
@@ -340,8 +411,43 @@ private fun Win95StartMenuPopup(
                     doubleBevel = true,
                 )
                 .sharpBevelFrameInset(look = state.look, layout = state.layout)
-                .focusRequester(popupFocusRequester)
-                .linkpointFocusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val moveFocusTo: (Int) -> Boolean = { targetIndex ->
+                        if (itemFocusRequesters.isNotEmpty()) {
+                            val clamped = targetIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            activeItemIndex = clamped
+                            val _ = popupInputModeManager.requestInputMode(InputMode.Keyboard)
+                            val _ = itemFocusRequesters[clamped].requestFocusSafely()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    when (keyEvent.key) {
+                        Key.DirectionDown -> {
+                            val current = activeItemIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            moveFocusTo((current + 1) % itemFocusRequesters.size)
+                        }
+
+                        Key.DirectionUp -> {
+                            val current = activeItemIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            moveFocusTo((current - 1 + itemFocusRequesters.size) % itemFocusRequesters.size)
+                        }
+
+                        Key.Home, Key.MoveHome -> moveFocusTo(0)
+
+                        Key.MoveEnd -> moveFocusTo(itemFocusRequesters.lastIndex)
+
+                        Key.Escape, Key.Back -> {
+                            onDismissWithFocusRestore()
+                            dismiss()
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
                 .testTag("win95_start_menu_popup"),
         ) {
             Row(
@@ -388,7 +494,7 @@ private fun Win95StartMenuPopup(
                             .selectableGroup()
                             .testTag("win95_start_menu_destinations_group"),
                     ) {
-                        primaryDestinations.forEach { dest ->
+                        primaryDestinations.forEachIndexed { index, dest ->
                             Win95StartMenuItem(
                                 label = localizedTabLabel(dest, useRailLabel = true),
                                 icon = dest.icon,
@@ -397,6 +503,8 @@ private fun Win95StartMenuPopup(
                                 badgeCount = state.badgeCount(dest),
                                 // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
+                                focusRequester = itemFocusRequesters[index],
+                                onFocused = { activeItemIndex = index },
                                 onClick = {
                                     onDismissRequest()
                                     state.onSelectDestination(dest)
@@ -407,6 +515,7 @@ private fun Win95StartMenuPopup(
 
                         ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
+                        val moreItemIndex = primaryDestinations.size
                         Win95StartMenuItem(
                             label = stringResource(R.string.shell_classic_menu_more_hub),
                             icon = NavDestination.MORE.icon,
@@ -415,6 +524,8 @@ private fun Win95StartMenuPopup(
                             badgeCount = state.badgeCount(NavDestination.MORE),
                             // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                             playInteractionSound = false,
+                            focusRequester = itemFocusRequesters[moreItemIndex],
+                            onFocused = { activeItemIndex = moreItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 state.onSelectDestination(NavDestination.MORE)
@@ -425,18 +536,16 @@ private fun Win95StartMenuPopup(
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    val guestHandoffActive = state.host.guestHandoffState.collectAsStateWithLifecycle().value.active
-                    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
-                        host = state.host,
-                        snackbarHostState = state.snack,
-                    )
                     if (guestHandoffActive) {
+                        val unlockItemIndex = primaryDestinations.size + 1
                         Win95StartMenuItem(
                             label = stringResource(R.string.guest_handoff_topbar_unlock_action),
                             icon = LinkpointIcons.System.Locked,
                             selected = false,
                             // ui-audio-quiet: biometric unlock prompt handles transition feedback
                             playInteractionSound = false,
+                            focusRequester = itemFocusRequesters[unlockItemIndex],
+                            onFocused = { activeItemIndex = unlockItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 onUnlockGuestHandoff()
@@ -444,10 +553,13 @@ private fun Win95StartMenuPopup(
                             modifier = Modifier.testTag("win95_start_menu_item_unlock_guest_handoff"),
                         )
                     } else {
+                        val appearanceItemIndex = primaryDestinations.size + 1
                         Win95StartMenuItem(
                             label = stringResource(R.string.shell_desktop_theme_studio),
                             icon = LinkpointIcons.System.ThemeStudio,
                             selected = false,
+                            focusRequester = itemFocusRequesters[appearanceItemIndex],
+                            onFocused = { activeItemIndex = appearanceItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 state.onOpenAppearance()
@@ -455,10 +567,13 @@ private fun Win95StartMenuPopup(
                             modifier = Modifier.testTag("win95_start_menu_item_appearance"),
                         )
 
+                        val balanceItemIndex = primaryDestinations.size + 2
                         Win95StartMenuItem(
                             label = stringResource(R.string.shell_classic_menu_balance),
                             icon = LinkpointIcons.System.Wallet,
                             selected = false,
+                            focusRequester = itemFocusRequesters[balanceItemIndex],
+                            onFocused = { activeItemIndex = balanceItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 state.onOpenBalance()
@@ -466,10 +581,13 @@ private fun Win95StartMenuPopup(
                             modifier = Modifier.testTag("win95_start_menu_item_balance"),
                         )
 
+                        val profileItemIndex = primaryDestinations.size + 3
                         Win95StartMenuItem(
                             label = stringResource(R.string.shell_root_my_profile),
                             icon = LinkpointIcons.Avatar.Profile,
                             selected = false,
+                            focusRequester = itemFocusRequesters[profileItemIndex],
+                            onFocused = { activeItemIndex = profileItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 state.onOpenMyProfile()
@@ -479,10 +597,13 @@ private fun Win95StartMenuPopup(
 
                         ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
+                        val logoutItemIndex = primaryDestinations.size + 4
                         Win95StartMenuItem(
                             label = stringResource(R.string.shell_root_log_out),
                             icon = LinkpointIcons.System.Logout,
                             selected = false,
+                            focusRequester = itemFocusRequesters[logoutItemIndex],
+                            onFocused = { activeItemIndex = logoutItemIndex },
                             onClick = {
                                 onDismissRequest()
                                 state.onLogout()
@@ -501,6 +622,8 @@ private fun Win95StartMenuItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     destination: NavDestination? = null,
@@ -509,6 +632,7 @@ private fun Win95StartMenuItem(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val interactionSource = remember { MutableInteractionSource() }
     val itemBackground = if (selected) cs.surfaceContainerHigh else cs.surface
 
@@ -533,6 +657,33 @@ private fun Win95StartMenuItem(
                 pointerIcon = PointerIcon.Hand,
                 drawBorder = false,
             )
+            .focusRequester(focusRequester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    onFocused()
+                }
+            }
+            .onKeyEvent { keyEvent ->
+                if (
+                    keyEvent.type == KeyEventType.KeyDown &&
+                    (
+                        keyEvent.key == Key.Enter ||
+                            keyEvent.key == Key.NumPadEnter ||
+                            keyEvent.key == Key.Spacebar ||
+                            keyEvent.key == Key.DirectionCenter
+                        )
+                ) {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .linkpointBringIntoViewOnFocus()
+            .focusable(interactionSource = interactionSource)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),

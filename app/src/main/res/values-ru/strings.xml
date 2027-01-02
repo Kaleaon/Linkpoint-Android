@@ -189,6 +189,8 @@
     <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
     <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
     <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Режим вида от первого лица</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Режим орбиты</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Переключить режим камеры между орбитой и видом от первого лица</string>
     <string name="desktop_camera_hud_orbit_down_cd">Повернуть камеру вниз</string>
     <string name="desktop_camera_hud_orbit_left_cd">Повернуть камеру влево</string>
@@ -607,7 +609,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Загрузка не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>
@@ -1211,7 +1213,7 @@
     <string name="thumbnail_error_unknown">Произошла ошибка. Повторите попытку.</string>
     <string name="thumbnail_status_cleared">Миниатюра для %1$s очищена.</string>
     <string name="thumbnail_status_update_failed">Не удалось обновить миниатюру для %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Функция загрузки текстур недоступна в этом регионе.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Загрузка текстур не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="thumbnail_upload_confirm_balance">Баланс: L$%1$d · Остаток: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Загрузить за L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>

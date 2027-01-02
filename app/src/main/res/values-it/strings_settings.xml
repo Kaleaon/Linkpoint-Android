@@ -243,7 +243,7 @@
     <string name="outbound_bridge_deliveries_clear">Cancella</string>
     <string name="outbound_bridge_deliveries_title">Consegne recenti</string>
     <string name="outbound_bridge_delivery_test_tag">PROVA</string>
-    <string name="outbound_bridge_hmac_secret_label">Segreto di firma HMAC Keystore</string>
+    <string name="outbound_bridge_hmac_secret_label">Segreto di firma HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">Il kill switch è attivo. Broadcast e webhook in uscita sono bloccati fino al ripristino.</string>
     <string name="outbound_bridge_package_label_input">Etichetta visibile (opzionale)</string>
     <string name="outbound_bridge_package_name_label">Nome pacchetto Android</string>
@@ -258,7 +258,7 @@
     <string name="outbound_bridge_webhook_auth_label">Autenticazione</string>
     <string name="outbound_bridge_webhook_auth_none">Nessuna</string>
     <string name="outbound_bridge_webhook_label_input">Etichetta endpoint</string>
-    <string name="outbound_bridge_webhook_secret_input">Segreto Keystore / token Bearer (opzionale)</string>
+    <string name="outbound_bridge_webhook_secret_input">Segreto di firma / token Bearer (opzionale)</string>
     <string name="outbound_bridge_webhook_url_input">URL webhook (HTTPS o LAN locale)</string>
     <string name="outbound_bridge_webhooks_empty">Nessun endpoint webhook salvato.</string>
     <string name="outbound_bridge_webhooks_title">Endpoint webhook salvati</string>
@@ -370,9 +370,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Elimina tutti i file nella cache di %1$s. Le risorse verranno riscaricate al bisogno.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Svuotare la cache %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d password account cifrata salvata in Android Keystore.</item>
-        <item quantity="many">%1$d password account cifrate salvate in Android Keystore.</item>
-        <item quantity="other">%1$d password account cifrate salvate in Android Keystore.</item>
+        <item quantity="one">%1$d password dell’account crittografata salvata su questo dispositivo.</item>
+        <item quantity="many">%1$d password degli account crittografate salvate su questo dispositivo.</item>
+        <item quantity="other">%1$d password degli account crittografate salvate su questo dispositivo.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Eliminato %1$d file in cache più vecchio (%2$s).</item>

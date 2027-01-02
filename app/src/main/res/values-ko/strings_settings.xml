@@ -229,7 +229,7 @@
     <string name="outbound_bridge_deliveries_clear">지우기</string>
     <string name="outbound_bridge_deliveries_title">최근 전달 내역</string>
     <string name="outbound_bridge_delivery_test_tag">테스트</string>
-    <string name="outbound_bridge_hmac_secret_label">Keystore HMAC 서명 시크릿</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC 서명 시크릿</string>
     <string name="outbound_bridge_kill_switch_blocked">킬 스위치가 활성화되어 있습니다. 재설정될 때까지 아웃바운드 브로드캐스트와 웹훅이 차단됩니다.</string>
     <string name="outbound_bridge_package_label_input">표시 라벨(선택 사항)</string>
     <string name="outbound_bridge_package_name_label">Android 패키지 이름</string>
@@ -244,7 +244,7 @@
     <string name="outbound_bridge_webhook_auth_label">인증</string>
     <string name="outbound_bridge_webhook_auth_none">없음</string>
     <string name="outbound_bridge_webhook_label_input">엔드포인트 라벨</string>
-    <string name="outbound_bridge_webhook_secret_input">Keystore 시크릿 / Bearer 토큰(선택 사항)</string>
+    <string name="outbound_bridge_webhook_secret_input">서명 시크릿 / Bearer 토큰(선택 사항)</string>
     <string name="outbound_bridge_webhook_url_input">웹훅 URL(HTTPS 또는 로컬 LAN)</string>
     <string name="outbound_bridge_webhooks_empty">저장된 웹훅 엔드포인트가 아직 없습니다.</string>
     <string name="outbound_bridge_webhooks_title">저장된 웹훅 엔드포인트</string>
@@ -338,7 +338,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s의 모든 캐시 된 파일을 삭제합니다. 자산은 필요에 따라 다시 다운로드됩니다.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s 캐시를 지우십시오?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Android 키스토어에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
+        <item quantity="other">이 기기에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">오래된 캐시 파일 %1$d개를 정리했습니다(%2$s).</item>

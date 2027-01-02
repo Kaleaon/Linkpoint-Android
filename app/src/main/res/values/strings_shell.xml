@@ -471,7 +471,7 @@
     <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_empty">No queued actions for this account. Draft a notecard, queue an IM reply from Chat Logs, or pick an outfit to wear on next login.</string>
     <string name="offline_outbox_empty_content">Enter content before saving.</string>
-    <string name="offline_outbox_encryption_unavailable">Secure Keystore encryption is unavailable on this device. Offline items cannot be saved in plaintext.</string>
+    <string name="offline_outbox_encryption_unavailable">Secure device encryption is unavailable on this device. Offline items cannot be saved unencrypted.</string>
     <string name="offline_outbox_im_queued_status">Queued IM reply to %1$s.</string>
     <string name="offline_outbox_item_build_any_region">Current region</string>
     <string name="offline_outbox_item_im_title">IM to %1$s</string>

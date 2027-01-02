@@ -429,7 +429,7 @@
     <string name="automation_outbound_scope_local_lan">LAN local</string>
     <string name="automation_outbound_send_test_button">Envoyer un événement test</string>
     <string name="automation_outbound_sending_test">Envoi du test…</string>
-    <string name="automation_outbound_sign_hmac_label">Signer avec HMAC Keystore</string>
+    <string name="automation_outbound_sign_hmac_label">Signer avec HMAC</string>
     <string name="automation_outbound_test_delivered_broadcast">Diffusion test envoyée (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">Test livré · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">Échec du test : %1$s</string>
@@ -976,11 +976,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflit d\'emplacement : %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Remplacer un objet attaché temporaire le détruit définitivement car aucune copie n\'existe dans l\'inventaire.</string>
-    <string name="core_disconnect_capabilities_expired">Session de région expirée — le point de capacités a renvoyé HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">Les capacités de la région sont injoignables</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">Les capacités de la région sont injoignables (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">La file d\'événements de la région a expiré (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">La file d\'événements de la région ne répond plus</string>
+    <string name="core_disconnect_capabilities_expired">La session de région a expiré. Reconnectez-vous pour continuer.</string>
+    <string name="core_disconnect_capabilities_unreachable">Impossible de joindre les services de la région. Vérifiez votre connexion et réessayez.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">Impossible de joindre les services de la région (%1$s). Vérifiez votre connexion et réessayez.</string>
+    <string name="core_disconnect_event_queue_expired">La session de région a expiré. Reconnectez-vous pour reprendre.</string>
+    <string name="core_disconnect_event_queue_unresponsive">Les mises à jour de la région ne répondent plus. Reconnectez-vous pour reprendre.</string>
     <string name="core_disconnect_in_region">%1$s dans %2$s.</string>
     <string name="core_disconnect_kicked_detail">Déconnecté par le simulateur : %1$s</string>
     <string name="core_disconnect_kicked_generic">Vous avez été déconnecté par le simulateur</string>
@@ -1015,7 +1015,7 @@
     <string name="core_login_tos_not_accepted">Acceptez les conditions d\'utilisation de %1$s avant de vous connecter</string>
     <string name="core_login_tos_required">Vous devez accepter les conditions d\'utilisation de la grille avant de vous connecter</string>
     <string name="core_login_update_required">Cette grille nécessite une version plus récente du viewer</string>
-    <string name="core_login_xmlrpc_fault">Erreur XML-RPC du serveur de connexion : %1$s</string>
+    <string name="core_login_xmlrpc_fault">Le serveur de connexion a renvoyé une erreur : %1$s. Réessayez dans un instant.</string>
     <string name="core_notice_ancestor_contains_protected_folder">Le dossier %1$s contient le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être ajouté à un objet. Retirez-le ou détachez-le d\'abord.</string>
@@ -1053,8 +1053,8 @@
     <string name="core_notice_cannot_target_avatar_take">Impossible de prendre un avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">Impossible de prendre une copie d\'un avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">Impossible de placer un avatar dans la corbeille.</string>
-    <string name="core_notice_capabilities_expired_restoring">Les capacités de session ont expiré. Rétablissement de la connexion…</string>
-    <string name="core_notice_circuit_unanswered">Le simulateur n\'a pas répondu à la demande de circuit</string>
+    <string name="core_notice_capabilities_expired_restoring">La session de région a expiré. Restauration de la connexion…</string>
+    <string name="core_notice_circuit_unanswered">La région n’a pas répondu à votre demande de connexion. Essayez de vous reconnecter.</string>
     <string name="core_notice_cof_folder_cannot_remove">Impossible de retirer le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folder_cannot_update">Impossible de mettre à jour directement le dossier Tenue actuelle.</string>
     <string name="core_notice_cof_folder_cannot_wear">Impossible de porter directement le dossier Tenue actuelle.</string>
@@ -1570,7 +1570,7 @@
         <item quantity="many">Permissions de contenu mises à jour pour %1$d éléments sur %2$s</item>
         <item quantity="other">Permissions de contenu mises à jour pour %1$d éléments sur %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Paramètres du domaine mis à jour via EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">Paramètres du domaine mis à jour.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Liste des bannis du groupe mise à jour (%1$d banni)</item>
         <item quantity="many">Liste des bannis du groupe mise à jour (%1$d bannis)</item>
@@ -1593,7 +1593,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Vente mise à jour pour la parcelle \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Matériaux de terrain PBR de la région mis à jour</string>
-    <string name="core_syschat_updated_region_combat">Paramètres de combat de la région mis à jour via DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">Paramètres de combat de la région mis à jour.</string>
     <string name="core_syschat_updated_resident_profile">Profil du résident mis à jour</string>
     <string name="core_syschat_updated_wearable_layer_order">Ordre des couches mis à jour pour %1$s</string>
     <string name="core_syschat_uploaded_asset">%1$s \"%2$s\" téléversé</string>
@@ -1778,7 +1778,7 @@
     <string name="enum_bom_channel_skirt">Jupe</string>
     <string name="enum_bom_channel_upper_body">Haut du corps</string>
     <string name="enum_bug_report_severity_fatal_crash">Plantage critique</string>
-    <string name="enum_bug_report_severity_native_or_anr">Natif / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">Blocage / Plantage</string>
     <string name="enum_bug_report_severity_network_error">Réseau / Grille</string>
     <string name="enum_bug_report_severity_non_fatal_error">Erreur non fatale</string>
     <string name="enum_bug_report_severity_user_feedback">Signalement utilisateur</string>
@@ -2669,7 +2669,7 @@
     <string name="script_dialog_shortcuts_heading">Raccourcis pour cet objet</string>
     <string name="script_dialog_unpin_action_cd">Désépingler %1$s</string>
     <string name="settings_auto_replace_import_empty">Le fichier sélectionné est vide.</string>
-    <string name="settings_auto_replace_import_invalid_schema">Le fichier n\'est pas un document LLSD autoreplace.xml Firestorm valide.</string>
+    <string name="settings_auto_replace_import_invalid_schema">Le fichier sélectionné n’est pas un fichier XML de remplacement automatique Firestorm valide. Choisissez un export autoreplace.xml et réessayez.</string>
     <string name="settings_auto_replace_import_malformed_generic">Le fichier de remplacement automatique n\'est pas un fichier XML valide.</string>
     <string name="settings_auto_replace_import_no_lists">Aucune liste de remplacement valide trouvée dans le fichier sélectionné.</string>
     <string name="settings_automation_default_rule_name">Règle automatique</string>
@@ -2998,7 +2998,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">Le fichier XML sélectionné est vide.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Le fichier XML sélectionné ne contient aucun paramètre de forme reconnu.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Développer %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">Le fichier XML sélectionné n\'est pas une forme Firestorm linden_genepool valide.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">Le fichier sélectionné n’est pas un fichier XML de silhouette Firestorm valide. Choisissez un fichier de silhouette exporté et réessayez.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">Le fichier sélectionné n\'est pas un XML valide.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">Tous les curseurs de forme de ce fichier XML correspondent déjà à votre brouillon actuel.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">La forme portée n\'est pas modifiable. Appliquez pour prévisualiser, puis utilisez Enregistrer sous une nouvelle forme.</string>
@@ -3013,7 +3013,7 @@
         <item quantity="many">%1$d curseurs inchangés</item>
         <item quantity="other">%1$d curseurs inchangés</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Version XML linden_genepool non prise en charge. Version 1.0 attendue.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Version XML de silhouette non prise en charge. Exportez la silhouette au format version 1.0 et réessayez.</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
     <string name="settings_outfits_restored_shape_edits">Modifications précédentes de la silhouette restaurées</string>
     <string name="settings_outfits_restored_slot_edits">Modifications de %1$s restaurées</string>
