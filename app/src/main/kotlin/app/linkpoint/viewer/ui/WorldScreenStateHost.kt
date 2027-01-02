@@ -664,6 +664,8 @@ internal class WorldScreenState(
     var commandPaletteStartVoice by mutableStateOf(false)
     var mcpWorldToolReq by mutableStateOf(host.pendingWorldToolNavigation.value)
     var pendingBuildStudioEdit by mutableStateOf(host.pendingBuildStudioEdit.value)
+    var pendingAttachmentFitter by mutableStateOf(host.pendingAttachmentFitter.value)
+    var attachmentFitterLocalId by mutableStateOf<Long?>(null)
     var pendingDesktopBuildCommand by mutableStateOf(host.pendingDesktopBuildCommand.value)
     var camMode by mutableStateOf(renderer.cameraRig.modeFlow.value)
     var camFocusTarget by mutableStateOf(renderer.cameraRig.focusTargetFlow.value)

@@ -1011,6 +1011,8 @@
     <string name="outfits_worn_attachment_edit">ビルドスタジオで編集</string>
     <string name="outfits_worn_attachment_edit_desc">3Dワールドビューで位置とサイズを調整します</string>
     <string name="outfits_worn_attachment_find_original_desc">インベントリで元のアイテムを表示します</string>
+    <string name="outfits_worn_attachment_fit">アタッチメントを調整</string>
+    <string name="outfits_worn_attachment_fit_desc">タッチ微調整・対称ミラースタジオを開く</string>
     <string name="outfits_worn_attachment_scene_unavailable">このアタッチメントはまだ現在のシーンに読み込まれていません。</string>
     <string name="outfits_worn_attachment_sheet_subtitle">%1$s に装着中</string>
     <string name="outfits_worn_attachment_take_off_desc">アバターから外します</string>
