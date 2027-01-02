@@ -487,6 +487,7 @@ internal fun LandTierImpactCard(
                                 .linkpointAssertiveAlert()
                                 .testTag("buy_land_preflight_membership_blocker"),
                         ) {
+                            val surfaceCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -506,13 +507,13 @@ internal fun LandTierImpactCard(
                                     Icon(
                                         imageVector = LinkpointIcons.Status.ErrorOutline,
                                         contentDescription = null,
-                                        tint = cs.error,
+                                        tint = surfaceCs.error,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
                                         text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_membership_title),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = cs.onSurface,
+                                        color = surfaceCs.onSurface,
                                     )
                                 }
                                 Text(
@@ -520,7 +521,7 @@ internal fun LandTierImpactCard(
                                         stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_membership_body)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = surfaceCs.onSurfaceVariant,
                                 )
                                 if (membership.planLabels.isNotEmpty()) {
                                     Text(
@@ -529,7 +530,7 @@ internal fun LandTierImpactCard(
                                             membership.planLabels.joinToString(", "),
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                        color = surfaceCs.onSurface,
                                     )
                                 }
                                 if (safeUpgradeUrl != null) {
@@ -564,6 +565,7 @@ internal fun LandTierImpactCard(
                                 .linkpointPoliteStatus()
                                 .testTag("buy_land_preflight_tier_increase"),
                         ) {
+                            val surfaceCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -583,27 +585,27 @@ internal fun LandTierImpactCard(
                                     Icon(
                                         imageVector = LinkpointIcons.Status.WarningAmber,
                                         contentDescription = null,
-                                        tint = cs.tertiary,
+                                        tint = surfaceCs.tertiary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
                                         text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_increase_title),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = cs.onSurface,
+                                        color = surfaceCs.onSurface,
                                     )
                                 }
                                 if (landUse.action.isNotBlank()) {
                                     Text(
                                         text = landUse.action,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.tertiary,
+                                        color = surfaceCs.tertiary,
                                         modifier = Modifier.testTag("buy_land_preflight_tier_action_text"),
                                     )
                                 }
                                 Text(
                                     text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_increase_note),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = surfaceCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -646,6 +648,7 @@ internal fun LandTierImpactCard(
                                 .linkpointPoliteStatus()
                                 .testTag("buy_land_preflight_no_change"),
                         ) {
+                            val surfaceCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -665,13 +668,13 @@ internal fun LandTierImpactCard(
                                     Icon(
                                         imageVector = LinkpointIcons.Status.CheckCircle,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = surfaceCs.primary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
                                         text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_no_change_title),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = cs.onSurface,
+                                        color = surfaceCs.onSurface,
                                     )
                                 }
                                 Text(
@@ -679,7 +682,7 @@ internal fun LandTierImpactCard(
                                         stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_no_change_body)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = surfaceCs.onSurfaceVariant,
                                 )
                             }
                         }

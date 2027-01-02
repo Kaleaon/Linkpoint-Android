@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,8 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -51,18 +54,20 @@ internal fun ParcelMediaConfigCard(
     val mimeAutoLabel = stringResource(R.string.settings_parcel_admin_media_mime_none)
     val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
 
-    ThemedCard(
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
+        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
         modifier =
         Modifier
             .fillMaxWidth()
             .testTag("parcel_media_config_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_media_config_title))

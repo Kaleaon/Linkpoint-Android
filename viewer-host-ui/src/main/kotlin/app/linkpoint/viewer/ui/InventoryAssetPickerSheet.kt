@@ -39,7 +39,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSection
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -48,7 +47,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -185,15 +183,17 @@ fun InventoryAssetPickerSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = title,
         sheetState = sheetState,
-        paneTitleText = title,
+        closeTestTag = "inventory_picker_close",
+        closeContentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_close", "Close")),
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 160.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
@@ -202,40 +202,6 @@ fun InventoryAssetPickerSheet(
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointHeading(),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_picker_close"),
-                    // ui-audio-quiet: closing asset picker sheet emits modal close transition audio
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_close", "Close")),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
-
             if (rlvaInventoryLocked) {
                 RlvaLockedModalPlaceholder(
                     title = stringResource(ViewerResourceBridge.stringResByName("more_inventory_label", "Inventory")),

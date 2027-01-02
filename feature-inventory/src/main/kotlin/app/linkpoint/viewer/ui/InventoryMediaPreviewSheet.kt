@@ -573,8 +573,13 @@ fun InventoryMediaPreviewSheet(
             stopAllPreviews(sendWorldAnimStop = isConnected)
             onDismiss()
         },
-        sheetState = sheetState,
+        title = item.name,
+        titleTestTag = "inventory_preview_title",
+        subtitle = metadataSubtitle,
+        subtitleTestTag = "inventory_preview_subtitle",
         paneTitleText = sheetPaneTitle,
+        leadingHeaderContent = { InventoryMediaPreviewHeaderIcon(kind = kind) },
+        sheetState = sheetState,
         scrollableBody = true,
         modifier = Modifier.testTag("inventory_media_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -742,6 +747,28 @@ fun InventoryMediaPreviewSheet(
     }
 }
 
+@Composable
+private fun InventoryMediaPreviewHeaderIcon(kind: InventoryMediaPreviewKind) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (kind == InventoryMediaPreviewKind.SOUND) {
+                    LinkpointIcons.Media.VolumeOn
+                } else {
+                    LinkpointIcons.Avatar.Animation
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
 fun buildPreviewMetadataSubtitle(
     typeLabel: String,
     permissionSummary: String?,
@@ -794,59 +821,7 @@ fun InventoryMediaPreviewSheetContent(
             .fillMaxWidth()
             .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
     ) {
-        // 1. Header Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        ) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (kind == InventoryMediaPreviewKind.SOUND) {
-                            LinkpointIcons.Media.VolumeOn
-                        } else {
-                            LinkpointIcons.Avatar.Animation
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("inventory_preview_title"),
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("inventory_preview_subtitle"),
-                )
-            }
-        }
-
-        // 2. Subtle Horizontal Divider
-        ThemedHorizontalDivider(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-            style = ThemedDividerStyle.SUBTLE,
-        )
-
-        // 3. Loading / Error / Playback Status Row (fixed minimum height to prevent vertical layout shift)
+        // 1. Loading / Error / Playback Status Row (fixed minimum height to prevent vertical layout shift)
         val isAssetLoading = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading) ||
             (kind == InventoryMediaPreviewKind.ANIMATION && animLoadState is AnimAssetLoadState.Loading)
         val isAssetFailed = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed) ||

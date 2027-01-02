@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -314,23 +316,20 @@ fun BuildStudioRepeatsPerMeterRow(
     modifier: Modifier = Modifier,
     worldInput: WorldInputController? = null,
     focusKey: String? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f),
-        enabled = enabled,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${tagPrefix}_repeats_per_meter_card"),
-    ) {
+    val resolvedBorderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f)
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .testTag("${tagPrefix}_repeats_per_meter_card")
+    val rowBody: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.listSpacing),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             AdaptiveContentActionRow(
@@ -381,6 +380,27 @@ fun BuildStudioRepeatsPerMeterRow(
                     }
                 },
             )
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            borderColor = resolvedBorderColor,
+            boxedContentPadding = PaddingValues(density.listSpacing),
+            enabled = enabled,
+            modifier = rowModifier,
+        ) { contentPadding ->
+            rowBody(contentPadding)
+        }
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow,
+            borderColor = resolvedBorderColor,
+            enabled = enabled,
+            modifier = rowModifier,
+        ) {
+            rowBody(PaddingValues(density.listSpacing))
         }
     }
 }

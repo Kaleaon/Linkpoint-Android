@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -41,7 +43,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -356,13 +357,17 @@ internal fun AppearanceWearableCategorySlidersCard(
     onErrorCleared: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
+    ThemedAccordionBodyContainer(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainer,
+        boxedContentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+        ),
         modifier = Modifier.fillMaxWidth(),
-    ) {
+    ) { contentPadding ->
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            modifier = Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (spec in sliders) {
@@ -395,13 +400,18 @@ internal fun AppearanceTextureSlotsCard(
     onPickTexture: (WearableTextureSlotSpec, String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
+    ThemedAccordionBodyContainer(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainer,
+        boxedContentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth().testTag("appearance_textures_card"),
-    ) {
+    ) { contentPadding ->
         val innerCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+        ) {
             textureSlots.forEachIndexed { index, slotSpec ->
                 if (index > 0) {
                     ThemedHorizontalDivider()
