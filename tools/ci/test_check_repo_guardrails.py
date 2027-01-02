@@ -2644,8 +2644,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "build_reverts_cache_key_to_github_sha",
-                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
-                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ github.sha }}-${{ github.run_attempt }}",
                 "publish.yml (job build): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }}",
             ),
             (
