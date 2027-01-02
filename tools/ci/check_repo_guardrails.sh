@@ -3913,7 +3913,7 @@ expected_sdk_action_jobs = {
   "gradle-memory-budget.yml" => ["verify-memory-budget"],
   "refresh-verification-metadata.yml" => ["compute-refresh"],
   "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-compile-release", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
-  "warm-lint-caches.yml" => ["warm-app-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
+  "warm-lint-caches.yml" => ["warm-app-debug", "warm-lib-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -4755,19 +4755,26 @@ workflow_paths.each do |file_path|
     next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
     job_has_gmd = false
+    job_has_config_cache_gradle_cmd = false
     job["steps"].each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       run_script = step["run"].to_s
-      next unless run_script.include?("./gradlew") && run_script.match?(gmd_task_re)
+      next unless run_script.include?("./gradlew")
 
-      job_has_gmd = true
-      step_label = step["name"] || "step ##{idx + 1}"
-      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       unfolded = run_script.gsub(/\\\r?\n\s*/, " ")
       gradle_cmds = unfolded.lines.map(&:strip).select do |line|
         !line.empty? && !line.start_with?("#") && line.include?("./gradlew") && !line.match?(/^\.\/gradlew\s+--stop(?:\s|$)/)
       end
+      if gradle_cmds.any? { |cmd| !cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/) }
+        job_has_config_cache_gradle_cmd = true
+      end
+
+      next unless run_script.match?(gmd_task_re)
+
+      job_has_gmd = true
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       gmd_cmds = gradle_cmds.select { |cmd| cmd.match?(gmd_task_re) || cmd.include?("GRADLE_ARGS") }
       gmd_cmds = gradle_cmds if gmd_cmds.empty?
       gmd_cmds.each do |cmd|
@@ -4793,14 +4800,16 @@ workflow_paths.each do |file_path|
       targets_config_cache = cache_paths.any? do |p|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
       end
+      setup_targets_config_cache = uses == "./.github/actions/setup-gradle-config-cache" && (cache_paths.empty? || targets_config_cache)
 
-      if uses == "./.github/actions/setup-gradle-config-cache" ||
-         ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache)
+      if !job_has_config_cache_gradle_cmd &&
+         (setup_targets_config_cache ||
+          ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache))
         errors << "#{loc}: Gradle Managed Device job must not restore or save .gradle/configuration-cache"
       end
 
       run_script = step["run"].to_s
-      if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
+      if !job_has_config_cache_gradle_cmd && (run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache="))
         errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
       end
     end
@@ -6055,32 +6064,34 @@ else
       errors << "warm-lint-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false (got #{warm_conc.inspect})"
     end
     warm_jobs = warm_wf["jobs"].is_a?(Hash) ? warm_wf["jobs"] : {}
-    warm_app_debug = warm_jobs["warm-app-debug"]
-    if !warm_app_debug.is_a?(Hash)
-      errors << "warm-lint-caches.yml: must define job warm-app-debug to warm canonical gradle-home-v2 and app-debug caches on main"
-    else
-      unless warm_app_debug["if"].to_s.strip == "github.ref == 'refs/heads/main'"
-        errors << "warm-lint-caches.yml (job warm-app-debug): must guard with if: github.ref == 'refs/heads/main' (got #{warm_app_debug["if"].inspect})"
-      end
-      warm_app_steps = warm_app_debug["steps"].is_a?(Array) ? warm_app_debug["steps"] : []
-      setup_gradle_step = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("gradle/actions/setup-gradle@") }
-      if !setup_gradle_step.is_a?(Hash)
-        errors << "warm-lint-caches.yml (job warm-app-debug): must invoke gradle/actions/setup-gradle to warm canonical gradle-home-v2"
+    { "warm-app-debug" => "app-debug", "warm-lib-debug" => "lib-debug" }.each do |build_job_id, expected_scope|
+      build_job = warm_jobs[build_job_id]
+      if !build_job.is_a?(Hash)
+        errors << "warm-lint-caches.yml: must define job #{build_job_id} to warm canonical #{expected_scope} build cache on main"
       else
-        sg_with = setup_gradle_step["with"].is_a?(Hash) ? setup_gradle_step["with"] : {}
-        unless sg_with["cache-read-only"].to_s.strip == "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" &&
-               sg_with["cache-cleanup"].to_s.strip == "never" &&
-               sg_with["gradle-home-cache-excludes"].to_s.strip == "caches/build-cache-1"
-          errors << "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs with cache-cleanup: never and gradle-home-cache-excludes: caches/build-cache-1 (got #{sg_with.inspect})"
+        unless build_job["if"].to_s.strip == "github.ref == 'refs/heads/main'"
+          errors << "warm-lint-caches.yml (job #{build_job_id}): must guard with if: github.ref == 'refs/heads/main' (got #{build_job["if"].inspect})"
         end
-      end
-      app_debug_save = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache/save@") }
-      if !app_debug_save.is_a?(Hash)
-        errors << "warm-lint-caches.yml (job warm-app-debug): must save canonical app-debug Gradle build cache"
-      else
-        save_key = app_debug_save["with"].is_a?(Hash) ? app_debug_save["with"]["key"].to_s.strip : ""
-        unless save_key == "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}"
-          errors << "warm-lint-caches.yml (job warm-app-debug): build cache save key must target app-debug for HEAD_SHA (got #{save_key.inspect})"
+        build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
+        setup_gradle_step = build_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("gradle/actions/setup-gradle@") }
+        if !setup_gradle_step.is_a?(Hash)
+          errors << "warm-lint-caches.yml (job #{build_job_id}): must invoke gradle/actions/setup-gradle with cache-read-only: true"
+        else
+          sg_with = setup_gradle_step["with"].is_a?(Hash) ? setup_gradle_step["with"] : {}
+          unless sg_with["cache-read-only"] == true &&
+                 sg_with["gradle-home-cache-excludes"].to_s.strip == "caches/build-cache-1"
+            errors << "warm-lint-caches.yml (job #{build_job_id}): setup-gradle must be read-only (cache-read-only: true) with gradle-home-cache-excludes: caches/build-cache-1 (got #{sg_with.inspect})"
+          end
+        end
+        build_save = build_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache/save@") }
+        if !build_save.is_a?(Hash)
+          errors << "warm-lint-caches.yml (job #{build_job_id}): must save canonical #{expected_scope} Gradle build cache"
+        else
+          save_key = build_save["with"].is_a?(Hash) ? build_save["with"]["key"].to_s.strip : ""
+          expected_key = "gradle-build-cache-v2-${{ runner.os }}-#{expected_scope}-${{ github.sha }}-${{ github.run_attempt }}${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}"
+          unless save_key == expected_key
+            errors << "warm-lint-caches.yml (job #{build_job_id}): build cache save key must target #{expected_scope} with force_refresh run-ID suffix (got #{save_key.inspect})"
+          end
         end
       end
     end

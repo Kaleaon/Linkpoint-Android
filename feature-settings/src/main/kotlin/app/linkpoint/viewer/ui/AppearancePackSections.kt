@@ -839,6 +839,7 @@ private fun LayoutPackTile(
                 indication = LocalIndication.current,
                 onClick = onClick,
                 role = Role.RadioButton,
+                // ui-audio-quiet: layout pack selection dispatches pack-switch audio centrally
                 sound = null,
             )
             .testTag("layout_pack_${pack.key}"),

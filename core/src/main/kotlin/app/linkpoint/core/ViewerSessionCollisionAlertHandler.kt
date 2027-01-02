@@ -7,6 +7,12 @@ import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.flow.update
 import java.util.Locale
 
+internal fun ViewerSession.pruneExpiredMeanCollisionCooldowns(nowMs: Long = clock()) {
+    val _ = meanCollisionCooldowns.removeWhere { _, lastAlertAt ->
+        nowMs - lastAlertAt >= meanCollisionCooldownMs
+    }
+}
+
 internal fun ViewerSession.onMeanCollisionAlert(collisions: List<MeanCollisionEntry>) {
     if (collisions.isEmpty()) return
     val missingNames = collisions
@@ -17,6 +23,7 @@ internal fun ViewerSession.onMeanCollisionAlert(collisions: List<MeanCollisionEn
         requestNames(missingNames)
     }
     val now = clock()
+    pruneExpiredMeanCollisionCooldowns(now)
     val recorded = ArrayList<MeanCollisionEvent>(collisions.size)
     for (entry in collisions) {
         val perpetratorId = entry.perpetratorId.takeIf { it != Messages.NULL_UUID }

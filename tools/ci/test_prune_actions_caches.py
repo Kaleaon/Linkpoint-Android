@@ -90,6 +90,14 @@ if args[:3] == ["api", "--paginate", "--slurp"]:
         print(json.dumps(state.get("pages", [])))
     sys.exit(0)
 
+if len(args) == 2 and args[0] == "api" and "/actions/runs" in args[1]:
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    if state.get("fail_completed_runs_api") or state.get("fail_runs_api"):
+        sys.stderr.write("502 bad gateway\\n")
+        sys.exit(1)
+    print(json.dumps({"workflow_runs": state.get("completed_runs", [])}))
+    sys.exit(0)
+
 if args[:3] == ["api", "-X", "DELETE"]:
     endpoint = args[3]
     cache_id = int(endpoint.rsplit("/", 1)[-1])
@@ -166,10 +174,10 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[102], "superseded-gradle-build-cache:app-build")
 
     def test_prunes_legacy_zombie_and_superseded_gradle_home_and_subcaches(self) -> None:
-        self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks", "warm-app-debug"))
+        self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks",))
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOB, "app-checks")
         caches = [
-            # Canonical app-checks & warm-app-debug gradle-home-v2: keep newest (12), delete older (11, 10).
+            # Non-canonical retired warm-app-debug writer + canonical app-checks: keep newest app-checks (12), delete older (11) & warm-app-debug (10).
             _cache(10, "gradle-home-v2|Linux-X64|warm-app-debug-00001111", created_at="2026-12-21T08:00:00Z"),
             _cache(11, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-21T12:00:00Z"),
             _cache(12, "gradle-home-v2|Linux-X64|app-checks-bbbb2222", created_at="2026-12-22T02:00:00Z"),
@@ -198,13 +206,154 @@ class PruneActionsCachesTest(unittest.TestCase):
         deleted_ids = {c.cache_id for c in candidates}
         self.assertEqual(deleted_ids, {10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[10], "superseded-gradle-home-v2:warm-app-debug")
+        self.assertEqual(reasons[10], "non-canonical-gradle-home-v2")
         self.assertEqual(reasons[11], "superseded-gradle-home-v2:app-checks")
         self.assertEqual(reasons[19], "non-canonical-gradle-home-v2")
         self.assertEqual(reasons[20], "non-canonical-gradle-home-v2")
         self.assertNotIn(12, deleted_ids)
         self.assertNotIn(26, deleted_ids)
         self.assertNotIn(27, deleted_ids)
+
+    def test_retains_healthy_app_checks_baseline_over_sparse_warm_app_debug_failure(self) -> None:
+        # Reproduce the 2027-01-01 incident: healthy 3,016.9 MiB app-checks baseline vs.
+        # newer 68.7 MiB sparse warm-app-debug cache set pruned 18 minutes later.
+        now = datetime(2027, 1, 1, 22, 33, 40, tzinfo=timezone.utc)
+        mb = 1_000_000
+        caches = [
+            # Healthy app-checks baseline (~3,016.9 MiB total)
+            _cache(100, "gradle-home-v2|Linux-X64|app-checks-healthy", created_at="2027-01-01T18:00:00Z", size_in_bytes=int(24.2 * mb)),
+            _cache(101, "gradle-dependencies-v2-healthy", created_at="2027-01-01T17:59:50Z", last_accessed_at="2027-01-01T21:30:00Z", size_in_bytes=int(1070 * mb)),
+            _cache(102, "gradle-transforms-v2-healthy", created_at="2027-01-01T17:59:55Z", last_accessed_at="2027-01-01T21:30:00Z", size_in_bytes=int(2060 * mb)),
+            _cache(103, "gradle-kotlin-dsl-v2-healthy", created_at="2027-01-01T17:59:58Z", last_accessed_at="2027-01-01T21:30:00Z", size_in_bytes=int(2.11 * mb)),
+            # Newer sparse warm-app-debug cache set (~68.7 MiB total) saved after early plugin failure
+            _cache(200, "gradle-home-v2|Linux-X64|warm-app-debug-sparse", created_at="2027-01-01T22:15:22Z", size_in_bytes=int(1.85 * mb)),
+            _cache(201, "gradle-dependencies-v2-sparse", created_at="2027-01-01T22:15:18Z", size_in_bytes=int(44.6 * mb)),
+            _cache(202, "gradle-transforms-v2-sparse", created_at="2027-01-01T22:15:20Z", size_in_bytes=int(25.5 * mb)),
+            _cache(203, "gradle-kotlin-dsl-v2-sparse", created_at="2027-01-01T22:15:21Z", size_in_bytes=83_500),
+        ]
+
+        # Even when warm-app-debug is explicitly listed as canonical, baseline health validation
+        # must reject the 68.7 MiB sparse anchor and prune it + its sparse sub-caches while
+        # retaining the healthy 3,016.9 MiB app-checks baseline.
+        candidates = select_caches_to_delete(
+            caches,
+            canonical_gradle_home_jobs=("app-checks", "warm-app-debug"),
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {200, 201, 202, 203})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[200], "invalid-sparse-gradle-home-v2:warm-app-debug")
+        self.assertEqual(reasons[201], "invalid-canonical-setup-gradle-subcache")
+        self.assertEqual(reasons[202], "invalid-canonical-setup-gradle-subcache")
+        self.assertEqual(reasons[203], "invalid-canonical-setup-gradle-subcache")
+        for healthy_id in (100, 101, 102, 103):
+            self.assertNotIn(healthy_id, deleted_ids)
+
+        # Under default CANONICAL_SETUP_GRADLE_JOBS, warm-app-debug is non-canonical and
+        # the healthy app-checks baseline is likewise retained.
+        default_candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        default_deleted = {c.cache_id for c in default_candidates}
+        self.assertIn(200, default_deleted)
+        for healthy_id in (100, 101, 102, 103):
+            self.assertNotIn(healthy_id, default_deleted)
+
+    def test_retains_healthy_app_checks_baseline_over_newer_sparse_app_checks_anchor(self) -> None:
+        now = datetime(2027, 1, 1, 22, 33, 40, tzinfo=timezone.utc)
+        mib = BYTES_PER_MIB
+        caches = [
+            # Healthy prior app-checks baseline (~3,000 MiB)
+            _cache(100, "gradle-home-v2|Linux-X64|app-checks-healthy", created_at="2027-01-01T18:00:00Z", size_in_bytes=24 * mib),
+            _cache(101, "gradle-dependencies-v2-healthy", created_at="2027-01-01T17:59:50Z", size_in_bytes=1020 * mib),
+            _cache(102, "gradle-transforms-v2-healthy", created_at="2027-01-01T17:59:55Z", size_in_bytes=1965 * mib),
+            # Newer sparse app-checks anchor (~68 MiB) from an early failure
+            _cache(200, "gradle-home-v2|Linux-X64|app-checks-sparse", created_at="2027-01-01T22:15:22Z", size_in_bytes=2 * mib),
+            _cache(201, "gradle-dependencies-v2-sparse", created_at="2027-01-01T22:15:18Z", size_in_bytes=42 * mib),
+            _cache(202, "gradle-transforms-v2-sparse", created_at="2027-01-01T22:15:20Z", size_in_bytes=24 * mib),
+        ]
+
+        candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            now=now,
+        )
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {200, 201, 202})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[200], "invalid-sparse-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[201], "invalid-canonical-setup-gradle-subcache")
+        self.assertEqual(reasons[202], "invalid-canonical-setup-gradle-subcache")
+
+    def test_rejects_canonical_anchor_from_failed_workflow_run_even_when_subcaches_large(self) -> None:
+        now = datetime(2027, 1, 1, 22, 33, 40, tzinfo=timezone.utc)
+        mib = BYTES_PER_MIB
+        caches = [
+            # Healthy prior app-checks baseline
+            _cache(100, "gradle-home-v2|Linux-X64|app-checks-good", created_at="2027-01-01T18:00:00Z", size_in_bytes=24 * mib),
+            _cache(101, "gradle-dependencies-v2-good", created_at="2027-01-01T17:59:50Z", size_in_bytes=1020 * mib),
+            _cache(102, "gradle-transforms-v2-good", created_at="2027-01-01T17:59:55Z", size_in_bytes=1965 * mib),
+            # Newer app-checks anchor with large sub-caches, but its CI workflow run failed
+            _cache(200, "gradle-home-v2|Linux-X64|app-checks-failed", created_at="2027-01-01T22:15:22Z", size_in_bytes=24 * mib),
+            _cache(201, "gradle-dependencies-v2-failed", created_at="2027-01-01T22:15:18Z", size_in_bytes=1000 * mib),
+            _cache(202, "gradle-transforms-v2-failed", created_at="2027-01-01T22:15:20Z", size_in_bytes=1500 * mib),
+        ]
+        workflow_runs = [
+            {
+                "id": 53200000001,
+                "path": ".github/workflows/ci.yml",
+                "status": "completed",
+                "conclusion": "success",
+                "run_started_at": "2027-01-01T17:30:00Z",
+                "updated_at": "2027-01-01T18:01:00Z",
+            },
+            {
+                "id": 53204679412,
+                "path": ".github/workflows/ci.yml",
+                "status": "completed",
+                "conclusion": "failure",
+                "run_started_at": "2027-01-01T21:55:00Z",
+                "updated_at": "2027-01-01T22:15:30Z",
+            },
+        ]
+
+        candidates = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            workflow_runs=workflow_runs,
+            now=now,
+        )
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {200, 201, 202})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[200], "failed-run-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[201], "invalid-canonical-setup-gradle-subcache")
+        self.assertEqual(reasons[202], "invalid-canonical-setup-gradle-subcache")
+
+        # When the newer run succeeded instead, it replaces the older baseline normally.
+        succeeded_runs = [
+            workflow_runs[0],
+            {**workflow_runs[1], "conclusion": "success"},
+        ]
+        promoted = select_caches_to_delete(
+            caches,
+            save_window_minutes=60,
+            in_flight_buffer_minutes=60,
+            workflow_runs=succeeded_runs,
+            now=now,
+        )
+        promoted_deleted = {c.cache_id for c in promoted}
+        self.assertEqual(promoted_deleted, {100, 101, 102})
+        promoted_reasons = {c.cache_id: c.reason for c in promoted}
+        self.assertEqual(promoted_reasons[100], "superseded-gradle-home-v2:app-checks")
 
     def test_single_canonical_app_checks_anchor_prunes_retired_app_compile_debug_and_app_build_homes(self) -> None:
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
@@ -2118,6 +2267,71 @@ class PruneActionsCachesTest(unittest.TestCase):
         )
         self.assertFalse(clean_report.any_workflow_active)
         self.assertFalse(clean_report.has_drift)
+
+    def test_cli_fetches_completed_main_runs_and_rejects_failed_canonical_anchor(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(100, "gradle-home-v2|Linux-X64|app-checks-good", created_at="2027-01-01T18:00:00Z", size_in_bytes=24 * mib),
+                            _cache(101, "gradle-dependencies-v2-good", created_at="2027-01-01T17:59:50Z", size_in_bytes=1020 * mib),
+                            _cache(102, "gradle-transforms-v2-good", created_at="2027-01-01T17:59:55Z", size_in_bytes=1965 * mib),
+                            _cache(200, "gradle-home-v2|Linux-X64|app-checks-failed", created_at="2027-01-01T22:15:22Z", size_in_bytes=24 * mib),
+                            _cache(201, "gradle-dependencies-v2-failed", created_at="2027-01-01T22:15:18Z", size_in_bytes=1000 * mib),
+                            _cache(202, "gradle-transforms-v2-failed", created_at="2027-01-01T22:15:20Z", size_in_bytes=1500 * mib),
+                        ]
+                    }
+                ],
+                "completed_runs": [
+                    {
+                        "id": 53200000001,
+                        "path": ".github/workflows/ci.yml",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "run_started_at": "2027-01-01T17:30:00Z",
+                        "updated_at": "2027-01-01T18:01:00Z",
+                    },
+                    {
+                        "id": 53204679412,
+                        "path": ".github/workflows/ci.yml",
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "run_started_at": "2027-01-01T21:55:00Z",
+                        "updated_at": "2027-01-01T22:15:30Z",
+                    },
+                ],
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(after.get("deleted_ids", [])), [200, 201, 202])
 
 
 if __name__ == "__main__":
