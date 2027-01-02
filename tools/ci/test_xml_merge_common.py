@@ -200,7 +200,12 @@ class XmlMergeCommonTest(unittest.TestCase):
     def test_drivers_import_xml_merge_common_from_external_working_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for script_name in ("merge_strings_xml.py", "merge_verification_metadata_xml.py"):
+            for script_name in (
+                "merge_strings_xml.py",
+                "merge_verification_metadata_xml.py",
+                "merge_ratchet_allowlist.py",
+                "merge_helper_timings_json.py",
+            ):
                 script = SCRIPT_DIR / script_name
                 result = subprocess.run(
                     [sys.executable, str(script), "--help"],

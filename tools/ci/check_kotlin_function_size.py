@@ -14,9 +14,10 @@ Excludes:
   and ``GlesTerrainAndWaterShaders.kt``).
 
 Enforces a hard 500-line ceiling for all new or unlisted non-``@Composable``
-functions and tracks pre-existing oversized functions in a downward-only ratchet
-allowlist (``tools/ci/kotlin_function_size_allowlist.txt``) so legacy functions
-can only shrink and stale or tightenable entries fail CI to lock in progress.
+functions and tracks pre-existing oversized functions in per-module downward-only
+ratchet allowlist shards (``tools/ci/allowlists/kotlin_function_size/<module>.txt``)
+so legacy functions can only shrink and stale or tightenable entries fail CI to
+lock in progress.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
 from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 
 DEFAULT_MAX_LINES = 500
-DEFAULT_ALLOWLIST_REL = Path("tools/ci/kotlin_function_size_allowlist.txt")
+DEFAULT_ALLOWLIST_REL = Path("tools/ci/allowlists/kotlin_function_size")
 
 ALLOWLIST_HEADER = """# Downward-only ratcheted baseline allowlist for legacy non-@Composable Kotlin
 # functions exceeding the 500-line ceiling across production Kotlin source roots.
@@ -440,18 +441,25 @@ def iter_production_kotlin_files(repo_root: Path) -> list[Path]:
     return files
 
 
-def parse_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse ``tools/ci/kotlin_function_size_allowlist.txt``.
+def module_for_allowlist_key(key: str) -> str | None:
+    """Return the top-level Gradle module directory for `<repo-relative-path>::<fn>`."""
+    rel_path = key.split("::", 1)[0].replace("\\", "/")
+    parts = [part for part in rel_path.split("/") if part]
+    if len(parts) < 2 or parts[0] in {".", ".."}:
+        return None
+    return parts[0]
 
-    Returns ``(entries_by_key, parse_errors)``.
-    """
-    entries: dict[str, int] = {}
-    errors: list[str] = []
-    if not allowlist_path.is_file():
-        return entries, errors
 
+def _parse_allowlist_file(
+    file_path: Path,
+    *,
+    entries: dict[str, int],
+    entry_sources: dict[str, Path],
+    errors: list[str],
+    expected_module: str | None = None,
+) -> None:
     for line_no, raw_line in enumerate(
-        allowlist_path.read_text(encoding="utf-8").splitlines(),
+        file_path.read_text(encoding="utf-8").splitlines(),
         start=1,
     ):
         stripped = raw_line.strip()
@@ -460,7 +468,7 @@ def parse_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
         parts = stripped.split()
         if len(parts) != 2 or "::" not in parts[0]:
             errors.append(
-                f"{allowlist_path.as_posix()}:{line_no}: malformed allowlist entry {raw_line!r} "
+                f"{file_path.as_posix()}:{line_no}: malformed allowlist entry {raw_line!r} "
                 f"(expected '<repo-relative-path>::<function_name> <max_lines>')."
             )
             continue
@@ -469,21 +477,76 @@ def parse_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
             limit = int(raw_limit)
         except ValueError:
             errors.append(
-                f"{allowlist_path.as_posix()}:{line_no}: invalid integer line cap {raw_limit!r} for {key}."
+                f"{file_path.as_posix()}:{line_no}: invalid integer line cap {raw_limit!r} for {key}."
             )
             continue
         if limit <= 0:
             errors.append(
-                f"{allowlist_path.as_posix()}:{line_no}: line cap for {key} must be positive (got {limit})."
+                f"{file_path.as_posix()}:{line_no}: line cap for {key} must be positive (got {limit})."
             )
             continue
+        if expected_module is not None:
+            actual_module = module_for_allowlist_key(key)
+            if actual_module is None:
+                errors.append(
+                    f"{file_path.as_posix()}:{line_no}: allowlist entry `{key}` does not include "
+                    f"a top-level Gradle module directory."
+                )
+            elif actual_module != expected_module:
+                errors.append(
+                    f"{file_path.as_posix()}:{line_no}: allowlist entry `{key}` belongs to module "
+                    f"`{actual_module}` and must be placed in `{actual_module}.txt`, not `{file_path.name}`."
+                )
         if key in entries:
-            errors.append(
-                f"{allowlist_path.as_posix()}:{line_no}: duplicate allowlist entry for {key}."
-            )
+            prev_source = entry_sources[key]
+            if prev_source == file_path:
+                errors.append(
+                    f"{file_path.as_posix()}:{line_no}: duplicate allowlist entry for {key}."
+                )
+            else:
+                errors.append(
+                    f"{file_path.as_posix()}:{line_no}: duplicate allowlist entry for {key} "
+                    f"(already defined in {prev_source.as_posix()})."
+                )
             continue
         entries[key] = limit
+        entry_sources[key] = file_path
 
+
+def parse_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Parse a sharded allowlist directory or a single allowlist file.
+
+    Returns ``(entries_by_key, parse_errors)``.
+    """
+    entries: dict[str, int] = {}
+    entry_sources: dict[str, Path] = {}
+    errors: list[str] = []
+    if not allowlist_path.exists():
+        return entries, errors
+
+    if allowlist_path.is_file():
+        _parse_allowlist_file(
+            allowlist_path,
+            entries=entries,
+            entry_sources=entry_sources,
+            errors=errors,
+        )
+        return entries, errors
+
+    if allowlist_path.is_dir():
+        for shard_file in sorted(allowlist_path.glob("*.txt"), key=lambda p: p.name):
+            if not shard_file.is_file():
+                continue
+            _parse_allowlist_file(
+                shard_file,
+                entries=entries,
+                entry_sources=entry_sources,
+                errors=errors,
+                expected_module=shard_file.stem,
+            )
+        return entries, errors
+
+    errors.append(f"{allowlist_path.as_posix()}: allowlist path is neither a file nor a directory.")
     return entries, errors
 
 
@@ -493,6 +556,44 @@ def format_allowlist(oversized_by_key: dict[str, int]) -> str:
     for key in sorted(oversized_by_key):
         lines.append(f"{key} {oversized_by_key[key]}")
     return "\n".join(lines) + "\n"
+
+
+def write_allowlist(allowlist_path: Path, oversized_by_key: dict[str, int]) -> int:
+    """Write allowlist entries either to a single file or to per-module shard files.
+
+    Returns the number of files written.
+    """
+    if allowlist_path.is_file() or (not allowlist_path.exists() and allowlist_path.suffix == ".txt"):
+        allowlist_path.parent.mkdir(parents=True, exist_ok=True)
+        allowlist_path.write_text(format_allowlist(oversized_by_key), encoding="utf-8", newline="\n")
+        return 1
+
+    allowlist_path.mkdir(parents=True, exist_ok=True)
+    by_module: dict[str, dict[str, int]] = {}
+    for key, limit in oversized_by_key.items():
+        module = module_for_allowlist_key(key)
+        if module is None:
+            raise ValueError(f"Cannot determine module shard for allowlist key: {key!r}")
+        by_module.setdefault(module, {})[key] = limit
+
+    active_names: set[str] = set()
+    written = 0
+    for module in sorted(by_module):
+        shard_name = f"{module}.txt"
+        active_names.add(shard_name)
+        shard_path = allowlist_path / shard_name
+        shard_path.write_text(
+            format_allowlist(by_module[module]),
+            encoding="utf-8",
+            newline="\n",
+        )
+        written += 1
+
+    for existing_shard in sorted(allowlist_path.glob("*.txt"), key=lambda p: p.name):
+        if existing_shard.is_file() and existing_shard.name not in active_names:
+            existing_shard.unlink()
+
+    return written
 
 
 def scan_repo_kotlin_functions(repo_root: Path) -> tuple[list[KotlinFunctionSpan], int]:
@@ -604,12 +705,11 @@ def main(argv: list[str] | None = None) -> int:
         for span in all_spans:
             if span.line_count > args.max_lines:
                 oversized[span.key] = max(oversized.get(span.key, 0), span.line_count)
-        allowlist_path.parent.mkdir(parents=True, exist_ok=True)
-        allowlist_path.write_text(format_allowlist(oversized), encoding="utf-8")
+        written_files = write_allowlist(allowlist_path, oversized)
         print(
             f"[check_kotlin_function_size] Wrote {len(oversized)} ratcheted non-@Composable "
             f"entry/entries across {total_files} production Kotlin file(s) to "
-            f"{allowlist_path.as_posix()}."
+            f"{allowlist_path.as_posix()} ({written_files} file(s))."
         )
         return 0
 

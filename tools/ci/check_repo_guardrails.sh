@@ -125,6 +125,8 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
+    "tools/ci/merge_ratchet_allowlist.py"
+    "tools/ci/merge_helper_timings_json.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
@@ -1634,6 +1636,8 @@ wildcard_pattern = "**/src/*/res/values*/strings*.xml"
 required_rules = [
     (wildcard_pattern, "merge=android-strings"),
     ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
+    ("tools/ci/allowlists/**/*.txt", "merge=ci-ratchet-allowlist"),
+    ("tools/ci/helper_test_shard_timings.json", "merge=helper-timings-json"),
 ]
 parsed_rules: list[tuple[str, list[str]]] = []
 found_rules = set()
@@ -1781,7 +1785,8 @@ if errors:
 
 print(
     "[check_repo_guardrails] OK: .gitattributes declares merge=android-strings "
-    "for all Android string catalog modules and merge=gradle-verification-metadata."
+    "for all Android string catalog modules, merge=gradle-verification-metadata, "
+    "merge=ci-ratchet-allowlist, and merge=helper-timings-json."
 )
 ' "$REPO_ROOT"
 fi

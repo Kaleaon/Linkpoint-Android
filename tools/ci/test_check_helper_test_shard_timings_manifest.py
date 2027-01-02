@@ -43,17 +43,13 @@ def _write_manifest(
     ordered_mods = {k: module_timings[k] for k in sorted(module_timings)}
     ordered_cases = {k: case_timings[k] for k in sorted(case_timings)}
     doc: dict[str, object] = {
-        "schemaVersion": 1,
+        "schemaVersion": checker.TIMINGS_MANIFEST_SCHEMA_VERSION,
         "source": "tools/ci/run_helper_tests.py",
     }
     if provenance is not None:
         doc["provenance"] = provenance
     doc.update(
         {
-            "moduleCount": len(ordered_mods),
-            "testCaseCount": len(ordered_cases),
-            "totalModuleSeconds": round(sum(ordered_mods.values()), 4),
-            "totalTestCaseSeconds": round(sum(ordered_cases.values()), 4),
             "moduleTimingsSeconds": ordered_mods,
             "testCaseTimingsSeconds": ordered_cases,
         }
@@ -156,7 +152,7 @@ class CheckHelperTestShardTimingsManifestTest(unittest.TestCase):
             manifest_path = root / checker.DEFAULT_MANIFEST_REL
             manifest_path.parent.mkdir(parents=True, exist_ok=True)
             manifest_path.write_text(
-                '{"schemaVersion": 1, "schemaVersion": 1}\n',
+                '{"schemaVersion": 2, "schemaVersion": 2}\n',
                 encoding="utf-8",
             )
             errors, _ = checker.check_manifest_drift(root)
@@ -164,12 +160,12 @@ class CheckHelperTestShardTimingsManifestTest(unittest.TestCase):
             self.assertIn("Duplicate JSON key", errors[0])
 
             bad_doc = {
-                "schemaVersion": 2,
+                "schemaVersion": 1,
                 "source": "tools/ci/run_helper_tests.py",
-                "moduleCount": 99,
-                "testCaseCount": 99,
-                "totalModuleSeconds": 999.0,
-                "totalTestCaseSeconds": 999.0,
+                "moduleCount": 2,
+                "testCaseCount": 2,
+                "totalModuleSeconds": 1.0,
+                "totalTestCaseSeconds": 2.0,
                 "moduleTimingsSeconds": {
                     "tools/ci/test_b.py": 1.0,
                     "tools/ci/test_a.py": -0.5,
@@ -186,10 +182,26 @@ class CheckHelperTestShardTimingsManifestTest(unittest.TestCase):
             self.assertIn("'moduleTimingsSeconds' keys must be sorted alphabetically", joined)
             self.assertIn("'testCaseTimingsSeconds' keys must be sorted alphabetically", joined)
             self.assertIn("invalid duration -0.5", joined)
-            self.assertIn("moduleCount", joined)
-            self.assertIn("testCaseCount", joined)
-            self.assertIn("totalModuleSeconds", joined)
-            self.assertIn("totalTestCaseSeconds", joined)
+            self.assertIn("unexpected legacy aggregate field 'moduleCount'", joined)
+            self.assertIn("unexpected legacy aggregate field 'testCaseCount'", joined)
+            self.assertIn("unexpected legacy aggregate field 'totalModuleSeconds'", joined)
+            self.assertIn("unexpected legacy aggregate field 'totalTestCaseSeconds'", joined)
+
+            # Valid v2 manifest computes counts and totals dynamically.
+            _write_manifest(
+                root,
+                module_timings={"tools/ci/test_a.py": 1.25, "tools/ci/test_b.py": 2.5},
+                case_timings={
+                    "tools/ci/test_a.py::test_a.SampleTest.test_1": 1.25,
+                    "tools/ci/test_b.py::test_b.SampleTest.test_1": 2.5,
+                },
+            )
+            ok_errors, stats = checker.check_manifest_drift(root)
+            self.assertEqual(ok_errors, [])
+            self.assertEqual(stats.get("module_count"), 2)
+            self.assertEqual(stats.get("test_case_count"), 2)
+            self.assertAlmostEqual(float(stats.get("total_module_seconds", 0.0)), 3.75, places=4)
+            self.assertAlmostEqual(float(stats.get("total_test_case_seconds", 0.0)), 3.75, places=4)
 
     def test_provenance_validation_optional_and_strict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

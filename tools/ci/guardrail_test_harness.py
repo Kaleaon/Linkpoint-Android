@@ -292,21 +292,17 @@ class CheckRepoGuardrailsTestBase(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            composable_size_allowlist_path = (
-                root / "tools/ci/composable_function_size_allowlist.txt"
+            composable_size_allowlist_dir = (
+                root / "tools/ci/allowlists/composable_function_size"
             )
-            composable_size_allowlist_path.write_text(
-                "# Stub composable function size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            shutil.rmtree(composable_size_allowlist_dir, ignore_errors=True)
+            composable_size_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
-            kotlin_function_size_allowlist_path = (
-                root / "tools/ci/kotlin_function_size_allowlist.txt"
+            kotlin_function_size_allowlist_dir = (
+                root / "tools/ci/allowlists/kotlin_function_size"
             )
-            kotlin_function_size_allowlist_path.write_text(
-                "# Stub kotlin function size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            shutil.rmtree(kotlin_function_size_allowlist_dir, ignore_errors=True)
+            kotlin_function_size_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
             timeout_rule_allowlist_path.write_text(

@@ -2,8 +2,9 @@
 """Verify that tools/ci/helper_test_shard_timings.json stays in sync with helper test suites.
 
 Checks:
-1. Manifest schema (schemaVersion == 1, sorted keys, finite non-negative durations,
-   accurate moduleCount, testCaseCount, totalModuleSeconds, and totalTestCaseSeconds).
+1. Manifest schema (schemaVersion == 2, sorted keys, finite non-negative durations,
+   no legacy derived aggregate header fields: moduleCount, testCaseCount,
+   totalModuleSeconds, totalTestCaseSeconds).
 2. Optional or required provenance metadata (workflow, runId, commitSha).
 3. Zero stale entries (every module and test case key in the manifest maps to an
    existing discovered helper test module/method under tools/ci and tools/opensim).
@@ -41,7 +42,12 @@ from strict_json import (  # noqa: E402
 
 DEFAULT_MANIFEST_REL = DEFAULT_TIMINGS_MANIFEST_REL
 DEFAULT_MAX_UNLISTED_PCT = 5.0
-_TOTAL_TOLERANCE_SECONDS = 0.05
+LEGACY_AGGREGATE_FIELDS: tuple[str, ...] = (
+    "moduleCount",
+    "testCaseCount",
+    "totalModuleSeconds",
+    "totalTestCaseSeconds",
+)
 
 
 def discover_helper_tests(
@@ -260,53 +266,19 @@ def check_manifest_drift(
     )
     errors.extend(case_errors)
 
-    raw_modules = doc.get("moduleTimingsSeconds")
-    raw_cases = doc.get("testCaseTimingsSeconds")
-    if isinstance(raw_modules, dict):
-        module_count = doc.get("moduleCount")
-        if (
-            isinstance(module_count, bool)
-            or not isinstance(module_count, int)
-            or module_count != len(raw_modules)
-        ):
+    for legacy_field in LEGACY_AGGREGATE_FIELDS:
+        if legacy_field in doc:
             errors.append(
-                f"{manifest_rel}: moduleCount ({module_count!r}) does not match "
-                f"len(moduleTimingsSeconds) ({len(raw_modules)})."
-            )
-        total_mod_seconds = doc.get("totalModuleSeconds")
-        if (
-            isinstance(total_mod_seconds, bool)
-            or not isinstance(total_mod_seconds, (int, float))
-            or not math.isfinite(float(total_mod_seconds))
-            or abs(float(total_mod_seconds) - round(computed_mod_total, 4)) > _TOTAL_TOLERANCE_SECONDS
-        ):
-            errors.append(
-                f"{manifest_rel}: totalModuleSeconds ({total_mod_seconds!r}) does not match sum of "
-                f"moduleTimingsSeconds ({round(computed_mod_total, 4)})."
+                f"{manifest_rel}: unexpected legacy aggregate field {legacy_field!r} "
+                f"is not permitted in schemaVersion {TIMINGS_MANIFEST_SCHEMA_VERSION}."
             )
 
-    if isinstance(raw_cases, dict):
-        test_case_count = doc.get("testCaseCount")
-        if (
-            isinstance(test_case_count, bool)
-            or not isinstance(test_case_count, int)
-            or test_case_count != len(raw_cases)
-        ):
-            errors.append(
-                f"{manifest_rel}: testCaseCount ({test_case_count!r}) does not match "
-                f"len(testCaseTimingsSeconds) ({len(raw_cases)})."
-            )
-        total_case_seconds = doc.get("totalTestCaseSeconds")
-        if (
-            isinstance(total_case_seconds, bool)
-            or not isinstance(total_case_seconds, (int, float))
-            or not math.isfinite(float(total_case_seconds))
-            or abs(float(total_case_seconds) - round(computed_case_total, 4)) > _TOTAL_TOLERANCE_SECONDS
-        ):
-            errors.append(
-                f"{manifest_rel}: totalTestCaseSeconds ({total_case_seconds!r}) does not match sum of "
-                f"testCaseTimingsSeconds ({round(computed_case_total, 4)})."
-            )
+    raw_modules = doc.get("moduleTimingsSeconds")
+    raw_cases = doc.get("testCaseTimingsSeconds")
+    computed_module_count = len(raw_modules) if isinstance(raw_modules, dict) else 0
+    computed_case_count = len(raw_cases) if isinstance(raw_cases, dict) else 0
+    computed_module_total = round(computed_mod_total, 4)
+    computed_case_total = round(computed_case_total, 4)
 
     if not manifest_modules or not manifest_cases:
         return errors, {}
@@ -376,6 +348,10 @@ def check_manifest_drift(
         "unlisted_cases_pct": unlisted_cases_pct,
         "stale_cases": len(stale_cases),
         "has_provenance": has_provenance,
+        "module_count": computed_module_count,
+        "test_case_count": computed_case_count,
+        "total_module_seconds": computed_module_total,
+        "total_test_case_seconds": computed_case_total,
     }
     return errors, stats
 
