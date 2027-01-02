@@ -564,6 +564,7 @@ internal fun SystemDialogSheetContainer(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            // ui-audio-quiet: onInvoke emits modal close transition audio via transitionAudio
             sound = null,
             allowDuringTextInput = true,
             onInvoke = {
