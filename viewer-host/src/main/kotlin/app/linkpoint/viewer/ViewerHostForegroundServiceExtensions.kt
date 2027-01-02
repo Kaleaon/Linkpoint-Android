@@ -9,13 +9,19 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 internal const val BACKGROUND_MEDIA_PROMOTION_WINDOW_MS = 10_000L
 
 internal class BackgroundMediaPromotionState {
-    @Volatile
-    var pending: Boolean = false
+    val pendingFlow: MutableStateFlow<Boolean> = MutableStateFlow(false)
+
+    var pending: Boolean
+        get() = pendingFlow.value
+        set(value) {
+            pendingFlow.value = value
+        }
 
     @Volatile
     var deadlineMs: Long = 0L

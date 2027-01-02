@@ -304,9 +304,7 @@ class NotificationMediaPromotionAndFallbackTest {
             val expectedType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             withTimeout(5_000L) {
-                while (service.currentFgsType != expectedType || promotionState.pending) {
-                    kotlinx.coroutines.delay(25L)
-                }
+                val _ = promotionState.pendingFlow.first { !it }
             }
 
             assertEquals(
