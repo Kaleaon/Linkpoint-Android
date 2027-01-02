@@ -262,12 +262,6 @@
       ],
       "rationale": "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
     },
-    "HudPrecisionLoupeOverlay.kt": {
-      "functions": [
-        "HudPrecisionLoupeOverlay"
-      ],
-      "rationale": "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
-    },
     "ProjectedWorldLabelOverlaySupport.kt": {
       "functions": [
         "resolveAvatarNameplateAccentColors"

@@ -5438,7 +5438,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             {
                 "Hud2dSnapGridOverlay.kt",
                 "HudOverlayLayoutControls.kt",
-                "HudPrecisionLoupeOverlay.kt",
                 "ProjectedWorldLabelOverlaySupport.kt",
                 "ParcelBoundsSelector.kt",
                 "WorldMinimapOverlay.kt",
