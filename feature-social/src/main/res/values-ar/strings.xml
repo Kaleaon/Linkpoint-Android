@@ -1055,12 +1055,12 @@
     <string name="venue_profile_auto_revert_summary">يستعيد إعداداتك السابقة عند المغادرة</string>
     <string name="venue_profile_auto_revert_title">استعادة تلقائية عند مغادرة قطعة الأرض</string>
     <plurals name="venue_profile_avatar_budgets_attachments_cap">
-        <item quantity="zero">%1$d ملحقات</item>
-        <item quantity="one">%1$d ملحقات</item>
-        <item quantity="two">%1$d ملحقات</item>
+        <item quantity="zero">%1$d ملحق</item>
+        <item quantity="one">%1$d ملحق</item>
+        <item quantity="two">%1$d ملحقان</item>
         <item quantity="few">%1$d ملحقات</item>
-        <item quantity="many">%1$d ملحقات</item>
-        <item quantity="other">%1$d ملحقات</item>
+        <item quantity="many">%1$d ملحقًا</item>
+        <item quantity="other">%1$d ملحق</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">ملحقات غير محدودة</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">معالجة CPU</string>
@@ -1068,12 +1068,12 @@
     <string name="venue_profile_avatar_budgets_draw">مدى %1$d م</string>
     <string name="venue_profile_avatar_budgets_lod">تفاصيل %1$sx</string>
     <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
-        <item quantity="zero">حد %1$d</item>
-        <item quantity="one">حد %1$d</item>
-        <item quantity="two">حد %1$d</item>
-        <item quantity="few">حد %1$d</item>
-        <item quantity="many">حد %1$d</item>
-        <item quantity="other">حد %1$d</item>
+        <item quantity="zero">حد %1$d أفاتار</item>
+        <item quantity="one">حد %1$d أفاتار</item>
+        <item quantity="two">حد %1$d أفاتاران</item>
+        <item quantity="few">حد %1$d أفاتارات</item>
+        <item quantity="many">حد %1$d أفاتارًا</item>
+        <item quantity="other">حد %1$d أفاتار</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">أفاتار غير محدود</string>
     <string name="venue_profile_avatar_budgets_pbr">مواد PBR %1$s</string>
