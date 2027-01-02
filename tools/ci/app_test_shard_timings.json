@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1025,
-  "totalSeconds": 3331.882,
+  "classCount": 1026,
+  "totalSeconds": 3346.949,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -158,6 +158,7 @@
     "app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest": 0.32,
     "app/linkpoint/viewer/ui/AlphaBodyMapSheetComposeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/AnimationExplorerComposeRobolectricTest": 5.3,
+    "app/linkpoint/viewer/ui/AppCanvasStrokeTokenMigrationTest": 15.067,
     "app/linkpoint/viewer/ui/AppThemedSurfaceEnabledForwardingComposeRobolectricTest": 0.617,
     "app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest": 6.8,
     "app/linkpoint/viewer/ui/AppearanceTexturePreviewComposeRobolectricTest": 1.7,
