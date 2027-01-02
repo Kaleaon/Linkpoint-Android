@@ -613,20 +613,23 @@ class WinampClassicShellRobolectricTest {
     fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt150PercentFontScale() {
         val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
         val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         var chatBadgeCount by mutableIntStateOf(3)
 
         RuntimeEnvironment.setFontScale(1.5f)
         try {
             composeRule.setContent {
-                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
-                    WinampClassicShell(
-                        state = makeWinampState(
-                            isWide = false,
-                            selected = NavDestination.WORLD,
-                            destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
-                        ),
-                    ) {
-                        Text("Compact 1.5x badged body")
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                            ),
+                        ) {
+                            Text("Compact 1.5x badged body")
+                        }
                     }
                 }
             }
@@ -636,6 +639,64 @@ class WinampClassicShellRobolectricTest {
             composeRule.runOnUiThread { chatBadgeCount = 120 }
             composeRule.waitForIdle()
             assertBadgedWinampChatTabGeometry("LTR 99+ 1.5x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread {
+                layoutDirection = LayoutDirection.Rtl
+                chatBadgeCount = 3
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL single-digit 1.5x", LayoutDirection.Rtl)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL 99+ 1.5x", LayoutDirection.Rtl)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt200PercentFontScale() {
+        val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+        val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var chatBadgeCount by mutableIntStateOf(3)
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                            ),
+                        ) {
+                            Text("Compact 2.0x badged body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR single-digit 2.0x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR 99+ 2.0x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread {
+                layoutDirection = LayoutDirection.Rtl
+                chatBadgeCount = 3
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL single-digit 2.0x", LayoutDirection.Rtl)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL 99+ 2.0x", LayoutDirection.Rtl)
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
