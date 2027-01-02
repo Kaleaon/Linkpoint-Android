@@ -513,12 +513,15 @@ class ImInboxTriageStore(
         return deleted
     }
 
-    /** Per-grid bytes across flat `<rootDir>/<accountScope>/` directories. */
+    /** Per-grid bytes currently occupied by persisted IM triage files grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir = rootDir)
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir = rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
-    /** Total bytes occupied by stray root-level files under [rootDir]. */
+    /**
+     * Total bytes stored in stray top-level files directly under [rootDir] that are not attributed
+     * to a flat `<sanitizedAccountScope>` directory in [perGridBytesOnDisk].
+     */
     fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
         if (!rootDir.isDirectory) return@synchronized 0L
         rootDir.listFiles().orEmpty()

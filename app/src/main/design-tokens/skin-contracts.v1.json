@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
-  "contentHash": "sha256:89571e02392fd474b3802b109e432198adabe0499ce6580cdb8a138c9a6234d3",
-  "sourceContentHash": "sha256:89571e02392fd474b3802b109e432198adabe0499ce6580cdb8a138c9a6234d3",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
+  "contentHash": "sha256:57850ad5c9a033be14d934190fe7130a23ed963a9b11388b5efa8b727645b455",
+  "sourceContentHash": "sha256:57850ad5c9a033be14d934190fe7130a23ed963a9b11388b5efa8b727645b455",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -417,7 +417,7 @@
       "name": "WINAMP_CLASSIC",
       "surfaceTreatment": "BEVEL",
       "webCardLook": "bevel",
-      "sliderTrackStyle": "TACTILE_GROOVE",
+      "sliderTrackStyle": "SHARP",
       "loginHeaderStyle": "WINAMP_DECK",
       "previewCardChrome": "BEVEL_3D",
       "requiresExplicitControlBranch": true,
