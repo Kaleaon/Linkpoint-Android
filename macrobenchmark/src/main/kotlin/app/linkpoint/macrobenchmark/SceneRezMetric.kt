@@ -5,6 +5,7 @@ import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.TraceMetric
 import androidx.benchmark.perfetto.ExperimentalPerfettoTraceProcessorApi
 import androidx.benchmark.perfetto.PerfettoTraceProcessor
+import kotlin.math.ceil
 
 /**
  * Perfetto [TraceMetric] that measures end-to-end 3D scene rez latency:
@@ -14,18 +15,32 @@ import androidx.benchmark.perfetto.PerfettoTraceProcessor
  *   `Linkpoint.SceneRezWindowStart` to the first post-transition `Linkpoint.RegionFirst3DFrame`
  *   completion milestone for teleport and region-crossing flows.
  * - [METRIC_SCENE_REZ_90_MS]: elapsed time until 90% of expected unique region textures, meshes,
- *   PBR materials, and legacy materials have been fetched.
+ *   PBR materials, and legacy materials have been fetched (or decoded/uploaded from cache in
+ *   [ConvergenceMode.WARM_CLIENT_SLICES]).
  * - [METRIC_SCENE_REZ_100_MS]: elapsed time until 100% of expected unique region assets have
- *   converged (`Linkpoint.SceneRezConverged` trace milestone after `startTs` or
- *   `RegionRezConvergenceSnapshot.rez100DurationMs`; never aliased to 90% convergence).
+ *   converged (`Linkpoint.SceneRezConverged` trace milestone after `startTs`,
+ *   `RegionRezConvergenceSnapshot.rez100DurationMs`, or client decode/upload slices in
+ *   [ConvergenceMode.WARM_CLIENT_SLICES]; never aliased to 90% convergence in strict mode).
  *
  * Shares process-filtering and slice helpers with [ResilientFrameTimingMetric].
  */
 @OptIn(ExperimentalMetricApi::class, ExperimentalPerfettoTraceProcessorApi::class)
 internal class SceneRezMetric(
-    private val requireFullConvergence: Boolean = true,
+    private val convergenceMode: ConvergenceMode = ConvergenceMode.STRICT_SERVER,
+    private val allowZeroClientAssetSlicesForVramResidency: Boolean = false,
     private val convergenceSnapshotProvider: () -> RegionRezConvergenceSnapshot? = { null },
 ) : TraceMetric() {
+
+    internal enum class ConvergenceMode {
+        /** Cold benchmarks: require 100% server-side HTTP asset convergence. */
+        STRICT_SERVER,
+
+        /**
+         * Warm benchmarks: compute convergence from client-side decode/upload Perfetto slices
+         * combined with any residual server HTTP convergence timestamps.
+         */
+        WARM_CLIENT_SLICES,
+    }
 
     internal data class SceneRezResult(
         val timeToFirst3DFrameMs: Double,
@@ -33,6 +48,7 @@ internal class SceneRezMetric(
         val sceneRez100Ms: Double,
         val usedFirst3DFrameSlice: Boolean,
         val usedPerfettoConvergedSlice: Boolean,
+        val usedClientAssetSlices: Boolean = false,
     )
 
     @Volatile
@@ -67,7 +83,8 @@ internal class SceneRezMetric(
             slices = slices,
             traceStartTs = traceStartTs,
             convergenceSnapshot = snapshot,
-            requireFullConvergence = requireFullConvergence,
+            convergenceMode = convergenceMode,
+            allowZeroClientAssetSlicesForVramResidency = allowZeroClientAssetSlicesForVramResidency,
         )
         lastResult = result
         Log.i(
@@ -75,7 +92,8 @@ internal class SceneRezMetric(
             "SceneRezMetric for $pkg: timeToFirst3DFrameMs=${result.timeToFirst3DFrameMs}, " +
                 "sceneRez90Ms=${result.sceneRez90Ms}, sceneRez100Ms=${result.sceneRez100Ms} " +
                 "(first3DFrameSlice=${result.usedFirst3DFrameSlice}, " +
-                "perfettoConvergedSlice=${result.usedPerfettoConvergedSlice})",
+                "perfettoConvergedSlice=${result.usedPerfettoConvergedSlice}, " +
+                "clientAssetSlices=${result.usedClientAssetSlices})",
         )
         return listOf(
             Measurement(METRIC_TIME_TO_FIRST_3D_FRAME_MS, result.timeToFirst3DFrameMs),
@@ -95,12 +113,21 @@ internal class SceneRezMetric(
         private const val SLICE_SCENE_REZ_WINDOW_START = BenchmarkWorkloadServer.SECTION_SCENE_REZ_WINDOW_START
         private const val SLICE_SCENE_REZ_CONVERGED = BenchmarkWorkloadServer.SECTION_SCENE_REZ_CONVERGED
         private const val SLICE_FRAME = "Linkpoint.Frame"
+        private const val SLICE_TEXTURE_DECODE = "Linkpoint.TextureDecode"
+        private const val SLICE_MESH_DECODE = "Linkpoint.MeshDecode"
+        private const val SLICE_GPU_TEXTURE_UPLOAD = "Linkpoint.GpuTextureUpload"
+        private const val PREFIX_ASSET_DECODE = "Linkpoint.AssetDecode."
         private const val SLICE_BIND_APPLICATION = "bindApplication"
         private const val SLICE_ACTIVITY_START = "activityStart"
         private const val PREFIX_UI = "Choreographer#doFrame"
         private const val MIN_POSITIVE_MS = 0.001
 
         internal const val TRACE_BOUNDS_QUERY = "SELECT start_ts FROM trace_bounds LIMIT 1"
+
+        internal fun isClientAssetSlice(name: String): Boolean = name == SLICE_TEXTURE_DECODE ||
+            name == SLICE_MESH_DECODE ||
+            name == SLICE_GPU_TEXTURE_UPLOAD ||
+            name.startsWith(PREFIX_ASSET_DECODE)
 
         internal fun buildSliceQuery(pkg: String): String {
             val pkgPredicate = ResilientFrameTimingMetric.processNameLikePkg(pkg)
@@ -121,6 +148,10 @@ internal class SceneRezMetric(
                                 slice.name = "$SLICE_FIRST_3D_FRAME" OR
                                 slice.name = "$SLICE_REGION_FIRST_3D_FRAME" OR
                                 slice.name = "$SLICE_FRAME" OR
+                                slice.name = "$SLICE_TEXTURE_DECODE" OR
+                                slice.name = "$SLICE_MESH_DECODE" OR
+                                slice.name = "$SLICE_GPU_TEXTURE_UPLOAD" OR
+                                slice.name LIKE "$PREFIX_ASSET_DECODE%" OR
                                 slice.name = "launching: $pkg" OR
                                 slice.name = "$SLICE_BIND_APPLICATION" OR
                                 slice.name = "$SLICE_ACTIVITY_START" OR
@@ -137,7 +168,8 @@ internal class SceneRezMetric(
             slices: List<ResilientFrameTimingMetric.TraceSlice>,
             traceStartTs: Long?,
             convergenceSnapshot: RegionRezConvergenceSnapshot?,
-            requireFullConvergence: Boolean = true,
+            convergenceMode: ConvergenceMode = ConvergenceMode.STRICT_SERVER,
+            allowZeroClientAssetSlicesForVramResidency: Boolean = false,
         ): SceneRezResult {
             val launchPrefix = "launching: $pkg"
             val launchAnchorTs = slices
@@ -186,14 +218,16 @@ internal class SceneRezMetric(
                 usedFirst3DFrameSlice = first3DFrameSlice != null
             }
 
-            val timeToFirst3DFrameMs = ((targetFrameSlice.endTs - startTs).coerceAtLeast(1L)) /
-                ResilientFrameTimingMetric.NS_PER_MS
+            val timeToFirst3DFrameMs = (
+                ((targetFrameSlice.endTs - startTs).coerceAtLeast(1L)) /
+                    ResilientFrameTimingMetric.NS_PER_MS
+                ).coerceAtLeast(MIN_POSITIVE_MS)
 
             val convergedSlice = slices.firstOrNull { it.name == SLICE_SCENE_REZ_CONVERGED && it.endTs >= startTs }
             val snapRez90Ms = convergenceSnapshot?.rez90DurationMs
             val snapRez100Ms = convergenceSnapshot?.rez100DurationMs
 
-            val sceneRez100Ms = when {
+            val serverRez100Ms: Double? = when {
                 convergedSlice != null -> {
                     (((convergedSlice.endTs - startTs).coerceAtLeast(1L)) / ResilientFrameTimingMetric.NS_PER_MS)
                         .coerceAtLeast(MIN_POSITIVE_MS)
@@ -201,37 +235,95 @@ internal class SceneRezMetric(
 
                 snapRez100Ms != null -> snapRez100Ms.coerceAtLeast(MIN_POSITIVE_MS)
 
-                !requireFullConvergence -> {
-                    maxOf(timeToFirst3DFrameMs, snapRez90Ms ?: timeToFirst3DFrameMs)
-                        .coerceAtLeast(MIN_POSITIVE_MS)
-                }
-
-                else -> error(
-                    "Incomplete 100% scene rez convergence for $pkg: observed neither " +
-                        "$SLICE_SCENE_REZ_CONVERGED after startTs=$startTs nor " +
-                        "RegionRezConvergenceSnapshot.rez100DurationMs " +
-                        "(convergenceFraction=${convergenceSnapshot?.convergenceFraction}, " +
-                        "rez90DurationMs=$snapRez90Ms).",
-                )
+                else -> null
             }
 
-            val sceneRez90Ms = when {
-                snapRez90Ms != null && convergedSlice != null && snapRez100Ms != null -> {
+            val serverRez90Ms: Double? = when {
+                snapRez90Ms != null && convergedSlice != null && snapRez100Ms != null && serverRez100Ms != null -> {
                     val delta90To100Ms = (snapRez100Ms - snapRez90Ms).coerceAtLeast(0.0)
-                    (sceneRez100Ms - delta90To100Ms).coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                    (serverRez100Ms - delta90To100Ms).coerceIn(MIN_POSITIVE_MS, serverRez100Ms)
                 }
 
-                snapRez90Ms != null -> snapRez90Ms.coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                snapRez90Ms != null && serverRez100Ms != null -> {
+                    snapRez90Ms.coerceIn(MIN_POSITIVE_MS, serverRez100Ms)
+                }
 
-                else -> sceneRez100Ms
+                snapRez90Ms != null -> snapRez90Ms.coerceAtLeast(MIN_POSITIVE_MS)
+
+                else -> serverRez100Ms
+            }
+
+            val sceneRez100Ms: Double
+            val sceneRez90Ms: Double
+            val usedClientAssetSlices: Boolean
+
+            when (convergenceMode) {
+                ConvergenceMode.STRICT_SERVER -> {
+                    if (serverRez100Ms == null) {
+                        error(
+                            "Incomplete 100% scene rez convergence for $pkg: observed neither " +
+                                "$SLICE_SCENE_REZ_CONVERGED after startTs=$startTs nor " +
+                                "RegionRezConvergenceSnapshot.rez100DurationMs " +
+                                "(convergenceFraction=${convergenceSnapshot?.convergenceFraction}, " +
+                                "rez90DurationMs=$snapRez90Ms).",
+                        )
+                    }
+                    sceneRez100Ms = serverRez100Ms
+                    sceneRez90Ms = (serverRez90Ms ?: serverRez100Ms).coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                    usedClientAssetSlices = false
+                }
+
+                ConvergenceMode.WARM_CLIENT_SLICES -> {
+                    val clientAssetSlices = slices
+                        .filter { isClientAssetSlice(it.name) && it.endTs >= startTs }
+                        .sortedBy { it.endTs }
+                    val hasAnyServerConvergence = serverRez100Ms != null || serverRez90Ms != null
+
+                    if (clientAssetSlices.isNotEmpty()) {
+                        val index90 = (ceil(clientAssetSlices.size * 0.90).toInt().coerceAtLeast(1) - 1)
+                            .coerceIn(0, clientAssetSlices.lastIndex)
+                        val clientRez90Ms = (
+                            ((clientAssetSlices[index90].endTs - startTs).coerceAtLeast(1L)) /
+                                ResilientFrameTimingMetric.NS_PER_MS
+                            ).coerceAtLeast(MIN_POSITIVE_MS)
+                        val clientRez100Ms = (
+                            ((clientAssetSlices.last().endTs - startTs).coerceAtLeast(1L)) /
+                                ResilientFrameTimingMetric.NS_PER_MS
+                            ).coerceAtLeast(MIN_POSITIVE_MS)
+
+                        val serverUpperBoundMs = serverRez100Ms ?: serverRez90Ms
+                        sceneRez100Ms = maxOf(clientRez100Ms, serverUpperBoundMs ?: MIN_POSITIVE_MS)
+                            .coerceAtLeast(MIN_POSITIVE_MS)
+                        sceneRez90Ms = maxOf(clientRez90Ms, serverRez90Ms ?: MIN_POSITIVE_MS)
+                            .coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                        usedClientAssetSlices = true
+                    } else if (hasAnyServerConvergence) {
+                        sceneRez100Ms = (serverRez100Ms ?: maxOf(timeToFirst3DFrameMs, serverRez90Ms!!))
+                            .coerceAtLeast(MIN_POSITIVE_MS)
+                        sceneRez90Ms = (serverRez90Ms ?: sceneRez100Ms).coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                        usedClientAssetSlices = false
+                    } else if (allowZeroClientAssetSlicesForVramResidency) {
+                        sceneRez100Ms = timeToFirst3DFrameMs
+                        sceneRez90Ms = sceneRez100Ms
+                        usedClientAssetSlices = false
+                    } else {
+                        error(
+                            "Warm scene rez convergence for $pkg observed neither server convergence " +
+                                "($SLICE_SCENE_REZ_CONVERGED / RegionRezConvergenceSnapshot) nor client asset " +
+                                "decode/upload slices after startTs=$startTs " +
+                                "(convergenceFraction=${convergenceSnapshot?.convergenceFraction}).",
+                        )
+                    }
+                }
             }
 
             return SceneRezResult(
-                timeToFirst3DFrameMs = timeToFirst3DFrameMs.coerceAtLeast(MIN_POSITIVE_MS),
+                timeToFirst3DFrameMs = timeToFirst3DFrameMs,
                 sceneRez90Ms = sceneRez90Ms,
                 sceneRez100Ms = sceneRez100Ms.coerceAtLeast(sceneRez90Ms),
                 usedFirst3DFrameSlice = usedFirst3DFrameSlice,
                 usedPerfettoConvergedSlice = convergedSlice != null,
+                usedClientAssetSlices = usedClientAssetSlices,
             )
         }
     }

@@ -913,6 +913,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">양안 렌더링의 GPU 부하를 줄이기 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">양안 렌더링의 GPU 부하를 피하기 위해 저사양 기기에서는 비활성화됨</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">양안 렌더링의 GPU 부하를 줄이기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_openxr_stereo_summary_off">런타임: %1$s · 꺼짐</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_pbr_materials_title">PBR 재질 및 지형</string>

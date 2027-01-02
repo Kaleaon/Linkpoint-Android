@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.RlvaLocationRestrictedException
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.InventoryGuardException
@@ -152,6 +153,7 @@ private fun Throwable.findInventoryGuardReason(): SessionNoticeReason? {
     var depth = 0
     while (current != null && depth < 6 && visited.add(current)) {
         if (current is InventoryGuardException) return current.noticeReason
+        if (current is RlvaLocationRestrictedException) return current.reason
         current = current.cause
         depth++
     }

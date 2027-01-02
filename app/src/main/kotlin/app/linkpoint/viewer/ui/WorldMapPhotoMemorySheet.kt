@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -516,58 +516,60 @@ internal fun WorldMapPhotoMemoryPinTargets(
     val hitSize = scaledAvatarSize(48.dp)
     val hitHalfPx = with(density) { (hitSize / 2f).toPx() }
 
-    for (pin in pins) {
-        val gx = pin.gridX + (pin.representativeX / 256f).coerceIn(0f, 1f)
-        val gy = pin.gridY + (pin.representativeY / 256f).coerceIn(0f, 1f)
-        val pt = viewport.gridToScreen(gx, gy, cw, ch)
-        if (pt.x < -hitHalfPx || pt.x > cw + hitHalfPx || pt.y < -hitHalfPx || pt.y > ch + hitHalfPx) {
-            continue
-        }
-        val pinCd = pluralStringResource(
-            R.plurals.world_map_photo_memory_pin_cd,
-            pin.entries.size,
-            pin.regionName,
-            pin.entries.size,
-        )
-        Box(
-            modifier = Modifier
-                .offset {
-                    IntOffset(
-                        (pt.x - hitHalfPx).toInt(),
-                        (pt.y - hitHalfPx).toInt(),
-                    )
-                }
-                .defaultMinSize(minWidth = hitSize, minHeight = hitSize)
-                .semantics {
-                    contentDescription = pinCd
-                }
-                .themedAudioClickable(
-                    shape = LocalLinkpointLook.current.badgeShape,
-                    drawBorder = false,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.world_map_photo_memory_open_action),
-                ) {
-                    onSelectPin(pin)
-                }
-                .testTag("world_map_photo_pin_${pin.gridX}_${pin.gridY}"),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            if (pin.entries.size > 1) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = LocalLinkpointDensity.current.microSpacing, end = LocalLinkpointDensity.current.microSpacing)
-                        .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.secondaryContainer)
-                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
-                        .testTag("world_map_photo_pin_badge_${pin.gridX}_${pin.gridY}"),
-                ) {
-                    Text(
-                        text = pin.entries.size.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSecondaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+        for (pin in pins) {
+            val gx = pin.gridX + (pin.representativeX / 256f).coerceIn(0f, 1f)
+            val gy = pin.gridY + (pin.representativeY / 256f).coerceIn(0f, 1f)
+            val pt = viewport.gridToScreen(gx, gy, cw, ch)
+            if (pt.x < -hitHalfPx || pt.x > cw + hitHalfPx || pt.y < -hitHalfPx || pt.y > ch + hitHalfPx) {
+                continue
+            }
+            val pinCd = pluralStringResource(
+                R.plurals.world_map_photo_memory_pin_cd,
+                pin.entries.size,
+                pin.regionName,
+                pin.entries.size,
+            )
+            Box(
+                modifier = Modifier
+                    .absoluteOffset {
+                        IntOffset(
+                            (pt.x - hitHalfPx).toInt(),
+                            (pt.y - hitHalfPx).toInt(),
+                        )
+                    }
+                    .defaultMinSize(minWidth = hitSize, minHeight = hitSize)
+                    .semantics {
+                        contentDescription = pinCd
+                    }
+                    .themedAudioClickable(
+                        shape = LocalLinkpointLook.current.badgeShape,
+                        drawBorder = false,
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.world_map_photo_memory_open_action),
+                    ) {
+                        onSelectPin(pin)
+                    }
+                    .testTag("world_map_photo_pin_${pin.gridX}_${pin.gridY}"),
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                if (pin.entries.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = LocalLinkpointDensity.current.microSpacing, end = LocalLinkpointDensity.current.microSpacing)
+                            .clip(LocalLinkpointLook.current.badgeShape)
+                            .background(cs.secondaryContainer)
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
+                            .testTag("world_map_photo_pin_badge_${pin.gridX}_${pin.gridY}"),
+                    ) {
+                        Text(
+                            text = pin.entries.size.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

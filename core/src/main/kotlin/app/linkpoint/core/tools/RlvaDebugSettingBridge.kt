@@ -3,7 +3,8 @@ package app.linkpoint.core.tools
 import java.util.UUID
 
 /**
- * Active RLVa `@camtextures` / `@camtextures:<uuid>` texture override state.
+ * Active RLVa `@camtextures` / `@camtextures:<uuid>` (and `@setcam_textures` /
+ * `@setcam_textures:<uuid>`) texture override state.
  *
  * When [active] is `true` and [textureId] is `null`, world object textures are blanked
  * (untextured solid surface). When [textureId] is non-null, world object faces render with
@@ -196,9 +197,9 @@ internal fun resolveRlvaMaxCameraFovRadians(store: RlvaRestrictionStore): Float?
 internal fun resolveRlvaMaxAvatarVisibleDistanceMeters(store: RlvaRestrictionStore): Float? {
     var limit: Float? = null
     store.forEachRestrictionKey { k ->
-        if (k == "camavdist") {
+        if (k == "camavdist" || k == "setcam_avdist") {
             limit = minOf(limit ?: 0f, 0f)
-        } else if (k.startsWith("camavdist:")) {
+        } else if (k.startsWith("camavdist:") || k.startsWith("setcam_avdist:")) {
             val d = k.substringAfter(':').toFloatOrNull()
             if (d != null && d.isFinite() && d >= 0f) {
                 limit = minOf(limit ?: d, d)
@@ -214,7 +215,7 @@ internal fun resolveRlvaCameraTextureOverride(store: RlvaRestrictionStore): Rlva
     var explicitUuid: UUID? = null
     val matchingKeys = ArrayList<String>()
     store.forEachRestrictionKey { k ->
-        if (k == "camtextures" || k.startsWith("camtextures:")) {
+        if (k == "camtextures" || k.startsWith("camtextures:") || k == "setcam_textures" || k.startsWith("setcam_textures:")) {
             matchingKeys += k
         }
     }
@@ -222,7 +223,7 @@ internal fun resolveRlvaCameraTextureOverride(store: RlvaRestrictionStore): Rlva
     matchingKeys.sort()
     for (k in matchingKeys) {
         active = true
-        if (k == "camtextures") {
+        if (k == "camtextures" || k == "setcam_textures") {
             bareActive = true
         } else if (explicitUuid == null) {
             val rawOpt = k.substringAfter(':').trim()
