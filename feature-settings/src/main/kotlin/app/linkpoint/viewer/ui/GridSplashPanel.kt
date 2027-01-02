@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.graphics.Bitmap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
@@ -58,6 +56,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.data.PreferredBrowserBehavior
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
@@ -529,6 +528,7 @@ fun GridSplashPanel(
                         }
                         .testTag("grid_splash_web_dialog"),
                 ) {
+                    val preferredBrowserBehavior by host.preferredBrowserBehavior.collectAsStateWithLifecycle()
                     SlurlWebView(
                         url = targetUrl,
                         reloadKey = "${grid.key}:$reloadPrefix:$refreshNonce",
@@ -546,6 +546,8 @@ fun GridSplashPanel(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag(webTag),
+                        preferredBrowserBehavior = preferredBrowserBehavior,
+                        activeGridHost = ExternalWebLinkDispatcher.extractGridHost(grid),
                     )
                 }
             }
@@ -802,6 +804,8 @@ fun SlurlWebViewErrorFallback(
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenInBrowser: (() -> Unit)? = null,
+    preferredBrowserBehavior: PreferredBrowserBehavior = PreferredBrowserBehavior.DEFAULT,
+    activeGridHost: String? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var browserLaunchError by remember(url, errorMessage) { mutableStateOf<String?>(null) }
@@ -847,11 +851,12 @@ fun SlurlWebViewErrorFallback(
                         } else {
                             browserLaunchError = null
                             linkCopied = false
-                            val _ = runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }.onFailure { err ->
+                            val _ = ExternalWebLinkDispatcher.openUrl(
+                                context = context,
+                                rawUrl = url,
+                                behavior = preferredBrowserBehavior,
+                                activeGridHost = activeGridHost,
+                            ).onFailure { err ->
                                 if (err is CancellationException) throw err
                                 browserLaunchError = when (err) {
                                     is ActivityNotFoundException ->
@@ -917,6 +922,8 @@ fun SlurlWebView(
     controller: SlurlWebViewController = rememberSlurlWebViewController(),
     contentDescription: String? = null,
     appLanguageTag: String = "",
+    preferredBrowserBehavior: PreferredBrowserBehavior = PreferredBrowserBehavior.DEFAULT,
+    activeGridHost: String? = null,
 ) {
     val context = LocalContext.current
     val worldInput = LocalWorldInputController.current
@@ -1018,6 +1025,8 @@ fun SlurlWebView(
                 retryCount++
             },
             modifier = modifier,
+            preferredBrowserBehavior = preferredBrowserBehavior,
+            activeGridHost = activeGridHost,
         )
         return
     }

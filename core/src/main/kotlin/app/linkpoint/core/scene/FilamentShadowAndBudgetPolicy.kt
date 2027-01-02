@@ -276,7 +276,7 @@ internal fun resolveOffscreenPassBudgetCapImpl(
     if (budgetTier == OffscreenPassBudgetTier.CONSERVE || powerPolicy.isConstrained || gpuBackpressure) {
         return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_CONSERVE_UNITS
     }
-    if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED) {
+    if (budgetTier == OffscreenPassBudgetTier.BALANCED || moderateLoad || deviceTier == DeviceTier.CONSTRAINED || powerPolicy.thermalPreThrottle) {
         return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_BALANCED_UNITS
     }
     return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_FULL_UNITS

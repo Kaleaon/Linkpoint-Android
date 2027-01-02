@@ -652,6 +652,13 @@ class RlvaSitIdAndGroupCommandsTest {
                     sim.activateGroupIds.contains(groupA)
                 }
                 assertEquals(groupA, session.activeGroupId.value)
+
+                // Sole lock holder (collar) can also clear active group and publish null before ActivateGroup is sent
+                sim.sendOwnerSay(collarId, "Collar", "@setgroup:none=force")
+                sim.signal.awaitCondition(2_000L, "Collar self-override ActivateGroup NULL_UUID") {
+                    sim.activateGroupIds.contains(Messages.NULL_UUID)
+                }
+                assertNull(session.activeGroupId.value)
             } finally {
                 session.logout()
                 scope.cancel()

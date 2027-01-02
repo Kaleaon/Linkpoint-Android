@@ -70,6 +70,11 @@ class LiveSessionBuildBackend(
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val taskPermissionError: (IllegalArgumentException) -> String = { DEFAULT_TASK_PERMISSION_ERROR_MESSAGE },
     private val formatPathfindingError: ((Throwable) -> String)? = null,
+    private val formatScriptDeployError: ((Throwable) -> String)? = null,
+    private val scriptDeployMissingPrimMessage: String = DEFAULT_SCRIPT_DEPLOY_MISSING_PRIM_MESSAGE,
+    private val scriptDeployInventoryTimeoutMessage: String = DEFAULT_SCRIPT_DEPLOY_INVENTORY_TIMEOUT_MESSAGE,
+    private val scriptDeployCompileFailedMessage: String = DEFAULT_SCRIPT_DEPLOY_COMPILE_FAILED_MESSAGE,
+    private val scriptDeployFailedMessage: String = DEFAULT_SCRIPT_DEPLOY_FAILED_MESSAGE,
 ) : BuildMutationBackend {
 
     override val scene: SceneStore
@@ -954,7 +959,7 @@ class LiveSessionBuildBackend(
         }
         val targetObjectId = objectId ?: scene.get(localId)?.fullId
         if (targetObjectId == null) {
-            val msg = "Selected prim is no longer available."
+            val msg = scriptDeployMissingPrimMessage
             onError(msg)
             return ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
@@ -984,7 +989,7 @@ class LiveSessionBuildBackend(
                     .firstOrNull()
             }
             if (newScript == null) {
-                val msg = "Script created, but prim contents did not refresh in time."
+                val msg = scriptDeployInventoryTimeoutMessage
                 onError(msg)
                 return ParticleScriptDeployResult(success = false, errorMessage = msg)
             }
@@ -997,7 +1002,7 @@ class LiveSessionBuildBackend(
             )
             if (!compileResult.success) {
                 val msg = compileResult.errors.joinToString("\n").ifBlank {
-                    "Script failed to compile on the simulator."
+                    scriptDeployCompileFailedMessage
                 }
                 onError(msg)
                 ParticleScriptDeployResult(success = false, errorMessage = msg)
@@ -1007,7 +1012,8 @@ class LiveSessionBuildBackend(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = "Failed to deploy particle script."
+            val msg = formatScriptDeployError?.invoke(e)?.takeIf { it.isNotBlank() }
+                ?: scriptDeployFailedMessage
             onError(msg)
             ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
@@ -1122,5 +1128,13 @@ class LiveSessionBuildBackend(
             "This region does not advertise the RenderMaterials capability."
         const val LEGACY_MATERIAL_COMMIT_FAILED_MESSAGE: String =
             "Failed to apply legacy material to simulator."
+        const val DEFAULT_SCRIPT_DEPLOY_MISSING_PRIM_MESSAGE: String =
+            "Selected prim is no longer available."
+        const val DEFAULT_SCRIPT_DEPLOY_INVENTORY_TIMEOUT_MESSAGE: String =
+            "Script created, but prim contents did not refresh in time."
+        const val DEFAULT_SCRIPT_DEPLOY_COMPILE_FAILED_MESSAGE: String =
+            "Script failed to compile on the simulator."
+        const val DEFAULT_SCRIPT_DEPLOY_FAILED_MESSAGE: String =
+            "Failed to deploy particle script."
     }
 }

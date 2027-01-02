@@ -100,6 +100,19 @@ internal fun shouldShowWin95ClassicTaskbarClockTray(
 }
 
 /**
+ * Resolves the active viewport navigation items from [state]'s [NavigationLayoutProjection],
+ * selecting [NavigationLayoutProjection.wideItems] on wide viewports and
+ * [NavigationLayoutProjection.compactItems] on compact viewports.
+ */
+internal fun resolveWin95ActiveViewportDestinations(state: ShellChromeState): List<NavDestination> = if (state.isWide) state.navLayout.wideItems else state.navLayout.compactItems
+
+/**
+ * Resolves the active non-[NavDestination.MORE] primary destinations for Win95 navigation chrome
+ * (Start menu, menu bar, and taskbar) from [state]'s active viewport projection.
+ */
+internal fun resolveWin95PrimaryDestinations(state: ShellChromeState): List<NavDestination> = resolveWin95ActiveViewportDestinations(state).filterNot { it == NavDestination.MORE }
+
+/**
  * Computes a single non-double-counted unread count for the Win95 recessed taskbar tray cue.
  */
 internal fun resolveWin95TrayUnreadCount(state: ShellChromeState): Int {
@@ -263,8 +276,8 @@ private fun Win95StartMenuPopup(
         colorScheme = cs,
         highContrast = state.look.highContrast,
     )
-    val primaryDestinations = remember(state.navLayout.compactItems) {
-        state.navLayout.compactItems.filterNot { it == NavDestination.MORE }
+    val primaryDestinations = remember(state.isWide, state.navLayout) {
+        resolveWin95PrimaryDestinations(state)
     }
 
     ThemedPopup(

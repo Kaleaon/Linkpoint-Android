@@ -307,6 +307,7 @@ fun GridSearchScreen(
     val myGroups by host.session.groups.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SEARCH] ?: "places"
+    val isWebSubView = activeSubView == "web"
     val isDestinationsSubView = activeSubView == "destinations"
     val resolvedDirectoryTab = when (activeSubView) {
         "places" -> GridSearchTab.PLACES
@@ -319,7 +320,9 @@ fun GridSearchScreen(
     }
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val destinationsUrl = remember(activeGrid) { PlacesUiLogic.destinationsUrlForGrid(activeGrid) }
+    val webSearchUrl = remember(activeGrid) { PlacesUiLogic.searchUrlForGrid(activeGrid) }
     val destinationsWebController = rememberSlurlWebViewController()
+    val webSearchController = rememberSlurlWebViewController()
     val tab = resolvedDirectoryTab ?: GridSearchTab.PLACES
     val queryState = rememberSaveable { mutableStateOf(searchState.query) }
     val filtersExpandedState = rememberSaveable { mutableStateOf(false) }
@@ -485,8 +488,8 @@ fun GridSearchScreen(
             }
         }
 
-        LaunchedEffect(isDestinationsSubView, tab) {
-            if (!isDestinationsSubView && tab != lastRequestedTab) {
+        LaunchedEffect(isDestinationsSubView, isWebSubView, tab) {
+            if (!isDestinationsSubView && !isWebSubView && tab != lastRequestedTab) {
                 lastRequestedTab = tab
                 categoryMenuOpen = false
                 sortMenuOpen = false
@@ -512,7 +515,14 @@ fun GridSearchScreen(
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         val contentWidthPolicy =
-            if (isDestinationsSubView && destinationsUrl.isNotBlank()) PanelContentWidthPolicy.FULL_WORKSPACE else PanelContentWidthPolicy.READING
+            if (
+                (isDestinationsSubView && destinationsUrl.isNotBlank()) ||
+                (isWebSubView && webSearchUrl.isNotBlank())
+            ) {
+                PanelContentWidthPolicy.FULL_WORKSPACE
+            } else {
+                PanelContentWidthPolicy.READING
+            }
         val embeddedInFloater = LocalEmbeddedInFloater.current
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
@@ -530,7 +540,29 @@ fun GridSearchScreen(
                 widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
-                if (isDestinationsSubView) {
+                if (isWebSubView) {
+                    if (webSearchUrl.isBlank()) {
+                        WebSearchEmptyState(
+                            gridLabel = activeGrid.label,
+                            shellOverlayBottomPadding = shellOverlayBottomPadding,
+                            onSwitchToPlaces = {
+                                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+                            },
+                        )
+                    } else {
+                        WebSearchPane(
+                            host = host,
+                            activeGrid = activeGrid,
+                            searchBaseUrl = webSearchUrl,
+                            accountMaturity = activeMaturityLimit,
+                            controller = webSearchController,
+                            onSlurlSelected = { dest ->
+                                host.pendingTeleportPrompt.value = dest
+                            },
+                            modifier = Modifier.padding(bottom = shellOverlayBottomPadding),
+                        )
+                    }
+                } else if (isDestinationsSubView) {
                     if (destinationsUrl.isBlank()) {
                         Column(
                             modifier = Modifier

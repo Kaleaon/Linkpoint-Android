@@ -9,6 +9,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.RegionWaterMeshConfig
 import app.linkpoint.core.env.RegionWaterMeshPolicy
+import app.linkpoint.core.env.SkyState
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
@@ -37,6 +38,9 @@ import kotlin.math.sqrt
  *   via [Env.toneMapSky] (clamping negative sun channels to `0.0` before gamma encoding).
  * - The sun disc/halo color uses `st.sunDiffuse` rather than `st.lightDiffuse` so night-time
  *   moonlight never tints the sun disc.
+ * - The directional `sceneLightColor` scales `st.lightDiffuse` by `st.horizonLightIntensityFactor`
+ *   (clamped to `[0f, 1f]` with a `1f` fallback for non-finite values) so directional lighting and
+ *   shadows fade smoothly to zero at `sunDirection[2] == 0.0` during sun/moon handoff.
  */
 internal object GlesSkyColorPolicy {
     private val HORIZON_DIR = doubleArrayOf(1.0, 0.0, 0.05)
@@ -57,6 +61,16 @@ internal object GlesSkyColorPolicy {
         ),
     )
 
+    fun resolveSceneLightColor(st: SkyState): FloatArray {
+        val rawFactor = st.horizonLightIntensityFactor.toFloat()
+        val factor = if (rawFactor.isFinite()) rawFactor.coerceIn(0f, 1f) else 1f
+        return floatArrayOf(
+            st.lightDiffuse[0].toFloat() * factor,
+            st.lightDiffuse[1].toFloat() * factor,
+            st.lightDiffuse[2].toFloat() * factor,
+        )
+    }
+
     fun resolve(
         sample: EnvSample,
         directToneMap: Boolean,
@@ -71,8 +85,7 @@ internal object GlesSkyColorPolicy {
             horizon = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat()),
             zenith = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat()),
             sunColor = floatArrayOf(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat()),
-            sceneLightColor =
-            floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat()),
+            sceneLightColor = resolveSceneLightColor(st),
         )
     }
 
@@ -656,8 +669,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
         floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat())
     sunColor =
         floatArrayOf(mappedSun[0].toFloat(), mappedSun[1].toFloat(), mappedSun[2].toFloat())
-    sceneLightColor =
-        floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+    sceneLightColor = GlesSkyColorPolicy.resolveSceneLightColor(st)
     moonDir =
         floatArrayOf(st.moonDirection[0].toFloat(), st.moonDirection[1].toFloat(), st.moonDirection[2].toFloat())
     val cloudCov = sky.cloudPosDensity1[2].toFloat().coerceIn(0f, 1f)

@@ -564,6 +564,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
 
+    @Volatile
+    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
@@ -634,9 +637,6 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var explorationPassportStoreRef: ExplorationPassportStore? = null
-
-    @Volatile
-    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
