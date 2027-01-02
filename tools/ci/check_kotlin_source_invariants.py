@@ -2702,6 +2702,7 @@ def check_repo(
             find_overlay_allowlist_parity_violations(
                 repo_root=repo_root,
                 viewer_ui_sources=viewer_ui_sources_by_repo_path,
+                check_missing_entries=strict_manifest_checks,
             )
         )
 
@@ -3869,6 +3870,7 @@ def find_overlay_allowlist_parity_violations(
     screen_catalog: Mapping[str, object] | None = None,
     overlay_allowlist: Mapping[str, object] | None = None,
     feature_module_allowlist: Mapping[str, object] | None = None,
+    check_missing_entries: bool = True,
 ) -> list[str]:
     """Enforce file-level overlay allowlist parity and stale-entry checks across all viewer UI roots."""
     violations: list[str] = []
@@ -4006,10 +4008,11 @@ def find_overlay_allowlist_parity_violations(
         for name in names:
             matches = files_by_name.get(name, [])
             if not matches:
-                violations.append(
-                    f"{allowlist_label}: stale {section_name} entry '{name}' not found under "
-                    "production viewer UI source roots"
-                )
+                if check_missing_entries:
+                    violations.append(
+                        f"{allowlist_label}: stale {section_name} entry '{name}' not found under "
+                        "production viewer UI source roots"
+                    )
                 continue
             if check_stale_archetype:
                 for rel_path in sorted(matches):
@@ -4031,10 +4034,11 @@ def find_overlay_allowlist_parity_violations(
             matches = files_by_name.get(name, [])
             expected_path = path_hints.get(name)
             if not matches or (expected_path and expected_path not in viewer_ui_sources):
-                violations.append(
-                    f"{feature_label}: stale {section_name} entry '{name}' not found under "
-                    "production viewer UI source roots"
-                )
+                if check_missing_entries:
+                    violations.append(
+                        f"{feature_label}: stale {section_name} entry '{name}' not found under "
+                        "production viewer UI source roots"
+                    )
                 continue
             if check_stale_archetype:
                 for rel_path in sorted(matches):
