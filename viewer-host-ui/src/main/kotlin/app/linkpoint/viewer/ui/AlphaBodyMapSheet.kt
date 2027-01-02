@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.UploadedAssetResult
@@ -77,6 +78,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1261,6 +1263,7 @@ private fun AlphaBodyMapConfirmSaveDialog(
                     onSavingChange(true)
                     onSaveErrorChange(null)
                     scope.launch {
+                        var enteredWearableSave = false
                         try {
                             val existingWearable = if (targetOverwrite != null) {
                                 val fetched = fetchWornWearableAction(targetOverwrite.itemId)
@@ -1369,10 +1372,24 @@ private fun AlphaBodyMapConfirmSaveDialog(
                                 ownerId = ownerId,
                                 existingWearable = existingWearable,
                             )
-                            if (targetOverwrite != null) {
+                            host.session.clearAppearanceSyncStatus()
+                            enteredWearableSave = true
+                            val savedItemId = if (targetOverwrite != null) {
                                 val _ = saveWearableInPlaceAction(wearable, targetOverwrite.itemId)
+                                targetOverwrite.itemId
                             } else {
-                                val _ = saveWearableAsCopyAction(wearable, chosenName, false)
+                                saveWearableAsCopyAction(wearable, chosenName, false).itemId
+                            }
+                            val syncState = host.session.appearanceSyncState.value
+                            if (syncState is AppearanceSyncState.Failed) {
+                                val equipped = host.session.wornWearables.value[WearableType.ALPHA]
+                                    .orEmpty()
+                                    .any { it.itemId == savedItemId }
+                                if (equipped || syncState.persisted) {
+                                    onClearAlphaPreviewMasks()
+                                }
+                                onSaveErrorChange(ViewerHostBridge.formatAppearanceSyncFailed(context, syncState))
+                                return@launch
                             }
                             onUploadedChannelCacheChange(emptyMap())
                             onClearAlphaPreviewMasks()
@@ -1381,7 +1398,14 @@ private fun AlphaBodyMapConfirmSaveDialog(
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (e: Throwable) {
-                            onSaveErrorChange(e.toUserFacingError(context))
+                            val syncState = if (enteredWearableSave) host.session.appearanceSyncState.value else null
+                            onSaveErrorChange(
+                                if (syncState is AppearanceSyncState.Failed) {
+                                    ViewerHostBridge.formatAppearanceSyncFailed(context, syncState)
+                                } else {
+                                    e.toUserFacingError(context)
+                                },
+                            )
                         } finally {
                             onSavingChange(false)
                         }
