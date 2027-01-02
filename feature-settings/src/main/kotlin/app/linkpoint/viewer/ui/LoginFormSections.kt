@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
@@ -75,8 +76,6 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
@@ -1153,7 +1152,7 @@ fun ColumnScope.LoginTermsAndLocalStatusSection(
         ) {
             when {
                 localGridStatus is LocalGridStatus.Starting ->
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
 
                 localStatusIsError ->
                     Icon(
