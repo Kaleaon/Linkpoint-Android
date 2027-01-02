@@ -1111,56 +1111,59 @@ class HudOverlayContrastAndSafeAreaPart2Test {
     }
 
     @Test
-    fun buildMarqueeStrokeAndHaloMaintainContrastAcrossAll64PalettesAndPacks() {
+    fun sharedMediaVideoOverlayMeetsWcagAaAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
-            Triple("default", LayoutPacks.DEFAULT, false),
-            Triple("oled_void", LayoutPacks.LCARS, false),
-            Triple("brutalist", LayoutPacks.BRUTALIST, false),
-            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
         )
-        val epsilon = 0.01
+        val backdrops = listOf(
+            "white" to Color.White,
+            "black" to Color.Black,
+        )
         val failures = mutableListOf<String>()
 
         for (palette in Palettes.ALL) {
-            for ((modeName, pack, highContrast) in modes) {
-                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
-                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
-                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
-                val colors = resolveBuildMarqueeStrokeColors(
-                    colorScheme = cs,
-                    extra = extra,
-                    minRatio = look.chromeFloor,
-                )
-                val tag = "${palette.key}/$modeName"
+            for ((modeName, layout) in modes) {
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val tokens = resolveSharedMediaVideoOverlayColors(extra)
+                val tag = "${palette.key}+$modeName"
 
-                if (colors.haloColor.alpha != 1f) {
-                    failures += "$tag: halo alpha ${colors.haloColor.alpha} != 1f"
+                if (tokens.featherTop.alpha != 0f) {
+                    failures += "$tag: featherTop alpha ${tokens.featherTop.alpha} != 0f"
                 }
-                val pairRatio = ColorContrast.contrastRatio(colors.strokeColor, colors.haloColor)
-                if (pairRatio + epsilon < look.chromeFloor) {
-                    failures += "$tag: stroke vs halo contrast $pairRatio < ${look.chromeFloor}"
+                if (tokens.scrimTop.alpha < 0.80f) {
+                    failures += "$tag: scrimTop alpha ${tokens.scrimTop.alpha} < 0.80f"
                 }
-                val bestOverBlack = maxOf(
-                    ColorContrast.contrastRatio(colors.strokeColor, ColorContrast.BLACK),
-                    ColorContrast.contrastRatio(colors.haloColor, ColorContrast.BLACK),
-                )
-                if (bestOverBlack + epsilon < ColorContrast.WCAG_AA_CHROME) {
-                    failures += "$tag: best contrast over black $bestOverBlack < ${ColorContrast.WCAG_AA_CHROME}"
+                if (tokens.scrimBottom.alpha < tokens.scrimTop.alpha) {
+                    failures += "$tag: scrimBottom alpha ${tokens.scrimBottom.alpha} < scrimTop alpha ${tokens.scrimTop.alpha}"
                 }
-                val bestOverWhite = maxOf(
-                    ColorContrast.contrastRatio(colors.strokeColor, ColorContrast.WHITE),
-                    ColorContrast.contrastRatio(colors.haloColor, ColorContrast.WHITE),
-                )
-                if (bestOverWhite + epsilon < ColorContrast.WCAG_AA_CHROME) {
-                    failures += "$tag: best contrast over white $bestOverWhite < ${ColorContrast.WCAG_AA_CHROME}"
+                if (tokens.titleColor.alpha < 1f) {
+                    failures += "$tag: titleColor must be opaque (alpha=${tokens.titleColor.alpha})"
+                }
+                if (tokens.timestampColor.alpha < 1f) {
+                    failures += "$tag: timestampColor must be opaque (alpha=${tokens.timestampColor.alpha})"
+                }
+
+                for ((stopName, scrimStop) in listOf("top" to tokens.scrimTop, "bottom" to tokens.scrimBottom)) {
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedBg = compositeOver(scrimStop, backdrop)
+                        val titleRatio = ColorContrast.contrastRatio(tokens.titleColor, compositedBg)
+                        if (titleRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): title contrast ${"%.2f".format(titleRatio)}:1 < 4.5:1"
+                        }
+                        val timestampRatio = ColorContrast.contrastRatio(tokens.timestampColor, compositedBg)
+                        if (timestampRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): timestamp contrast ${"%.2f".format(timestampRatio)}:1 < 4.5:1"
+                        }
+                    }
                 }
             }
         }
 
         assertTrue(
-            "Build marquee halo contrast failures (${failures.size}):\n" +
-                failures.take(20).joinToString("\n"),
+            "SharedMediaSheet video overlay failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

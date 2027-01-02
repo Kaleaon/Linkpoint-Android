@@ -4157,6 +4157,9 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-host-ui/src/main/kotlin",
             cls.REPO_ROOT / "feature-build-studio/src/main/kotlin",
             cls.REPO_ROOT / "feature-settings/src/main/kotlin",
+            cls.REPO_ROOT / "feature-inventory/src/main/kotlin",
+            cls.REPO_ROOT / "feature-social/src/main/kotlin",
+            cls.REPO_ROOT / "feature-world-tools/src/main/kotlin",
             cls.REPO_ROOT / "wear-contract/src/main/kotlin",
         )
         return cls._index_kotlin_roots(kotlin_roots)
