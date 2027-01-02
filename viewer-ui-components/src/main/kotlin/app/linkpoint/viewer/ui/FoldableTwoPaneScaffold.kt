@@ -866,7 +866,7 @@ fun FoldableTwoPaneScaffold(
                     latchedTabletopFocusedPane = ScaffoldFocusedPane.NONE
                 }
             }
-            val imeVisible = rememberImeVisible()
+            val imeVisible = rememberEffectiveImeVisible()
             val isAutoCollapsedForIme =
                 tabletopLayout.relocateFocusedPaneAboveHinge &&
                     imeVisible &&

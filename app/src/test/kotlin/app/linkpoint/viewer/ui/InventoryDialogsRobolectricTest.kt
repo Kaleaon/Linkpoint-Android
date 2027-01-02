@@ -390,6 +390,10 @@ class InventoryDialogsRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_sheet_ungroup_folder")
             .performScrollTo()
             .assertIsDisplayed()
