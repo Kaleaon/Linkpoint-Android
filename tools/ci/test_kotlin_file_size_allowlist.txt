@@ -145,7 +145,7 @@ viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/world/GlesEngineTest.kt:2119
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTest.kt:2101
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3446
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2461
-viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
+viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3908
 viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3409
 viewer-host/src/test/kotlin/app/linkpoint/viewer/world/FilamentVulkanBackendTest.kt:2393
 viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/MaterialYouDynamicColorTest.kt:2053
