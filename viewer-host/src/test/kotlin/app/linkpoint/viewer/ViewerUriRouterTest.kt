@@ -2,6 +2,8 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.AutomationStorageCodec
+import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
@@ -47,6 +49,7 @@ class ViewerUriRouterTest {
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
         var routineTrigger: Pair<PairingPayload.RoutineTrigger, TriggerSource>? = null
+        var routineRecipe: PairingPayload.RoutineRecipe? = null
         var residentPass: PairingPayload.ResidentPass? = null
         var groupInvite: PairingPayload.GroupInvite? = null
         var paymentRequest: PairingPayload.PaymentRequest? = null
@@ -157,6 +160,10 @@ class ViewerUriRouterTest {
             triggerSource: TriggerSource,
         ) {
             routineTrigger = payload to triggerSource
+        }
+
+        override fun onImportRoutineRecipe(payload: PairingPayload.RoutineRecipe) {
+            routineRecipe = payload
         }
 
         override fun onOpenResidentPass(payload: PairingPayload.ResidentPass) {
@@ -470,6 +477,21 @@ class ViewerUriRouterTest {
         assertFalse(router.route("linkpoint://routine/../escape"))
         assertFalse(router.route("linkpoint://routine/"))
         assertNull(target.routineTrigger)
+    }
+
+    @Test
+    fun routesValidRoutineRecipeDeepLinkAndRejectsMalformedRecipeUris() {
+        val target = FakeRouteTarget(isConnected = true)
+        val router = ViewerUriRouter(target)
+
+        val deepLink = AutomationStorageCodec.encodeRecipeDeepLink(BuiltInRoutines.BATTERY_SAVER)!!
+        assertTrue(router.route(deepLink, triggerSource = TriggerSource.Qr(title = "Shared Recipe")))
+        assertEquals(BuiltInRoutines.BATTERY_SAVER.name, target.routineRecipe?.routineName)
+
+        target.routineRecipe = null
+        assertFalse(router.route("linkpoint://routine-recipe?v=99&d=abc"))
+        assertFalse(router.route("linkpoint://routine-recipe?v=1&d=not-valid-base64!!!"))
+        assertNull(target.routineRecipe)
     }
 
     @Test
