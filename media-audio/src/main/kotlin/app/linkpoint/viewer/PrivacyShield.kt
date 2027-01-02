@@ -326,6 +326,9 @@ object PrivacyShieldPolicy {
     ): String {
         if (!hideNames || item.title.isBlank()) return item.title
         val cleanResident = anonymousResidentLabel.trim().ifEmpty { DEFAULT_REDACTED_RESIDENT_NAME }
+        if (item.kind == NotificationKind.FRIEND_PRESENCE && !item.senderIsObject && item.senderName.isNullOrBlank()) {
+            return cleanResident
+        }
         var redacted = redactSystemChatText(
             rawText = item.title,
             hideNames = true,
@@ -549,6 +552,48 @@ object PrivacyShieldPolicy {
         senderName = null,
         senderId = null,
     )
+
+    /**
+     * Applies granular field-level redaction for floating toast presentation according to
+     * [policy] (for example, when RLVa `@shownames=n` or `@showloc=n` is active without Privacy
+     * Shield), preserving unrelated simulator alert copy while redacting resident names, SLURLs,
+     * and `senderId`/`senderName` metadata when restricted.
+     */
+    fun redactNotificationToastForPolicy(
+        record: NotificationRecord,
+        policy: NotificationPrivacyPolicy,
+        anonymousResidentLabel: String = DEFAULT_REDACTED_RESIDENT_NAME,
+        conferenceFallback: String = DEFAULT_REDACTED_CONFERENCE_TITLE,
+        lureFallback: String = DEFAULT_REDACTED_LURE_BODY,
+        teleportRequestFallback: String = DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
+        hiddenLocationLabel: String = DEFAULT_HIDDEN_LOCATION,
+    ): NotificationRecord {
+        if (!policy.requiresPrivateVisibility) return record
+        return record.copy(
+            title = redactNotificationTitle(
+                item = record,
+                hideNames = policy.hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+                conferenceFallback = conferenceFallback,
+            ),
+            subtitle = redactNotificationSubtitle(
+                item = record,
+                hideNames = policy.hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            ),
+            body = redactNotificationBody(
+                item = record,
+                hideNames = policy.hideNames,
+                hideLocation = policy.hideLocation,
+                anonymousResidentLabel = anonymousResidentLabel,
+                lureFallback = lureFallback,
+                teleportRequestFallback = teleportRequestFallback,
+                hiddenLocationLabel = hiddenLocationLabel,
+            ),
+            senderName = if (policy.hideNames) null else record.senderName,
+            senderId = if (policy.hideNames) null else record.senderId,
+        )
+    }
 
     /**
      * Returns a redacted spoken announcement when Privacy Shield is active so sender names,

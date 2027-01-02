@@ -89,9 +89,9 @@ fun PocketModeCommuterDeck(
     val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val voiceRouting by host.voiceEngine.audioRoutingState.collectAsStateWithLifecycle()
     val nearby by host.visibleNearby.collectAsStateWithLifecycle()
-    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val displayPrivacy = LocalDisplayPrivacyPolicy.current
 
-    val regionName = if (privacyShield.isActive) {
+    val regionName = if (displayPrivacy.hideLocation) {
         stringResource(ViewerResourceBridge.stringResByName("shell_root_location_hidden", "Location Hidden"))
     } else {
         region?.name?.takeIf { it.isNotBlank() } ?: stringResource(ViewerResourceBridge.stringResByName("tab_world", "World"))
@@ -134,10 +134,11 @@ fun PocketModeCommuterDeck(
         voiceStatusText
     }
 
-    val nearbyEntries = remember(nearby, privacyShield.isActive) {
+    val nearbyEntries = remember(nearby, displayPrivacy.hideNames, displayPrivacy.hideLocation) {
         formatPocketDeckNearbyEntries(
             nearby = nearby,
-            redacted = privacyShield.isActive,
+            redacted = displayPrivacy.hideNames,
+            hideLocation = displayPrivacy.hideLocation,
         )
     }
 
@@ -168,6 +169,7 @@ fun formatPocketDeckNearbyEntries(
     redacted: Boolean = false,
     limit: Int = 3,
     locale: Locale = Locale.getDefault(),
+    hideLocation: Boolean = false,
 ): List<PocketDeckNearbyEntry> {
     val nameComparator = LocaleCollation.nullableBlankLastComparator(locale)
     return nearby
@@ -186,7 +188,11 @@ fun formatPocketDeckNearbyEntries(
             PocketDeckNearbyEntry(
                 id = avatar.id.toString(),
                 displayName = name,
-                distanceMeters = avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }?.roundToInt(),
+                distanceMeters = if (hideLocation) {
+                    null
+                } else {
+                    avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }?.roundToInt()
+                },
             )
         }
 }
