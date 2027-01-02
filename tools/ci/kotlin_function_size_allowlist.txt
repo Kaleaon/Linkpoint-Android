@@ -13,7 +13,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEn
 build-logic/src/main/kotlin/app/linkpoint/buildlogic/SkinContractsVerifier.kt::runSelfTests 611
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionCapabilitiesAndEventsHandler.kt::startCaps 573
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionLegacyBakeTransferHandler.kt::performLegacyBake 555
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionTryOnRemediationHandler.kt::revertToTryOnSnapshotResultImpl 506
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionTryOnRemediationHandler.kt::revertToTryOnSnapshotResultImpl 504
 core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt::tick 737
 core/src/main/kotlin/app/linkpoint/core/net/MessagesIncomingDecoder.kt::parseIncomingPrimaryOrNull 1100
 core/src/main/kotlin/app/linkpoint/core/net/MessagesIncomingWorldDecoder.kt::parseIncomingSecondaryOrNull 1111

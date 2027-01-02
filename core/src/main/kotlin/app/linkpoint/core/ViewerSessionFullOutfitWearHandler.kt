@@ -826,7 +826,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
     }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
     var cofLoaded = true
-    val cofSyncOk = try {
+    val cofSyncOk = withOptimisticCofAddCleanup(optimisticCofAddIds) {
         runGuardedWearableLayerOrderMutation(
             stackableOrderBySlot = committedStackableOrder,
             guardLayerOrder = committedStackableOrder.isNotEmpty() || touchedWearableSlots.any { it.allowsMultipleLayers },
@@ -962,7 +962,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                 if (!cofLoaded) {
                     false
                 } else {
-                    val addOk = cofCoordinator.syncAddItems(
+                    val addOk = syncAddItems(
                         itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                         replacedItemIds = removedWearableIds,
                         baseOutfitUpdate = baseOutfitUpdate,
@@ -973,8 +973,6 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
-    } finally {
-        attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
     }
 
     val folderName = folder?.name ?: "Outfit"

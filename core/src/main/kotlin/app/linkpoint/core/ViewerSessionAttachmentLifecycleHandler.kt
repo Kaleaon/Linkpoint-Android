@@ -225,18 +225,12 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         recordReplacedOptimisticCofRemoval = true,
     )
     appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-        try {
-            val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(listOf(targetId))
-            val effectiveItemsToLink = if (targetId in earlyDetachedIds) emptyList() else listOf(resolved)
-            val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) replacedIds else replacedIds + earlyDetachedIds
-            if (effectiveItemsToLink.isNotEmpty() || effectiveReplacedIds.isNotEmpty()) {
-                val _ = cofCoordinator.syncAddItems(
-                    itemsToLink = effectiveItemsToLink,
-                    replacedItemIds = effectiveReplacedIds,
-                )
-            }
-        } finally {
-            attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
+        val _ = withOptimisticCofAddCleanup(setOf(targetId)) {
+            syncAddItems(
+                itemsToLink = listOf(resolved),
+                replacedItemIds = replacedIds,
+                skipWhenNoOp = true,
+            )
         }
     }
     val attachReason = SystemChatReason.AttachingItem(resolved.name, add = add)
@@ -1495,16 +1489,15 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     )
                     attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
                     appearanceBakeCoordinator.enqueueConditionalCofMutationAndSync {
-                        try {
+                        withOptimisticCofAddCleanup(setOf(attachItemId)) {
                             var mutated = false
-                            val _ = cofCoordinator.syncAddItems(
+                            val _ = syncAddItems(
                                 itemsToLink = listOf(itemToLink),
                                 replacedItemIds = fallbackReplacedIds,
+                                skipWhenNoOp = true,
                                 onCofMutated = { mutated = true },
                             )
                             mutated
-                        } finally {
-                            attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                         }
                     }
                 } else if (fallbackReplacedIds.isNotEmpty() && canMutateCof) {

@@ -831,7 +831,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             }
         }
 
-        val cofSyncOk = try {
+        val cofSyncOk = withOptimisticCofAddCleanup(optimisticCofAddIds) {
             runGuardedWearableLayerOrderMutation(
                 stackableOrderBySlot = committedStackableOrder,
                 triggerSync = true,
@@ -890,7 +890,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         true
                     }
                     val itemsToLink = wearableItemsToLink + restoredAttachmentItems
-                    val addOk = cofCoordinator.syncAddItems(
+                    val addOk = syncAddItems(
                         itemsToLink = itemsToLink,
                         replacedItemIds = removeTargetIds,
                         baseOutfitUpdate = baseOutfitUpdate,
@@ -900,8 +900,6 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                 },
                 resolveStackableOrderAfterMutation = { committedStackableOrder },
             )
-        } finally {
-            attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
         }
 
         TryOnRevertResult(

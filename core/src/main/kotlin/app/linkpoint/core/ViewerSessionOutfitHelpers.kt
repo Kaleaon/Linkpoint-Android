@@ -168,3 +168,118 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
         succeeded = true,
     )
 }
+
+/**
+ * Scoped receiver for optimistic COF add mutations started via [ViewerSession.withOptimisticCofAddCleanup].
+ *
+ * Callers invoke [syncAddItems] instead of calling `cofCoordinator.syncAddItems` directly so that
+ * any attachments detached by the simulator before COF sync starts are dropped from `itemsToLink`
+ * and added to `replacedItemIds`, while late detaches arriving during or after COF sync are cleaned
+ * up automatically when the enclosing [withOptimisticCofAddCleanup] block exits.
+ */
+internal class OptimisticCofAddScope internal constructor(
+    private val session: ViewerSession,
+    private val optimisticCofAddIds: Collection<UUID>,
+) {
+    suspend fun syncAddItems(
+        itemsToLink: List<InventoryItem>,
+        replacedItemIds: Set<UUID> = emptySet(),
+        baseOutfitUpdate: CofSyncCoordinator.BaseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Preserve,
+        wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
+        skipWhenNoOp: Boolean = false,
+        onCofMutated: (() -> Unit)? = null,
+    ): Boolean = session.syncOptimisticCofAddItems(
+        optimisticCofAddIds = optimisticCofAddIds,
+        itemsToLink = itemsToLink,
+        replacedItemIds = replacedItemIds,
+        baseOutfitUpdate = baseOutfitUpdate,
+        wearableOrderDescriptions = wearableOrderDescriptions,
+        skipWhenNoOp = skipWhenNoOp,
+        onCofMutated = onCofMutated,
+    )
+}
+
+/**
+ * Wrap an optimistic COF add flow tracked by [optimisticCofAddIds] so that:
+ * 1. [OptimisticCofAddScope.syncAddItems] consumes early simulator detaches before
+ *    `cofCoordinator.syncAddItems` runs, dropping detached attachments from `itemsToLink` and
+ *    adding them to `replacedItemIds`.
+ * 2. In a guaranteed `finally` block (even on exception, timeout, or skipped COF sync),
+ *    [finishOptimisticCofAddCleanup] clears `pendingOptimisticCofAdds` and enqueues COF link
+ *    removal (or deferred removal when `currentOutfitFolderId()` is null) for any late detaches.
+ */
+internal suspend fun <T> ViewerSession.withOptimisticCofAddCleanup(
+    optimisticCofAddIds: Collection<UUID>,
+    block: suspend OptimisticCofAddScope.() -> T,
+): T {
+    val scope = OptimisticCofAddScope(this, optimisticCofAddIds)
+    return try {
+        scope.block()
+    } finally {
+        finishOptimisticCofAddCleanup(optimisticCofAddIds)
+    }
+}
+
+internal suspend fun ViewerSession.syncOptimisticCofAddItems(
+    optimisticCofAddIds: Collection<UUID>,
+    itemsToLink: List<InventoryItem>,
+    replacedItemIds: Set<UUID> = emptySet(),
+    baseOutfitUpdate: CofSyncCoordinator.BaseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Preserve,
+    wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
+    skipWhenNoOp: Boolean = false,
+    onCofMutated: (() -> Unit)? = null,
+): Boolean {
+    val earlyDetachedIds =
+        attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
+    val effectiveItemsToLink = if (earlyDetachedIds.isEmpty()) {
+        itemsToLink
+    } else {
+        val inv = _inventory.value
+        itemsToLink.filterNot { item ->
+            val effType = inv.effectiveAssetType(item)
+            effType != 5 &&
+                effType != 13 &&
+                effType != ViewerSession.AT_GESTURE &&
+                inv.linkTargetId(item) in earlyDetachedIds
+        }
+    }
+    val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) {
+        replacedItemIds
+    } else {
+        replacedItemIds + earlyDetachedIds
+    }
+    if (
+        skipWhenNoOp &&
+        effectiveItemsToLink.isEmpty() &&
+        effectiveReplacedIds.isEmpty() &&
+        baseOutfitUpdate == CofSyncCoordinator.BaseOutfitUpdate.Preserve
+    ) {
+        return true
+    }
+    return cofCoordinator.syncAddItems(
+        itemsToLink = effectiveItemsToLink,
+        replacedItemIds = effectiveReplacedIds,
+        baseOutfitUpdate = baseOutfitUpdate,
+        wearableOrderDescriptions = wearableOrderDescriptions,
+        onCofMutated = onCofMutated,
+    )
+}
+
+internal fun ViewerSession.finishOptimisticCofAddCleanup(
+    optimisticCofAddIds: Collection<UUID>,
+) {
+    if (optimisticCofAddIds.isEmpty()) return
+    attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
+    val lateDetachedIds =
+        attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
+    if (lateDetachedIds.isNotEmpty()) {
+        val cofId = currentOutfitFolderId()
+        if (cofId != null) {
+            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                val _ = cofCoordinator.removeLinksMatching(cofId, lateDetachedIds)
+            }
+        } else {
+            attachmentStateReconciler.enqueueDeferredCofRemovals(lateDetachedIds)
+        }
+    }
+}

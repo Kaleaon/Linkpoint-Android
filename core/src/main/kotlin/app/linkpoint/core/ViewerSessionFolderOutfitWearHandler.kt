@@ -360,7 +360,8 @@ private fun ViewerSession.commitFolderOutfitItems(
         },
         shouldEnqueueCofSync = { count > 0 },
         cofMutation = {
-            cofCoordinator.syncAddItems(
+            syncOptimisticCofAddItems(
+                optimisticCofAddIds = optimisticCofAddIds,
                 itemsToLink = appliedWearables + attachments,
                 replacedItemIds = replacedIds,
                 wearableOrderDescriptions = layerPlan.descriptionsByTargetId,
@@ -368,7 +369,7 @@ private fun ViewerSession.commitFolderOutfitItems(
         },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
         onFinally = {
-            attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
+            finishOptimisticCofAddCleanup(optimisticCofAddIds)
         },
     )
     if (count > 0) {
