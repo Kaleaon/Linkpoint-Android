@@ -128,10 +128,13 @@ fun resolveDesktopTaskbarControlBorderColors(
     isActive: Boolean,
     isMinimized: Boolean = false,
     highContrast: Boolean = false,
+    chromeProfile: ChromeProfile = ChromeProfile.STANDARD,
 ): DesktopTaskbarControlChromeColors {
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val preferred = when {
         isActive -> colorScheme.primary
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.primary.copy(alpha = 1f)
 
         isMinimized -> ColorContrast.compositeOver(
             foreground = colorScheme.outlineVariant.copy(alpha = 0.6f), // guardrail-allow-contrast-clamped-border: clamped via ensureMinContrastAgainstBoth
@@ -288,6 +291,7 @@ fun DesktopTaskbarWindowPill(
         isActive = isFocused,
         isMinimized = isMinimized,
         highContrast = look.highContrast,
+        chromeProfile = look.chromeProfile,
     )
     val basePillColor = resolvedPillChrome.containerColor
     val pillBorderColor = resolvedPillChrome.borderColor
@@ -569,6 +573,7 @@ fun DesktopTaskbarToggleButton(
         taskbarBackdrop = taskbarBackdrop,
         isActive = active,
         highContrast = look.highContrast,
+        chromeProfile = look.chromeProfile,
     )
     val baseContainerColor = resolvedToggleChrome.containerColor
     val borderColor = resolvedToggleChrome.borderColor

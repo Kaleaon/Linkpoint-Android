@@ -46,8 +46,77 @@ internal fun setAtmosphereUniforms(mi: MaterialInstance, s: EnvSample) {
 }
 
 /**
+ * Resolve EEP v2 `sun_brightness`-scaled directional light intensity attenuated by
+ * [horizonIntensityFactor] (in `[0f, 1f]`, fading through `0f` at `sunDir[2] == 0.0` so
+ * the single CSM directional light swaps between sun and moon without a shadow snap).
+ */
+internal fun resolveHorizonAttenuatedSunIntensity(
+    sky: Sky,
+    baseSunIntensity: Float,
+    lightningBoost: Float,
+    horizonIntensityFactor: Float = 1f,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+): Float {
+    val safeHorizonFactor = if (horizonIntensityFactor.isFinite()) horizonIntensityFactor.coerceIn(0f, 1f) else 1f
+    val rawTarget = FilamentRenderPolicy.resolveSunLightIntensity(
+        sky = sky,
+        baseSunIntensity = baseSunIntensity,
+        lightningBoost = lightningBoost,
+        visualComfort = visualComfort,
+    )
+    return rawTarget * safeHorizonFactor
+}
+
+/** Convenience overload deriving both [Sky] and `horizonLightIntensityFactor` from [sample]. */
+internal fun resolveHorizonAttenuatedSunIntensity(
+    sample: EnvSample,
+    baseSunIntensity: Float,
+    lightningBoost: Float,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+): Float = resolveHorizonAttenuatedSunIntensity(
+    sky = sample.sky,
+    baseSunIntensity = baseSunIntensity,
+    lightningBoost = lightningBoost,
+    horizonIntensityFactor = sample.state.horizonLightIntensityFactor.toFloat(),
+    visualComfort = visualComfort,
+)
+
+/**
  * Update the Filament directional sun light direction/color (when [lighting] is provided) and
- * EEP v2 `sun_brightness`-scaled intensity, returning the newly applied intensity.
+ * EEP v2 `sun_brightness`-scaled intensity (attenuated by [horizonIntensityFactor] near
+ * `sunDir[2] == 0.0`), returning the newly applied intensity.
+ *
+ * When [visualComfort] enables sky/lightning smoothing and [dtSeconds] > 0, ramps large
+ * directional sun intensity jumps smoothly across frames via
+ * [VisualComfortSettings.slewLimitSunIntensity].
+ */
+internal fun applyDirectionalSunLight(
+    lm: LightManager,
+    sunEntity: Int,
+    sample: EnvSample,
+    baseSunIntensity: Float,
+    lightningBoost: Float,
+    previousIntensity: Float,
+    lighting: Lighting? = null,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+    dtSeconds: Float = 0f,
+): Float = applyDirectionalSunLight(
+    lm = lm,
+    sunEntity = sunEntity,
+    sky = sample.sky,
+    baseSunIntensity = baseSunIntensity,
+    lightningBoost = lightningBoost,
+    previousIntensity = previousIntensity,
+    lighting = lighting,
+    visualComfort = visualComfort,
+    dtSeconds = dtSeconds,
+    horizonIntensityFactor = sample.state.horizonLightIntensityFactor.toFloat(),
+)
+
+/**
+ * Update the Filament directional sun light direction/color (when [lighting] is provided) and
+ * EEP v2 `sun_brightness`-scaled intensity (attenuated by [horizonIntensityFactor] near
+ * `sunDir[2] == 0.0`), returning the newly applied intensity.
  *
  * When [visualComfort] enables sky/lightning smoothing and [dtSeconds] > 0, ramps large
  * directional sun intensity jumps smoothly across frames via
@@ -63,6 +132,7 @@ internal fun applyDirectionalSunLight(
     lighting: Lighting? = null,
     visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
     dtSeconds: Float = 0f,
+    horizonIntensityFactor: Float = 1f,
 ): Float {
     val sunInst = lm.getInstance(sunEntity)
     if (sunInst == 0) return previousIntensity
@@ -70,10 +140,11 @@ internal fun applyDirectionalSunLight(
         lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
         lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
     }
-    val rawTarget = FilamentRenderPolicy.resolveSunLightIntensity(
+    val rawTarget = resolveHorizonAttenuatedSunIntensity(
         sky = sky,
         baseSunIntensity = baseSunIntensity,
         lightningBoost = lightningBoost,
+        horizonIntensityFactor = horizonIntensityFactor,
         visualComfort = visualComfort,
     )
     val target = if (visualComfort.smoothSkyLightningEnabled && dtSeconds > 0f && previousIntensity > 0f) {
