@@ -168,7 +168,7 @@
         <item quantity="other">%1$d개 프레임을 Pictures/Linkpoint에 저장했습니다</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">컨택트 시트 저장됨: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">SL 사진 앨범에 업로드하려면 업로드 기능을 지원하는 그리드에 연결하세요.</string>
+    <string name="contact_sheet_status_upload_unavailable">SL 사진첩에 업로드하려면 업로드를 지원하는 리전에 연결하세요.</string>
     <string name="contact_sheet_status_uploaded_sl">컨택트 시트를 SL 사진 앨범에 업로드했습니다.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">위치 바꾸기</string>

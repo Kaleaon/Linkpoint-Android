@@ -15,12 +15,13 @@ import kotlin.math.ceil
  *   `Linkpoint.SceneRezWindowStart` to the first post-transition `Linkpoint.RegionFirst3DFrame`
  *   completion milestone for teleport and region-crossing flows.
  * - [METRIC_SCENE_REZ_90_MS]: elapsed time until 90% of expected unique region textures, meshes,
- *   PBR materials, and legacy materials have been fetched (or decoded/uploaded from cache in
+ *   PBR materials, and legacy materials have been fetched and decoded/uploaded (incorporating
+ *   client decode/upload slices in both [ConvergenceMode.STRICT_SERVER] and
  *   [ConvergenceMode.WARM_CLIENT_SLICES]).
  * - [METRIC_SCENE_REZ_100_MS]: elapsed time until 100% of expected unique region assets have
- *   converged (`Linkpoint.SceneRezConverged` trace milestone after `startTs`,
- *   `RegionRezConvergenceSnapshot.rez100DurationMs`, or client decode/upload slices in
- *   [ConvergenceMode.WARM_CLIENT_SLICES]; never aliased to 90% convergence in strict mode).
+ *   converged (`Linkpoint.SceneRezConverged` trace milestone after `startTs` or
+ *   `RegionRezConvergenceSnapshot.rez100DurationMs`, combined via `maxOf` with client
+ *   decode/upload slices when present; never aliased to 90% convergence in strict mode).
  *
  * Shares process-filtering and slice helpers with [ResilientFrameTimingMetric].
  */
@@ -32,7 +33,10 @@ internal class SceneRezMetric(
 ) : TraceMetric() {
 
     internal enum class ConvergenceMode {
-        /** Cold benchmarks: require 100% server-side HTTP asset convergence. */
+        /**
+         * Cold benchmarks: require 100% server-side HTTP asset convergence and merge post-start
+         * client-side decode/upload Perfetto slices via `maxOf` when present.
+         */
         STRICT_SERVER,
 
         /**
@@ -253,6 +257,27 @@ internal class SceneRezMetric(
                 else -> serverRez100Ms
             }
 
+            val clientAssetSlices = slices
+                .filter { isClientAssetSlice(it.name) && it.endTs >= startTs }
+                .sortedBy { it.endTs }
+            val clientRez90Ms: Double?
+            val clientRez100Ms: Double?
+            if (clientAssetSlices.isNotEmpty()) {
+                val index90 = (ceil(clientAssetSlices.size * 0.90).toInt().coerceAtLeast(1) - 1)
+                    .coerceIn(0, clientAssetSlices.lastIndex)
+                clientRez90Ms = (
+                    ((clientAssetSlices[index90].endTs - startTs).coerceAtLeast(1L)) /
+                        ResilientFrameTimingMetric.NS_PER_MS
+                    ).coerceAtLeast(MIN_POSITIVE_MS)
+                clientRez100Ms = (
+                    ((clientAssetSlices.last().endTs - startTs).coerceAtLeast(1L)) /
+                        ResilientFrameTimingMetric.NS_PER_MS
+                    ).coerceAtLeast(MIN_POSITIVE_MS)
+            } else {
+                clientRez90Ms = null
+                clientRez100Ms = null
+            }
+
             val sceneRez100Ms: Double
             val sceneRez90Ms: Double
             val usedClientAssetSlices: Boolean
@@ -268,29 +293,24 @@ internal class SceneRezMetric(
                                 "rez90DurationMs=$snapRez90Ms).",
                         )
                     }
-                    sceneRez100Ms = serverRez100Ms
-                    sceneRez90Ms = (serverRez90Ms ?: serverRez100Ms).coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
-                    usedClientAssetSlices = false
+                    val baseServerRez90Ms = serverRez90Ms ?: serverRez100Ms
+                    if (clientRez100Ms != null && clientRez90Ms != null) {
+                        sceneRez100Ms = maxOf(serverRez100Ms, clientRez100Ms)
+                            .coerceAtLeast(MIN_POSITIVE_MS)
+                        sceneRez90Ms = maxOf(baseServerRez90Ms, clientRez90Ms)
+                            .coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                        usedClientAssetSlices = true
+                    } else {
+                        sceneRez100Ms = serverRez100Ms
+                        sceneRez90Ms = baseServerRez90Ms.coerceIn(MIN_POSITIVE_MS, sceneRez100Ms)
+                        usedClientAssetSlices = false
+                    }
                 }
 
                 ConvergenceMode.WARM_CLIENT_SLICES -> {
-                    val clientAssetSlices = slices
-                        .filter { isClientAssetSlice(it.name) && it.endTs >= startTs }
-                        .sortedBy { it.endTs }
                     val hasAnyServerConvergence = serverRez100Ms != null || serverRez90Ms != null
 
-                    if (clientAssetSlices.isNotEmpty()) {
-                        val index90 = (ceil(clientAssetSlices.size * 0.90).toInt().coerceAtLeast(1) - 1)
-                            .coerceIn(0, clientAssetSlices.lastIndex)
-                        val clientRez90Ms = (
-                            ((clientAssetSlices[index90].endTs - startTs).coerceAtLeast(1L)) /
-                                ResilientFrameTimingMetric.NS_PER_MS
-                            ).coerceAtLeast(MIN_POSITIVE_MS)
-                        val clientRez100Ms = (
-                            ((clientAssetSlices.last().endTs - startTs).coerceAtLeast(1L)) /
-                                ResilientFrameTimingMetric.NS_PER_MS
-                            ).coerceAtLeast(MIN_POSITIVE_MS)
-
+                    if (clientRez100Ms != null && clientRez90Ms != null) {
                         val serverUpperBoundMs = serverRez100Ms ?: serverRez90Ms
                         sceneRez100Ms = maxOf(clientRez100Ms, serverUpperBoundMs ?: MIN_POSITIVE_MS)
                             .coerceAtLeast(MIN_POSITIVE_MS)

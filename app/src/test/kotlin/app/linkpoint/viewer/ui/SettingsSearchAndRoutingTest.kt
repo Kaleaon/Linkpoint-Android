@@ -5,6 +5,10 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -47,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsSearchAndRoutingTest {
@@ -1526,5 +1531,223 @@ class SettingsSearchAndRoutingTest {
             subtitleProvider = { "" },
         ).map { it.key }
         assertTrue(SETTINGS_SECURITY_PANEL_KEY in lookAtPanels)
+    }
+
+    @Test
+    fun backfilledSettingsPanelSearchQueriesMatchOwningPanels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to app.getString(it.titleRes) }
+        val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to if (descriptor.keywordsRes != 0) app.getString(descriptor.keywordsRes) else ""
+        }
+        val sectionTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to descriptor.sectionTitleResIds.joinToString(" ") { resId -> app.getString(resId) }
+        }
+        val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to app.getString(descriptor.category.titleRes)
+        }
+
+        fun matchesFor(query: String): List<String> = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { titles[it.key].orEmpty() },
+            sectionTitlesProvider = { sectionTitles[it.key].orEmpty() },
+            keywordsProvider = { keywords[it.key].orEmpty() },
+            categoryProvider = { categories[it.key].orEmpty() },
+        ).map { it.key }
+
+        val expectedByPanel = mapOf(
+            SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY to listOf(
+                "visual comfort",
+                "flashing",
+                "glare",
+                "pause live telemetry",
+            ),
+            SETTINGS_SECURITY_PANEL_KEY to listOf(
+                "guest",
+                "guest handoff",
+                "pinning",
+            ),
+            SETTINGS_CONTROLS_PANEL_KEY to listOf(
+                "quiet mode",
+                "beat haptics",
+                "compass",
+                "wayfinding",
+            ),
+            SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to listOf(
+                "vault",
+                "lpvault",
+                "encrypted",
+                "auto backup",
+            ),
+            SETTINGS_NOTIFICATIONS_PANEL_KEY to listOf(
+                "friend presence",
+                "young avatar",
+                "chime",
+                "incoming voice",
+            ),
+        )
+
+        for ((panelKey, queries) in expectedByPanel) {
+            for (query in queries) {
+                val matches = matchesFor(query)
+                assertTrue(
+                    "Expected query '$query' to match $panelKey (got $matches)",
+                    panelKey in matches,
+                )
+            }
+        }
+
+        val handoffMatches = matchesFor("handoff")
+        assertTrue(
+            "Expected query 'handoff' to match $SETTINGS_SECURITY_PANEL_KEY (got $handoffMatches)",
+            SETTINGS_SECURITY_PANEL_KEY in handoffMatches,
+        )
+        assertTrue(
+            "Expected query 'handoff' to match $SETTINGS_PROXY_HANDOFF_PANEL_KEY (got $handoffMatches)",
+            SETTINGS_PROXY_HANDOFF_PANEL_KEY in handoffMatches,
+        )
+    }
+
+    @Test
+    fun collapsedSettingsPanelsRenderedSectionAndPrimarySwitchTitlesMatchSearchIndex() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val collapsedDescriptors = SETTINGS_PANEL_DESCRIPTORS.filter { !it.defaultExpanded }
+        assertEquals(SETTINGS_PANEL_DESCRIPTORS.size - 2, collapsedDescriptors.size)
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        var capturedSearchText: SettingsPanelSearchText? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                capturedSearchText = settingsPanelSearchText(
+                    brandSubtitle = "",
+                    graphicsLabel = "",
+                    lovenseSubtitle = "",
+                    advancedSubtitle = "",
+                    diagnosticsSubtitle = "",
+                )
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchText = requireNotNull(capturedSearchText) { "settingsPanelSearchText must be captured" }
+        val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to app.getString(it.titleRes) }
+        val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to if (descriptor.keywordsRes != 0) app.getString(descriptor.keywordsRes) else ""
+        }
+
+        fun matchesFor(query: String): List<String> = filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = query,
+            titleProvider = { titles[it.key].orEmpty() },
+            subtitleProvider = { searchText.subtitles[it.key].orEmpty() },
+            sectionTitlesProvider = { searchText.sectionTitles[it.key].orEmpty() },
+            keywordsProvider = { keywords[it.key].orEmpty() },
+            categoryProvider = { searchText.categories[it.key].orEmpty() },
+        ).map { it.key }
+
+        fun findPanelRoot(headerNode: SemanticsNode): SemanticsNode {
+            var current: SemanticsNode? = headerNode.parent
+            while (current != null) {
+                if (SemanticsProperties.PaneTitle in current.config) {
+                    return current
+                }
+                current = current.parent
+            }
+            return headerNode.parent ?: headerNode
+        }
+
+        fun collectRenderedTitles(
+            panelRoot: SemanticsNode,
+            headerId: Int,
+        ): List<Pair<String, String>> {
+            val collected = mutableListOf<Pair<String, String>>()
+            val stack = ArrayDeque<SemanticsNode>()
+            stack.addLast(panelRoot)
+            while (stack.isNotEmpty()) {
+                val node = stack.removeLast()
+                if (node.id == headerId) continue
+                val isHeading = SemanticsProperties.Heading in node.config
+                val isSwitch = node.config.getOrNull(SemanticsProperties.Role) == Role.Switch
+                if (isHeading) {
+                    val headingText = node.config.getOrNull(SemanticsProperties.Text)
+                        ?.firstOrNull()
+                        ?.text
+                        ?.replace(Regex("\\s*\\(\\d+/\\d+\\)$"), "")
+                        ?.trim()
+                        .orEmpty()
+                    if (headingText.isNotBlank()) {
+                        collected += "section" to headingText
+                    }
+                } else if (isSwitch) {
+                    val switchTitle = node.config.getOrNull(SemanticsProperties.Text)
+                        ?.firstOrNull()
+                        ?.text
+                        ?.trim()
+                        .orEmpty()
+                    if (switchTitle.isNotBlank()) {
+                        collected += "switch" to switchTitle
+                    }
+                }
+                for (child in node.children) {
+                    stack.addLast(child)
+                }
+            }
+            return collected
+        }
+
+        val explicitSubsectionTitlesByPanel = mapOf(
+            SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY to listOf(
+                app.getString(R.string.world_visual_comfort_title),
+            ),
+            SETTINGS_NOTIFICATIONS_PANEL_KEY to listOf(
+                app.getString(R.string.radar_alerts_sheet_title),
+                app.getString(FeatureSettingsR.string.friend_presence_alerts_title),
+            ),
+        )
+
+        val failures = mutableListOf<String>()
+        for (descriptor in collapsedDescriptors) {
+            app.host.openSettingsTargetKey.value = descriptor.key
+            composeRule.waitForIdle()
+
+            val headerTag = "${descriptor.key}_header"
+            val headerNode = composeRule.onNodeWithTag(headerTag).fetchSemanticsNode()
+            val panelRoot = findPanelRoot(headerNode)
+            val renderedTitles = collectRenderedTitles(panelRoot, headerNode.id)
+
+            // Also verify explicit non-ThemedSectionTitle subsection headings rendered inside the panel.
+            val allPanelText = buildSet {
+                val stack = ArrayDeque<SemanticsNode>()
+                stack.addLast(panelRoot)
+                while (stack.isNotEmpty()) {
+                    val node = stack.removeLast()
+                    node.config.getOrNull(SemanticsProperties.Text)?.forEach { this += it.text.trim() }
+                    node.children.forEach { stack.addLast(it) }
+                }
+            }
+            for (expectedSubsection in explicitSubsectionTitlesByPanel[descriptor.key].orEmpty()) {
+                if (expectedSubsection !in allPanelText) {
+                    failures += "${descriptor.key}: expected rendered subsection '$expectedSubsection' was not found in panel tree"
+                } else if (descriptor.key !in matchesFor(expectedSubsection)) {
+                    failures += "${descriptor.key}: rendered subsection '$expectedSubsection' does not match via filterSettingsPanels"
+                }
+            }
+
+            for ((kind, title) in renderedTitles) {
+                val matches = matchesFor(title)
+                if (descriptor.key !in matches) {
+                    failures += "${descriptor.key}: rendered $kind title '$title' does not match via filterSettingsPanels (got $matches)"
+                }
+            }
+        }
+
+        assertTrue(
+            "Collapsed settings panel search parity failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }
