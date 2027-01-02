@@ -1132,7 +1132,10 @@
     <plurals name="social_meetup_friends_subtitle">
         <item quantity="other">%1$s · フレンド %2$d人</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">ローカル %1$s、SLT %2$s、%4$d人中%3$d人がオンライン傾向</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">ローカル %1$s、SLT %2$s、%4$d人中%3$d人がオンライン傾向</item>
+        <item quantity="other">ローカル %1$s、SLT %2$s、%4$d人中%3$d人がオンライン傾向</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">到着後にフレンドを招待</string>
     <string name="social_meetup_invite_copied_feedback">SLT招待をクリップボードにコピーしました。</string>
     <string name="social_meetup_invite_sent_feedback">SLT招待を送信してクリップボードにコピーしました。</string>

@@ -1238,7 +1238,10 @@
         <item quantity="many">%1$s · %2$d amigos</item>
         <item quantity="other">%1$s · %2$d amigos</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d de %4$d amigos suelen estar en línea</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">%1$s local, %2$s SLT, %3$d de %4$d amigo suele estar en línea</item>
+        <item quantity="other">%1$s local, %2$s SLT, %3$d de %4$d amigos suelen estar en línea</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">Invitar amigos al llegar</string>
     <string name="social_meetup_invite_copied_feedback">Invitación SLT copiada al portapapeles.</string>
     <string name="social_meetup_invite_sent_feedback">Invitación SLT enviada y copiada al portapapeles.</string>

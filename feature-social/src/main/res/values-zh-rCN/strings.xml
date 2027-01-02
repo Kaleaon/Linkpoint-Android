@@ -1132,7 +1132,10 @@
     <plurals name="social_meetup_friends_subtitle">
         <item quantity="other">%1$s · %2$d 位好友</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">本地 %1$s，SLT %2$s，%4$d 位好友中通常有 %3$d 人在线</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">本地 %1$s，SLT %2$s，%4$d 位好友中通常有 %3$d 人在线</item>
+        <item quantity="other">本地 %1$s，SLT %2$s，%4$d 位好友中通常有 %3$d 人在线</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">到达后邀请好友</string>
     <string name="social_meetup_invite_copied_feedback">已将 SLT 邀请复制到剪贴板。</string>
     <string name="social_meetup_invite_sent_feedback">已发送 SLT 邀请并复制到剪贴板。</string>

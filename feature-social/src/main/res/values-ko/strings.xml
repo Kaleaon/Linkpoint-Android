@@ -1132,7 +1132,10 @@
     <plurals name="social_meetup_friends_subtitle">
         <item quantity="other">%1$s · 친구 %2$d명</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">로컬 %1$s, SLT %2$s, %4$d명 중 %3$d명 보통 온라인</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">로컬 %1$s, SLT %2$s, %4$d명 중 %3$d명 보통 온라인</item>
+        <item quantity="other">로컬 %1$s, SLT %2$s, %4$d명 중 %3$d명 보통 온라인</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">도착 후 친구 초대</string>
     <string name="social_meetup_invite_copied_feedback">SLT 초대를 클립보드에 복사했습니다.</string>
     <string name="social_meetup_invite_sent_feedback">SLT 초대를 보내고 클립보드에 복사했습니다.</string>
