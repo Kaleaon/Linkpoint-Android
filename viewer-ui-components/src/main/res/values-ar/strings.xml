@@ -2932,6 +2932,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">إيقاف — يُبقي تعريض الكاميرا ثابتًا على البيئة الحالية</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">يُكيّف تعريض الكاميرا بسلاسة بين الأماكن الخارجية الساطعة والداخلية المظللة</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">متوقف مؤقتًا أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">مُوقَف مؤقتًا أثناء تفعيل موفّر البطارية لتقليل استهلاك نطاق معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">مُعطَّل على الأجهزة محدودة الموارد للبقاء ضمن نطاق ذاكرة معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">مُوقَف مؤقتًا أثناء وضع التوفير في منظّم الإطارات لحماية سلاسة الأداء.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">مُوقَف مؤقتًا أثناء الحماية الحرارية لتقليل حرارة معالج الرسوميات.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">مُحدَّد عند 4x أثناء الخفض الحراري المسبق للحفاظ على استقرار حرارة معالج الرسوميات.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
@@ -2968,6 +2973,7 @@
     <string name="settings_graphics_badge_high_end_tier">فئة عالية الأداء</string>
     <string name="settings_graphics_badge_low_battery">بطارية منخفضة</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">خفض حراري مسبق</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">يُدار بواسطة وضع ألعاب Android (البطارية)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">يُدار بواسطة موفر طاقة النظام</string>
     <string name="settings_graphics_bloom_strength_summary_on">يضبط شدة التوهج في OpenGL ES وFilament</string>
@@ -2976,6 +2982,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">مُفعَّل تلقائيًا أثناء الخفض الحراري المسبق (بحد أقصى %1$d%%) للحفاظ على استقرار الحرارة</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
         <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>

@@ -631,10 +631,10 @@ fun ThemedToolPanel(
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedToolPanelFooterDivider(
-                        divider = style.divider,
-                        navChrome = pack.navChrome,
                         style = style,
-                        colorScheme = cs,
+                        navChrome = pack.navChrome,
+                        accentColor = accentColor,
+                        containerColor = effectiveContainerColor,
                     )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -937,12 +937,14 @@ fun ThemedToolPanel(
 
 @Composable
 private fun ThemedToolPanelFooterDivider(
-    divider: PanelDividerStyle,
-    navChrome: NavChrome,
     style: PanelChromeStyle,
-    colorScheme: androidx.compose.material3.ColorScheme,
+    navChrome: NavChrome,
+    accentColor: Color,
+    containerColor: Color,
 ) {
-    when (val footerDivider = resolveToolPanelFooterDivider(divider, navChrome)) {
+    val colorScheme = MaterialTheme.colorScheme
+    val resolvedLook = LocalLinkpointLook.current
+    when (val footerDivider = resolveToolPanelFooterDivider(style.divider, navChrome)) {
         ToolChromeFooterDivider.None -> Unit
 
         ToolChromeFooterDivider.ArtDecoRule -> {
@@ -952,6 +954,20 @@ private fun ThemedToolPanelFooterDivider(
                 fallbackAccent = dividerInputs.fallbackAccent,
                 showSteppedTicks = true,
                 surfaceBackground = dividerInputs.surfaceBackground,
+            )
+        }
+
+        ToolChromeFooterDivider.StargateRule -> {
+            val surfaceBackground = (
+                containerColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: resolvedLook.panelSurface.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: colorScheme.surfaceContainerLow
+                ).copy(alpha = 1f)
+            StargateTacticalFooterRule(
+                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                accentColor = accentColor,
+                surfaceBackground = surfaceBackground,
+                highContrast = resolvedLook.highContrast,
             )
         }
 

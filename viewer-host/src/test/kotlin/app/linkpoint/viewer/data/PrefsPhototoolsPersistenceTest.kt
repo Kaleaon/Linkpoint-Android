@@ -172,7 +172,7 @@ class PrefsPhototoolsPersistenceTest {
 
     @Test
     fun rendererAndDrawerContractsStayWired() {
-        val appRoot = listOf(File("src/main/kotlin/app/linkpoint/viewer"), File("app/src/main/kotlin/app/linkpoint/viewer"))
+        val appRoot = listOf(File("src/main/kotlin/app/linkpoint/viewer"), File("app/src/main/kotlin/app/linkpoint/viewer"), File("../app/src/main/kotlin/app/linkpoint/viewer"))
             .first { it.isDirectory }
         val worldRoot = listOf(File("../world/src/main/kotlin/app/linkpoint/viewer"), File("world/src/main/kotlin/app/linkpoint/viewer"))
             .first { it.isDirectory }

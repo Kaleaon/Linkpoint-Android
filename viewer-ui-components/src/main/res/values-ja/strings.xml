@@ -2452,6 +2452,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">オフ — カメラの露出を現在の環境に固定します</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">明るい屋外と暗い屋内の間でカメラの露出を滑らかに調整します</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">熱保護有効中はGPUの発熱を抑えるため一時停止されます</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">バッテリーセーバー有効時はGPU帯域を抑えるため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">制約のある端末ではGPUメモリ帯域内に収めるため無効になります。</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">フレームガバナーが節約モード中はフレーム間隔を守るため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">熱保護の作動中はGPU発熱を抑えるため一時停止します。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">熱ステップダウン中はGPU温度を安定させるため4xに制限されます。</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_draw_distance_summary">ワールド描画距離を縮めずに遠方のアバターと装着品の描画距離を制限します。自分のアバターは常に表示されます。</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">ワールド描画距離、フレームガバナー、またはRLVaにより、現在リモートアバターの有効描画距離が制限されています。</string>
@@ -2488,6 +2493,7 @@
     <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
     <string name="settings_graphics_badge_low_battery">電池低下</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">熱ステップダウン</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES と Filament のブルーム強度を調整します</string>
@@ -2496,6 +2502,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">熱ステップダウン中は自動的に有効になり（スケール上限 %1$d%%）、温度を安定させます</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
     </plurals>

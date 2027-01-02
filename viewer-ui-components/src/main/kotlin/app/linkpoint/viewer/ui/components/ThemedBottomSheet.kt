@@ -707,25 +707,14 @@ private fun ThemedBottomSheetImpl(
                                                 .fillMaxWidth()
                                                 .onSizeChanged { measuredFooterHeightPx = it.height },
                                         ) {
-                                            val sheetPack = LocalLinkpointLayout.current
-                                            val footerDivider = resolveUntitledBottomSheetFooterDivider(
+                                            UntitledBottomSheetFooterDivider(
                                                 dividerKind = currentResolvedLook.dialogFooterChrome.dividerKind,
                                                 chromeProfile = currentResolvedLook.chromeProfile,
-                                                navChrome = sheetPack.navChrome,
+                                                navChrome = LocalLinkpointLayout.current.navChrome,
+                                                accentColor = currentAccentColor,
+                                                opaqueSurfaceRef = currentTokens.opaqueSurfaceRef,
+                                                highContrast = currentResolvedLook.highContrast,
                                             )
-                                            when (footerDivider) {
-                                                ToolChromeFooterDivider.None -> Unit
-
-                                                ToolChromeFooterDivider.ArtDecoRule -> ArtDecoRuleHeaderDivider(
-                                                    modifier = Modifier.testTag("bottom_sheet_footer_divider"),
-                                                    metallic = LocalLinkpoint.current.metallic,
-                                                    fallbackAccent = currentAccentColor,
-                                                    showSteppedTicks = true,
-                                                    surfaceBackground = currentTokens.opaqueSurfaceRef,
-                                                )
-
-                                                is ToolChromeFooterDivider.Horizontal -> ThemedHorizontalDivider(modifier = Modifier.testTag("bottom_sheet_footer_divider"), style = footerDivider.style)
-                                            }
                                             Box(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 contentAlignment = Alignment.TopCenter,
@@ -1168,5 +1157,45 @@ private fun ThemedBottomSheetImpl(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UntitledBottomSheetFooterDivider(
+    dividerKind: app.linkpoint.viewer.theme.DialogFooterDividerKind,
+    chromeProfile: app.linkpoint.viewer.theme.ChromeProfile,
+    navChrome: app.linkpoint.viewer.theme.NavChrome,
+    accentColor: Color,
+    opaqueSurfaceRef: Color,
+    highContrast: Boolean,
+) {
+    when (
+        val footerDivider = resolveUntitledBottomSheetFooterDivider(
+            dividerKind = dividerKind,
+            chromeProfile = chromeProfile,
+            navChrome = navChrome,
+        )
+    ) {
+        ToolChromeFooterDivider.None -> Unit
+
+        ToolChromeFooterDivider.ArtDecoRule -> ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = accentColor,
+            showSteppedTicks = true,
+            surfaceBackground = opaqueSurfaceRef,
+        )
+
+        ToolChromeFooterDivider.StargateRule -> StargateTacticalFooterRule(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            accentColor = accentColor,
+            surfaceBackground = opaqueSurfaceRef,
+            highContrast = highContrast,
+        )
+
+        is ToolChromeFooterDivider.Horizontal -> ThemedHorizontalDivider(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            style = footerDivider.style,
+        )
     }
 }

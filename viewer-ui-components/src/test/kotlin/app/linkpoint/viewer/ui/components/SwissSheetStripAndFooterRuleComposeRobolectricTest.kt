@@ -432,4 +432,101 @@ class SwissSheetStripAndFooterRuleComposeRobolectricTest {
             0.5f,
         )
     }
+
+    @Test
+    fun stargateToolPanelRenders8dpTacticalFooterRuleInStandardAndHighContrastModes() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                ThemedToolPanel(
+                    title = "Gate Telemetry",
+                    embeddedInSheet = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    footer = {
+                        Text("Engage")
+                    },
+                ) {
+                    Text("Chevron status")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(8.dp)
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(8.dp)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun stargateTitledAndUntitledBottomSheetsRender8dpTacticalFooterRule() {
+        var showUntitledSheet by mutableStateOf(false)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    if (showUntitledSheet) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Untitled Stargate Sheet",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Close")
+                            },
+                        ) {
+                            Text("Untitled sheet body")
+                        }
+                    } else {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            title = "Gate Diagnostics",
+                            subtitle = "P3X-888",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Apply")
+                            },
+                        ) {
+                            Text("Titled sheet body")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(8.dp)
+
+        showUntitledSheet = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(8.dp)
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(8.dp)
+    }
 }
