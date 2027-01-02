@@ -138,7 +138,7 @@ media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinatorT
 media-audio/src/test/kotlin/app/linkpoint/viewer/media/HudSharedMediaWebViewProducerTest.kt:2172
 media-audio/src/test/kotlin/app/linkpoint/viewer/voice/VoiceAudioFocusControllerTest.kt:2438
 media-audio/src/test/kotlin/app/linkpoint/viewer/voice/VoiceTelecomCoordinatorTest.kt:2203
-viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/OfflineBuildStudioControllerTest.kt:2509
+viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/OfflineBuildStudioControllerTest.kt:2641
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedModalChromeContractTest.kt:2418
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/world/GlesEngineTest.kt:2115
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTest.kt:2101
