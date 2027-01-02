@@ -262,8 +262,9 @@ object CompactChromeLazyScrollGuardrailScanner {
             }
             if (body.isEmpty()) continue
             val isAdaptive = !ADAPTIVE_DISABLED_RE.containsMatchIn(args)
-            val isScrollingDialog = shellName == "ThemedDialog" && !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
-            if (!isAdaptive && !isScrollingDialog) continue
+            val isScrollingShell = (shellName == "ThemedDialog" || shellName == "ThemedBottomSheet") &&
+                !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
+            if (!isAdaptive && !isScrollingShell) continue
 
             val inlineBody = maskModalWindowSubtrees(body)
 
@@ -274,7 +275,7 @@ object CompactChromeLazyScrollGuardrailScanner {
                 shellLine = shellLine,
                 targetFileName = fileName,
                 isAdaptive = isAdaptive,
-                isScrollingDialog = isScrollingDialog,
+                isScrollingShell = isScrollingShell,
                 body = inlineBody,
                 bodyStartOffset = bodyStart,
                 fullMaskedSource = masked,
@@ -308,7 +309,7 @@ object CompactChromeLazyScrollGuardrailScanner {
                             shellLine = shellLine,
                             targetFileName = helper.fileName,
                             isAdaptive = isAdaptive,
-                            isScrollingDialog = isScrollingDialog,
+                            isScrollingShell = isScrollingShell,
                             body = inlineHelperBody,
                             bodyStartOffset = helper.bodyStart,
                             fullMaskedSource = helper.maskedSource,
@@ -339,7 +340,7 @@ object CompactChromeLazyScrollGuardrailScanner {
         shellLine: Int,
         targetFileName: String,
         isAdaptive: Boolean,
-        isScrollingDialog: Boolean,
+        isScrollingShell: Boolean,
         body: String,
         bodyStartOffset: Int,
         fullMaskedSource: String,
@@ -348,12 +349,12 @@ object CompactChromeLazyScrollGuardrailScanner {
     ) {
         val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
 
-        if (isAdaptive) {
+        if (isAdaptive || isScrollingShell) {
             for (lazyMatch in LAZY_CALL_RE.findAll(body)) {
                 val lazyName = lazyMatch.groupValues[1]
                 val (lazyArgs, _, _) = extractCallArgsAndTrailingLambda(body, lazyMatch.range.last)
                 if (GUARDED_LAZY_ARGS_RE.containsMatchIn(lazyArgs)) continue
-                if (isGuardedByUnifiedScrollBranch(body, lazyMatch.range.first)) continue
+                if (!isScrollingShell && isGuardedByUnifiedScrollBranch(body, lazyMatch.range.first)) continue
 
                 val lazyLine = lineNumberAt(fullMaskedSource, bodyStartOffset + lazyMatch.range.first)
                 val locationPrefix = if (targetFileName == shellFileName) {
@@ -361,14 +362,23 @@ object CompactChromeLazyScrollGuardrailScanner {
                 } else {
                     "$shellFileName:$shellLine -> $targetFileName:$lazyLine"
                 }
-                violations += "$locationPrefix nests unguarded $lazyName inside $shellName " +
-                    "(line $shellLine)$helperSuffix without CompactChromeAdaptiveList, " +
-                    "CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
+                val fixHint = if (isScrollingShell) {
+                    "set scrollableBody = false or bound height with Modifier.adaptiveSheetListHeight / heightIn / height."
+                } else {
+                    "without CompactChromeAdaptiveList, CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
+                }
+                violations += if (isScrollingShell) {
+                    "$locationPrefix nests unguarded $lazyName inside scrolling $shellName " +
+                        "(line $shellLine)$helperSuffix; $fixHint"
+                } else {
+                    "$locationPrefix nests unguarded $lazyName inside $shellName " +
+                        "(line $shellLine)$helperSuffix $fixHint"
+                }
             }
         }
 
         for (scrollMatch in VERTICAL_SCROLL_RE.findAll(body)) {
-            if (isScrollingDialog) {
+            if (isScrollingShell) {
                 val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
                 val locationPrefix = if (targetFileName == shellFileName) {
                     "$shellFileName:$scrollLine"

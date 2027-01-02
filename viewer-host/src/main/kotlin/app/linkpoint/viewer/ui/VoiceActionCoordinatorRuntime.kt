@@ -55,6 +55,7 @@ data class VoiceActionGroupState(
 class VoiceActionCoordinator {
     private val lock = Any()
     private val inFlightGroups = mutableSetOf<VoiceActionGroup>()
+    private var generation: Long = 0L
 
     private val states: Map<VoiceActionGroup, MutableStateFlow<VoiceActionGroupState>> =
         VoiceActionGroup.entries.associateWith { MutableStateFlow(VoiceActionGroupState()) }
@@ -87,6 +88,20 @@ class VoiceActionCoordinator {
     }
 
     /**
+     * Clears all group states and busy locks on session teardown, disconnect, grid switch, or
+     * cache clear. In-flight actions started before this call are ignored when they later finish.
+     */
+    fun reset() {
+        synchronized(lock) {
+            generation += 1L
+            inFlightGroups.clear()
+            for (flow in states.values) {
+                flow.value = VoiceActionGroupState()
+            }
+        }
+    }
+
+    /**
      * Synchronously acquires the busy lock for [group] and launches [action] in [scope].
      *
      * Returns `null` without launching if an action in [group] is already in flight, ensuring
@@ -101,29 +116,30 @@ class VoiceActionCoordinator {
         action: suspend () -> VoiceActionResult,
     ): Job? {
         val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
+        val acquiredGeneration: Long? = synchronized(lock) {
             if (inFlightGroups.add(group)) {
                 flow.value = VoiceActionGroupState(
                     feedback = AsyncActionFeedback.Running(runningLabel),
                     scopeKey = scopeKey,
                 )
-                true
+                generation
             } else {
-                false
+                null
             }
         }
-        if (!acquired) return null
+        if (acquiredGeneration == null) return null
         return try {
             scope.launch {
                 executeAcquired(
                     group = group,
                     scopeKey = scopeKey,
+                    expectedGeneration = acquiredGeneration,
                     formatFailure = formatFailure,
                     action = action,
                 )
             }
         } catch (t: Throwable) {
-            release(group, resetToIdle = true)
+            release(group, expectedGeneration = acquiredGeneration, resetToIdle = true)
             throw t
         }
     }
@@ -141,21 +157,22 @@ class VoiceActionCoordinator {
         action: suspend () -> VoiceActionResult,
     ): VoiceActionResult? {
         val flow = states.getValue(group)
-        val acquired = synchronized(lock) {
+        val acquiredGeneration: Long? = synchronized(lock) {
             if (inFlightGroups.add(group)) {
                 flow.value = VoiceActionGroupState(
                     feedback = AsyncActionFeedback.Running(runningLabel),
                     scopeKey = scopeKey,
                 )
-                true
+                generation
             } else {
-                false
+                null
             }
         }
-        if (!acquired) return null
+        if (acquiredGeneration == null) return null
         return executeAcquired(
             group = group,
             scopeKey = scopeKey,
+            expectedGeneration = acquiredGeneration,
             formatFailure = formatFailure,
             action = action,
         )
@@ -164,49 +181,80 @@ class VoiceActionCoordinator {
     private suspend fun executeAcquired(
         group: VoiceActionGroup,
         scopeKey: String?,
+        expectedGeneration: Long,
         formatFailure: (VoiceFailure) -> String,
         action: suspend () -> VoiceActionResult,
-    ): VoiceActionResult {
-        val flow = states.getValue(group)
-        return try {
-            val result = action()
-            when (result) {
-                is VoiceActionResult.Success -> {
-                    flow.value = VoiceActionGroupState(
+    ): VoiceActionResult = try {
+        val result = action()
+        when (result) {
+            is VoiceActionResult.Success -> {
+                updateStateIfCurrent(
+                    group = group,
+                    expectedGeneration = expectedGeneration,
+                    state = VoiceActionGroupState(
                         feedback = AsyncActionFeedback.Idle,
                         scopeKey = scopeKey,
-                    )
-                }
+                    ),
+                )
+            }
 
-                is VoiceActionResult.Failure -> {
-                    val message = formatFailure(result.reason)
-                    flow.value = VoiceActionGroupState(
+            is VoiceActionResult.Failure -> {
+                val message = formatFailure(result.reason)
+                updateStateIfCurrent(
+                    group = group,
+                    expectedGeneration = expectedGeneration,
+                    state = VoiceActionGroupState(
                         feedback = AsyncActionFeedback.Error(message),
                         scopeKey = scopeKey,
                         lastFailure = result.reason,
-                    )
-                }
+                    ),
+                )
             }
-            result
-        } catch (e: CancellationException) {
-            flow.value = VoiceActionGroupState()
-            throw e
-        } catch (_: Exception) {
-            val failure = VoiceFailure.SignalingError()
-            val message = formatFailure(failure)
-            flow.value = VoiceActionGroupState(
+        }
+        result
+    } catch (e: CancellationException) {
+        updateStateIfCurrent(
+            group = group,
+            expectedGeneration = expectedGeneration,
+            state = VoiceActionGroupState(),
+        )
+        throw e
+    } catch (_: Exception) {
+        val failure = VoiceFailure.SignalingError()
+        val message = formatFailure(failure)
+        updateStateIfCurrent(
+            group = group,
+            expectedGeneration = expectedGeneration,
+            state = VoiceActionGroupState(
                 feedback = AsyncActionFeedback.Error(message),
                 scopeKey = scopeKey,
                 lastFailure = failure,
-            )
-            VoiceActionResult.Failure(failure)
-        } finally {
-            release(group, resetToIdle = false)
+            ),
+        )
+        VoiceActionResult.Failure(failure)
+    } finally {
+        release(group, expectedGeneration = expectedGeneration, resetToIdle = false)
+    }
+
+    private fun updateStateIfCurrent(
+        group: VoiceActionGroup,
+        expectedGeneration: Long,
+        state: VoiceActionGroupState,
+    ) {
+        synchronized(lock) {
+            if (generation == expectedGeneration) {
+                states.getValue(group).value = state
+            }
         }
     }
 
-    private fun release(group: VoiceActionGroup, resetToIdle: Boolean) {
+    private fun release(
+        group: VoiceActionGroup,
+        expectedGeneration: Long,
+        resetToIdle: Boolean,
+    ) {
         synchronized(lock) {
+            if (generation != expectedGeneration) return
             val _ = inFlightGroups.remove(group)
             if (resetToIdle) {
                 states.getValue(group).value = VoiceActionGroupState()
