@@ -41,7 +41,6 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
-import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -80,6 +79,7 @@ import java.io.File
 import java.io.IOException
 import java.security.KeyStoreException
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1142,4 +1142,3 @@ class OfflineOutboxUiAndHostTest {
         }
     }
 }
-

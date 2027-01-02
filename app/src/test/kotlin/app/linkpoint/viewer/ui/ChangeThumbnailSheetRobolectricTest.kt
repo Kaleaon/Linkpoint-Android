@@ -168,7 +168,7 @@ class ChangeThumbnailSheetRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("change_thumbnail_title").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("change_thumbnail_title").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("change_thumbnail_preview").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("change_thumbnail_sync_caption").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Synced across Second Life viewers").performScrollTo().assertIsDisplayed()

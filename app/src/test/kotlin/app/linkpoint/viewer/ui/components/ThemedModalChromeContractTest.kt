@@ -847,9 +847,15 @@ class ThemedModalChromeContractTest {
     fun everyThemedBottomSheetCallSiteProvidesNonBlankTitleOrPaneTitleText() {
         val uiDir = resolveUiDir()
         val callRegex = Regex("""\bThemedBottomSheet\s*\(""")
-        val namedTitleRegex = Regex("""\b(?:title|paneTitleText)\s*=\s*(?!null\b|""\b|"\s*")\S""")
+        val namedTitleRegex = Regex("""\btitle\s*=\s*(?!null\b|""\b|"\s*")\S""")
+        val namedPaneTitleRegex = Regex("""\bpaneTitleText\s*=\s*(?!null\b|""\b|"\s*")\S""")
+        val titlelessAllowlist = setOf(
+            "components/ThemedResponsiveContainers.kt",
+            "WorldToolsMenuSheet.kt",
+        )
         val violations = mutableListOf<String>()
         var totalCallSites = 0
+        var allowlistedTitlelessSites = 0
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             if (relPath == "components/ThemedBottomSheet.kt") continue
@@ -871,15 +877,28 @@ class ThemedModalChromeContractTest {
                     cursor++
                 }
                 val argsSlice = content.slice((match.range.last + 1) until cursor)
-                if (!namedTitleRegex.containsMatchIn(argsSlice)) {
-                    violations += "$relPath:$lineNumber omits a non-blank title or paneTitleText"
+                val hasTitle = namedTitleRegex.containsMatchIn(argsSlice)
+                if (!hasTitle) {
+                    if (relPath in titlelessAllowlist) {
+                        allowlistedTitlelessSites++
+                        if (!namedPaneTitleRegex.containsMatchIn(argsSlice)) {
+                            violations += "$relPath:$lineNumber (allowlisted titleless host) omits a non-blank paneTitleText"
+                        }
+                    } else {
+                        violations += "$relPath:$lineNumber omits a non-blank title (use the titled ThemedBottomSheet overload)"
+                    }
                 }
             }
         }
 
         assertTrue("Expected at least 30 ThemedBottomSheet call sites under viewer/ui/", totalCallSites >= 30)
         assertEquals(
-            "Every ThemedBottomSheet call site must provide a non-blank title or paneTitleText:\n" +
+            "Expected exactly 2 allowlisted titleless ThemedBottomSheet hosts (components/ThemedResponsiveContainers.kt and WorldToolsMenuSheet.kt)",
+            2,
+            allowlistedTitlelessSites,
+        )
+        assertEquals(
+            "Every production ThemedBottomSheet call site (except the allowlisted titleless hosts) must provide a non-blank title:\n" +
                 violations.joinToString("\n"),
             true,
             violations.isEmpty(),
