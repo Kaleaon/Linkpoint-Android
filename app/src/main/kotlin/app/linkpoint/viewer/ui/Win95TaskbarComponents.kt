@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP: Float = 600f
 private val WIN95_START_MENU_SIDEBAR_WIDTH: Dp = 28.dp
@@ -151,8 +152,8 @@ internal fun Win95StartButtonWithMenu(
         }
     val startActive = startSelected || startMenuExpanded
     val moreBadgeCount = state.badgeCount(NavDestination.MORE)
-    val baseExpandedLabel = stringResource(R.string.a11y_state_expanded)
-    val baseCollapsedLabel = stringResource(R.string.a11y_state_collapsed)
+    val baseExpandedLabel = stringResource(UiComponentsR.string.a11y_state_expanded)
+    val baseCollapsedLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)
     val moreUnreadSemantics = if (moreBadgeCount > 0) {
         pluralStringResource(R.plurals.shell_tab_unread_count, moreBadgeCount, moreBadgeCount)
     } else {

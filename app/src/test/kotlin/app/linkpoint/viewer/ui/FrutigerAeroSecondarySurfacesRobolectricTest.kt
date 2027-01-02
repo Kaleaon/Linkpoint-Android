@@ -29,12 +29,17 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -312,20 +317,29 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        // LocalGlassEffectsEnabled = false fallback renders cleanly with opaque fallback via ThemedFrutigerAeroGlossElement
+        // LocalGlassEffectsEnabled = false fallback renders cleanly: tab row keeps opaque
+        // ThemedFrutigerAeroGlossElement fallback, while AeroControlSurfaceMode controls omit it
         composeRule.runOnUiThread { glassEnabled = false }
         composeRule.waitForIdle()
         for (tag in listOf(
             "aero_tab_row",
             "aero_tab_selected_in_transparent_row",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                "$tag must keep ThemedFrutigerAeroGlossElement for opaque resolveFrutigerAeroGlossBase fallback when glass is disabled",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+        for (tag in listOf(
             "aero_chip_selected",
             "aero_chip_unselected",
             "aero_chip_assist",
             "aero_tonal_icon_enabled",
         )) {
             val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
-            assertTrue(
-                "$tag must keep ThemedFrutigerAeroGlossElement for opaque resolveFrutigerAeroGlossBase fallback when glass is disabled",
+            assertFalse(
+                "$tag must suppress ThemedFrutigerAeroGlossElement when LocalGlassEffectsEnabled = false",
                 "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
             )
         }
@@ -552,6 +566,138 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
             assertTrue(
                 "$tag must paint opaque BackgroundElement when highContrast=true (mods=$mods)",
                 "BackgroundElement" in mods,
+            )
+        }
+    }
+
+    @Test
+    fun nestedAeroControlsInsideGlossedHostsOmitSecondaryGlossPass() {
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        val nestedCardEntries = listOf(
+            SubViewEntry(id = "nested_card_seg_one", label = "One"),
+            SubViewEntry(id = "nested_card_seg_two", label = "Two"),
+        )
+        val nestedPanelEntries = listOf(
+            SubViewEntry(id = "nested_panel_seg_one", label = "One"),
+            SubViewEntry(id = "nested_panel_seg_two", label = "Two"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = highContrast,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column {
+                        ThemedSurface {
+                            ThemedChip(
+                                onClick = {},
+                                selected = true,
+                                label = { Text("Surface Filter") },
+                                modifier = Modifier.testTag("nested_surface_chip"),
+                            )
+                        }
+                        ThemedCard {
+                            Column {
+                                ThemedChip(
+                                    onClick = {},
+                                    selected = false,
+                                    label = { Text("Card Filter") },
+                                    modifier = Modifier.testTag("nested_card_chip"),
+                                )
+                                ThemedIconButton(
+                                    onClick = {},
+                                    checked = true,
+                                    modifier = Modifier.testTag("nested_card_icon_btn"),
+                                ) {
+                                    Text("I")
+                                }
+                                ThemedFilledTonalIconButton(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("nested_card_tonal_btn"),
+                                ) {
+                                    Text("T")
+                                }
+                                ThemedHudIconButton(
+                                    onClick = {},
+                                    active = true,
+                                    modifier = Modifier.testTag("nested_card_hud_btn"),
+                                ) {
+                                    Text("H")
+                                }
+                                ThemedSegmentedSubViewBar(
+                                    entries = nestedCardEntries,
+                                    selectedId = "nested_card_seg_one",
+                                    onSelect = {},
+                                    testTagProvider = { it.id },
+                                )
+                            }
+                        }
+                        ThemedToolPanel(title = "Nested Tool") {
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Panel Assist") },
+                                modifier = Modifier.testTag("nested_panel_chip"),
+                            )
+                            ThemedSegmentedSubViewBar(
+                                entries = nestedPanelEntries,
+                                selectedId = "nested_panel_seg_one",
+                                onSelect = {},
+                                testTagProvider = { it.id },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun modifierNames(tag: String): List<String> = composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+
+        val nestedTags = listOf(
+            "nested_surface_chip",
+            "nested_card_chip",
+            "nested_card_icon_btn",
+            "nested_card_tonal_btn",
+            "nested_card_hud_btn",
+            "nested_card_seg_one",
+            "nested_panel_chip",
+            "nested_panel_seg_one",
+        )
+
+        composeRule.waitForIdle()
+        for (tag in nestedTags) {
+            assertFalse(
+                "$tag inside glossed Aero host must not stack ThemedFrutigerAeroGlossElement (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertHeightIsAtLeast(48.dp)
+        }
+
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        for (tag in nestedTags) {
+            assertFalse(
+                "$tag must omit ThemedFrutigerAeroGlossElement when glassEnabled=false (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        for (tag in nestedTags) {
+            assertFalse(
+                "$tag must omit ThemedFrutigerAeroGlossElement when highContrast=true (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
             )
         }
     }

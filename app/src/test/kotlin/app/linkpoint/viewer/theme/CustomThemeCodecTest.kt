@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 class CustomThemeCodecTest {
@@ -40,7 +41,7 @@ class CustomThemeCodecTest {
             CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.map { it.labelRes }.toSet().size,
         )
         assertEquals(
-            R.string.theme_studio_token_pri,
+            FeatureWorldToolsR.string.theme_studio_token_pri,
             CustomThemeCodec.EDITABLE_THEME_TOKENS.first { it.key == "pri" }.labelRes,
         )
     }
@@ -129,7 +130,7 @@ class CustomThemeCodecTest {
         )
         assertFalse(missingPriResult.valid)
         assertEquals(
-            listOf(ThemeValidationError.MissingRequiredToken(tokenKey = "pri", labelRes = R.string.theme_studio_token_pri)),
+            listOf(ThemeValidationError.MissingRequiredToken(tokenKey = "pri", labelRes = FeatureWorldToolsR.string.theme_studio_token_pri)),
             missingPriResult.errors,
         )
 

@@ -30,7 +30,11 @@ SUITE_CANDIDATE_FILES: dict[str, tuple[str, ...]] = {
     ),
     "physical-baseline-profile": ("baseline-prof.txt", "startup-prof.txt"),
     "opensim-live-latency": ("opensim_live_latency_baseline_candidate.json",),
-    "opensim-workload": ("opensim_workload_baseline_candidate.json",),
+    "opensim-workload": (
+        "opensim_workload_baseline_candidate.json",
+        "opensim_workload_latency_baseline_candidate.json",
+    ),
+    "opensim-workload-latency": ("opensim_workload_latency_baseline_candidate.json",),
     "app-test-shard-timings": ("app_test_shard_timings.json",),
 }
 
@@ -41,6 +45,7 @@ COMMIT_PROVENANCE_SUITES: frozenset[str] = frozenset(
         "physical-macrobenchmark",
         "opensim-live-latency",
         "opensim-workload",
+        "opensim-workload-latency",
     }
 )
 
@@ -179,7 +184,10 @@ def validate_candidate_provenance(
             legacy_pre_provenance=bool(missing_fields),
         )
 
-    if check_instrumentation_digest and suite == "opensim-live-latency":
+    if check_instrumentation_digest and (
+        suite in ("opensim-live-latency", "opensim-workload-latency")
+        or filename == "opensim_workload_latency_baseline_candidate.json"
+    ):
         ci_dir = str(Path(__file__).resolve().parent)
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
@@ -208,7 +216,11 @@ def validate_candidate_provenance(
                 legacy_pre_provenance=_is_missing(actual_digest),
             )
 
-    if check_workload_contract and suite == "opensim-workload":
+    if (
+        check_workload_contract
+        and suite == "opensim-workload"
+        and filename == "opensim_workload_baseline_candidate.json"
+    ):
         ci_dir = str(Path(__file__).resolve().parent)
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
