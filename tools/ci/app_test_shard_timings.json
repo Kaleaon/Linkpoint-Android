@@ -1,5 +1,5 @@
 {
-  "classCount": 1044,
+  "classCount": 1049,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -96,6 +96,7 @@
     "app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest": 0.13,
     "app/linkpoint/viewer/groups/ScheduledGroupNoticeCoordinatorRobolectricTest": 3.0,
     "app/linkpoint/viewer/handoff/AndroidHandoffSettingsAndIntentTest": 2.0,
+    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.207,
     "app/linkpoint/viewer/input/WorldInputTest": 0.94,
     "app/linkpoint/viewer/land/LandWatchdogControllerTest": 1.53,
     "app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest": 0.355,
@@ -156,6 +157,7 @@
     "app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest": 0.32,
     "app/linkpoint/viewer/ui/AlphaBodyMapSheetComposeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/AnimationExplorerComposeRobolectricTest": 5.3,
+    "app/linkpoint/viewer/ui/AppCanvasStrokeTokenMigrationTest": 11.52,
     "app/linkpoint/viewer/ui/AppThemedSurfaceEnabledForwardingComposeRobolectricTest": 0.617,
     "app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest": 6.8,
     "app/linkpoint/viewer/ui/AppearanceTexturePreviewComposeRobolectricTest": 1.7,
@@ -280,6 +282,7 @@
     "app/linkpoint/viewer/ui/CompactHeightAllShellsRobolectricTest": 2.3,
     "app/linkpoint/viewer/ui/CompactHeightEightSheetsUnifiedScrollRobolectricTest": 3.5,
     "app/linkpoint/viewer/ui/CompactHeightSheetDialogListsComposeRobolectricTest": 4.7,
+    "app/linkpoint/viewer/ui/CompactHeightSurfaceHelpersRobolectricTest": 15.026,
     "app/linkpoint/viewer/ui/CompactLandscapeImeFiveSheetsRobolectricTest": 2.09,
     "app/linkpoint/viewer/ui/CompactLayoutAdoption320dpComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/CompactNavBarShortLabelAndScrollRobolectricTest": 3.5,
@@ -557,6 +560,7 @@
     "app/linkpoint/viewer/ui/NestedCardInToolPanelContractTest": 0.081,
     "app/linkpoint/viewer/ui/NonScrollableDialogAspectRatioGuardrailTest": 0.5,
     "app/linkpoint/viewer/ui/NonWorldDetailSummaryDividerGuardComposeRobolectricTest": 0.656,
+    "app/linkpoint/viewer/ui/NonWorldSplitPrimarySubViewBarRobolectricTest": 3.33,
     "app/linkpoint/viewer/ui/NonWorldSplitSelectionStateTest": 0.19,
     "app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest": 6.2,
     "app/linkpoint/viewer/ui/NotificationAlertsDndUiRobolectricTest": 5.9,
@@ -701,6 +705,7 @@
     "app/linkpoint/viewer/ui/PspXmbSplitChromePolicyTest": 0.5,
     "app/linkpoint/viewer/ui/QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/QuickPrefsAndSoundAccordionsOverflowRobolectricTest": 2.0,
+    "app/linkpoint/viewer/ui/QuickPrefsCatalogIntegrityTest": 0.459,
     "app/linkpoint/viewer/ui/QuickPrefsCatalogLocalLightsTest": 0.01,
     "app/linkpoint/viewer/ui/QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/QuickPrefsEditModeComposeRobolectricTest": 4.7,
@@ -1048,5 +1053,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3447.125
+  "totalSeconds": 3477.667
 }
