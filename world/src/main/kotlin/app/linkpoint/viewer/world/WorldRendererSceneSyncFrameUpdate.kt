@@ -702,6 +702,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
         isolatedLocalId = renderDebugFilter.isolatedLocalId,
         selfLocalId = ownLocalId,
         ownAvatarId = session.selfId,
+        avatarOverrides = avatarRenderer.avatarOverrides,
     )
     CoreTrace.section("Linkpoint.ProjectedLabels") {
         projectedLabels.update(

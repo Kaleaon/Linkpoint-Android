@@ -11,6 +11,7 @@ import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.net.LookAtTargetType
 import app.linkpoint.core.net.PointAtTargetType
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
@@ -608,5 +609,190 @@ class SharedAvatarVisibilityFilterTest {
         assertNotNull("Isolated non-friend script error badge must be visible", coordinator.projectedScriptErrorBadges.value.firstOrNull { it.objectId == strangerAtt.fullId })
         assertTrue("Isolated non-friend LookAt crosshair must be visible", strangerId in coordinator.projectedLookAtCrosshairs.value.map { it.sourceId })
         assertTrue("Isolated non-friend PointAt beam must be visible", strangerId in coordinator.projectedPointAtBeams.value.map { it.sourceId })
+    }
+
+    @Test
+    fun alwaysRenderOverrideExemptsNonFriendsFromFriendsOnlyAndMaxAvatarDistanceAcrossFilterPosesCrowdAndLabels() {
+        val scene = SceneStore()
+        val selfId = UUID(205L, 1L)
+        val pinnedStrangerId = UUID(205L, 2L)
+        val jellyStrangerId = UUID(205L, 3L)
+        val autoStrangerId = UUID(205L, 4L)
+        val nearFriendId = UUID(205L, 5L)
+
+        val selfAv = SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(2f, 0f, 2f))
+        // Pinned ALWAYS_RENDER non-friend at 35m (beyond 20m maxAvatarDistanceMeters, within 64m worldDrawDistanceMeters).
+        val pinnedAv = SimObject(localId = 2L, fullId = pinnedStrangerId, pcode = PCode.AVATAR, position = Vec3(35f, 0f, 2f))
+        val pinnedAtt = SimObject(
+            localId = 12L,
+            fullId = UUID(205L, 12L),
+            parentId = pinnedAv.localId,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            text = "Pinned attachment",
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID(205L, 112L), type = 5),
+        )
+        // ALWAYS_JELLYDOLL and AUTO non-friends close by (6m, 8m) must remain hidden under renderFriendsOnly.
+        val jellyAv = SimObject(localId = 3L, fullId = jellyStrangerId, pcode = PCode.AVATAR, position = Vec3(6f, 0f, 2f))
+        val autoAv = SimObject(localId = 4L, fullId = autoStrangerId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f))
+        // In-range friend at 10m.
+        val nearFriendAv = SimObject(localId = 5L, fullId = nearFriendId, pcode = PCode.AVATAR, position = Vec3(10f, 0f, 2f))
+
+        for (obj in listOf(selfAv, pinnedAv, pinnedAtt, jellyAv, autoAv, nearFriendAv)) {
+            scene.putForTest(obj)
+        }
+        val vp = morphedAndPhysicsParams()
+        for (id in listOf(pinnedStrangerId, jellyStrangerId, autoStrangerId, nearFriendId)) {
+            val _ = scene.applyAvatarAppearance(
+                avatarId = id,
+                textureEntryBytes = ByteArray(0),
+                visualParams = vp,
+                appearanceVersion = 1,
+                cofVersion = 1,
+            )
+        }
+
+        val overrides = mapOf(
+            pinnedStrangerId to AvatarRenderOverride.ALWAYS_RENDER,
+            jellyStrangerId to AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            autoStrangerId to AvatarRenderOverride.AUTO,
+        )
+        val filter = AvatarVisibilityFilter(
+            renderFriendsOnly = true,
+            friendAvatarIds = setOf(nearFriendId),
+            maxAvatarDistanceMeters = 20f,
+            isolatedLocalId = null,
+            selfLocalId = selfAv.localId,
+            ownAvatarId = selfId,
+            avatarOverrides = overrides,
+        )
+
+        // 1. Direct filter predicates
+        assertTrue(filter.isAlwaysRenderAvatar(pinnedStrangerId))
+        assertFalse(filter.isAlwaysRenderAvatar(jellyStrangerId))
+        assertFalse(filter.isAlwaysRenderAvatar(autoStrangerId))
+        assertFalse(filter.isHiddenByFriendsOnly(pinnedAv, scene))
+        assertTrue(filter.isAvatarVisible(pinnedAv, distanceSq = 35f * 35f, scene = scene))
+        assertTrue(filter.isWornAttachmentVisible(pinnedAtt.localId, pinnedAtt.localId, attachmentPoint = 2, ownerAvatar = pinnedAv, ownerDistanceSq = 35f * 35f))
+        assertTrue(filter.isSourceAvatarOverlayVisible(pinnedStrangerId, pinnedAv, pinnedAv.position, Vec3(35f, 0f, 2f), camPose.eye))
+
+        assertTrue(filter.isHiddenByFriendsOnly(jellyAv, scene))
+        assertFalse(filter.isAvatarVisible(jellyAv, distanceSq = 6f * 6f, scene = scene))
+        assertTrue(filter.isHiddenByFriendsOnly(autoAv, scene))
+        assertFalse(filter.isAvatarVisible(autoAv, distanceSq = 8f * 8f, scene = scene))
+
+        // 2. Pose stepping and crowd/morph priority: ALWAYS_RENDER wins top slot even under renderFriendsOnly & beyond maxAvatarDistanceMeters
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.friendAvatarIds = setOf(nearFriendId)
+        coordinator.avatarOverrides = overrides
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 96f,
+            maxNonImpostorAvatars = 1,
+            maxMorphedRemoteAvatars = 1,
+            avatarMorphMaxDistanceMeters = 64f,
+            maxAvatarDistanceMeters = 20f,
+            avatarVisibilityFilter = filter,
+            worldDrawDistanceMeters = 64f,
+        )
+        val pinnedState1 = coordinator.stateFor(pinnedAv.localId)
+        assertNotNull("ALWAYS_RENDER non-friend must step pose under renderFriendsOnly & beyond maxAvatarDistanceMeters", pinnedState1)
+        assertFalse("ALWAYS_RENDER non-friend must win top non-impostor crowd slot", coordinator.isJellyDolled(pinnedAv.localId))
+        assertTrue("ALWAYS_RENDER non-friend must win top morph slot", pinnedState1!!.vertexMorphEligible)
+        assertTrue("Near friend must yield single crowd slot to ALWAYS_RENDER", coordinator.isJellyDolled(nearFriendAv.localId))
+        assertNull("ALWAYS_JELLYDOLL non-friend must stay hidden under renderFriendsOnly", coordinator.stateFor(jellyAv.localId))
+        assertNull("AUTO non-friend must stay hidden under renderFriendsOnly", coordinator.stateFor(autoAv.localId))
+
+        val pinnedRev1 = pinnedState1.poseRevision
+        val wornAnimeshRev1 = coordinator.animeshStateFor(pinnedAtt.localId)?.poseRevision ?: -1L
+        assertTrue("Worn animesh on ALWAYS_RENDER avatar must step beyond maxAvatarDistanceMeters", wornAnimeshRev1 >= 0L)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 1.0f,
+            nowNanos = 2_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxSkinDistanceMeters = 96f,
+            maxNonImpostorAvatars = 1,
+            maxMorphedRemoteAvatars = 1,
+            avatarMorphMaxDistanceMeters = 64f,
+            maxAvatarDistanceMeters = 20f,
+            avatarVisibilityFilter = filter,
+            worldDrawDistanceMeters = 64f,
+        )
+        assertTrue("ALWAYS_RENDER pose must continue advancing beyond maxAvatarDistanceMeters", coordinator.stateFor(pinnedAv.localId)!!.poseRevision > pinnedRev1)
+        assertTrue(
+            "Worn animesh on ALWAYS_RENDER avatar must continue advancing beyond maxAvatarDistanceMeters",
+            coordinator.animeshStateFor(pinnedAtt.localId)!!.poseRevision > wornAnimeshRev1,
+        )
+
+        // 3. Projected labels & immediate throttle invalidation when avatarOverrides changes
+        val labelCoordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showWorldHoverTextLabels = true
+            showAvatarNameplateLabels = true
+            allowAvatarNameplateLabels = true
+            showLookAtCrosshairs = true
+            showSelectionBeam = true
+        }
+        val nowNs = 2_000_000_000L
+        val nowMs = 2_000L
+        val lookAtTargets = listOf(
+            LookAtTargetState(sourceId = pinnedStrangerId, targetId = UUID(0L, 0L), targetOffsetX = 35.0, targetOffsetY = 0.0, targetOffsetZ = 2.0, lookAtType = LookAtTargetType.FREELOOK, colorArgb = 0xFFFFFFFF.toInt(), updatedAtMs = nowMs),
+        )
+        fun updateLabels(activeFilter: AvatarVisibilityFilter, tsNs: Long) {
+            labelCoordinator.update(
+                scene = scene,
+                selfAvatarId = selfId,
+                knownNameProvider = { id -> if (id == pinnedStrangerId) "PinnedStranger" else "Resident" },
+                pose = camPose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = selfAv.localId,
+                viewportWidth = 1080,
+                viewportHeight = 720,
+                nowNanos = tsNs,
+                destroyed = false,
+                cubemapPoseOverride = null,
+                stereoPreviewEnabled = false,
+                lastStereoEyes = null,
+                lookAtTargets = lookAtTargets,
+                nowMs = nowMs,
+                minUpdateIntervalNanos = 500_000_000L,
+                avatarVisibilityFilter = activeFilter,
+            )
+        }
+
+        // Start without avatarOverrides: pinnedAv is hidden under renderFriendsOnly + 20m maxAvatarDistanceMeters.
+        updateLabels(filter.copy(avatarOverrides = emptyMap()), nowNs)
+        assertFalse(
+            "Without ALWAYS_RENDER override, stranger nameplate must be hidden",
+            labelCoordinator.projectedWorldLabels.value.any { it.localId == pinnedAv.localId },
+        )
+        assertFalse(
+            "Without ALWAYS_RENDER override, stranger LookAt crosshair must be hidden",
+            pinnedStrangerId in labelCoordinator.projectedLookAtCrosshairs.value.map { it.sourceId },
+        )
+
+        // Adding ALWAYS_RENDER within the 500ms throttle window must invalidate throttling and reveal labels immediately.
+        updateLabels(filter, nowNs + 1_000_000L)
+        assertTrue(
+            "ALWAYS_RENDER non-friend nameplate must appear immediately on override change",
+            labelCoordinator.projectedWorldLabels.value.any { it.localId == pinnedAv.localId && it.kind == ProjectedWorldLabelKind.AVATAR_NAMEPLATE },
+        )
+        assertTrue(
+            "ALWAYS_RENDER non-friend attachment hover text must appear immediately",
+            labelCoordinator.projectedWorldLabels.value.any { it.localId == pinnedAtt.localId },
+        )
+        assertTrue(
+            "ALWAYS_RENDER non-friend LookAt crosshair must appear immediately",
+            pinnedStrangerId in labelCoordinator.projectedLookAtCrosshairs.value.map { it.sourceId },
+        )
     }
 }

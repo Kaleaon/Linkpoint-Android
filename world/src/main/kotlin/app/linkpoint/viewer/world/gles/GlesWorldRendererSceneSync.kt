@@ -48,6 +48,21 @@ import app.linkpoint.viewer.world.shared.SunShadowCullingVolume
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private fun GlesWorldRenderer.buildFrameAvatarVisibilityFilter(
+    maxAvatarDistanceMeters: Float?,
+    isolatedLocalId: Long?,
+    selfLocalId: Long?,
+    ownAvatarId: java.util.UUID?,
+): AvatarVisibilityFilter = AvatarVisibilityFilter(
+    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+    friendAvatarIds = friendAvatarIds,
+    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+    isolatedLocalId = isolatedLocalId,
+    selfLocalId = selfLocalId,
+    ownAvatarId = ownAvatarId,
+    avatarOverrides = avatarTracker.avatarOverrides,
+)
+
 internal fun GlesWorldRenderer.updateSceneAndCamera(
     dt: Float,
     nowNanos: Long,
@@ -563,9 +578,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
-    val frameAvatarVisibilityFilter = AvatarVisibilityFilter(
-        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-        friendAvatarIds = friendAvatarIds,
+    val frameAvatarVisibilityFilter = buildFrameAvatarVisibilityFilter(
         maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
         isolatedLocalId = frameIsolatedLocalId,
         selfLocalId = selfAv?.localId,

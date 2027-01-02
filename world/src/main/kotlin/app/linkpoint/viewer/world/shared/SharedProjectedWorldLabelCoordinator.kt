@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPose
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.NameplateAccentKind
@@ -54,6 +55,8 @@ class SharedProjectedWorldLabelCoordinator {
     @Volatile private var lastRenderFriendsOnly: Boolean = false
 
     @Volatile private var lastFriendAvatarIds: Set<UUID> = emptySet()
+
+    @Volatile private var lastAvatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap()
 
     @Volatile var renderMetadataStringsProvider: (() -> RenderMetadataOverlayStrings)? = null
 
@@ -367,6 +370,7 @@ class SharedProjectedWorldLabelCoordinator {
         lastIsolatedLocalId = null
         lastRenderFriendsOnly = false
         lastFriendAvatarIds = emptySet()
+        lastAvatarOverrides = emptyMap()
         if (_projectedWorldLabels.value.isNotEmpty()) {
             _projectedWorldLabels.value = emptyList()
         }
@@ -608,12 +612,14 @@ class SharedProjectedWorldLabelCoordinator {
         if (normalizedMaxAvatarDistanceMeters != lastMaxAvatarDistanceMeters ||
             effectiveIsolatedLocalId != lastIsolatedLocalId ||
             effectiveVisibilityFilter.renderFriendsOnly != lastRenderFriendsOnly ||
-            effectiveVisibilityFilter.friendAvatarIds != lastFriendAvatarIds
+            effectiveVisibilityFilter.friendAvatarIds != lastFriendAvatarIds ||
+            effectiveVisibilityFilter.avatarOverrides != lastAvatarOverrides
         ) {
             lastMaxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters
             lastIsolatedLocalId = effectiveIsolatedLocalId
             lastRenderFriendsOnly = effectiveVisibilityFilter.renderFriendsOnly
             lastFriendAvatarIds = effectiveVisibilityFilter.friendAvatarIds
+            lastAvatarOverrides = effectiveVisibilityFilter.avatarOverrides
             lastProjectedLabelsNanos = 0L
         }
         val effectiveUpdateIntervalNanos = minUpdateIntervalNanos.coerceAtLeast(0L)

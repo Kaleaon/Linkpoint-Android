@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -14,9 +15,13 @@ import java.util.UUID
  * 1. [isolatedLocalId] overrides both [renderFriendsOnly] and [maxAvatarDistanceMeters].
  * 2. Self ([selfLocalId] or [ownAvatarId]) is always exempt from [renderFriendsOnly] and
  *    [maxAvatarDistanceMeters].
- * 3. Friends (present in [friendAvatarIds]) are exempt from [renderFriendsOnly], while remaining
+ * 3. Avatars marked [AvatarRenderOverride.ALWAYS_RENDER] in [avatarOverrides] are exempt from
+ *    both [renderFriendsOnly] and [maxAvatarDistanceMeters] (callers still enforce outer world
+ *    draw distance caps). [AvatarRenderOverride.AUTO] and [AvatarRenderOverride.ALWAYS_JELLYDOLL]
+ *    remain subject to both filters.
+ * 4. Friends (present in [friendAvatarIds]) are exempt from [renderFriendsOnly], while remaining
  *    subject to [maxAvatarDistanceMeters].
- * 4. HUD attachments and world-rezzed objects are never hidden by this filter.
+ * 5. HUD attachments and world-rezzed objects are never hidden by this filter.
  */
 data class AvatarVisibilityFilter(
     val renderFriendsOnly: Boolean = false,
@@ -25,6 +30,7 @@ data class AvatarVisibilityFilter(
     val isolatedLocalId: Long? = null,
     val selfLocalId: Long? = null,
     val ownAvatarId: UUID? = null,
+    val avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
 ) {
     val normalizedMaxAvatarDistanceMeters: Float? = maxAvatarDistanceMeters
         ?.takeIf { it.isFinite() && it >= 0f }
@@ -43,6 +49,8 @@ data class AvatarVisibilityFilter(
     fun isSelfAvatar(avatar: SimObject): Boolean = isSelfAvatar(avatar.localId, avatar.fullId)
 
     fun isFriendAvatar(fullId: UUID?): Boolean = fullId != null && fullId in friendAvatarIds
+
+    fun isAlwaysRenderAvatar(fullId: UUID?): Boolean = fullId != null && avatarOverrides[fullId] == AvatarRenderOverride.ALWAYS_RENDER
 
     fun isAvatarIsolated(localId: Long?): Boolean = isolatedLocalId != null && localId != null && localId == isolatedLocalId
 
@@ -82,6 +90,7 @@ data class AvatarVisibilityFilter(
         if (!renderFriendsOnly) return false
         if (isAvatarOrAttachmentIsolated(avatarLocalId, scene)) return false
         if (isSelfAvatar(avatarLocalId, avatarFullId)) return false
+        if (isAlwaysRenderAvatar(avatarFullId)) return false
         if (isFriendAvatar(avatarFullId)) return false
         return true
     }
@@ -100,6 +109,7 @@ data class AvatarVisibilityFilter(
     ): Boolean {
         if (isAvatarOrAttachmentIsolated(avatarLocalId, scene)) return true
         if (isSelfAvatar(avatarLocalId, avatarFullId)) return true
+        if (isAlwaysRenderAvatar(avatarFullId)) return true
         if (renderFriendsOnly && !isFriendAvatar(avatarFullId)) return false
         if (distanceSq != null && maxAvatarDistanceSq.isFinite() && distanceSq > maxAvatarDistanceSq) {
             return false
@@ -128,6 +138,7 @@ data class AvatarVisibilityFilter(
         if (AttachmentPoint.isHud(attachmentPoint)) return true
         if (isAttachmentIsolated(objLocalId, attachRootLocalId, ownerAvatar.localId)) return true
         if (isSelfAvatar(ownerAvatar)) return true
+        if (isAlwaysRenderAvatar(ownerAvatar.fullId)) return true
         if (renderFriendsOnly && !isFriendAvatar(ownerAvatar.fullId)) return false
         if (ownerDistanceSq != null && maxAvatarDistanceSq.isFinite() && ownerDistanceSq > maxAvatarDistanceSq) {
             return false
@@ -149,6 +160,7 @@ data class AvatarVisibilityFilter(
     ): Boolean {
         if (isAvatarIsolated(sourceAvatar?.localId)) return true
         if (isSelfAvatar(sourceAvatar?.localId, sourceId)) return true
+        if (isAlwaysRenderAvatar(sourceId)) return true
         if (renderFriendsOnly && !isFriendAvatar(sourceId)) return false
         if (maxAvatarDistanceSq.isFinite()) {
             val refPos = sourceWorldPos ?: targetWorldPos

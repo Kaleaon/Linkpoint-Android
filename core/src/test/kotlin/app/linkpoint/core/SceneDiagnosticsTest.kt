@@ -328,6 +328,100 @@ class SceneDiagnosticsTest {
             ),
         )
 
+        // ALWAYS_RENDER non-friend avatar and body attachment remain visible under renderFriendsOnly
+        // in both main and reflection passes, while explicit showOtherAvatars/showOtherAttachments=false still hide them
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObjectForReflection(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObjectForReflection(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+        assertFalse(
+            friendsOnly.copy(showOtherAvatars = false).shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+        assertFalse(
+            friendsOnly.copy(showOtherAttachments = false).shouldDrawObject(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+                isAlwaysRenderAvatar = true,
+            ),
+        )
+
         // HUD attachments (e.g. HUD Center 2 = 31) are never hidden by renderFriendsOnly
         assertTrue(
             friendsOnly.shouldDrawObject(

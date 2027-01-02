@@ -6,6 +6,20 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private fun SharedAvatarPoseCoordinator.resolveEffectiveVisibilityFilter(
+    visibilityFilter: AvatarVisibilityFilter?,
+    maxAvatarDistanceMeters: Float?,
+    isolatedLocalId: Long?,
+    ownAvatarId: UUID?,
+): AvatarVisibilityFilter = visibilityFilter ?: AvatarVisibilityFilter(
+    renderFriendsOnly = false,
+    friendAvatarIds = friendAvatarIds,
+    maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+    isolatedLocalId = isolatedLocalId,
+    ownAvatarId = ownAvatarId,
+    avatarOverrides = avatarOverrides,
+)
+
 internal fun SharedAvatarPoseCoordinator.processAnimesh(
     o: SimObject,
     scene: SceneStore,
@@ -28,9 +42,8 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     val attachRoot = scene.attachmentRoot(o)
     val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
     val isWorldAnimesh = ownerAvatar == null
-    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
-        renderFriendsOnly = false,
-        friendAvatarIds = friendAvatarIds,
+    val effectiveFilter = resolveEffectiveVisibilityFilter(
+        visibilityFilter = visibilityFilter,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         ownAvatarId = ownAvatarId,
@@ -52,6 +65,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
         ?: scene.interpolatedWorldTransform(o, nowNanos)?.first
         ?: o.position
     val isOwnerSelf = ownerAvatar != null && effectiveFilter.isSelfAvatar(ownerAvatar)
+    val isOwnerAlwaysRender = ownerAvatar != null && effectiveFilter.isAlwaysRenderAvatar(ownerAvatar.fullId)
     val isOwnerIsolated = ownerAvatar != null && effectiveFilter.isAttachmentIsolated(
         objLocalId = o.localId,
         attachRootLocalId = attachRoot.localId,
@@ -63,7 +77,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
         resolveEffectiveAvatarMaxSkinDistanceMeters(
             maxSkinDistanceMeters = maxSkinDistanceMeters,
             maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
-            isAvatarDistanceExempt = isOwnerSelf || isOwnerIsolated,
+            isAvatarDistanceExempt = isOwnerSelf || isOwnerIsolated || isOwnerAlwaysRender,
         )
     }
     val maxSkinDistSq = effectiveMaxSkinDistanceMeters * effectiveMaxSkinDistanceMeters
@@ -236,9 +250,8 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     isolatedLocalId: Long? = null,
     visibilityFilter: AvatarVisibilityFilter? = null,
 ) {
-    val effectiveFilter = visibilityFilter ?: AvatarVisibilityFilter(
-        renderFriendsOnly = false,
-        friendAvatarIds = friendAvatarIds,
+    val effectiveFilter = resolveEffectiveVisibilityFilter(
+        visibilityFilter = visibilityFilter,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         ownAvatarId = ownAvatarId,
@@ -260,12 +273,13 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     val rawWt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
     val appState = scene.avatarAppearance(o.fullId)
     val isSelf = effectiveFilter.isSelfAvatar(o)
+    val isAlwaysRender = effectiveFilter.isAlwaysRenderAvatar(o.fullId)
     val isIsolated = effectiveFilter.isAvatarOrAttachmentIsolated(o.localId, scene)
     val (pos, rot) = applySpatialOffset(o.fullId, rawWt.first, rawWt.second, isSelf = isSelf)
     val effectiveMaxSkinDistanceMeters = resolveEffectiveAvatarMaxSkinDistanceMeters(
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
-        isAvatarDistanceExempt = isSelf || isIsolated,
+        isAvatarDistanceExempt = isSelf || isIsolated || isAlwaysRender,
     )
     val maxSkinDistSq = effectiveMaxSkinDistanceMeters * effectiveMaxSkinDistanceMeters
     val structuralVer = scene.structuralVersion
