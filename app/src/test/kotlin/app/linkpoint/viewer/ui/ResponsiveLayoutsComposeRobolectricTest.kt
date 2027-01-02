@@ -320,8 +320,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        // Inventory is a dual-pane surface: it deliberately opts out of the Press
-        // 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
+        // Inventory is a dual-pane surface: it deliberately opts out of the Press 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
         assertNodeWidthAtMost("inventory_screen_content", 840f)
     }
 

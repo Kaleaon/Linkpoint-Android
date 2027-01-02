@@ -421,7 +421,7 @@
     <string name="automation_outbound_scope_local_lan">本地局域网</string>
     <string name="automation_outbound_send_test_button">发送测试事件</string>
     <string name="automation_outbound_sending_test">正在发送测试…</string>
-    <string name="automation_outbound_sign_hmac_label">使用 Keystore HMAC 签名</string>
+    <string name="automation_outbound_sign_hmac_label">使用 HMAC 签名</string>
     <string name="automation_outbound_test_delivered_broadcast">测试广播已发送 (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">测试已送达 · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">测试失败：%1$s</string>
