@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -667,7 +667,7 @@ private fun TourComposerTopBar(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clickable(enabled = canRename, onClick = onRenameClick)
+                .audioClickable(enabled = canRename, onClick = onRenameClick)
                 .testTag("virtual_tour_title_header"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -831,7 +831,7 @@ private fun TourComposerBottomTray(
                             .clip(look.tileShape)
                             .background(cs.hudOverlaySurface(look, cs.surfaceContainerLow))
                             .themedBorder(shape = look.tileShape)
-                            .clickable(onClick = onAddSceneClick)
+                            .audioClickable(onClick = onAddSceneClick)
                             .testTag("virtual_tour_add_scene_card"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -981,7 +981,7 @@ private fun TourHotspotNode(
                     Modifier
                 },
             )
-            .clickable(onClick = onClick),
+            .audioClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = density.microArrangement,
     ) {
@@ -1066,7 +1066,7 @@ private fun TourFilmstripSceneCard(
                 shape = look.tileShape,
                 color = if (selected) cs.primary else cs.outlineVariant,
             )
-            .clickable(onClick = onClick)
+            .audioClickable(onClick = onClick)
             .testTag("virtual_tour_filmstrip_card_${resolved.scene.id}"),
     ) {
         if (imageBitmap != null && !resolved.isMissing) {

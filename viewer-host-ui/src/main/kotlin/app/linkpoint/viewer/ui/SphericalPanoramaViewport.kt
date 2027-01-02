@@ -487,6 +487,7 @@ fun SphericalPanoramaViewport(
                 onViewportSizeChange?.invoke(size)
             }
             .pointerInput(Unit) {
+                // ui-audio-quiet: 360° spherical viewport surface tap delegates recenter and hotspot placement to caller
                 detectTapGestures(
                     onDoubleTap = {
                         lastGyroYawDeg = 0f

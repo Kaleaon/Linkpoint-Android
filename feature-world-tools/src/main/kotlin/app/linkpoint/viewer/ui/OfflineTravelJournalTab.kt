@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
@@ -953,7 +953,7 @@ private fun OfflineJournalEntryCard(
                     .then(
                         if (entry.is360Panorama && onOpen360Viewer != null) {
                             Modifier
-                                .clickable(onClick = onOpen360Viewer)
+                                .audioClickable(onClick = onOpen360Viewer)
                                 .testTag("offline_hub_journal_360_preview_${entry.id}")
                         } else {
                             Modifier
@@ -1375,7 +1375,7 @@ private fun OfflineVirtualToursCard(
                                 .fillMaxWidth()
                                 .clip(look.tileShape)
                                 .background(cs.surfaceContainerHigh)
-                                .clickable { onOpenTour(tour) }
+                                .audioClickable { onOpenTour(tour) }
                                 .padding(horizontal = density.controlHorizontalPadding, vertical = density.rowVerticalPadding)
                                 .testTag("offline_hub_saved_tour_${tour.id}"),
                             verticalAlignment = Alignment.CenterVertically,
