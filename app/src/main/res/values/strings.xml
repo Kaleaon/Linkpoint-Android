@@ -2641,6 +2641,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Shopping Wishlists</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Sound Studio Staging</string>
     <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build Studio Sync Manifests</string>
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>

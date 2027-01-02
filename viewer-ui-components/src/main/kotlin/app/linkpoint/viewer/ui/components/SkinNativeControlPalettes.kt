@@ -569,6 +569,96 @@ data class LcarsSliderColors(
     val unfilledSegmentOutline: Color,
 )
 
+@Immutable
+data class SegmentedPillSliderTrackColors(
+    val filledSegmentFill: Color,
+    val unfilledSegmentFill: Color,
+    val unfilledSegmentOutline: Color,
+)
+
+@Immutable
+data class SegmentedPillSliderDimensions(
+    val segmentGap: Dp,
+    val segmentHeight: Dp,
+)
+
+val SEGMENTED_PILL_SLIDER_NEUTRAL_GAP: Dp = 3.dp
+val SEGMENTED_PILL_SLIDER_NEUTRAL_HEIGHT: Dp = 10.dp
+
+/**
+ * Resolves segmented pill slider track dimensions. LCARS keeps its scaled [ResolvedLook.lcars]
+ * segment geometry, while non-LCARS packs (such as Orbital HUD) use neutral pill dimensions.
+ */
+fun resolveSegmentedPillSliderDimensions(
+    look: ResolvedLook,
+    useLcarsDimensions: Boolean,
+): SegmentedPillSliderDimensions = if (useLcarsDimensions) {
+    SegmentedPillSliderDimensions(
+        segmentGap = look.lcars.sliderSegmentGap,
+        segmentHeight = look.lcars.sliderSegmentHeight,
+    )
+} else {
+    SegmentedPillSliderDimensions(
+        segmentGap = SEGMENTED_PILL_SLIDER_NEUTRAL_GAP,
+        segmentHeight = SEGMENTED_PILL_SLIDER_NEUTRAL_HEIGHT,
+    )
+}
+
+/**
+ * Resolves WCAG-checked segmented pill track colors for non-LCARS themes (such as Orbital HUD).
+ *
+ * Seeds active fills from [ResolvedLook.controlTrackOn] and inactive outlines from [trackOutline],
+ * clamping both to the stricter of [ResolvedLook.chromeFloor] and [ColorContrast.chromeFloor]
+ * against the composited [trackFill] and parent surface envelope.
+ */
+fun resolveSegmentedPillSliderTrackColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    trackOutline: Color,
+    highContrast: Boolean = look.highContrast,
+): SegmentedPillSliderTrackColors {
+    val chromeFloor = maxOf(look.chromeFloor, ColorContrast.chromeFloor(highContrast))
+    val opaqueSurface = colorScheme.surface.copy(alpha = 1f)
+    val opaqueTrackFill = if (trackFill.alpha < 1f) {
+        ColorContrast.blend(opaqueSurface, trackFill, trackFill.alpha)
+    } else {
+        trackFill.copy(alpha = 1f)
+    }
+    val surfaceEnvelope = buildList {
+        if (look.frostedCardEnvelope.isNotEmpty()) {
+            addAll(look.frostedCardEnvelope.map { it.copy(alpha = 1f) })
+        }
+        add(look.cardContrastSurface.copy(alpha = 1f))
+        add(opaqueSurface)
+        add(colorScheme.background.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
+        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainerHighest.copy(alpha = 1f))
+    }.distinct()
+    val filledSeed = look.controlTrackOn.copy(alpha = 1f)
+    val filledSegmentFill = ColorContrast.ensureMinContrastAgainstAll(
+        fg = filledSeed,
+        backgrounds = listOf(opaqueTrackFill) + surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
+    val outlineSeed = if (trackOutline.alpha < 1f) {
+        ColorContrast.blend(opaqueSurface, trackOutline, trackOutline.alpha)
+    } else {
+        trackOutline.copy(alpha = 1f)
+    }
+    val unfilledSegmentOutline = ColorContrast.ensureMinContrastAgainstAll(
+        fg = outlineSeed,
+        backgrounds = listOf(opaqueTrackFill) + surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
+    return SegmentedPillSliderTrackColors(
+        filledSegmentFill = filledSegmentFill,
+        unfilledSegmentFill = opaqueTrackFill,
+        unfilledSegmentOutline = unfilledSegmentOutline,
+    )
+}
+
 fun resolveLcarsSliderColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,

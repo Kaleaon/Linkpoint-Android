@@ -2730,6 +2730,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Listas de compras</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Área temporária do Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Pins espaciais</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestos de sincronização do Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texturas locais do Build Studio</string>

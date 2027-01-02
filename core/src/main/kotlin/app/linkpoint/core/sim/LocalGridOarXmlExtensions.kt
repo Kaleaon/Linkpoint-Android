@@ -279,15 +279,12 @@ internal fun appendTaskInventoryXml(sb: StringBuilder, taskInventory: List<TaskI
     sb.append("</TaskInventory>")
 }
 
-internal fun parseTaskInventoryXml(partEl: Element, defaultParentId: UUID): List<TaskInventoryItem> {
+internal fun parseTaskInventoryXml(partEl: Element, parentFullId: UUID): List<TaskInventoryItem> {
     val invEl = XmlSupport.firstChildByTag(partEl, "TaskInventory") ?: return emptyList()
     val items = ArrayList<TaskInventoryItem>()
     for (itemEl in XmlSupport.childElements(invEl)) {
         if (itemEl.tagName != "TaskInventoryItem") continue
         val itemId = parseNonZeroGuid(itemEl, "ItemID") ?: UUID.randomUUID()
-        val parentId = parseNonZeroGuid(itemEl, "ParentID")
-            ?: parseNonZeroGuid(itemEl, "ParentPartID")
-            ?: defaultParentId
         val assetId = parseNonZeroGuid(itemEl, "AssetID")
         val name = parseChildText(itemEl, "Name").orEmpty()
         val description = parseChildText(itemEl, "Description").orEmpty()
@@ -309,7 +306,7 @@ internal fun parseTaskInventoryXml(partEl: Element, defaultParentId: UUID): List
         val groupOwned = parseChildText(itemEl, "GroupOwned")?.trim().equals("true", ignoreCase = true)
         items += TaskInventoryItem(
             itemId = itemId,
-            parentId = parentId,
+            parentId = parentFullId,
             assetId = assetId,
             name = name,
             description = description,

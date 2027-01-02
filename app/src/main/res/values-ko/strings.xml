@@ -2520,6 +2520,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">사운드 스튜디오 임시 저장소</string>
     <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
     <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
