@@ -42,9 +42,11 @@ internal val WorldScreenState.viewportOverlayIsolationState: ViewportOverlayIsol
         capturing360 = capturing360,
         isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
         showSnapshotPreview = showSnapshotPreview,
+        showContactSheetStudio = showContactSheetStudio,
         hud2dEditLayoutMode = hud2dEditLayoutMode,
         hudEditLayoutMode = hudEditLayoutMode,
         cameraPassthroughActive = cameraPassthroughState.active,
+        timelapseDimScreenActive = timelapseDimScreenActive,
         isInPip = isInPip,
     )
 

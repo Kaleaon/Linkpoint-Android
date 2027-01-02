@@ -6,9 +6,11 @@ internal data class ViewportOverlayIsolationState(
     val capturing360: Boolean = false,
     val isHidingCaptureOverlaysForSnapshot: Boolean = false,
     val showSnapshotPreview: Boolean = false,
+    val showContactSheetStudio: Boolean = false,
     val hud2dEditLayoutMode: Boolean = false,
     val hudEditLayoutMode: Boolean = false,
     val cameraPassthroughActive: Boolean = false,
+    val timelapseDimScreenActive: Boolean = false,
     val isInPip: Boolean = false,
 ) {
     fun allows(tier: ViewportOverlayTier): Boolean = when (tier) {
@@ -47,6 +49,19 @@ internal data class ViewportOverlayIsolationState(
                 !isHidingCaptureOverlaysForSnapshot &&
                 !showSnapshotPreview &&
                 !isInPip
+
+        ViewportOverlayTier.SHELL_FLOATING_MEDIA_BAR ->
+            !timelapseDimScreenActive &&
+                !hud2dEditLayoutMode &&
+                !hudEditLayoutMode &&
+                !capturingPhoto &&
+                !capturing360 &&
+                !isHidingCaptureOverlaysForSnapshot &&
+                !showSnapshotPreview &&
+                !showContactSheetStudio &&
+                !cameraPassthroughActive &&
+                !zenMode &&
+                !isInPip
     }
 }
 
@@ -55,6 +70,7 @@ internal enum class ViewportOverlayTier {
     PROJECTED_WORLD_UI,
     VIEWPORT_LOOK_COMPARE,
     MODAL_SHEET,
+    SHELL_FLOATING_MEDIA_BAR,
 }
 
 internal data class ViewportModalSheetState(

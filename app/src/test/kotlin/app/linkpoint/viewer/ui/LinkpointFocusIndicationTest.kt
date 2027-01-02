@@ -73,17 +73,23 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.FocusRingStyle
+import app.linkpoint.viewer.theme.HIGH_CONTRAST_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.computeInsetFocusOutline
 import app.linkpoint.viewer.theme.drawInsetFocusRing
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFocusRingWidth
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
@@ -112,7 +118,9 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.resolveRetroTextFieldUsesDottedFocusStroke
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1369,6 +1377,159 @@ class LinkpointFocusIndicationTest {
 
         composeRule.waitForIdle()
         assertFocusRingPrecedesBevel("world_chat_input_well")
+    }
+
+    @Test
+    fun highContrastStepsUpFocusRingTo3dpAndSolidStroke() {
+        val palette = Palettes.ALL.first()
+        val standardWin95 = LookResolver.resolve(
+            layout = LayoutPacks.WIN95,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95, highContrast = false),
+            extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, highContrast = false),
+            highContrast = false,
+        )
+        val highContrastWin95 = LookResolver.resolve(
+            layout = LayoutPacks.WIN95,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95, highContrast = true),
+            extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, highContrast = true),
+            highContrast = true,
+        )
+
+        // Standard Retro OS keeps 2.dp dotted focus ring
+        assertEquals(FocusRingStyle.DOTTED, LookResolver.focusRingStyleFor(LayoutPacks.WIN95))
+        assertEquals(FocusRingStyle.DOTTED, standardWin95.focusRingStyle)
+        assertEquals(DEFAULT_FOCUS_RING_WIDTH, resolveFocusRingWidth(standardWin95))
+
+        // High Contrast Retro OS switches to 3.dp solid focus ring
+        assertEquals(FocusRingStyle.SOLID, LookResolver.focusRingStyleFor(LayoutPacks.WIN95, highContrast = true))
+        assertEquals(FocusRingStyle.SOLID, highContrastWin95.focusRingStyle)
+        assertEquals(HIGH_CONTRAST_FOCUS_RING_WIDTH, resolveFocusRingWidth(highContrastWin95))
+        assertEquals(3.dp, resolveFocusRingWidth(highContrastWin95, baseRingWidth = 1.dp))
+        // Custom caller ringWidth larger than 3.dp is preserved
+        assertEquals(4.dp, resolveFocusRingWidth(highContrastWin95, baseRingWidth = 4.dp))
+
+        // Every layout pack resolves to SOLID + 3.dp in High Contrast mode
+        for (layout in LayoutPacks.ALL) {
+            val hcLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout, highContrast = true),
+                extra = buildLinkpointExtraColors(palette, layout, highContrast = true),
+                highContrast = true,
+            )
+            assertEquals("${layout.key} High Contrast must use SOLID focus ring", FocusRingStyle.SOLID, hcLook.focusRingStyle)
+            assertEquals("${layout.key} High Contrast must resolve to 3.dp ring width", 3.dp, resolveFocusRingWidth(hcLook))
+        }
+
+        // Verify drawn stroke geometry for 3.dp solid ring + 1.dp halo (= 5.dp total = 10px at 2x density)
+        val density = Density(density = 2f)
+        val drawScope = CanvasDrawScope()
+        val hcCanvas = RecordingRectCanvas()
+        val hcRingWidth = resolveFocusRingWidth(highContrastWin95)
+        drawScope.draw(density, LayoutDirection.Ltr, hcCanvas, Size(200f, 96f)) {
+            drawInsetFocusRing(
+                shape = RectangleShape,
+                ringColor = highContrastWin95.focusRingColor,
+                haloColor = highContrastWin95.focusRingHaloColor,
+                ringWidth = hcRingWidth,
+                focusRingStyle = highContrastWin95.focusRingStyle,
+                extraInset = highContrastWin95.focusRingExtraInset,
+            )
+        }
+        assertEquals(2, hcCanvas.drawnRects.size)
+        val (hcHalo, hcRing) = hcCanvas.drawnRects
+        assertEquals(Rect(5f, 5f, 195f, 91f), hcHalo.rect)
+        assertEquals(10f, hcHalo.strokeWidth, 0.01f)
+        assertNull("High Contrast halo stroke must be solid", hcHalo.pathEffect)
+        assertEquals(Rect(5f, 5f, 195f, 91f), hcRing.rect)
+        assertEquals(6f, hcRing.strokeWidth, 0.01f)
+        assertNull("High Contrast primary ring stroke must be solid", hcRing.pathEffect)
+
+        // Control narrower than 5.dp total ring-plus-halo width (10px at 2x density) falls back cleanly
+        val narrowCanvas = RecordingRectCanvas()
+        drawScope.draw(density, LayoutDirection.Ltr, narrowCanvas, Size(10f, 10f)) {
+            drawInsetFocusRing(
+                shape = RectangleShape,
+                ringColor = highContrastWin95.focusRingColor,
+                haloColor = highContrastWin95.focusRingHaloColor,
+                ringWidth = hcRingWidth,
+                focusRingStyle = highContrastWin95.focusRingStyle,
+                extraInset = highContrastWin95.focusRingExtraInset,
+            )
+        }
+        assertEquals(2, narrowCanvas.drawnRects.size)
+        val (narrowHalo, narrowRing) = narrowCanvas.drawnRects
+        assertEquals(Rect(0f, 0f, 10f, 10f), narrowHalo.rect)
+        assertNull(narrowHalo.pathEffect)
+        assertEquals(Rect(0f, 0f, 10f, 10f), narrowRing.rect)
+        assertNull(narrowRing.pathEffect)
+    }
+
+    @Test
+    fun retroOsHighContrastThemeAndThemedTextFieldFallBackToSolidFocusStroke() {
+        // ThemedTextFields guard enforces solid focus stroke in High Contrast even if DOTTED is passed
+        assertTrue(
+            "Standard focused Retro OS text field should use dotted focus stroke",
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = false,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = false,
+            ),
+        )
+        assertFalse(
+            "High Contrast focused Retro OS text field must fall back to solid stroke even when DOTTED is passed",
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = false,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = true,
+            ),
+        )
+        assertFalse(
+            "Errored Retro OS text field must keep solid error stroke",
+            resolveRetroTextFieldUsesDottedFocusStroke(
+                isError = true,
+                isFocused = true,
+                focusRingStyle = FocusRingStyle.DOTTED,
+                highContrast = false,
+            ),
+        )
+
+        var highContrast by mutableStateOf(true)
+        var observedStyle: FocusRingStyle? = null
+        var observedRingWidth: Dp? = null
+        val fieldFocus = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.WIN95,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedStyle = look.focusRingStyle
+                observedRingWidth = resolveFocusRingWidth(look)
+                ThemedTextField(
+                    value = "Linkpoint",
+                    onValueChange = {},
+                    modifier = Modifier
+                        .focusRequester(fieldFocus)
+                        .testTag("retro_hc_text_field"),
+                )
+            }
+        }
+
+        assertEquals(FocusRingStyle.SOLID, observedStyle)
+        assertEquals(3.dp, observedRingWidth)
+
+        composeRule.runOnUiThread { val _ = fieldFocus.requestFocus() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("retro_hc_text_field").assertIsFocused()
+
+        composeRule.runOnUiThread { highContrast = false }
+        composeRule.waitForIdle()
+        assertEquals(FocusRingStyle.DOTTED, observedStyle)
+        assertEquals(2.dp, observedRingWidth)
     }
 
     private fun assertFocusRingPrecedesBevel(tag: String) {

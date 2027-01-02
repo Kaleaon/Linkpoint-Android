@@ -16,6 +16,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearGestureItem
@@ -689,7 +690,59 @@ class WearTileAndComplicationTest {
             putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, norm.hapticFeedbackEnabled)
             putString(WearPresenceKeys.KEY_PALETTE_KEY, norm.paletteKey)
             putString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, norm.layoutPackKey)
+            putBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, norm.highContrast)
+            putString(WearPresenceKeys.KEY_COLOR_VISION_MODE, norm.colorVisionMode.storageKey)
         }
+    }
+
+    @Test
+    fun `highContrast and colorVisionMode decode, persist across restart, default for legacy DataMap, and propagate to tile`() {
+        var tileRefreshes = 0
+        WearPresenceStore.tileUpdateDispatcher = { tileRefreshes++ }
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            paletteKey = "cobalt",
+            highContrast = true,
+            colorVisionMode = WearColorVisionMode.DEUTERANOPIA,
+            updatedAtMs = 44_000L,
+        )
+        val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(snapshot))
+        assertTrue(decoded.highContrast)
+        assertEquals(WearColorVisionMode.DEUTERANOPIA, decoded.colorVisionMode)
+
+        WearPresenceStore.update(context, decoded)
+        assertEquals(1, tileRefreshes)
+
+        // Simulate cold restart and verify SharedPreferences persistence.
+        WearPresenceStore.resetForTesting()
+        val persisted = WearPresenceStore.read(context)
+        assertTrue(persisted.highContrast)
+        assertEquals(WearColorVisionMode.DEUTERANOPIA, persisted.colorVisionMode)
+
+        val tileModel = mapWearTileModel(persisted)
+        assertTrue(tileModel.highContrast)
+        assertEquals(WearColorVisionMode.DEUTERANOPIA, tileModel.colorVisionMode)
+
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+        assertNotNull(buildLinkpointTileLayout(context, tileModel, roundParams))
+
+        // Legacy DataMap without highContrast / colorVisionMode keys defaults safely.
+        val legacyMap = DataMap().apply {
+            putBoolean(WearPresenceKeys.CONNECTED, true)
+            putString(WearPresenceKeys.REGION_NAME, "Morris")
+            putString(WearPresenceKeys.KEY_PALETTE_KEY, "cobalt")
+        }
+        val decodedLegacy = WearPresenceDataMapCodec.fromDataMap(legacyMap)
+        assertFalse(decodedLegacy.highContrast)
+        assertEquals(WearColorVisionMode.OFF, decodedLegacy.colorVisionMode)
     }
 
     @Test

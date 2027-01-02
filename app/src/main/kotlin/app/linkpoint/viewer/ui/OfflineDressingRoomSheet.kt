@@ -574,6 +574,7 @@ private fun DressingRoomHeader(
         }
         ThemedIconButton(
             onClick = onClose,
+            // ui-audio-quiet: closing modal sheet emits sheet close transition audio
             playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
