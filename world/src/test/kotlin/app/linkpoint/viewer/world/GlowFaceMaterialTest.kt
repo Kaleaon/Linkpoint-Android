@@ -108,4 +108,49 @@ class GlowFaceMaterialTest {
             }
         }
     }
+
+    @Test fun unlitAndLitUvRotationHelpersAvoidFragmentTrigAndUseFloat2Defaults() {
+        val helpersSrc = File(File(materialsDir(), "include"), "pbr_lit_helpers.glsl").readText()
+        val helpersCode = helpersSrc.lineSequence()
+            .map { line -> line.substringBefore("//") }
+            .joinToString("\n")
+        assertTrue(
+            "pbr_lit_helpers.glsl must not call cos() or sin() per fragment",
+            !Regex("""\b(?:cos|sin)\s*\(""").containsMatchIn(helpersCode),
+        )
+        assertTrue(
+            "teUv must accept precomputed vec2 rot with Second Life (-sin, +sin) sign convention",
+            helpersCode.contains("vec2 teUv(vec2 uv, vec2 repeat, vec2 offset, vec2 rot)") &&
+                helpersCode.contains("return vec2(centered.x * rot.x - centered.y * rot.y, centered.x * rot.y + centered.y * rot.x) * repeat + vec2(0.5) + offset;"),
+        )
+        assertTrue(
+            "khrUv must accept precomputed vec2 rot with glTF KHR_texture_transform (+sin, -sin) sign convention",
+            helpersCode.contains("vec2 khrUv(vec2 uv, vec4 xform, vec2 rot)") &&
+                helpersCode.contains("return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;"),
+        )
+        val rotationParamRegex = Regex("""\{\s*type\s*:\s*([^,\s]+)\s*,\s*name\s*:\s*(u(?:Khr[A-Za-z]*)?Rotation)\b([^}]*)\}""")
+        for (name in listOf(
+            "prim.mat",
+            "prim_instanced.mat",
+            "prim_mask.mat",
+            "prim_mask_instanced.mat",
+            "prim_blend.mat",
+            "prim_blend_2pass.mat",
+            "prim_mirror.mat",
+            "prim_lit.mat",
+            "prim_lit_ext.mat",
+            "prim_lit_refract.mat",
+        )) {
+            val src = mat(name)
+            val matches = rotationParamRegex.findAll(src).toList()
+            assertTrue("$name must declare uRotation", matches.any { it.groupValues[2] == "uRotation" })
+            for (match in matches) {
+                assertTrue("$name: ${match.groupValues[2]} must be float2", match.groupValues[1] == "float2")
+                assertTrue(
+                    "$name: ${match.groupValues[2]} must default to [1.0, 0.0]",
+                    Regex("""default\s*:\s*\[\s*1\.0\s*,\s*0\.0\s*]""").containsMatchIn(match.groupValues[3]),
+                )
+            }
+        }
+    }
 }

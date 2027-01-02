@@ -2034,30 +2034,60 @@ class WindowPostureTest {
         assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
 
-        // TABLETOP collapsed without trailing bar still clears primary bottom inset above hinge.
-        val tabletopCollapsedNoBar = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on occluding hinge keeps 0.dp bottom inset above hinge.
+        val tabletopCollapsedOccludingNoBar = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.TABLETOP,
             showSecondary = false,
             hasTrailingTabletopBar = false,
+            isOccludingHinge = true,
         )
-        assertEquals(0.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(24.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateTopPadding())
-        assertEquals(0.dp, tabletopCollapsedNoBar.trailingTabletopBarBottomPadding)
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.trailingTabletopBarBottomPadding)
 
-        // BOOK collapsed preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
-        val bookCollapsed = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on non-occluding hinge expands full height and receives overlayBottom.
+        val tabletopCollapsedFlexibleNoBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+            isOccludingHinge = false,
+        )
+        assertEquals(92.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedFlexibleNoBar.trailingTabletopBarBottomPadding)
+
+        // BOOK collapsed on occluding hinge preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
+        val bookCollapsedOccluding = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.BOOK,
             showSecondary = false,
             leadingPaneBottomDockOnly = true,
+            isOccludingHinge = true,
         )
-        assertEquals(16.dp, bookCollapsed.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
-        assertEquals(0.dp, bookCollapsed.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
-        assertEquals(92.dp, bookCollapsed.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(0.dp, bookCollapsed.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(16.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedOccluding.secondaryOverlayInsets.calculateBottomPadding())
+
+        // BOOK collapsed on non-occluding hinge expands full width and preserves all overlay insets.
+        val bookCollapsedFlexible = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = false,
+            leadingPaneBottomDockOnly = true,
+            isOccludingHinge = false,
+        )
+        assertEquals(16.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(24.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(8.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedFlexible.secondaryOverlayInsets.calculateBottomPadding())
 
         // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
         val singlePane = resolveFoldableSplitOverlayInsets(
@@ -2075,6 +2105,117 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveBookLeadingPaneWidthDp_respectsOcclusionPolicyWhenBookSplitCollapsed() {
+        val density = Density(1f)
+        val flexibleBook = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 312, top = 0, right = 328, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+        )
+        val occludingBook = flexibleBook.copy(occlusionType = FoldingFeature.OcclusionType.FULL)
+
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertNull(
+            "Non-occluding collapsed BOOK split must unclamp shell chrome",
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRootBookSplitCollapsed_tracksWorldAndNonWorldCollapseStates() {
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = true,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = true,
+            ),
+        )
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+    }
+
+    @Test
     fun resolveTabletopSplitLayout_accountsForBottomOverlayHeightInHingeAndImeChecks() {
         val centeredHinge = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
@@ -2083,7 +2224,8 @@ class WindowPostureTest {
         )
 
         // Pre-IME with 92dp floating dock: live height is still 800dp, hinge stays at 390..410,
-        // usable trailing space above dock is 298dp, and trailing bar remains visible.
+        // physical trailing space below hinge is 390dp (decoupled from floating dock height),
+        // and trailing bar remains visible.
         val floatingPreIme = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2098,11 +2240,13 @@ class WindowPostureTest {
         val preImeGeometry = requireNotNull(floatingPreIme.structuralGeometry)
         assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
         assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
-        assertEquals(298f, preImeGeometry.trailingSizePx, 0.01f)
+        assertEquals(390f, preImeGeometry.trailingSizePx, 0.01f)
         assertTrue(floatingPreIme.showTrailingTabletopBar)
+        assertFalse(floatingPreIme.relocateFocusedPaneAboveHinge)
 
         // IME shrinks container from 800 -> 630 (220dp below hinge). Without bottom overlay,
-        // 220dp >= 169dp would keep the bar; with 92dp bottom overlay, 220dp < 261dp suppresses it.
+        // 220dp >= 169dp would keep the bar and 220dp >= 200dp would avoid relocation; with 92dp
+        // bottom overlay, 220dp < 261dp suppresses the bar and 220dp < 292dp relocates above hinge.
         val floatingImeShrunk = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2116,6 +2260,8 @@ class WindowPostureTest {
         )
         assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
         assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+        assertTrue(floatingImeShrunk.relocateFocusedPaneAboveHinge)
+        assertEquals(390f, requireNotNull(floatingImeShrunk.relocatedUpperPaneHeightPx), 0.01f)
 
         // Floating overlay and keyboard clipping must compose without moving the physical fold.
         for ((liveHeight, expectedLeading, expectedGap) in listOf(
@@ -2137,10 +2283,12 @@ class WindowPostureTest {
             assertEquals(expectedLeading, requireNotNull(clipped.effectiveLeadingSizePx), 0.01f)
             assertEquals(expectedGap, clipped.effectiveHingeGapPx, 0.01f)
             assertFalse(clipped.showTrailingTabletopBar)
+            assertTrue(clipped.relocateFocusedPaneAboveHinge)
         }
 
-        // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
-        // leaves 88dp (< 120dp) rejects structural hinge geometry.
+        // Compact tabletop / low hinge where raw physical space below hinge is 180dp (>= 120dp)
+        // keeps physical hinge geometry active even when a 92dp floating dock overlays the bottom,
+        // and enables IME relocation when the keyboard shrinks the container.
         val lowHinge = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 600, right = 600, bottom = 620),
@@ -2157,7 +2305,46 @@ class WindowPostureTest {
             showSecondary = true,
             hasTrailingTabletopBar = true,
         )
-        assertNull(lowHingeWithDock.structuralGeometry)
+        val lowHingeGeometry = requireNotNull(lowHingeWithDock.structuralGeometry)
+        assertEquals(600f, lowHingeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, lowHingeGeometry.hingeGapPx, 0.01f)
+        assertEquals(180f, lowHingeGeometry.trailingSizePx, 0.01f)
+        assertFalse(lowHingeWithDock.relocateFocusedPaneAboveHinge)
+
+        val lowHingeWithDockIme = resolveTabletopSplitLayout(
+            posture = lowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 700f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(lowHingeGeometry, lowHingeWithDockIme.structuralGeometry)
+        assertTrue(lowHingeWithDockIme.relocateFocusedPaneAboveHinge)
+        assertEquals(600f, requireNotNull(lowHingeWithDockIme.relocatedUpperPaneHeightPx), 0.01f)
+        assertFalse(lowHingeWithDockIme.showTrailingTabletopBar)
+
+        // Truly invalid physical hinge (< 120dp raw space below hinge) still returns null geometry.
+        val tooLowHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 690, right = 600, bottom = 710),
+            isSeparating = true,
+        )
+        val tooLowHingeWithDock = resolveTabletopSplitLayout(
+            posture = tooLowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(tooLowHingeWithDock.structuralGeometry)
     }
 
     @Test

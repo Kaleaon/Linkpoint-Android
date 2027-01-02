@@ -264,4 +264,153 @@ class NonScrollableDialogAspectRatioGuardrailTest {
             },
         )
     }
+
+    @Test
+    fun scannerFlagsUnboundedAspectRatioInSameFileHelperCalledFromNonScrollableThemedDialog() {
+        val source =
+            """
+            @Composable
+            fun BadHelperDialog(onDismiss: () -> Unit) {
+                ThemedDialog(
+                    title = "Preview",
+                    onDismissRequest = onDismiss,
+                    scrollableBody = false,
+                ) {
+                    DialogPreviewCard()
+                }
+            }
+
+            @Composable
+            private fun DialogPreviewCard() {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
+                )
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("BadHelperDialog.kt", source)
+        assertFalse(
+            "Expected unbounded aspectRatio in same-file helper called from ThemedDialog(scrollableBody = false) to fail",
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Expected ThemedDialog(scrollableBody = false) helper label, got: $violations",
+            violations.any { it.contains("ThemedDialog(scrollableBody = false) helper DialogPreviewCard") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnboundedAspectRatioInThemedBottomSheetAndHelpers() {
+        val source =
+            """
+            @Composable
+            fun BadBottomSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Landmark",
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                    )
+                    SheetPreviewCard()
+                }
+            }
+
+            @Composable
+            private fun SheetPreviewCard() {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 3f),
+                )
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("BadBottomSheet.kt", source)
+        assertTrue(
+            "Expected direct ThemedBottomSheet violation, got: $violations",
+            violations.any { it.contains("inside ThemedBottomSheet;") },
+        )
+        assertTrue(
+            "Expected ThemedBottomSheet helper violation, got: $violations",
+            violations.any { it.contains("ThemedBottomSheet helper SheetPreviewCard") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnboundedAspectRatioInModalBottomSheetAndHelpers() {
+        val source =
+            """
+            @Composable
+            fun BadModalBottomSheet(onDismiss: () -> Unit) {
+                ModalBottomSheet(
+                    onDismissRequest = onDismiss,
+                ) {
+                    ModalSheetPreview()
+                }
+            }
+
+            @Composable
+            private fun ModalSheetPreview() {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
+                )
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("BadModalBottomSheet.kt", source)
+        assertFalse(
+            "Expected unbounded aspectRatio in ModalBottomSheet helper to fail",
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Expected ModalBottomSheet helper label, got: $violations",
+            violations.any { it.contains("ModalBottomSheet helper ModalSheetPreview") },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsViewportBoundedAspectRatioInBottomSheets() {
+        val source =
+            """
+            @Composable
+            fun GoodBottomSheets(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Landmark",
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .viewportBoundedAspectRatio(
+                                ratio = 16f / 9f,
+                                compactHeightFraction = 0.42f,
+                                minHeight = 140.dp,
+                            ),
+                    )
+                }
+                ModalBottomSheet(
+                    onDismissRequest = onDismiss,
+                ) {
+                    ViewportBoundedPreviewContainer(
+                        aspectRatio = 16f / 9f,
+                        compactHeightFraction = 0.42f,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = NonScrollableDialogAspectRatioGuardrailScanner.scanUiSource("GoodBottomSheets.kt", source)
+        assertTrue(
+            "Expected viewport-bounded bottom sheet previews to pass, got: $violations",
+            violations.isEmpty(),
+        )
+    }
 }

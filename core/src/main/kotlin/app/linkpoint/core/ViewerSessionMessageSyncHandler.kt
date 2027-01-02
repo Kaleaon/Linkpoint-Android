@@ -1789,4 +1789,3 @@ private fun ViewerSession.handleGroupSocialInventoryAndCameraMessage(m: Incoming
         else -> Unit
     }
 }
-

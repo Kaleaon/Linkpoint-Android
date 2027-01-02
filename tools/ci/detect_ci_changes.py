@@ -407,21 +407,9 @@ BENCHMARKS_RE = re.compile(
     r")"
 )
 
-FIRESTORE_RULES_RE = re.compile(
-    r"^("
-    r"firestore\.rules$"
-    r"|tools/firebase-rules-tests/"
-    r"|firebase\.json$"
-    r"|firestore\.indexes\.json$"
-    r"|\.github/workflows/(ci|reusable-verify)\.yml$"
-    r"|tools/ci/detect_ci_changes\.py$"
-    r")"
-)
-
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "ci_helpers": True,
-    "firestore_rules": True,
     "spotless": True,
     "spotless_full": True,
     "android_spotless": True,
@@ -456,7 +444,6 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
 
     shared_build = any(SHARED_BUILD_CI_RE.search(path) for path in non_doc_files)
     ci_helpers = any(CI_HELPERS_RE.search(path) for path in non_doc_files)
-    firestore_rules = any(FIRESTORE_RULES_RE.search(path) for path in non_doc_files)
     spotless_full = any(SPOTLESS_FULL_RE.search(path) for path in non_doc_files)
     spotless = shared_build or spotless_full or any(SPOTLESS_RE.search(path) for path in non_doc_files)
     android_spotless = (
@@ -481,7 +468,6 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     return {
         "code": True,
         "ci_helpers": ci_helpers,
-        "firestore_rules": firestore_rules,
         "spotless": spotless,
         "spotless_full": spotless_full,
         "android_spotless": android_spotless,
@@ -876,11 +862,6 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running core and app JVM benchmark suites and baseline comparison.")
-    elif job == "firestore-rules-tests":
-        if not flags["firestore_rules"]:
-            lines.append("No Firestore rules or rules test paths changed; skipping Firestore rules tests.")
-        else:
-            lines.append("Firestore rules or rules test paths changed; running local Firestore Emulator rules tests.")
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -932,7 +913,6 @@ def main(argv: list[str] | None = None) -> int:
             "wear-test-and-lint",
             "import-build-compile",
             "benchmarks",
-            "firestore-rules-tests",
             "opensim-live",
         ),
         default="",
