@@ -13,6 +13,7 @@ data class NotificationDeepLink(
     val displayName: String? = null,
     val showNotices: Boolean = false,
     val reconnect: Boolean = false,
+    val accountScope: String? = null,
 ) {
     fun toExtrasMap(): Map<String, String> = buildMap {
         put(EXTRA_DESTINATION, destination.wireValue)
@@ -21,6 +22,7 @@ data class NotificationDeepLink(
         displayName?.takeIf { it.isNotBlank() }?.let { put(EXTRA_DISPLAY_NAME, it) }
         if (showNotices) put(EXTRA_SHOW_NOTICES, "true")
         if (reconnect) put(EXTRA_RECONNECT, "true")
+        accountScope?.trim()?.takeIf { it.isNotEmpty() }?.let { put(EXTRA_ACCOUNT_SCOPE, it) }
     }
 
     fun applyToIntent(intent: Intent): Intent = intent.apply {
@@ -35,6 +37,7 @@ data class NotificationDeepLink(
         const val EXTRA_DISPLAY_NAME = "app.linkpoint.extra.NOTIFICATION_DISPLAY_NAME"
         const val EXTRA_SHOW_NOTICES = "app.linkpoint.extra.NOTIFICATION_SHOW_NOTICES"
         const val EXTRA_RECONNECT = "app.linkpoint.extra.NOTIFICATION_RECONNECT"
+        const val EXTRA_ACCOUNT_SCOPE = "app.linkpoint.extra.NOTIFICATION_ACCOUNT_SCOPE"
 
         fun parseFromExtras(
             destination: String?,
@@ -42,6 +45,7 @@ data class NotificationDeepLink(
             displayName: String?,
             showNotices: String? = null,
             reconnect: String? = null,
+            accountScope: String? = null,
         ): NotificationDeepLink? {
             val dest = NotificationDestination.fromWireValue(destination) ?: return null
             val parsedUuid = targetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
@@ -50,12 +54,14 @@ data class NotificationDeepLink(
             }
             val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
             val parsedShowNotices = showNotices.equals("true", ignoreCase = true)
+            val cleanAccountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
             return NotificationDeepLink(
                 destination = dest,
                 targetId = parsedUuid,
                 displayName = cleanName,
                 showNotices = parsedShowNotices,
                 reconnect = reconnect.equals("true", ignoreCase = true),
+                accountScope = cleanAccountScope,
             )
         }
 
@@ -69,6 +75,7 @@ data class NotificationDeepLink(
                 displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME),
                 showNotices = rawShowNotices,
                 reconnect = intent.getStringExtra(EXTRA_RECONNECT),
+                accountScope = intent.getStringExtra(EXTRA_ACCOUNT_SCOPE),
             )
         }
 
@@ -79,6 +86,7 @@ data class NotificationDeepLink(
             intent.removeExtra(EXTRA_DISPLAY_NAME)
             intent.removeExtra(EXTRA_SHOW_NOTICES)
             intent.removeExtra(EXTRA_RECONNECT)
+            intent.removeExtra(EXTRA_ACCOUNT_SCOPE)
         }
     }
 }

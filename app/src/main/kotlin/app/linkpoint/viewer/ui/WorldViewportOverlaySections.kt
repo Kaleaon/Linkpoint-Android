@@ -142,6 +142,9 @@ internal fun WorldScreenState.WorldStandardHudOverlayHost(
             Hud2dSnapGridOverlay(
                 layoutSettings = hudOverlayLayout,
                 activeDragGuide = active2dDragGuide,
+                gridColumns = hudOverlayLayout.gridColumns,
+                gridRows = hudOverlayLayout.gridRows,
+                showInteriorGridLines = hudOverlayLayout.snapToGrid,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
                 imeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
                 sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,

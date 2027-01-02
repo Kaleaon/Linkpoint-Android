@@ -1486,6 +1486,7 @@ private fun NotificationChannelActionRow(
             style = EntityActionButtonStyle.OUTLINED,
             icon = LinkpointIcons.Media.VolumeOn,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            // ui-audio-quiet: notification tone preview button avoids masking the previewed tone
             playInteractionSound = false,
             modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
         )

@@ -134,8 +134,12 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
 
-CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks", "warm-app-debug")
+CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks",)
 CANONICAL_SETUP_GRADLE_JOB = "app-checks"
+CANONICAL_JOB_WORKFLOW_PATHS: dict[str, tuple[str, ...]] = {
+    "app-checks": (".github/workflows/ci.yml", ".github/workflows/publish.yml"),
+    "warm-app-debug": (".github/workflows/warm-lint-caches.yml",),
+}
 
 SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
     "gradle-dependencies-v2-",
@@ -144,6 +148,15 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
     "gradle-groovy-dsl-v2-",
     "gradle-instrumented-jars-v2-",
     "gradle-generated-gradle-jars-v2-",
+)
+REQUIRED_CANONICAL_SUBCACHE_PREFIXES: tuple[str, ...] = (
+    "gradle-dependencies-v2-",
+    "gradle-transforms-v2-",
+)
+DEFAULT_MIN_CANONICAL_SUBCACHE_MIB = 256
+DEFAULT_MIN_CANONICAL_SUBCACHE_RATIO = 0.25
+FAILED_WORKFLOW_CONCLUSIONS: frozenset[str] = frozenset(
+    {"failure", "timed_out", "cancelled", "startup_failure", "action_required"}
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
@@ -431,6 +444,94 @@ def _is_temurin_gradle_cache_key(key: str) -> bool:
     return bool(sep and prefix and suffix)
 
 
+def _collect_canonical_companion_subcaches(
+    home_entry: CacheEntry,
+    subcaches_by_prefix: dict[str, list[CacheEntry]],
+    *,
+    save_window_minutes: int,
+) -> dict[str, CacheEntry]:
+    """Return companion sub-caches (one per required prefix) associated with home_entry."""
+    save_window = timedelta(minutes=save_window_minutes)
+    created_window_start = home_entry.created_at - save_window
+    created_window_end = home_entry.created_at + timedelta(minutes=5)
+    activity_window_start = home_entry.created_at - save_window
+    activity_window_end = home_entry.created_at + save_window
+
+    companions: dict[str, CacheEntry] = {}
+    for prefix in REQUIRED_CANONICAL_SUBCACHE_PREFIXES:
+        prefix_entries = subcaches_by_prefix.get(prefix) or []
+        if not prefix_entries:
+            continue
+        # Prefer a sub-cache created directly by this anchor's post-job save.
+        newly_created = [
+            e
+            for e in prefix_entries
+            if created_window_start <= e.created_at <= created_window_end
+        ]
+        if newly_created:
+            companions[prefix] = min(
+                newly_created,
+                key=lambda e: (abs((e.created_at - home_entry.created_at).total_seconds()), -e.cache_id),
+            )
+            continue
+        # Otherwise fall back to a reused sub-cache active within the anchor's save window.
+        reused = [
+            e
+            for e in prefix_entries
+            if e.created_at <= activity_window_end
+            and e.last_activity_at >= activity_window_start
+        ]
+        if reused:
+            companions[prefix] = max(
+                reused,
+                key=lambda e: (e.last_activity_at, e.size_in_bytes, e.cache_id),
+            )
+    return companions
+
+
+def _canonical_home_from_failed_run(
+    home_entry: CacheEntry,
+    matched_job: str,
+    workflow_runs: Sequence[dict],
+) -> bool:
+    """Return True when completed workflow-run telemetry shows home_entry came from a failed run."""
+    if not workflow_runs:
+        return False
+    expected_paths = CANONICAL_JOB_WORKFLOW_PATHS.get(matched_job, ())
+    matching_conclusions: list[str] = []
+    for run in workflow_runs:
+        if not isinstance(run, dict):
+            continue
+        run_status = str(run.get("status") or "completed").strip().lower()
+        if run_status and run_status != "completed":
+            continue
+        run_path = str(run.get("path") or "").strip()
+        run_job_id = str(run.get("job_id") or "").strip()
+        if run_job_id:
+            if run_job_id != matched_job:
+                continue
+        elif expected_paths:
+            if run_path not in expected_paths:
+                continue
+        else:
+            continue
+        run_start = _parse_iso_timestamp(run.get("run_started_at") or run.get("created_at"))
+        run_end = _parse_iso_timestamp(run.get("updated_at") or run.get("completed_at")) or run_start
+        if run_start is None or run_end is None:
+            continue
+        window_start = run_start - timedelta(minutes=2)
+        window_end = run_end + timedelta(minutes=5)
+        if window_start <= home_entry.created_at <= window_end:
+            conclusion = str(run.get("conclusion") or "").strip().lower()
+            if conclusion:
+                matching_conclusions.append(conclusion)
+    if not matching_conclusions:
+        return False
+    if "success" in matching_conclusions:
+        return False
+    return all(c in FAILED_WORKFLOW_CONCLUSIONS for c in matching_conclusions)
+
+
 def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
@@ -440,6 +541,9 @@ def select_caches_to_delete(
     in_flight_buffer_minutes: int = DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
     temurin_in_flight_buffer_minutes: int = DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES,
     max_total_mib: int | None = DEFAULT_MAX_TOTAL_MIB,
+    min_canonical_subcache_mib: int = DEFAULT_MIN_CANONICAL_SUBCACHE_MIB,
+    min_canonical_subcache_ratio: float = DEFAULT_MIN_CANONICAL_SUBCACHE_RATIO,
+    workflow_runs: Iterable[dict] | None = None,
     now: datetime | None = None,
 ) -> list[PruneCandidate]:
     """Return all cache entries that should be deleted, ordered deterministically."""
@@ -490,7 +594,9 @@ def select_caches_to_delete(
         ):
             mark(entry, "non-main-branch-gradle-build-cache")
 
-    # 2. gradle-home-v2 on main: keep single newest canonical writer snapshot, delete older & zombie scopes.
+    # 2. gradle-home-v2 on main: keep single newest healthy canonical writer snapshot,
+    #    rejecting sparse or failed-run anchors when a healthy prior anchor exists,
+    #    and delete older & zombie scopes.
     normalized_canonical_jobs = _normalize_canonical_jobs(canonical_gradle_home_jobs)
     canonical_homes: list[tuple[CacheEntry, str]] = []
     for entry in main_entries:
@@ -502,17 +608,90 @@ def select_caches_to_delete(
         else:
             mark(entry, "non-canonical-gradle-home-v2")
 
+    main_subcaches_by_prefix: dict[str, list[CacheEntry]] = {}
+    for entry in main_entries:
+        prefix = _match_setup_gradle_subcache_prefix(entry.key)
+        if prefix is not None:
+            main_subcaches_by_prefix.setdefault(prefix, []).append(entry)
+
+    workflow_runs_list = [r for r in (workflow_runs or ()) if isinstance(r, dict)]
+    min_canonical_subcache_bytes = max(0, int(min_canonical_subcache_mib)) * BYTES_PER_MIB
+    min_ratio = max(0.0, float(min_canonical_subcache_ratio))
+
     latest_canonical_home: CacheEntry | None = None
+    rejected_newer_homes: list[CacheEntry] = []
     if canonical_homes:
         ordered_homes = sorted(
             canonical_homes,
             key=lambda item: (item[0].created_at, item[0].cache_id),
         )
-        latest_canonical_home = ordered_homes[-1][0]
-        for entry, matched_job in ordered_homes[:-1]:
-            mark(entry, f"superseded-gradle-home-v2:{matched_job}")
+        healthy_homes: list[tuple[CacheEntry, str, int]] = []
+        rejected_homes: list[tuple[CacheEntry, str, str]] = []
+        failed_home_ids: set[int] = set()
+
+        for home_entry, matched_job in ordered_homes:
+            if _canonical_home_from_failed_run(home_entry, matched_job, workflow_runs_list):
+                failed_home_ids.add(home_entry.cache_id)
+                rejected_homes.append((home_entry, matched_job, "failed-run-gradle-home-v2"))
+                continue
+
+            companions = _collect_canonical_companion_subcaches(
+                home_entry,
+                main_subcaches_by_prefix,
+                save_window_minutes=save_window_minutes,
+            )
+            has_all_required = all(
+                prefix in companions for prefix in REQUIRED_CANONICAL_SUBCACHE_PREFIXES
+            )
+            combined_bytes = sum(c.size_in_bytes for c in companions.values())
+            meets_floor = (
+                has_all_required
+                and (min_canonical_subcache_bytes == 0 or combined_bytes >= min_canonical_subcache_bytes)
+            )
+            meets_ratio = (
+                not healthy_homes
+                or min_ratio <= 0.0
+                or combined_bytes >= int(healthy_homes[-1][2] * min_ratio)
+            )
+            if meets_floor and meets_ratio:
+                healthy_homes.append((home_entry, matched_job, combined_bytes))
+            else:
+                rejected_homes.append((home_entry, matched_job, "invalid-sparse-gradle-home-v2"))
+
+        if healthy_homes:
+            latest_canonical_home = healthy_homes[-1][0]
+            for entry, matched_job, _ in healthy_homes[:-1]:
+                mark(entry, f"superseded-gradle-home-v2:{matched_job}")
+            for entry, matched_job, reject_reason in rejected_homes:
+                if entry.created_at < latest_canonical_home.created_at:
+                    mark(entry, f"superseded-gradle-home-v2:{matched_job}")
+                else:
+                    mark(entry, f"{reject_reason}:{matched_job}")
+                    rejected_newer_homes.append(entry)
+        else:
+            non_failed_homes = [
+                (entry, matched_job)
+                for entry, matched_job in ordered_homes
+                if entry.cache_id not in failed_home_ids
+            ]
+            if non_failed_homes:
+                latest_canonical_home = non_failed_homes[-1][0]
+                for entry, matched_job in ordered_homes:
+                    if entry.cache_id == latest_canonical_home.cache_id:
+                        continue
+                    if entry.cache_id in failed_home_ids and entry.created_at >= latest_canonical_home.created_at:
+                        mark(entry, f"failed-run-gradle-home-v2:{matched_job}")
+                        rejected_newer_homes.append(entry)
+                    else:
+                        mark(entry, f"superseded-gradle-home-v2:{matched_job}")
+            else:
+                latest_canonical_home = ordered_homes[-1][0]
+                for entry, matched_job in ordered_homes[:-1]:
+                    mark(entry, f"superseded-gradle-home-v2:{matched_job}")
 
     # 3. setup-gradle sub-caches on main:
+    #    - prune sub-caches written by rejected newer canonical anchors immediately
+    #      so sparse/failed-run sub-caches cannot displace healthy baselines;
     #    - prune entries whose last activity is older than the canonical save window;
     #    - prune post-anchor orphan entries created more than save_window_minutes after
     #      latest_canonical_home.created_at (subject to the in-flight safety buffer);
@@ -521,12 +700,31 @@ def select_caches_to_delete(
     #      in-flight entries, and skipping duplicate pruning when the newest-activity
     #      entry is an in-flight post-anchor sub-cache).
     if latest_canonical_home is not None:
+        if rejected_newer_homes:
+            bad_window = timedelta(minutes=save_window_minutes)
+            bad_post_margin = timedelta(minutes=5)
+            for entry in main_entries:
+                if _match_setup_gradle_subcache_prefix(entry.key) is None:
+                    continue
+                if entry.created_at <= latest_canonical_home.created_at:
+                    continue
+                dist_to_healthy = abs((entry.created_at - latest_canonical_home.created_at).total_seconds())
+                for bad_home in rejected_newer_homes:
+                    if (
+                        bad_home.created_at - bad_window <= entry.created_at <= bad_home.created_at + bad_post_margin
+                        and abs((entry.created_at - bad_home.created_at).total_seconds()) < dist_to_healthy
+                    ):
+                        mark(entry, "invalid-canonical-setup-gradle-subcache")
+                        break
+
         window_start = latest_canonical_home.created_at - timedelta(minutes=save_window_minutes)
         window_end = latest_canonical_home.created_at + timedelta(minutes=save_window_minutes)
         in_flight_cutoff = current_time - timedelta(minutes=in_flight_buffer_minutes)
 
         remaining_subcaches_by_prefix: dict[str, list[CacheEntry]] = {}
         for entry in main_entries:
+            if entry.cache_id in candidates_by_id:
+                continue
             prefix = _match_setup_gradle_subcache_prefix(entry.key)
             if prefix is None:
                 continue
@@ -795,6 +993,30 @@ def fetch_repository_workflow_runs(repo: str, status: str) -> list[dict]:
             if isinstance(page_runs, list):
                 runs.extend(page_runs)
     return runs
+
+
+def fetch_recent_main_workflow_runs(
+    repo: str,
+    *,
+    branch: str = "main",
+    per_page: int = 100,
+) -> list[dict]:
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            f"repos/{repo}/actions/runs?branch={branch}&status=completed&per_page={per_page}",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout or "{}")
+    if isinstance(payload, dict):
+        page_runs = payload.get("workflow_runs")
+        if isinstance(page_runs, list):
+            return [item for item in page_runs if isinstance(item, dict)]
+    return []
 
 
 def summarize_dynamic_workflow_runs(
@@ -1200,6 +1422,26 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--min-canonical-subcache-mib",
+        type=int,
+        default=DEFAULT_MIN_CANONICAL_SUBCACHE_MIB,
+        help=(
+            "Minimum combined MiB of companion gradle-dependencies-v2- and "
+            "gradle-transforms-v2- sub-caches required for a canonical gradle-home-v2 "
+            f"anchor to be considered healthy (default: {DEFAULT_MIN_CANONICAL_SUBCACHE_MIB})."
+        ),
+    )
+    parser.add_argument(
+        "--min-canonical-subcache-ratio",
+        type=float,
+        default=DEFAULT_MIN_CANONICAL_SUBCACHE_RATIO,
+        help=(
+            "Minimum ratio of companion sub-cache size relative to a prior healthy "
+            "canonical gradle-home-v2 baseline (default: "
+            f"{DEFAULT_MIN_CANONICAL_SUBCACHE_RATIO})."
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print planned deletions without invoking DELETE requests.",
@@ -1253,6 +1495,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--temurin-in-flight-buffer-minutes must be >= 0")
     if args.max_total_mib < 0:
         parser.error("--max-total-mib must be >= 0")
+    if args.min_canonical_subcache_mib < 0:
+        parser.error("--min-canonical-subcache-mib must be >= 0")
+    if args.min_canonical_subcache_ratio < 0.0:
+        parser.error("--min-canonical-subcache-ratio must be >= 0")
     if args.non_main_temurin_drift_mib < 0:
         parser.error("--non-main-temurin-drift-mib must be >= 0")
     if args.dynamic_queue_warning_threshold < 0:
@@ -1268,6 +1514,11 @@ def main(argv: list[str] | None = None) -> int:
         else CANONICAL_SETUP_GRADLE_JOBS
     )
     raw_caches = fetch_repository_caches(args.repo)
+    main_branch = args.main_ref.removeprefix(BRANCH_REF_PREFIX) or "main"
+    try:
+        recent_main_runs = fetch_recent_main_workflow_runs(args.repo, branch=main_branch)
+    except Exception:
+        recent_main_runs = []
     candidates = select_caches_to_delete(
         raw_caches,
         main_ref=args.main_ref,
@@ -1276,6 +1527,9 @@ def main(argv: list[str] | None = None) -> int:
         in_flight_buffer_minutes=args.in_flight_buffer_minutes,
         temurin_in_flight_buffer_minutes=args.temurin_in_flight_buffer_minutes,
         max_total_mib=args.max_total_mib,
+        min_canonical_subcache_mib=args.min_canonical_subcache_mib,
+        min_canonical_subcache_ratio=args.min_canonical_subcache_ratio,
+        workflow_runs=recent_main_runs,
     )
 
     deleted = 0

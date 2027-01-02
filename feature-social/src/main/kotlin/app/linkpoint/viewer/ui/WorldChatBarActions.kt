@@ -258,6 +258,7 @@ fun WorldChatCompactOverflowAction(
                         compactOverflowExpanded = false
                         onDictateClick()
                     },
+                    // ui-audio-quiet: voice dictation trigger avoids polluting microphone capture
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minHeight = resolvedTargetSize)
@@ -429,6 +430,7 @@ fun WorldChatTrailingActions(
                             role = Role.Button,
                             onClickLabel = dictateActionLabel,
                             onLongClickLabel = stringResource(ViewerResourceBridge.stringResByName("world_command_palette_voice_cd", "Voice command")),
+                            // ui-audio-quiet: voice dictation trigger avoids polluting microphone capture
                             sound = null,
                             longClickSound = null,
                             onClick = onDictateClick,
@@ -442,6 +444,7 @@ fun WorldChatTrailingActions(
             } else {
                 ThemedIconButton(
                     onClick = onDictateClick,
+                    // ui-audio-quiet: voice dictation trigger avoids polluting microphone capture
                     playInteractionSound = false,
                     minSize = resolvedTargetSize,
                     modifier = Modifier
