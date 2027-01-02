@@ -956,6 +956,7 @@
     <string name="shortcut_teleport_landmark_long">Teleportar para %1$s</string>
     <string name="shortcut_upload_texture_long">Enviar textura</string>
     <string name="shortcut_upload_texture_short">Enviar textura</string>
+    <string name="simulator_alert_dont_show_again">Não mostrar isso novamente</string>
     <string name="snapshot_preview_animated_webp_failed">Não foi possível exportar o loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_summary">Exportar WebP em loop a 15 fps (até 3 s, máx. 5 MB) para Discord e mensagens</string>

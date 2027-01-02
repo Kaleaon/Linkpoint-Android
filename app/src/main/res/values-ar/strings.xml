@@ -1049,6 +1049,7 @@
     <string name="shortcut_teleport_landmark_long">الانتقال إلى %1$s</string>
     <string name="shortcut_upload_texture_long">رفع نسيج</string>
     <string name="shortcut_upload_texture_short">رفع نسيج</string>
+    <string name="simulator_alert_dont_show_again">عدم إظهار هذا مرة أخرى</string>
     <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
     <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
     <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>

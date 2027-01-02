@@ -894,6 +894,7 @@
     <string name="shortcut_teleport_landmark_long">%1$s へテレポート</string>
     <string name="shortcut_upload_texture_long">テクスチャをアップロード</string>
     <string name="shortcut_upload_texture_short">テクスチャをアップロード</string>
+    <string name="simulator_alert_dont_show_again">次回から表示しない</string>
     <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
     <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
     <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>

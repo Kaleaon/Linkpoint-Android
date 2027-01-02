@@ -894,6 +894,7 @@
     <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
+    <string name="simulator_alert_dont_show_again">다시 표시하지 않기</string>
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
