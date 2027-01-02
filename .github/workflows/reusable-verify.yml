@@ -3987,7 +3987,10 @@ jobs:
         if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
         run: |
           python3 - <<'PY'
-          import glob, json, os, xml.etree.ElementTree as ET
+          import glob, json, os, sys, xml.etree.ElementTree as ET
+
+          sys.path.insert(0, os.path.abspath("tools/ci"))
+          from report_benchmarks import is_macrobenchmark_cpu_fallback
 
           cpu_fallback_cases = []
           for json_path in sorted(glob.glob("macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json", recursive=True)):
@@ -3996,13 +3999,18 @@ jobs:
                       payload = json.load(fh)
               except (OSError, json.JSONDecodeError):
                   continue
-              for bench in payload.get("benchmarks", []) or []:
-                  metrics = bench.get("metrics") or {}
-                  sampled = bench.get("sampledMetrics") or {}
+              if not isinstance(payload, dict):
+                  continue
+              benchmarks = payload.get("benchmarks")
+              if not isinstance(benchmarks, list):
+                  continue
+              for bench in benchmarks:
+                  if not isinstance(bench, dict):
+                      continue
+                  metrics = bench.get("metrics") if isinstance(bench.get("metrics"), dict) else {}
+                  sampled = bench.get("sampledMetrics") if isinstance(bench.get("sampledMetrics"), dict) else {}
                   if "frameDurationCpuMs" in metrics or "frameDurationCpuMs" in sampled:
-                      has_sf = "frameOverrunMs" in metrics or "frameOverrunMs" in sampled
-                      raw_str = json.dumps(bench)
-                      if "cpu_only_fallback" in raw_str.lower() or not has_sf:
+                      if is_macrobenchmark_cpu_fallback(bench):
                           cpu_fallback_cases.append(str(bench.get("name") or "unknown"))
 
           skipped_vulkan = []
