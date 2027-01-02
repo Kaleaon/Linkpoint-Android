@@ -161,20 +161,29 @@ class DesignTokenCodegenTest {
         )
 
         val layoutPacksKt = requireNotNull(firstRun["GeneratedCanonicalLayoutPacks.kt"])
+        val layoutPackShards =
+            firstRun.filterKeys { it.startsWith(DesignTokenCodegen.LAYOUT_PACK_SHARD_DIR_PREFIX) }
+        assertTrue("Expected non-empty layout pack shards", layoutPackShards.isNotEmpty())
+        val allLayoutPackShardSources = layoutPackShards.values.joinToString("\n")
+
+        assertTrue(
+            "Expected CanonicalLayoutPacks index to delegate STARGATE to factory",
+            layoutPacksKt.contains("val STARGATE: LayoutPack = layoutPackStargate()"),
+        )
         assertTrue(
             "Expected STARGATE to emit generated DesktopAdaptation with STARGATE_TACTICAL header and 6.dp panelRadius",
-            layoutPacksKt.contains("headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,") &&
-                layoutPacksKt.contains("cornerStyle = DesktopCornerStyle.SHARP,") &&
-                layoutPacksKt.contains("panelRadius = 6.dp,") &&
-                layoutPacksKt.contains("controlRadius = 4.dp,"),
+            allLayoutPackShardSources.contains("headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,") &&
+                allLayoutPackShardSources.contains("cornerStyle = DesktopCornerStyle.SHARP,") &&
+                allLayoutPackShardSources.contains("panelRadius = 6.dp,") &&
+                allLayoutPackShardSources.contains("controlRadius = 4.dp,"),
         )
         assertTrue(
             "Expected STARGATE to emit StargateTelemetryTokens and STARGATE_TELEMETRY accessor",
-            layoutPacksKt.contains("stargateTelemetry = StargateTelemetryTokens(") &&
-                layoutPacksKt.contains("chevronCount = 7,") &&
-                layoutPacksKt.contains("notchCount = 3,") &&
-                layoutPacksKt.contains("headerCompactInlineMinWidth = 480.dp,") &&
-                layoutPacksKt.contains("desktopMenuReadoutBreakpoint = 960.dp,") &&
+            allLayoutPackShardSources.contains("stargateTelemetry = StargateTelemetryTokens(") &&
+                allLayoutPackShardSources.contains("chevronCount = 7,") &&
+                allLayoutPackShardSources.contains("notchCount = 3,") &&
+                allLayoutPackShardSources.contains("headerCompactInlineMinWidth = 480.dp,") &&
+                allLayoutPackShardSources.contains("desktopMenuReadoutBreakpoint = 960.dp,") &&
                 layoutPacksKt.contains(
                     "val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)",
                 ),
@@ -185,15 +194,26 @@ class DesignTokenCodegenTest {
         )
         assertFalse(
             "All 21 canonical layout packs must emit explicit DesktopAdaptation blocks without falling back to DEFAULT_DESKTOP_ADAPTATION",
-            layoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+            allLayoutPackShardSources.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
         )
         val inlineDesktopAdaptationCount =
-            Regex("""desktopAdaptation = DesktopAdaptation\(""").findAll(layoutPacksKt).count()
+            Regex("""desktopAdaptation = DesktopAdaptation\(""").findAll(allLayoutPackShardSources).count()
         assertEquals(
             "Expected all 21 canonical layout packs to emit inline DesktopAdaptation blocks",
             21,
             inlineDesktopAdaptationCount,
         )
+        assertTrue(
+            "GeneratedCanonicalLayoutPacks.kt must stay thin (< 250 lines), got ${layoutPacksKt.lines().size}",
+            layoutPacksKt.lines().size < 250,
+        )
+        for ((fileName, content) in layoutPackShards) {
+            val lineCount = content.lines().size
+            assertTrue(
+                "Generated layout pack shard $fileName has $lineCount lines (must stay <= 2000)",
+                lineCount <= 2000,
+            )
+        }
 
         val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
         val layouts = parsed["layouts"] as List<MutableMap<String, Any?>>
@@ -270,5 +290,108 @@ class DesignTokenCodegenTest {
         assertTrue(motionKt.contains("const val REDUCED_SETTLE_DURATION_MS: Int = 0"))
         assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_MODE: String = \"CROSSFADE\""))
         assertTrue(motionKt.contains("const val REDUCED_POLICY_OVERLAY_DURATION_MS: Int = 150"))
+    }
+
+    @Test
+    fun renderShardsWearDesignTokensByFamilyWithinLineCeiling() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val wearIndexKt = requireNotNull(generated["GeneratedWearDesignTokens.kt"])
+        val wearShards =
+            generated.filterKeys { it.startsWith(DesignTokenCodegen.WEAR_PALETTE_SHARD_DIR_PREFIX) }
+        assertTrue("Expected non-empty Wear palette shards", wearShards.isNotEmpty())
+        val allWearShardSources = wearShards.values.joinToString("\n")
+
+        assertTrue(
+            "Expected GeneratedWearDesignTokens.kt to retain DEFAULT_PALETTE_KEY and delegate DARK_PALETTES to factory calls",
+            wearIndexKt.contains("const val DEFAULT_PALETTE_KEY: String = \"cobalt\"") &&
+                wearIndexKt.contains("\"cobalt\" to wearPaletteCobalt(),"),
+        )
+        assertTrue(
+            "Expected Wear palette shards to define internal fun wearPaletteCobalt()",
+            allWearShardSources.contains("internal fun wearPaletteCobalt(): WearCanonicalPalette = WearCanonicalPalette("),
+        )
+        assertTrue(
+            "GeneratedWearDesignTokens.kt must stay thin (< 350 lines), got ${wearIndexKt.lines().size}",
+            wearIndexKt.lines().size < 350,
+        )
+        for ((fileName, content) in wearShards) {
+            val lineCount = content.lines().size
+            assertTrue(
+                "Generated Wear shard $fileName has $lineCount lines (must stay <= 2000)",
+                lineCount <= 2000,
+            )
+            assertTrue(
+                "Generated Wear shard $fileName has $lineCount lines (expected < 900)",
+                lineCount < 900,
+            )
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun renderHandlesSimulatedGrowthOfDarkPalettesAndLayoutPacksWithinLineCeiling() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val palettes = (parsed["palettes"] as List<MutableMap<String, Any?>>).toMutableList()
+        val templateDark =
+            requireNotNull(palettes.firstOrNull { !(it["light"] as Boolean) }) {
+                "Expected at least one dark palette in canonical-tokens.json"
+            }
+        val targetFamily = templateDark["family"] as String
+        for (i in 1..40) {
+            val clone = LinkedHashMap(templateDark)
+            clone["androidKey"] = "synthetic_dark_$i"
+            clone["id"] = "synthetic_dark_$i"
+            clone["name"] = "Synthetic Dark $i"
+            clone["family"] = targetFamily
+            palettes += clone
+        }
+        parsed["palettes"] = palettes
+
+        val layouts = (parsed["layouts"] as List<MutableMap<String, Any?>>).toMutableList()
+        val templateLayout = layouts.first()
+        for (i in 1..16) {
+            val clone = LinkedHashMap(templateLayout)
+            clone["androidKey"] = "synthetic_layout_$i"
+            clone["id"] = "synthetic_layout_$i"
+            clone["constName"] = "SYNTHETIC_LAYOUT_$i"
+            clone["name"] = "Synthetic Layout $i"
+            layouts += clone
+        }
+        parsed["layouts"] = layouts
+
+        val tempFile = Files.createTempFile("canonical-tokens-growth-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val firstRun = DesignTokenCodegen.render(tempFile)
+            val secondRun = DesignTokenCodegen.render(tempFile)
+            assertEquals("Simulated growth render must be deterministic", firstRun, secondRun)
+
+            val wearShards =
+                firstRun.filterKeys { it.startsWith(DesignTokenCodegen.WEAR_PALETTE_SHARD_DIR_PREFIX) }
+            assertTrue(
+                "Expected multi-part Wear palette shard splitting when a family exceeds 20 dark palettes",
+                wearShards.keys.any { it.contains("Part2.kt") },
+            )
+            val layoutShards =
+                firstRun.filterKeys { it.startsWith(DesignTokenCodegen.LAYOUT_PACK_SHARD_DIR_PREFIX) }
+            assertTrue(
+                "Expected at least 5 layout pack shards for 37 layout packs capped at 8 per shard",
+                layoutShards.size >= 5,
+            )
+
+            for ((fileName, content) in firstRun) {
+                val lineCount = content.lines().size
+                assertTrue(
+                    "Generated file $fileName has $lineCount lines under simulated growth (must stay <= 2000)",
+                    lineCount <= 2000,
+                )
+            }
+        } finally {
+            tempFile.delete()
+        }
     }
 }

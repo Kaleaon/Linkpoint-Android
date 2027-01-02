@@ -205,7 +205,8 @@ jobs:
             app/src/test/resources/navigation/declutter-contracts.v1.json \
             app/src/test/resources/screen-catalog.json \
             viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/ \
-            wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt
+            wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt \
+            wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/
 
           if git diff --cached --quiet; then
             echo "No staged design-token changes to commit."

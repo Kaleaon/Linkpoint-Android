@@ -4887,6 +4887,7 @@ def check_ui_semantic_token_invariants(
             if (
                 rel_theme not in manifest.canonical_theme_registry_files
                 and not rel_theme.startswith("palettes/GeneratedCanonicalPalettes")
+                and not rel_theme.startswith("layouts/GeneratedCanonicalLayoutPacks")
             ):
                 if rel_theme != "LookTokenModels.kt":
                     unscaled_exempt_lines = (
@@ -5166,10 +5167,22 @@ _WEAR_GENERATED_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt"})
 _WEAR_SPACING_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt", "WearSpacingTokens.kt"})
 
 
+def _is_wear_generated_token_file(rel_path: str) -> bool:
+    normalized = rel_path.replace("\\", "/")
+    file_name = Path(normalized).name
+    if file_name in _WEAR_GENERATED_TOKEN_FILES:
+        return True
+    return (
+        ("/palettes/" in normalized or normalized.startswith("palettes/"))
+        and file_name.startswith("GeneratedWearDesignTokens")
+        and file_name.endswith(".kt")
+    )
+
+
 def find_wear_semantic_token_violations(source: str, rel_path: str) -> list[str]:
     """Validate that `:wear` Kotlin sources use synced Wear tokens instead of raw literals."""
     file_name = Path(rel_path).name
-    if file_name in _WEAR_GENERATED_TOKEN_FILES:
+    if _is_wear_generated_token_file(rel_path):
         return []
 
     violations: list[str] = []
