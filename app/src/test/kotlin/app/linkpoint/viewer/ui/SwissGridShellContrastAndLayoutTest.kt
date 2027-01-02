@@ -127,6 +127,38 @@ class SwissGridShellContrastAndLayoutTest {
     }
 
     @Test
+    fun wordmarkForwardsCustomTextFloorAcrossAll64CanonicalPalettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, cs, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = LayoutPacks.SWISS,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val wordmarkColor = resolveSwissGridWordmarkColor(
+                colorScheme = cs,
+                textFloor = hcLook.textFloor,
+            )
+            val ratio = ColorContrast.contrastRatio(wordmarkColor, cs.surfaceContainerLow)
+            if (ratio < hcLook.textFloor - 0.01) {
+                failures += "${palette.key}: HC wordmark contrast ${"%.2f".format(ratio)}:1 < ${hcLook.textFloor}:1"
+            }
+        }
+
+        assertTrue(
+            "SwissGridShell wordmark failed forwarded high-contrast textFloor on surfaceContainerLow:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun activeTabBadgeMeetsWcagContrastAcrossAll64CanonicalPalettes() {
         assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
         val failures = mutableListOf<String>()

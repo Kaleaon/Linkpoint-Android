@@ -141,6 +141,15 @@ class ScreenHeaderStyleResolverTest {
         assertEquals(cs.surfaceContainerLow, pspXmbHc.containerColor)
         assertTrue(pspXmbHc.showLeadingDotIndicator)
         assertTrue(pspXmbHc.useRoundedBorderedBackButton)
+
+        val pipBoyPack = LayoutPacks.byKey("pipboy")
+        val pipBoy = LookResolver.resolveScreenHeaderStyle(pipBoyPack, cs, defaultTypography)
+        assertEquals(HeadStyle.STACK, pipBoy.headStyle)
+        assertEquals(ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE, pipBoy.dividerStyle)
+        assertEquals(
+            ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE,
+            LookResolver.resolveHeadStyleDivider(pipBoyPack),
+        )
     }
 
     @Test
@@ -156,6 +165,7 @@ class ScreenHeaderStyleResolverTest {
             LayoutPacks.WIN95,
             LayoutPacks.WINAMP,
             LayoutPacks.STARGATE,
+            LayoutPacks.byKey("pipboy"),
             LayoutPacks.TERMINAL,
         )
         for (palette in Palettes.ALL) {

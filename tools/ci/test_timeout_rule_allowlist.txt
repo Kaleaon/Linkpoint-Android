@@ -277,7 +277,6 @@ core/src/test/kotlin/app/linkpoint/core/LightParamsTest.kt
 core/src/test/kotlin/app/linkpoint/core/LightSyncGateTest.kt
 core/src/test/kotlin/app/linkpoint/core/LiveChatIdOrderingTest.kt
 core/src/test/kotlin/app/linkpoint/core/LiveConnectionLatencyTest.kt
-core/src/test/kotlin/app/linkpoint/core/LiveLatencyMetricsTest.kt
 core/src/test/kotlin/app/linkpoint/core/LoginResponseCapTest.kt
 core/src/test/kotlin/app/linkpoint/core/MaterialEditorTest.kt
 core/src/test/kotlin/app/linkpoint/core/MaterialOverrideTest.kt

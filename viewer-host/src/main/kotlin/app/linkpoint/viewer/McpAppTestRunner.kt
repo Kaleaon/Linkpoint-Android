@@ -232,12 +232,14 @@ object McpAppTestRunner {
             }
             runCase("renderer", "live_world_render_stats") {
                 val stats = host.latestWorldStats.value
+                val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
+                val redactedStats = RlvaPrivacyRedactor.redactWorldStats(stats, privacy)
                 if (host.session.state.value != ConnectionState.CONNECTED) {
                     McpTestStatus.SKIP to "Session disconnected; engine=${host.renderEngineBackend.value.shortLabel}"
-                } else if (stats.drawn <= stats.objectsInRegion || stats.objectsInRegion == 0) {
-                    McpTestStatus.PASS to "Engine=${stats.engineLabel}, FPS=${stats.fps}, drawn=${stats.drawn}/${stats.objectsInRegion}, avatars=${stats.avatars}, VRAM=${stats.vramUsedMb}MB"
+                } else if (redactedStats.drawn <= redactedStats.objectsInRegion || redactedStats.objectsInRegion == 0) {
+                    McpTestStatus.PASS to "Engine=${stats.engineLabel}, FPS=${stats.fps}, drawn=${redactedStats.drawn}/${redactedStats.objectsInRegion}, avatars=${redactedStats.avatars}, VRAM=${stats.vramUsedMb}MB"
                 } else {
-                    McpTestStatus.FAIL to "Drawn count (${stats.drawn}) exceeded region objects (${stats.objectsInRegion})"
+                    McpTestStatus.FAIL to "Drawn count (${redactedStats.drawn}) exceeded region objects (${redactedStats.objectsInRegion})"
                 }
             }
         }
