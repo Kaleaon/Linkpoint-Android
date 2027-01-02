@@ -7,8 +7,11 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -36,7 +39,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -432,6 +437,173 @@ class LiveSessionBuildBackendTest {
             assertTrue(backend.updateObjectSculpt(401L, null))
             assertNull(session.scene.get(401L)?.sculpt)
             assertEquals(2, pendingPacketBytes(circuit).size)
+        } finally {
+            circuit.close()
+            scope.cancel()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setTaskInventories(session: ViewerSession, inventories: Map<UUID, List<TaskInventoryItem>>) {
+        val field = ViewerSession::class.java.getDeclaredField("_taskInventories")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>).value = inventories
+    }
+
+    @Test
+    fun deployTaskScriptSanitizesExceptionsAndUsesInjectedLocalizedFallbacks() = runBlocking {
+        val failingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = throw java.net.SocketTimeoutException("RAW_SECRET_DEPLOY_TIMEOUT")
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(
+            http = failingHttp,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val selfId = UUID.randomUUID()
+        val circuit = configureConnectedSession(session, scope, agentId = selfId)
+        try {
+            val missingPrimErrors = mutableListOf<String>()
+            val backend = LiveSessionBuildBackend(
+                session = session,
+                formatScriptDeployError = { err -> "Sanitized:${err::class.java.simpleName}" },
+                scriptDeployMissingPrimMessage = "Localized missing prim",
+                scriptDeployInventoryTimeoutMessage = "Localized inventory timeout",
+                scriptDeployCompileFailedMessage = "Localized compile failed",
+                scriptDeployFailedMessage = "Localized deploy failed",
+            )
+
+            // 1. Missing prim uses injected localized missing prim message
+            val missingResult = backend.deployTaskScript(
+                localId = 999L,
+                objectId = null,
+                name = "Linkpoint Particles",
+                source = "default { state_entry() {} }",
+                onError = { missingPrimErrors += it },
+            )
+            assertFalse(missingResult.success)
+            assertEquals("Localized missing prim", missingResult.errorMessage)
+            assertEquals(listOf("Localized missing prim"), missingPrimErrors)
+
+            // 2. Caught exception during saveTaskScript routes through formatScriptDeployError without leaking raw text
+            val objId = UUID.randomUUID()
+            val scriptItemId = UUID.randomUUID()
+            session.scene.putObject(SimObject(localId = 501L, fullId = objId))
+            setObjectProperties(
+                session,
+                mapOf(
+                    objId to ObjectInspectInfo(
+                        objectId = objId,
+                        ownerId = selfId,
+                        ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+                    ),
+                ),
+            )
+            val emitterJob = launch {
+                delay(25L)
+                setTaskInventories(
+                    session,
+                    mapOf(
+                        objId to listOf(
+                            TaskInventoryItem(
+                                itemId = scriptItemId,
+                                parentId = objId,
+                                assetId = UUID.randomUUID(),
+                                name = "Linkpoint Particles",
+                                description = "",
+                                assetType = 10,
+                                invType = 10,
+                                ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+                            ),
+                        ),
+                    ),
+                )
+            }
+            val deployErrors = mutableListOf<String>()
+            val deployResult = backend.deployTaskScript(
+                localId = 501L,
+                objectId = objId,
+                name = "Linkpoint Particles",
+                source = "default { state_entry() {} }",
+                onError = { deployErrors += it },
+            )
+            emitterJob.join()
+
+            assertFalse(deployResult.success)
+            assertTrue(
+                "Expected sanitized error from formatter, got: ${deployResult.errorMessage}",
+                deployResult.errorMessage?.startsWith("Sanitized:") == true,
+            )
+            assertFalse(
+                "Raw exception text must not leak: ${deployResult.errorMessage}",
+                deployResult.errorMessage.orEmpty().contains("RAW_SECRET_DEPLOY_TIMEOUT"),
+            )
+            assertEquals(listOf(deployResult.errorMessage), deployErrors)
+
+            // 3. Without a custom formatter, falls back to scriptDeployFailedMessage
+            val fallbackErrors = mutableListOf<String>()
+            val fallbackBackend = LiveSessionBuildBackend(
+                session = session,
+                scriptDeployFailedMessage = "Localized fallback failure",
+            )
+            val secondScriptId = UUID.randomUUID()
+            val secondEmitterJob = launch {
+                delay(25L)
+                setTaskInventories(
+                    session,
+                    mapOf(
+                        objId to listOf(
+                            TaskInventoryItem(
+                                itemId = scriptItemId,
+                                parentId = objId,
+                                assetId = UUID.randomUUID(),
+                                name = "Linkpoint Particles",
+                                description = "",
+                                assetType = 10,
+                                invType = 10,
+                                ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+                            ),
+                            TaskInventoryItem(
+                                itemId = secondScriptId,
+                                parentId = objId,
+                                assetId = UUID.randomUUID(),
+                                name = "Linkpoint Particles",
+                                description = "",
+                                assetType = 10,
+                                invType = 10,
+                                ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+                            ),
+                        ),
+                    ),
+                )
+            }
+            val fallbackResult = fallbackBackend.deployTaskScript(
+                localId = 501L,
+                objectId = objId,
+                name = "Linkpoint Particles",
+                source = "default { state_entry() {} }",
+                onError = { fallbackErrors += it },
+            )
+            secondEmitterJob.join()
+
+            assertFalse(fallbackResult.success)
+            assertEquals("Localized fallback failure", fallbackResult.errorMessage)
+            assertEquals(listOf("Localized fallback failure"), fallbackErrors)
         } finally {
             circuit.close()
             scope.cancel()

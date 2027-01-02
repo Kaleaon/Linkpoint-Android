@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.LayoutDirection
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.NavChrome
@@ -90,21 +92,117 @@ fun Path.setChamferedRect(
     width: Float,
     height: Float,
     cut: Float,
+    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ) {
-    reset()
-    if (width <= 0f || height <= 0f) return
-    val c = cut.coerceIn(0f, minOf(width, height) / 2f)
-    val right = left + width
-    val bottom = top + height
-    moveTo(left + c, top)
-    lineTo(right - c, top)
-    lineTo(right, top + c)
-    lineTo(right, bottom - c)
-    lineTo(right - c, bottom)
-    lineTo(left + c, bottom)
-    lineTo(left, bottom - c)
-    lineTo(left, top + c)
-    close()
+    if (width <= 0f || height <= 0f) {
+        reset()
+        return
+    }
+    buildChamferedRectPath(
+        path = this,
+        left = left,
+        top = top,
+        width = width,
+        height = height,
+        cutPx = cut,
+        chamferMode = chamferMode,
+        layoutDirection = layoutDirection,
+    )
+}
+
+fun wireframeChamferMode(chrome: NavChrome): ChamferMode = when (chrome) {
+    NavChrome.CYBERPUNK -> ChamferMode.ASYMMETRIC_TWO_CORNER
+
+    NavChrome.STARGATE_COMMAND -> ChamferMode.SYMMETRIC_FOUR_CORNER
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.SKEUOMORPH,
+    NavChrome.MAC_AQUA,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.TOP_PIVOT,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.LEFT_RAIL,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.PIP_BOY,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    -> ChamferMode.NONE
+}
+
+data class CyberpunkWireframeRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val cut: Float,
+)
+
+data class CyberpunkWireframeGeometry(
+    val outer: CyberpunkWireframeRect,
+    val rail: CyberpunkWireframeRect,
+    val header: CyberpunkWireframeRect,
+    val viewport: CyberpunkWireframeRect,
+    val chamferMode: ChamferMode,
+    val layoutDirection: LayoutDirection,
+)
+
+/**
+ * Computes LTR/RTL-mirrored outer frame, telemetry rail, top HUD bar, and viewport rectangles for
+ * [NavChrome.CYBERPUNK] with [ChamferMode.ASYMMETRIC_TWO_CORNER].
+ */
+fun computeCyberpunkWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): CyberpunkWireframeGeometry {
+    val safeW = widthPx.coerceAtLeast(0f)
+    val safeH = heightPx.coerceAtLeast(0f)
+    val isRtl = layoutDirection == LayoutDirection.Rtl
+    val railWidth = 8f
+    val railLeft = if (isRtl) (safeW - 2f - railWidth).coerceAtLeast(0f) else 2f
+    val contentLeft = if (isRtl) 2f else 12f
+    val contentWidth = (safeW - 14f).coerceAtLeast(0f)
+    return CyberpunkWireframeGeometry(
+        outer = CyberpunkWireframeRect(
+            left = 0f,
+            top = 0f,
+            width = safeW,
+            height = safeH,
+            cut = 3.5f,
+        ),
+        rail = CyberpunkWireframeRect(
+            left = railLeft,
+            top = 2f,
+            width = railWidth,
+            height = (safeH - 4f).coerceAtLeast(0f),
+            cut = 2.5f,
+        ),
+        header = CyberpunkWireframeRect(
+            left = contentLeft,
+            top = 2f,
+            width = contentWidth,
+            height = 5.5f,
+            cut = 2f,
+        ),
+        viewport = CyberpunkWireframeRect(
+            left = contentLeft,
+            top = 9.5f,
+            width = contentWidth,
+            height = (safeH - 11.5f).coerceAtLeast(0f),
+            cut = 3.5f,
+        ),
+        chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+        layoutDirection = layoutDirection,
+    )
 }
 
 data class OrbitalHudWireframeGeometry(
