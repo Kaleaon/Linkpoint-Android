@@ -9,6 +9,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatTypingSoundOn
 import app.linkpoint.viewer.data.saveUiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundImSplitMigrated
@@ -293,6 +294,38 @@ class UiSoundPerEventSettingsTest {
                 PrivacyShieldPolicy.shouldSuppressAlertSound(effect, privacyShieldActive = false),
             )
         }
+    }
+
+    @Test
+    fun chatTypingSoundDefaultsMutedAndPersistsToggleAndCustomUuid() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        assertFalse("Fresh install must default chatTypingSoundOn to false", prefs.chatTypingSoundOn)
+
+        val fresh = AudioSettings.load(prefs)
+        assertFalse(fresh.chatTypingSoundOn)
+        assertTrue(UiSoundEffect.CHAT_TYPING in fresh.mutedUiSoundEffects)
+        assertFalse(fresh.isEffectEnabled(UiSoundEffect.CHAT_TYPING))
+        assertEquals(0f, fresh.effectiveEffectVolume(UiSoundEffect.CHAT_TYPING), 0.0001f)
+        // Regular chat chimes remain enabled on fresh install.
+        assertTrue(fresh.isEffectEnabled(UiSoundEffect.CHAT_MESSAGE))
+
+        val customUuid = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val enabled = fresh
+            .withEffectMuted(UiSoundEffect.CHAT_TYPING, false)
+            .withCustomSoundUuid(UiSoundEffect.CHAT_TYPING, customUuid)
+        assertTrue(enabled.chatTypingSoundOn)
+        assertTrue(enabled.isEffectEnabled(UiSoundEffect.CHAT_TYPING))
+        assertEquals(customUuid, enabled.customSoundUuidFor(UiSoundEffect.CHAT_TYPING))
+        assertNull(enabled.customSoundUuidFor(UiSoundEffect.CHAT_MESSAGE))
+
+        prefs.chatTypingSoundOn = enabled.chatTypingSoundOn
+        prefs.uiSoundMutedEventNames = enabled.mutedUiSoundEffects.mapTo(LinkedHashSet()) { it.name }
+        prefs.uiSoundCustomUuids = enabled.customUiSoundUuids.entries.associate { (e, id) -> e.name to id.toString() }
+
+        val reloaded = AudioSettings.load(prefs)
+        assertTrue(reloaded.chatTypingSoundOn)
+        assertFalse(UiSoundEffect.CHAT_TYPING in reloaded.mutedUiSoundEffects)
+        assertEquals(customUuid, reloaded.customSoundUuidFor(UiSoundEffect.CHAT_TYPING))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

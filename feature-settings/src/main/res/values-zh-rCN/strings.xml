@@ -657,6 +657,13 @@
     <string name="settings_chat_translation_title">设备端聊天翻译</string>
     <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
     <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_chat_typing_sound_customize">自定义</string>
+    <string name="settings_chat_typing_sound_preview">试听</string>
+    <string name="settings_chat_typing_sound_status_custom">输入提示音：自定义音效</string>
+    <string name="settings_chat_typing_sound_status_default">输入提示音：默认提示音</string>
+    <string name="settings_chat_typing_sound_summary_off">已关闭 — 当附近居民在本地聊天开始输入时保持静音</string>
+    <string name="settings_chat_typing_sound_summary_on">已开启 — 当附近居民在本地聊天开始输入时播放轻柔提示音</string>
+    <string name="settings_chat_typing_sound_title">播放附近聊天输入提示音</string>
     <string name="settings_clear_history_cancel">取消</string>
     <string name="settings_clear_history_cat_chat_logs">聊天与私信记录</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 交易记录</string>

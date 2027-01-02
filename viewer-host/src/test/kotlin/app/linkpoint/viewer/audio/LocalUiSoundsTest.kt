@@ -1766,6 +1766,7 @@ class LocalUiSoundsTest {
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
             UiSoundEffect.HEALTH_REDUCTION to UiSoundCooldownBucket.COMBAT_DAMAGE,
+            UiSoundEffect.CHAT_TYPING to UiSoundCooldownBucket.CHAT_TYPING,
         )
         assertEquals(UiSoundEffect.entries.toSet(), isolatedBuckets.keys)
         assertEquals(UiSoundCooldownBucket.entries.toSet(), isolatedBuckets.values.toSet())

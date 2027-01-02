@@ -657,6 +657,13 @@
     <string name="settings_chat_translation_title">端末内チャット翻訳</string>
     <string name="settings_chat_translation_wifi_only_summary">モバイル回線や従量制接続でオフライン翻訳モデル（約30 MB）をダウンロードする前に確認します</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fiのみで言語パックをダウンロード</string>
+    <string name="settings_chat_typing_sound_customize">カスタマイズ</string>
+    <string name="settings_chat_typing_sound_preview">試聴</string>
+    <string name="settings_chat_typing_sound_status_custom">入力音: カスタムサウンド</string>
+    <string name="settings_chat_typing_sound_status_default">入力音: デフォルトチャイム</string>
+    <string name="settings_chat_typing_sound_summary_off">オフ — 近くの住人がローカルチャットで入力を始めても音を再生しません</string>
+    <string name="settings_chat_typing_sound_summary_on">オン — 近くの住人がローカルチャットで入力を始めると控えめな音を再生します</string>
+    <string name="settings_chat_typing_sound_title">近くのチャットの入力音を再生</string>
     <string name="settings_clear_history_cancel">キャンセル</string>
     <string name="settings_clear_history_cat_chat_logs">チャットと IM ログ</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 取引履歴</string>

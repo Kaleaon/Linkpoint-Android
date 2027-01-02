@@ -1304,6 +1304,7 @@
     <string name="sound_ui_copy_uuid_cd">复制音效 UUID</string>
     <string name="sound_ui_event_alert">世界提醒</string>
     <string name="sound_ui_event_chat_message">聊天消息</string>
+    <string name="sound_ui_event_chat_typing">附近聊天输入</string>
     <string name="sound_ui_event_conference_chat_message">会议聊天</string>
     <string name="sound_ui_event_friend_offline">好友离线</string>
     <string name="sound_ui_event_friend_online">好友上线</string>

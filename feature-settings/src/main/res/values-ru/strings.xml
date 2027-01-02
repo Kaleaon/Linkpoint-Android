@@ -666,6 +666,13 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Настроить</string>
+    <string name="settings_chat_typing_sound_preview">Прослушать</string>
+    <string name="settings_chat_typing_sound_status_custom">Звук набора: свой звук</string>
+    <string name="settings_chat_typing_sound_status_default">Звук набора: стандартный сигнал</string>
+    <string name="settings_chat_typing_sound_summary_off">Выкл. — без звука, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_summary_on">Вкл. — воспроизводить мягкий сигнал, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_title">Звук набора в локальном чате</string>
     <string name="settings_clear_history_cancel">Отмена</string>
     <string name="settings_clear_history_cat_chat_logs">Журналы чата и ЛС</string>
     <string name="settings_clear_history_cat_linden_tx">История транзакций Linden</string>

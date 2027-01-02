@@ -660,6 +660,13 @@
     <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
     <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
     <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_chat_typing_sound_customize">Anpassen</string>
+    <string name="settings_chat_typing_sound_preview">Vorschau</string>
+    <string name="settings_chat_typing_sound_status_custom">Tippgeräusch: Eigener Ton</string>
+    <string name="settings_chat_typing_sound_status_default">Tippgeräusch: Standardton</string>
+    <string name="settings_chat_typing_sound_summary_off">Aus — bleibt stumm, wenn Einwohner in der Nähe im lokalen Chat zu tippen beginnen</string>
+    <string name="settings_chat_typing_sound_summary_on">Aktiviert — spielt einen sanften Hinweis ab, wenn Einwohner in der Nähe im lokalen Chat zu tippen beginnen</string>
+    <string name="settings_chat_typing_sound_title">Tippgeräusch im Chat in der Nähe abspielen</string>
     <string name="settings_clear_history_cancel">Abbrechen</string>
     <string name="settings_clear_history_cat_chat_logs">Chat- &amp; IM-Protokolle</string>
     <string name="settings_clear_history_cat_linden_tx">Linden-Transaktionsverlauf</string>

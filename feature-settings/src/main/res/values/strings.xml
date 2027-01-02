@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_chat_typing_sound_customize">Customize</string>
+    <string name="settings_chat_typing_sound_preview">Preview</string>
+    <string name="settings_chat_typing_sound_status_custom">Typing sound: Custom sound</string>
+    <string name="settings_chat_typing_sound_status_default">Typing sound: Default chime</string>
+    <string name="settings_chat_typing_sound_summary_off">Off — stay silent when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_summary_on">Enabled — play a soft cue when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_title">Play nearby chat typing sound</string>
     <string name="settings_clear_history_cancel">Cancel</string>
     <string name="settings_clear_history_cat_chat_logs">Chat &amp; IM Logs</string>
     <string name="settings_clear_history_cat_linden_tx">Linden Transaction History</string>
