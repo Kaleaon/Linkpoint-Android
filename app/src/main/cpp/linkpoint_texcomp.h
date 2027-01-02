@@ -14,6 +14,7 @@ enum class Format : int32_t {
     kRg8 = 4,
     kAstc6x6 = 5,
     kAstc8x8 = 6,
+    kEacRg11 = 7,
 };
 
 enum class Usage : int32_t {

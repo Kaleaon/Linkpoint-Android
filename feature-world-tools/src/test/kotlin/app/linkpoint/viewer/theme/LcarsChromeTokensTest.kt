@@ -1630,7 +1630,7 @@ class LcarsChromeTokensTest {
                         failures += "$tag(normal): expected 0.dp borderWidth, got ${normalChrome.borderWidth}"
                     }
                     if (normalChrome.border != null) {
-                        failures += "$tag(normal): expected null border for borderless LCARS sweep-desk, got ${normalChrome.border}"
+                        failures += "$tag(normal): expected null border when borderWidth is 0.dp, got ${normalChrome.border}"
                     }
 
                     val hcChrome = hcLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
