@@ -115,12 +115,46 @@ object ExplorationPassportCodec {
  */
 class ExplorationPassportStore(
     private val rootDir: File,
+    maxEntriesPerAccount: Int = DEFAULT_MAX_ENTRIES_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
     /** Monotonically incremented whenever any account exploration passport changes on disk. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    @Volatile
+    private var effectiveMaxEntriesPerAccount: Int = maxEntriesPerAccount.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxEntriesPerAccount: Int get() = effectiveMaxEntriesPerAccount
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the per-account entry cap and global byte cap in place, immediately enforcing the
+     * global byte cap across persisted account directories.
+     */
+    fun updateLimits(
+        maxEntriesPerAccount: Int = effectiveMaxEntriesPerAccount,
+        maxTotalBytes: Long = effectiveMaxTotalBytes,
+    ) {
+        val reclaimed = synchronized(lock) {
+            effectiveMaxEntriesPerAccount = maxEntriesPerAccount.coerceAtLeast(1)
+            effectiveMaxTotalBytes = maxTotalBytes.coerceAtLeast(0L)
+            AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                allowProtectedEviction = true,
+                includeRootLevelFiles = true,
+            )
+        }
+        if (reclaimed.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+    }
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
@@ -165,8 +199,17 @@ class ExplorationPassportStore(
                 )
             }
             existing[key] = updated
-            val sorted = existing.values.sortedByDescending { it.lastVisitedEpochMs }
+            val sorted = existing.values
+                .sortedByDescending { it.lastVisitedEpochMs }
+                .take(effectiveMaxEntriesPerAccount)
             writeRecordsLocked(accDir, sorted)
+            val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                protectedDir = accDir,
+                allowProtectedEviction = false,
+                includeRootLevelFiles = true,
+            )
             updated
         }
         _revision.value += 1L
@@ -307,6 +350,8 @@ class ExplorationPassportStore(
     companion object {
         const val DIRECTORY_NAME = "exploration_passport"
         const val INDEX_FILE_NAME = "visited_regions.tsv"
+        const val DEFAULT_MAX_ENTRIES_PER_ACCOUNT = 2_000
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         fun matchesGrid(accountScope: String, gridKey: String): Boolean {
             if (accountScope.isBlank() || gridKey.isBlank()) return false

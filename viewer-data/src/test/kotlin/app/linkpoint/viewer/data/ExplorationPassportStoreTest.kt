@@ -87,6 +87,65 @@ class ExplorationPassportStoreTest {
     }
 
     @Test
+    fun enforcesEntryCapGlobalByteCapDiskMetricsUpdateLimitsAndReclaimBytes() {
+        val rootDir = tempFolder.newFolder("passport_caps")
+        val store = ExplorationPassportStore(
+            rootDir = rootDir,
+            maxEntriesPerAccount = 3,
+            maxTotalBytes = 4_096L,
+        )
+
+        val scopeOld = "agni_${"a".repeat(64)}"
+        val scopeActive = "aditi_${"b".repeat(64)}"
+
+        // Per-account entry cap retains the 3 most recently visited regions.
+        for (i in 1..5) {
+            val _ = store.recordVisit(scopeOld, 1000 + i, 1000, "OldRegion_$i", visitedAtEpochMs = i * 1_000L)
+        }
+        val oldLoaded = store.loadVisitedRegions(scopeOld)
+        assertEquals(3, oldLoaded.size)
+        assertEquals("OldRegion_5", oldLoaded.first().regionName)
+        assertEquals("OldRegion_3", oldLoaded.last().regionName)
+        assertTrue(store.indexFile(scopeOld).setLastModified(10_000L))
+
+        val _ = store.recordVisit(scopeActive, 2000, 2000, "ActiveRegion", visitedAtEpochMs = 20_000L)
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) > 0L)
+        assertTrue((perGrid["aditi"] ?: 0L) > 0L)
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+
+        // ReclaimBytes prioritizes inactive scopes before activeAccountScope.
+        val reclaimed = store.reclaimBytes(bytesToFree = 1L, activeAccountScope = scopeActive)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertTrue(store.loadVisitedRegions(scopeOld).isEmpty())
+        assertEquals(1, store.loadVisitedRegions(scopeActive).size)
+
+        // Re-seed old account and tighten cap via updateLimits() to evict oldest account.
+        val _ = store.recordVisit(scopeOld, 1010, 1010, "OldRegionAgain", visitedAtEpochMs = 5_000L)
+        assertTrue(store.indexFile(scopeOld).setLastModified(1_000L))
+        assertTrue(store.indexFile(scopeActive).setLastModified(50_000L))
+        val activeBytes = store.indexFile(scopeActive).length()
+        store.updateLimits(maxEntriesPerAccount = 2, maxTotalBytes = activeBytes)
+        assertEquals(2, store.maxEntriesPerAccount)
+        assertEquals(activeBytes, store.maxTotalBytes)
+        assertTrue(store.totalBytesOnDisk() <= activeBytes)
+        assertTrue(store.loadVisitedRegions(scopeOld).isEmpty())
+        assertEquals(1, store.loadVisitedRegions(scopeActive).size)
+
+        // Global byte cap on write protects the active account being written.
+        store.updateLimits(maxEntriesPerAccount = 2, maxTotalBytes = ExplorationPassportStore.DEFAULT_MAX_TOTAL_BYTES)
+        val _ = store.recordVisit(scopeOld, 1011, 1011, "InactiveToEvict", visitedAtEpochMs = 5_000L)
+        assertTrue(store.indexFile(scopeOld).setLastModified(1_000L))
+        assertTrue(store.indexFile(scopeActive).setLastModified(50_000L))
+        store.updateLimits(maxEntriesPerAccount = 2, maxTotalBytes = activeBytes + store.indexFile(scopeOld).length())
+        val _ = store.recordVisit(scopeActive, 2001, 2001, "ActiveSecondRegion", visitedAtEpochMs = 60_000L)
+        assertTrue(store.loadVisitedRegions(scopeOld).isEmpty())
+        assertEquals(2, store.loadVisitedRegions(scopeActive).size)
+    }
+
+    @Test
     fun perGridAndSharedLegacyBytesPartitionCanonicalAndLegacyScopesWithoutDoubleCounting() {
         val missingRoot = File(tempFolder.root, "missing_passport")
         val missingStore = ExplorationPassportStore(missingRoot)
