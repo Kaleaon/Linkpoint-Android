@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -649,10 +650,8 @@ fun TryOnDiffBottomSheet(
                 // Section 1: Displaced Attachments
                 if (state.diff.attachmentDiffs.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.try_on_diff_attachments_section_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
+                        ThemedSectionTitle(
+                            title = stringResource(FeatureInventoryR.string.try_on_diff_attachments_section_title),
                         )
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
@@ -679,10 +678,8 @@ fun TryOnDiffBottomSheet(
                 // Section 2: Wearable & Alpha Layers
                 if (state.diff.wearableDiffs.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.try_on_diff_wearables_section_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
+                        ThemedSectionTitle(
+                            title = stringResource(FeatureInventoryR.string.try_on_diff_wearables_section_title),
                         )
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
@@ -961,7 +958,6 @@ private fun TryOnComplexityImpactSection(
     maxAvatarComplexity: Int,
     numberFormat: NumberFormat,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val baselineText = complexity.baselineArc?.let { numberFormat.format(it) } ?: "—"
     val currentText = complexity.currentArc?.let { numberFormat.format(it) } ?: "—"
@@ -975,10 +971,8 @@ private fun TryOnComplexityImpactSection(
     val ceiling = maxAvatarComplexity.takeIf { it > 0 } ?: AvatarComplexity.DEFAULT_MAX_COMPLEXITY
 
     Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-        Text(
-            text = stringResource(FeatureInventoryR.string.try_on_complexity_section_title),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
+        ThemedSectionTitle(
+            title = stringResource(FeatureInventoryR.string.try_on_complexity_section_title),
         )
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,

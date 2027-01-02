@@ -158,6 +158,12 @@ class GlesWorldRenderer(
     Choreographer.FrameCallback {
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
+    init {
+        projectedLabels.renderMetadataStringsProvider = {
+            app.linkpoint.viewer.world.shared.RenderMetadataOverlayStrings.fromContext(context)
+        }
+    }
+
     internal val glContext = GlesContextManager()
 
     internal val legacyBumpCache = GlesLegacyBumpCache(stagingPool = sharedPool.textureStagingPool)

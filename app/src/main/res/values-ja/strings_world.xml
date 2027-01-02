@@ -2024,6 +2024,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
     <string name="world_phototools_quality_es2_note">SSAO、SSR、FXAA には OpenGL ES 3.0+ が必要です。OpenGL ES 2.0 でも 4x MSAA は利用できます。</string>
     <string name="world_phototools_quality_gles_note">OpenGL ES 3.0 では FXAA、4x MSAA、SSAO、SSR が有効です。TAA には Filament PBR が必要です。</string>
+    <string name="world_phototools_quality_governor_conserve_note">フレームガバナーが節約モードの間、SSAO・TAA・SSR は一時停止しています。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>
@@ -2463,8 +2464,16 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_radial_resident_fallback_id">住人 #%1$d</string>
+    <string name="world_render_metadata_lod">詳細度 %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (高)</string>
+    <string name="world_render_metadata_lod_low">1 (低)</string>
+    <string name="world_render_metadata_lod_med">2 (中)</string>
+    <string name="world_render_metadata_lod_min">0 (最小)</string>
     <string name="world_render_metadata_range_label">メタデータ範囲</string>
     <string name="world_render_metadata_section_title">レンダーメタデータ</string>
+    <string name="world_render_metadata_texture_density">%1$d ピクセル/m</string>
+    <string name="world_render_metadata_tris">%1$d 三角形</string>
+    <string name="world_render_metadata_tris_k">%1$sk 三角形</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>

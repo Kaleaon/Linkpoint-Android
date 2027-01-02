@@ -270,6 +270,7 @@ internal data class HudOverlayLookTokens(
     val hudChipInactiveAlpha: Float,
     val hudChipLabelFontFamily: FontFamily,
     val hudChipLabelLetterSpacing: TextUnit,
+    val chipLabelLetterSpacing: TextUnit,
     val hudOverlayBorderWidth: Dp,
     val hudOverlaySurfaceAlpha: Float,
     val hudBannerSurfaceAlpha: Float,
@@ -302,7 +303,7 @@ internal fun resolveHudOverlayLookTokens(
         else -> 0.88f
     }
     val hudChipLabelFontFamily = if (isBrutalist) layout.monoFontFamily else layout.bodyFontFamily
-    val hudChipLabelLetterSpacing = when {
+    val chipLabelLetterSpacing = when {
         isBrutalist -> layout.headerLetterSpacing.em
         layout.uppercaseHeaders -> 0.9.sp
         else -> 0.sp
@@ -348,7 +349,8 @@ internal fun resolveHudOverlayLookTokens(
         hudChipActiveBorderWidth = hudChipActiveBorderWidth,
         hudChipInactiveAlpha = hudChipInactiveAlpha,
         hudChipLabelFontFamily = hudChipLabelFontFamily,
-        hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+        hudChipLabelLetterSpacing = chipLabelLetterSpacing,
+        chipLabelLetterSpacing = chipLabelLetterSpacing,
         hudOverlayBorderWidth = hudOverlayBorderWidth,
         hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
         hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,

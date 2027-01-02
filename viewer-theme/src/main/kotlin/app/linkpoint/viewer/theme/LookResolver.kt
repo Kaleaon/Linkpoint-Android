@@ -13,7 +13,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Constructs a semantic [BorderStroke] from a [LayoutPack]'s [LayoutPack.borderWidth] (or an
@@ -276,6 +275,11 @@ object LookResolver {
      */
     fun lcarsTokensFor(layout: LayoutPack): LcarsChromeTokens = resolveLcarsTokens(layout)
 
+    /** Resolves standard-density (`1.0x`) [LcarsChromeTokens] for pure helper defaults outside Compose. */
+    fun standardLcarsTokens(): LcarsChromeTokens = lcarsTokensFor(
+        LayoutPacks.LCARS.copy(densityProfile = DensityProfile.STANDARD),
+    )
+
     /** Resolves semantic list spacing from [densityTokensFor] so it scales monotonically with [DensityProfile]. */
     fun listSpacingFor(layout: LayoutPack): Dp = densityTokensFor(layout).listSpacing
 
@@ -409,7 +413,10 @@ object LookResolver {
     ): Shape = resolveInputShape(layout, lcars)
 
     /** Resolves semantic multi-line input field shape for [layout]. */
-    fun multilineInputShapeFor(layout: LayoutPack): Shape = resolveMultilineInputShape(layout)
+    fun multilineInputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveMultilineInputShape(layout, lcars)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -437,6 +444,7 @@ object LookResolver {
         accentColor: Color = colorScheme.primary,
         extra: LinkpointColors? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ScreenHeaderStyle = app.linkpoint.viewer.theme.resolveScreenHeaderStyle(
         layout = layout,
         colorScheme = colorScheme,
@@ -444,6 +452,7 @@ object LookResolver {
         accentColor = accentColor,
         extra = extra,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     /** Resolves shared [HeadStyle] divider treatment for screen and tool panel headers. */
@@ -453,11 +462,24 @@ object LookResolver {
     fun resolveHeadStyleTitleTypography(
         layout: LayoutPack,
         typography: Typography,
-        lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+        lcarsSweepTitleLetterSpacing: TextUnit = lcarsTokensFor(layout).sweepTitleLetterSpacing,
     ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography(
         layout = layout,
         typography = typography,
         lcarsSweepTitleLetterSpacing = lcarsSweepTitleLetterSpacing,
+    )
+
+    /** Resolves shared [HeadStyle] subtitle typography for screen and tool panel headers. */
+    fun resolveHeadStyleSubtitleTypography(
+        layout: LayoutPack,
+        typography: Typography,
+        useEditorialMastheadStyle: Boolean = false,
+        lcarsSubtitleLetterSpacing: TextUnit = TextUnit.Unspecified,
+    ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleSubtitleTypography(
+        layout = layout,
+        typography = typography,
+        useEditorialMastheadStyle = useEditorialMastheadStyle,
+        lcarsSubtitleLetterSpacing = lcarsSubtitleLetterSpacing,
     )
 
     /** Resolves shared [HeadStyle] title casing transform for screen and tool panel headers. */
@@ -523,7 +545,7 @@ object LookResolver {
 
     fun overlayHeaderPaddingFor(
         navChrome: NavChrome,
-        lcars: LcarsChromeTokens = LcarsChromeTokens(),
+        lcars: LcarsChromeTokens = standardLcarsTokens(),
     ): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(navChrome, lcars)
 
     /**
@@ -882,7 +904,7 @@ object LookResolver {
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
         val inputShape = inputShapeFor(layout, lcarsTokens)
-        val multilineInputShape = multilineInputShapeFor(layout)
+        val multilineInputShape = multilineInputShapeFor(layout, lcarsTokens)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,
@@ -1096,7 +1118,6 @@ object LookResolver {
         val hudChipActiveBorderWidth = hudOverlayTokens.hudChipActiveBorderWidth
         val hudChipInactiveAlpha = hudOverlayTokens.hudChipInactiveAlpha
         val hudChipLabelFontFamily = hudOverlayTokens.hudChipLabelFontFamily
-        val hudChipLabelLetterSpacing = hudOverlayTokens.hudChipLabelLetterSpacing
         val hudOverlayBorderWidth = hudOverlayTokens.hudOverlayBorderWidth
         val hudOverlaySurfaceAlpha = hudOverlayTokens.hudOverlaySurfaceAlpha
         val hudBannerSurfaceAlpha = hudOverlayTokens.hudBannerSurfaceAlpha
@@ -1224,7 +1245,8 @@ object LookResolver {
             hudChipActiveBorderWidth = hudChipActiveBorderWidth,
             hudChipInactiveAlpha = hudChipInactiveAlpha,
             hudChipLabelFontFamily = hudChipLabelFontFamily,
-            hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+            hudChipLabelLetterSpacing = hudOverlayTokens.hudChipLabelLetterSpacing,
+            chipLabelLetterSpacing = hudOverlayTokens.chipLabelLetterSpacing,
             hudOverlayBorderWidth = hudOverlayBorderWidth,
             hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
             hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,

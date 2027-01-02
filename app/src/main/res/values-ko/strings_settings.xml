@@ -553,6 +553,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_bounce_light_off">꺼짐</string>
@@ -568,6 +569,7 @@
     <string name="settings_graphics_glow_bloom">글로우 / 블룸</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_god_rays_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_governor_priority_title">부하 우선순위</string>
     <string name="settings_graphics_local_attached_lights_synced">빠른 설정 및 포토툴과 동기화됨</string>
@@ -585,11 +587,13 @@
     <string name="settings_graphics_panel_title">그래픽 및 품질</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">프레임 거버너 절약 모드 — 프레임 페이싱을 보호하기 위해 갓 레이, 하늘 오로라 및 블룸 컨트롤이 일시 중지되었습니다.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">프레임 거버너 절약 모드 — 프레임 페이싱을 보호하기 위해 강수, 바람, 번개 및 피난처 컨트롤이 일시 중지되었습니다.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -602,11 +606,13 @@
     <string name="settings_graphics_render_attached_lights_title">부착 조명 (페이스 라이트)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_slider_effective_value">%1$s (활성 %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">배터리 절약 모드가 활성화되어 있는 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_ssr_summary_gles">화면 공간 반사는 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_ssr_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_status_custom">사용자 지정 (~%1$s)</string>
     <string name="settings_graphics_tier_budget">보급형</string>
