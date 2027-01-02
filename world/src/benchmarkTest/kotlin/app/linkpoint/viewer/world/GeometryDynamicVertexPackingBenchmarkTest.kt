@@ -130,6 +130,27 @@ class GeometryDynamicVertexPackingBenchmarkTest {
         val _ = blackhole.flush()
         assertTrue(blackhole.consumedCount > 0L)
 
+        BenchmarkReporter.recordAllocations(
+            suite = "GeometryDynamicVertexPackingBenchmarkTest",
+            metric = "pack_dynamic_vertices_4k_degenerate_uvs_alloc_bytes",
+            sampleCount = sampleCount,
+            warmupPasses = 6,
+            maxAllowedBytes = 0L,
+        ) { pass ->
+            Geometry.packDynamicVerticesInto(
+                vertexCount = vertexCount,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                indices = indices,
+                out = outBuffer,
+                outBoundsMinMax = outBoundsMinMax,
+                tangentScratch = tangentScratch,
+                bitangentScratch = bitangentScratch,
+            )
+            blackhole.consume(outBoundsMinMax[pass % 6].toBits())
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "GeometryDynamicVertexPackingBenchmarkTest",
             metric = "pack_dynamic_vertices_4k_degenerate_uvs",

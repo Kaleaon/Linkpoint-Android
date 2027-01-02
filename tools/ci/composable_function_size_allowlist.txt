@@ -13,7 +13,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt::AreaSearchPanel 
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt::AreaSearchResultRow 502
 app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt::AddBlockDialog 551
 app/src/main/kotlin/app/linkpoint/viewer/ui/CalendarScreen.kt::CalendarScreen 665
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatDetailInspector.kt::ChatDetailInspector 619
+app/src/main/kotlin/app/linkpoint/viewer/ui/ChatDetailInspector.kt::ChatDetailInspector 517
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMessagesSection.kt::Messages 974
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt::TranscriptList 760
 app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt::CommandPaletteSheetContent 740
@@ -37,7 +37,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarObj
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 655
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 765
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt::PhototoolsDrawer 698
-app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLookTabContent 622
+app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLookTabContent 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsoleShell 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt::PipBoyInventoryInspectorPane 595
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyInventoryTerminalBody 731
@@ -64,7 +64,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPi
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
-app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 555
+app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 552
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 597
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensHost.kt::VisualLensHost 525
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCaptureDialog 695
@@ -120,7 +120,6 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldCha
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 750
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 815
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 887
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt::EstatePathfindingTabContent 515
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 519

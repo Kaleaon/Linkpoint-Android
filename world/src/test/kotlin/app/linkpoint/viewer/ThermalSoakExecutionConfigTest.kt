@@ -200,4 +200,32 @@ class ThermalSoakExecutionConfigTest {
         assertFalse(p95Breach.passed)
         assertTrue(p95Breach.violations.any { it.contains("p95Ms") })
     }
+
+    @Test
+    fun shouldProactivelyEvictDepartedFilamentAssetsOnlyOnFilamentSoftwareEmulators() {
+        assertTrue(
+            ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                useGles = false,
+                isSoftwareEmulator = true,
+            ),
+        )
+        assertFalse(
+            ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                useGles = false,
+                isSoftwareEmulator = false,
+            ),
+        )
+        assertFalse(
+            ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                useGles = true,
+                isSoftwareEmulator = true,
+            ),
+        )
+        assertFalse(
+            ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                useGles = true,
+                isSoftwareEmulator = false,
+            ),
+        )
+    }
 }

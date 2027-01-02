@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SUN_SHADOW_FAR_MIN
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -37,6 +38,7 @@ import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -2824,7 +2826,7 @@ class WorldRenderOptimizationTest {
                 deviceTier = DeviceTier.STANDARD,
             )
             assertFalse("${preset.name} must suppress FXAA during spatial upscaling", unthrottled.fxaaEnabled)
-            assertEquals("${preset.name} unthrottled spatial upscaling promotes to noise-free 2x MSAA", 2, unthrottled.msaaSampleCount)
+            assertEquals("${preset.name} unthrottled spatial upscaling stays single-sample (1x MSAA)", 1, unthrottled.msaaSampleCount)
 
             val throttled = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = preset.antiAliasingMode,
@@ -2839,6 +2841,37 @@ class WorldRenderOptimizationTest {
             )
             assertFalse("${preset.name} throttled must suppress FXAA during spatial upscaling", throttled.fxaaEnabled)
             assertEquals("${preset.name} throttled falls back to clean un-FXAA'd rendering (1x MSAA)", 1, throttled.msaaSampleCount)
+
+            val balancedSnapshot = AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            val balancedPower = balancedSnapshot.toFilamentPowerLoadPolicy()
+            val balancedResProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+                dynamicResolutionEnabled = false,
+                drawDistanceMeters = preset.drawDistanceMeters,
+                maxDrawnObjects = preset.maxDrawnObjects,
+                batterySaverEnabled = false,
+                governorMaxScale = balancedSnapshot.dynamicResMaxScale,
+                governorMinScale = balancedSnapshot.dynamicResMinScale,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertTrue("${preset.name} BALANCED governor activates spatial upscaling", balancedResProfile.spatialUpscalingActive)
+            val balancedQuality = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = preset.antiAliasingMode,
+                ssaoQuality = preset.ssaoQuality,
+                ssrEnabled = preset.ssrEnabled,
+                dynamicSkyIbl = preset.dynamicSkyIbl,
+                postProcessingActive = true,
+                batterySaverEnabled = balancedPower.batterySaverEnabled,
+                thermalThrottling = balancedPower.thermalThrottling || balancedPower.conserveMode,
+                dynamicResolutionActive = balancedResProfile.enabled,
+                fsrUpscalingActive = balancedResProfile.spatialUpscalingActive,
+                deviceTier = DeviceTier.STANDARD,
+                conserveMode = balancedPower.conserveMode,
+            )
+            assertFalse("${preset.name} BALANCED must keep FXAA suppressed during spatial upscaling", balancedQuality.fxaaEnabled)
+            assertEquals("${preset.name} BALANCED must never escalate MSAA sample count", 1, balancedQuality.msaaSampleCount)
 
             val softwareGles = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = preset.antiAliasingMode,
@@ -7822,5 +7855,162 @@ class WorldRenderOptimizationTest {
                 1e-4f,
             )
         }
+    }
+
+    @Test
+    fun `resolveFilamentSunShadowFar applies tier caster ceiling and clamps to draw distance, min, and cameraFar`() {
+        // At 96m and higher draw distances, each tier resolves to its shadow-caster ceiling.
+        for (drawDistance in listOf(96f, 160f, 256f)) {
+            assertEquals(
+                48f,
+                WorldRenderOptimization.resolveFilamentSunShadowFar(
+                    drawDistanceMeters = drawDistance,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    batterySaverEnabled = false,
+                    cameraFar = 1100f,
+                ),
+                1e-4f,
+            )
+            assertEquals(
+                48f,
+                WorldRenderOptimization.resolveFilamentSunShadowFar(
+                    drawDistanceMeters = drawDistance,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                    batterySaverEnabled = false,
+                    cameraFar = 1100f,
+                ),
+                1e-4f,
+            )
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                assertEquals(
+                    64f,
+                    WorldRenderOptimization.resolveFilamentSunShadowFar(
+                        drawDistanceMeters = drawDistance,
+                        deviceTier = tier,
+                        budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                        batterySaverEnabled = false,
+                        cameraFar = 1100f,
+                    ),
+                    1e-4f,
+                )
+                assertEquals(
+                    96f,
+                    WorldRenderOptimization.resolveFilamentSunShadowFar(
+                        drawDistanceMeters = drawDistance,
+                        deviceTier = tier,
+                        budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                        batterySaverEnabled = false,
+                        cameraFar = 1100f,
+                    ),
+                    1e-4f,
+                )
+            }
+            for (tier in DeviceTier.entries) {
+                assertEquals(
+                    32f,
+                    WorldRenderOptimization.resolveFilamentSunShadowFar(
+                        drawDistanceMeters = drawDistance,
+                        deviceTier = tier,
+                        budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                        batterySaverEnabled = false,
+                        cameraFar = 1100f,
+                    ),
+                    1e-4f,
+                )
+                assertEquals(
+                    32f,
+                    WorldRenderOptimization.resolveFilamentSunShadowFar(
+                        drawDistanceMeters = drawDistance,
+                        deviceTier = tier,
+                        budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                        batterySaverEnabled = true,
+                        cameraFar = 1100f,
+                    ),
+                    1e-4f,
+                )
+            }
+        }
+
+        // Draw distances below the tier ceiling clamp to min(drawDistance, tierCeiling) and SUN_SHADOW_FAR_MIN.
+        assertEquals(
+            32f,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = 32f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                cameraFar = 1100f,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            32f,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = 32f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                cameraFar = 1100f,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            SUN_SHADOW_FAR_MIN,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = 12f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                cameraFar = 1100f,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            SUN_SHADOW_FAR_MIN,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = 12f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                cameraFar = 1100f,
+            ),
+            1e-4f,
+        )
+
+        // cameraFar acts as an upper clamp (floored at SUN_SHADOW_FAR_MIN) and NaN falls back to tier ceiling.
+        assertEquals(
+            40f,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = 96f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                cameraFar = 40f,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            48f,
+            WorldRenderOptimization.resolveFilamentSunShadowFar(
+                drawDistanceMeters = Float.NaN,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                cameraFar = 1100f,
+            ),
+            1e-4f,
+        )
+
+        // Threshold lookup reuses pre-allocated immutable instances (no per-frame allocation).
+        assertSame(
+            WorldRenderOptimization.resolveShadowCasterThresholds(DeviceTier.CONSTRAINED),
+            WorldRenderOptimization.resolveShadowCasterThresholds(DeviceTier.CONSTRAINED),
+        )
+        assertSame(
+            WorldRenderOptimization.resolveShadowCasterThresholds(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+            WorldRenderOptimization.resolveShadowCasterThresholds(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
     }
 }
