@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
     <string name="account_scope_grid_subtitle">%1$s · Les modifications s\'appliquent uniquement à ce compte</string>
     <string name="account_scope_reset_action">Réinitialiser pour ce compte</string>
+    <string name="account_scope_reset_confirm_action">Réinitialiser</string>
+    <string name="account_scope_reset_confirm_message">Réinitialiser ces paramètres par défaut pour %1$s sur %2$s ? Les autres comptes de cet appareil ne seront pas affectés.</string>
+    <string name="account_scope_reset_confirm_title">Réinitialiser les paramètres du compte ?</string>
     <string name="account_scope_saved_for">Enregistré pour %1$s</string>
     <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
     <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
@@ -549,6 +552,9 @@
     <string name="buy_linden_configure_billing">Configurer la facturation</string>
     <string name="buy_linden_confirm_cta">Acheter %1$s maintenant</string>
     <string name="buy_linden_current_balance_label">Solde actuel</string>
+    <string name="buy_linden_error_purchase_failed">L\'achat de devise a échoué.</string>
+    <string name="buy_linden_error_quote_failed">Impossible de récupérer un devis en direct.</string>
+    <string name="buy_linden_error_service_unavailable">Le service de devise est indisponible.</string>
     <string name="buy_linden_estimated_cost_label">Coût estimé</string>
     <string name="buy_linden_exact_chip">Montant exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Récupération du devis…</string>
@@ -2641,6 +2647,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Désactivé — maintient l\'exposition de la caméra fixe à l\'environnement actuel</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapte en douceur l\'exposition de la caméra entre extérieurs lumineux et intérieurs ombragés</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour réduire la bande passante GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Désactivé sur les appareils limités afin de respecter la bande passante mémoire du GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour préserver la fluidité.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Plafonné à 4x pendant le palier thermique pour maintenir une température GPU stable.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Comme le monde</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limite la distance des avatars distants et de leurs accessoires sans réduire la distance d’affichage du monde. Votre propre avatar reste toujours visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distance d’affichage du monde, le régulateur d’images ou RLVa limitent actuellement la distance active des avatars distants.</string>
@@ -2677,6 +2688,7 @@
     <string name="settings_graphics_badge_high_end_tier">Niveau haut de gamme</string>
     <string name="settings_graphics_badge_low_battery">Batterie faible</string>
     <string name="settings_graphics_badge_thermal_limit">Limite thermique</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Palier thermique</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Géré par le mode Jeu Android (Batterie)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Géré par l\'économiseur d\'énergie du système</string>
     <string name="settings_graphics_bloom_strength_summary_on">Ajuste l’intensité du bloom sur OpenGL ES et Filament</string>
@@ -2685,6 +2697,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Désactivé — rendu permanent à la résolution native</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajuste automatiquement l’échelle de rendu GPU dans les scènes chargées pour garder un bon rythme d’images</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l\'appareil</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Activé automatiquement pendant le palier thermique (plafonné à %1$d%%) pour stabiliser la température</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Plafonné à %1$s (%2$d lumière locale) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</item>
         <item quantity="many">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</item>
@@ -3333,6 +3346,8 @@
     <string name="social_profile_display_name_empty_error">Le nom d\'affichage ne peut pas être vide.</string>
     <string name="social_profile_display_name_input_label">Affichage du nom (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Le nom de l\'affichage ne peut contenir des coupures de ligne ou des caractères de contrôle.</string>
+    <string name="social_profile_display_name_reset">Réinitialiser</string>
+    <string name="social_profile_display_name_resetting">Réinitialisation…</string>
     <string name="social_profile_display_name_save">Mettre à jour le nom</string>
     <string name="social_profile_display_name_saving">Mise à jour…</string>
     <string name="social_profile_display_name_too_long_error">Le nom de l\'affichage doit être de 31 caractères ou moins.</string>
@@ -3578,6 +3593,8 @@
     <string name="social_rlva_hub_title">Centre de sécurité RLVa</string>
     <string name="social_rlva_last_blocked_preview">Dernier bloqué : %1$s de %2$s</string>
     <string name="social_rlva_log_clear">Effacer le journal</string>
+    <string name="social_rlva_log_clear_confirm_message">Cette action supprime définitivement toutes les entrées du journal d\'audit des commandes RLVa pour cette session.</string>
+    <string name="social_rlva_log_clear_confirm_title">Effacer le journal des commandes RLVa ?</string>
     <string name="social_rlva_log_empty">Aucune commande RLVa enregistrée dans cette session.</string>
     <string name="social_rlva_log_owner_trusted">Propriétaire approuvé</string>
     <string name="social_rlva_log_status_applied">Appliqué</string>

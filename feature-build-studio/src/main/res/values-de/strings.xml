@@ -573,6 +573,7 @@
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Durch Umrandung</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Max. Distanz</string>
     <string name="world_build_studio_filter_movable_chip">Beweglich</string>
     <string name="world_build_studio_filter_my_objects_chip">Meine Objekte</string>
@@ -741,6 +742,10 @@
     <string name="world_build_studio_particles_burst_rate">Salvenrate</string>
     <string name="world_build_studio_particles_clear_texture">Leeren</string>
     <string name="world_build_studio_particles_copy_lsl">LSL kopieren</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Das Skript konnte auf dem Simulator nicht kompiliert werden.</string>
+    <string name="world_build_studio_particles_deploy_failed">Partikelskript konnte nicht bereitgestellt werden.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Skript erstellt, aber der Prim-Inhalt wurde nicht rechtzeitig aktualisiert.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Das ausgewählte Prim ist nicht mehr verfügbar.</string>
     <string name="world_build_studio_particles_deploy_script">Skript auf Prim bereitstellen</string>
     <string name="world_build_studio_particles_deploy_success">Partikelskript auf dem prim bereitgestellt.</string>
     <string name="world_build_studio_particles_deploying">Wird bereitgestellt…</string>
@@ -953,6 +958,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
     <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
+    <string name="world_build_studio_select_by_surrounding_label">Durch Umrandung auswählen</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Nur Objekte auswählen, die vollständig im Auswahlrahmen liegen</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
@@ -1063,6 +1070,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Materialmuster</string>
     <string name="world_build_studio_swatch_unpin_cd">Muster lösen</string>
+    <string name="world_build_studio_sync_materials">Materialien synchronisieren</string>
+    <string name="world_build_studio_sync_materials_summary">Diffus-, Normal- und Spiegelungs-UVs koppeln</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
     <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_array">Reihe</string>
