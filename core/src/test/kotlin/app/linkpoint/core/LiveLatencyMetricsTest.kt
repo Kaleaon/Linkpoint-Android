@@ -945,6 +945,64 @@ class LiveLatencyMetricsTest {
     }
 
     @Test
+    fun bomBakeBudgetsParseFromEnvAndEnforcePerAvatarP50AndP95() {
+        val defaults = LiveLatencyBudgets()
+        assertEquals(15_000L, defaults.bomBakeMs)
+        assertEquals(3_000L, defaults.bomBakeP50Ms)
+        assertEquals(6_000L, defaults.bomBakeP95Ms)
+
+        val budgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "strict",
+                "OPENSIM_BUDGET_BOM_BAKE_MS" to "4000",
+                "OPENSIM_BUDGET_BOM_BAKE_P50_MS" to "600",
+                "OPENSIM_BUDGET_BOM_BAKE_P95_MS" to "900",
+            ),
+        )
+        assertEquals(4_000L, budgets.bomBakeMs)
+        assertEquals(600L, budgets.bomBakeP50Ms)
+        assertEquals(900L, budgets.bomBakeP95Ms)
+
+        val outDir = tempFolder.newFolder("bom-bake-tail")
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimWorkloadBenchmarkTest",
+            testName = "crowded-avatars",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { 6_000L },
+            clockUtc = { "2027-01-01T00:00:00Z" },
+        )
+        // 5 fast avatars + 1 slow outlier: total = 3200ms <= 4000ms, P50 = 450ms <= 600ms, P95 = 1200ms > 900ms.
+        recorder.recordOperationNanos(
+            name = "bom_bake",
+            elapsedNanos = 3_200_000_000L,
+            budgetMs = budgets.bomBakeMs,
+            samplesMs = listOf(350L, 400L, 450L, 400L, 400L, 1_200L),
+            p50BudgetMs = budgets.bomBakeP50Ms,
+            p95BudgetMs = budgets.bomBakeP95Ms,
+        )
+
+        val err = try {
+            val _ = recorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected bom_bake P95 outlier to fail in strict mode", err)
+        val decoded = Json.decodeFromString<LiveLatencyReport>(
+            outDir.resolve("OpenSimWorkloadBenchmarkTest-crowded-avatars.json").readText(Charsets.UTF_8),
+        )
+        val bomOp = decoded.operations.single { it.name == "bom_bake" }
+        assertEquals(400L, bomOp.p50Ms)
+        assertEquals(1_200L, bomOp.p95Ms)
+        assertEquals(4_000L, bomOp.budgetMs)
+        assertEquals(600L, bomOp.p50BudgetMs)
+        assertEquals(900L, bomOp.p95BudgetMs)
+        assertFalse(bomOp.withinBudget)
+        assertTrue(decoded.budgetViolations.any { it.metric == "operation:bom_bake:p95" })
+    }
+
+    @Test
     fun localLoopbackInventoryApiV3EnforcesAisOutfitAndTailBudgets() = runBlocking {
         val createdFolders = CopyOnWriteArrayList<String>()
         val deletedFolders = CopyOnWriteArrayList<String>()

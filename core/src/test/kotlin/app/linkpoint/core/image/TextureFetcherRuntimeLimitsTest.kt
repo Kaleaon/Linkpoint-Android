@@ -9,9 +9,11 @@ import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -633,6 +635,249 @@ class TextureFetcherRuntimeLimitsTest {
             ids.forEach { assertNotNull("All queued textures must finish decoding", fetcher.peek(it)) }
         } finally {
             val _ = releaseHttp.complete(Unit)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun multiSourceConcurrencyCompositionUsesMinimumAcrossAllTransitionOrders() = runBlocking {
+        val scope = liveIoTestScope()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val preThrottleCeiling = TextureConcurrencyLimits(
+            maxConcurrent = 1,
+            maxAvatarConcurrent = 2,
+            maxPreloadConcurrent = 1,
+            maxHttpConcurrent = 4,
+            maxPreloadDecodeConcurrent = 1,
+        )
+        val throttledCeiling = TextureConcurrencyLimits(
+            maxConcurrent = 1,
+            maxAvatarConcurrent = 1,
+            maxPreloadConcurrent = 1,
+            maxHttpConcurrent = 2,
+            maxPreloadDecodeConcurrent = 1,
+        )
+        val balancedSaverCeiling = TextureConcurrencyLimits(
+            maxConcurrent = 2,
+            maxAvatarConcurrent = 2,
+            maxPreloadConcurrent = 1,
+            maxHttpConcurrent = 5,
+            maxPreloadDecodeConcurrent = 1,
+        )
+        val strictSaverCeiling = TextureConcurrencyLimits(
+            maxConcurrent = 1,
+            maxAvatarConcurrent = 1,
+            maxPreloadConcurrent = 1,
+            maxHttpConcurrent = 3,
+            maxPreloadDecodeConcurrent = 1,
+        )
+
+        try {
+            val fetcher = TextureFetcher.forMemoryTier(
+                tier = TextureMemoryTier.STANDARD,
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                generateCpuMipChain = false,
+            )
+
+            // Unthrottled STANDARD keeps full baseline limits.
+            assertEquals(3, fetcher.maxConcurrent)
+            assertEquals(3, fetcher.maxAvatarConcurrent)
+            assertEquals(2, fetcher.maxPreloadConcurrent)
+            assertEquals(1, fetcher.maxPreloadDecodeConcurrent)
+            assertEquals(8, fetcher.httpConcurrencyLimit)
+
+            // Order 1: Data Saver (BALANCED) first, then PRE_THROTTLE -> min(STANDARD, PRE_THROTTLE, BALANCED).
+            fetcher.updateDataSaverConcurrencyCeiling(balancedSaverCeiling)
+            assertEquals(2, fetcher.maxConcurrent)
+            assertEquals(2, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(5, fetcher.httpConcurrencyLimit)
+
+            fetcher.updateThermalConcurrencyCeiling(preThrottleCeiling)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(2, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(4, fetcher.httpConcurrencyLimit)
+
+            // Clearing Data Saver while PRE_THROTTLE is active must NOT raise above PRE_THROTTLE.
+            fetcher.updateDataSaverConcurrencyCeiling(null)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(2, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(4, fetcher.httpConcurrencyLimit)
+
+            // Clearing PRE_THROTTLE restores full STANDARD baseline.
+            fetcher.updateThermalConcurrencyCeiling(null)
+            assertEquals(3, fetcher.maxConcurrent)
+            assertEquals(3, fetcher.maxAvatarConcurrent)
+            assertEquals(2, fetcher.maxPreloadConcurrent)
+            assertEquals(8, fetcher.httpConcurrencyLimit)
+
+            // Order 2: THROTTLED first, then STRICT Data Saver -> min is THROTTLED (http=2).
+            fetcher.updateThermalConcurrencyCeiling(throttledCeiling)
+            fetcher.updateDataSaverConcurrencyCeiling(strictSaverCeiling)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(1, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(2, fetcher.httpConcurrencyLimit)
+
+            // Clearing THROTTLED while STRICT Data Saver is active must remain capped at STRICT (http=3).
+            fetcher.updateThermalConcurrencyCeiling(null)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(1, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(3, fetcher.httpConcurrencyLimit)
+
+            // Order 3: Runtime tier reclassification (STANDARD -> CONSTRAINED -> STANDARD) must NOT
+            // clobber active thermal or Data Saver ceilings, and clearing them must reflect the new tier.
+            fetcher.updateTierLimits(TextureMemoryTier.CONSTRAINED)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(1, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(3, fetcher.httpConcurrencyLimit)
+
+            fetcher.updateDataSaverConcurrencyCeiling(null)
+            assertEquals(2, fetcher.maxConcurrent)
+            assertEquals(2, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(5, fetcher.httpConcurrencyLimit)
+
+            fetcher.updateThermalConcurrencyCeiling(throttledCeiling)
+            fetcher.updateTierLimits(TextureMemoryTier.STANDARD)
+            assertEquals(1, fetcher.maxConcurrent)
+            assertEquals(1, fetcher.maxAvatarConcurrent)
+            assertEquals(1, fetcher.maxPreloadConcurrent)
+            assertEquals(2, fetcher.httpConcurrencyLimit)
+
+            fetcher.updateThermalConcurrencyCeiling(null)
+            assertEquals(3, fetcher.maxConcurrent)
+            assertEquals(3, fetcher.maxAvatarConcurrent)
+            assertEquals(2, fetcher.maxPreloadConcurrent)
+            assertEquals(8, fetcher.httpConcurrencyLimit)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun preloadDecodeGateResizesDynamicallyWithoutCancellingActiveHolders() = runBlocking {
+        val scope = liveIoTestScope()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val holder1Acquired = CompletableDeferred<Unit>()
+        val holder2Acquired = CompletableDeferred<Unit>()
+        val holder3Acquired = CompletableDeferred<Unit>()
+        val releaseHolder1 = CompletableDeferred<Unit>()
+        val releaseHolder2 = CompletableDeferred<Unit>()
+
+        try {
+            val fetcher = TextureFetcher.forMemoryTier(
+                tier = TextureMemoryTier.STANDARD,
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                generateCpuMipChain = false,
+            )
+            assertEquals(1, fetcher.maxPreloadDecodeConcurrent)
+
+            // Raise preloadDecodeGate from 1 -> 2 via updateDecodeConcurrency.
+            fetcher.updateDecodeConcurrency(
+                maxConcurrent = 3,
+                maxAvatarConcurrent = 3,
+                maxPreloadConcurrent = 2,
+                maxHttpConcurrent = 8,
+                maxPreloadDecodeConcurrent = 2,
+            )
+            assertEquals(2, fetcher.maxPreloadDecodeConcurrent)
+
+            val job1 = scope.launch {
+                fetcher.preloadDecodeGate.withPermit {
+                    val _ = holder1Acquired.complete(Unit)
+                    releaseHolder1.await()
+                }
+            }
+            val job2 = scope.launch {
+                fetcher.preloadDecodeGate.withPermit {
+                    val _ = holder2Acquired.complete(Unit)
+                    releaseHolder2.await()
+                }
+            }
+            holder1Acquired.await()
+            holder2Acquired.await()
+            assertEquals(2, fetcher.preloadDecodeGate.activePermits)
+
+            // Shrink preloadDecodeGate from 2 -> 1 while 2 holders are active.
+            fetcher.updateDecodeConcurrency(
+                maxConcurrent = 3,
+                maxAvatarConcurrent = 3,
+                maxPreloadConcurrent = 2,
+                maxHttpConcurrent = 8,
+                maxPreloadDecodeConcurrent = 1,
+            )
+            assertEquals(1, fetcher.maxPreloadDecodeConcurrent)
+            assertFalse("Active holder 1 must not be cancelled", job1.isCancelled)
+            assertFalse("Active holder 2 must not be cancelled", job2.isCancelled)
+            assertEquals(2, fetcher.preloadDecodeGate.activePermits)
+
+            // A third waiter must queue until both active holders drain below the new limit of 1.
+            val job3 = scope.launch {
+                fetcher.preloadDecodeGate.withPermit {
+                    val _ = holder3Acquired.complete(Unit)
+                }
+            }
+            delay(50L)
+            assertFalse("Third preload decode must wait while 2 holders are active", holder3Acquired.isCompleted)
+
+            // Releasing holder 1 drops active permits 2 -> 1 (still at limit 1), so holder 3 must still wait.
+            val _ = releaseHolder1.complete(Unit)
+            job1.join()
+            delay(50L)
+            assertFalse("Third preload decode must wait while 1 holder remains at ceiling 1", holder3Acquired.isCompleted)
+
+            // Releasing holder 2 drops active permits 1 -> 0, allowing holder 3 to proceed cleanly.
+            val _ = releaseHolder2.complete(Unit)
+            job2.join()
+            holder3Acquired.await()
+            job3.join()
+            assertEquals(0, fetcher.preloadDecodeGate.activePermits)
+        } finally {
+            val _ = releaseHolder1.complete(Unit)
+            val _ = releaseHolder2.complete(Unit)
             scope.cancel()
         }
     }

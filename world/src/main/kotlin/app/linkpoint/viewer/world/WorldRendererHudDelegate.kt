@@ -1071,6 +1071,9 @@ internal class WorldRendererHudDelegate(
                 powerConstrained = syncResult.workerConcurrencyConstrained,
                 sharedPool = sharedPool,
                 geometryWorker = geometryWorker,
+                textureFetcher = textureFetcherRef,
+                thermalTier = syncResult.thermalTier,
+                effectiveBatterySaver = syncResult.effectiveBatterySaver,
             )
             if (syncResult.vsyncDirty) {
                 val decision = syncResult.decision
