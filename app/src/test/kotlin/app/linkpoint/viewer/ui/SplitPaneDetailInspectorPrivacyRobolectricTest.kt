@@ -36,7 +36,6 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -52,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -179,7 +179,7 @@ class SplitPaneDetailInspectorPrivacyRobolectricTest {
         val selectionState = NonWorldSplitSelectionState().apply {
             selectParcelContext(tabKey = "objects", objectOwnerId = blockedId)
         }
-        val hiddenLocation = app.getString(R.string.shell_root_location_hidden)
+        val hiddenLocation = app.getString(UiComponentsR.string.shell_root_location_hidden)
 
         renderSidePane(app, NavDestination.PARCEL, selectionState)
         composeRule.waitForIdle()
@@ -234,7 +234,7 @@ class SplitPaneDetailInspectorPrivacyRobolectricTest {
         val selectionState = NonWorldSplitSelectionState().apply {
             selectChatThread(ChatDetailSelection.Local)
         }
-        val hiddenLocation = app.getString(R.string.shell_root_location_hidden)
+        val hiddenLocation = app.getString(UiComponentsR.string.shell_root_location_hidden)
 
         renderSidePane(app, NavDestination.CHAT, selectionState)
         composeRule.waitForIdle()
@@ -364,7 +364,7 @@ class SplitPaneDetailInspectorPrivacyRobolectricTest {
         setSessionFlow(host.session, "_agentPosition", Vec3(100f, 100f, 25f))
         val selectionState = NonWorldSplitSelectionState()
         val objectFullId = UUID.randomUUID()
-        val hiddenLocation = app.getString(R.string.shell_root_location_hidden)
+        val hiddenLocation = app.getString(UiComponentsR.string.shell_root_location_hidden)
 
         renderSidePane(app, NavDestination.OBJECTS, selectionState)
         composeRule.waitForIdle()

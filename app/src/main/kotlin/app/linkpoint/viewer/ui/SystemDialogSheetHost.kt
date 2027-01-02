@@ -76,6 +76,8 @@ import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.components.themedDashedBorder
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact, non-blocking floating chip overlay for Auto-Pilot status so active walking/following
@@ -181,7 +183,7 @@ fun SystemDialogSheetHost(
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(isConnected) {
         if (isConnected) reconnectingNotice = null
@@ -556,8 +558,8 @@ internal fun SystemDialogSheetContainer(
         dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
     }
     val dragHandleCd = stringResource(R.string.system_dialog_close)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

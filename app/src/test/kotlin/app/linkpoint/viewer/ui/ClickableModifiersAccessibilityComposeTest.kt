@@ -48,6 +48,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Robolectric Compose accessibility tests verifying WCAG 2.2 SC 4.1.2, SC 2.4.3, and SC 2.1.1
@@ -160,7 +162,7 @@ class ClickableModifiersAccessibilityComposeTest {
             "Chat message bubble must not wrap interactive children in a clickable container",
             bubbleNode.config.getOrNull(SemanticsActions.OnClick),
         )
-        val expectedActionLabel = app.getString(R.string.social_chat_message_actions)
+        val expectedActionLabel = app.getString(FeatureSocialR.string.social_chat_message_actions)
         val bubbleCustomActions = bubbleNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf(expectedActionLabel), bubbleCustomActions.map { it.label })
 
@@ -360,9 +362,9 @@ class ClickableModifiersAccessibilityComposeTest {
             }
         }
 
-        val openFolderLabel = app.getString(R.string.inventory_open_folder_action)
-        val openItemLabel = app.getString(R.string.inventory_open_item_action)
-        val selectItemsLabel = app.getString(R.string.inventory_multi_select_toggle)
+        val openFolderLabel = app.getString(FeatureInventoryR.string.inventory_open_folder_action)
+        val openItemLabel = app.getString(FeatureInventoryR.string.inventory_open_item_action)
+        val selectItemsLabel = app.getString(FeatureInventoryR.string.inventory_multi_select_toggle)
 
         val folderRowNode = composeRule.onNodeWithTag("inventory_highlighted_row").fetchSemanticsNode()
         assertEquals(Role.Button, folderRowNode.config.getOrNull(SemanticsProperties.Role))
@@ -437,7 +439,7 @@ class ClickableModifiersAccessibilityComposeTest {
         val node = composeRule.onNodeWithTag("inventory_grid_item_$itemId").fetchSemanticsNode()
         assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role))
         assertEquals(
-            app.getString(R.string.inventory_open_item_action),
+            app.getString(FeatureInventoryR.string.inventory_open_item_action),
             node.config.getOrNull(SemanticsActions.OnClick)?.label,
         )
         assertNull(node.config.getOrNull(SemanticsActions.OnLongClick))

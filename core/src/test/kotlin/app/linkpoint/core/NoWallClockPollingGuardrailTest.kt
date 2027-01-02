@@ -85,6 +85,31 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noTestSupportUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("test-support")
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("test-support", testRoot)
+
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :test-support unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("test-support", testRoot, dispatcherBaseline)
+
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :test-support unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
     fun noBuildLogicUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("build-logic")
         val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("build-logic", testRoot)
