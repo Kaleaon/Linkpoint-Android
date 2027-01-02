@@ -192,34 +192,29 @@ fun VehicleCockpitOverlay(
             verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
         ) {
             // 1. Compact Telemetry Strip (Speed, Heading, Altitude)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = itemSpacing,
+                verticalSpacing = itemSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.testTag("vehicle_cockpit_telemetry_strip"),
             ) {
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_speed_label),
                     value = speedText,
                     accent = if (borderGuard.isWarningActive) surfaceCs.error else surfaceCs.primary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_speed"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_speed"),
                 )
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_heading_label),
                     value = headingText,
                     accent = surfaceCs.secondary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_heading"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_heading"),
                 )
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_altitude_label),
                     value = altitudeText,
                     accent = surfaceCs.tertiary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("vehicle_cockpit_telemetry_altitude"),
+                    modifier = Modifier.testTag("vehicle_cockpit_telemetry_altitude"),
                 )
             }
 
@@ -589,16 +584,12 @@ private fun TelemetryMetricPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = surfaceCs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = surfaceCs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
