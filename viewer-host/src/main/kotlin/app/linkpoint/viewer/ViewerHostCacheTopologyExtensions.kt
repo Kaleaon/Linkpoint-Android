@@ -60,6 +60,8 @@ internal fun ViewerHost.clearAccountScopedState() {
     }
     danceDeckController.reset()
     assetBlacklistStore.clearAll()
+    safetyWatchlistStore.clearAll()
+    latestWatchlistAlert.value = null
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
     eventHostDeck.reset()

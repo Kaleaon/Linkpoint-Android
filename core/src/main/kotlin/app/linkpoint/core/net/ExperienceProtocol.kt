@@ -226,11 +226,6 @@ object ExperienceProtocol {
     }
 
     /**
-     * Builds the `GetExperienceInfo` HTTP GET URL at `/id/?page_size=1&public_id=<uuid>`.
-     */
-    fun buildGetExperienceInfoUrl(capUrl: String, experienceId: UUID): String = buildGetExperienceInfoBatchUrl(capUrl, listOf(experienceId))
-
-    /**
      * Builds a batched `GetExperienceInfo` HTTP GET URL matching the official Second Life viewer:
      * `<capUrl>/id/?page_size=<N>&public_id=<uuid1>&public_id=<uuid2>...` for all unique non-nil
      * UUIDs in [experienceIds], preserving [capUrl]'s scheme and host verbatim.

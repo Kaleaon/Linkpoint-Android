@@ -84,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1571,30 +1572,34 @@ private fun EventTipSplitEditorDialog(
                                 )
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            ThemedTextField(
-                                value = row.role,
-                                onValueChange = { updated ->
-                                    rows = rows.toMutableList().also { it[index] = row.copy(role = updated) }
-                                },
-                                label = { Text(stringResource(R.string.event_host_deck_recipient_role_label)) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ThemedTextField(
-                                value = row.percentageText,
-                                onValueChange = { updated ->
-                                    rows = rows.toMutableList().also { it[index] = row.copy(percentageText = updated) }
-                                },
-                                label = { Text(stringResource(R.string.event_host_deck_recipient_percent_label)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(96.dp),
-                            )
-                        }
+                        AdaptiveTwoColumnFormRow(
+                            firstWeight = 2f,
+                            secondWeight = 1f,
+                            horizontalSpacing = look.densityTokens.listSpacing,
+                            first = { fieldModifier ->
+                                ThemedTextField(
+                                    value = row.role,
+                                    onValueChange = { updated ->
+                                        rows = rows.toMutableList().also { it[index] = row.copy(role = updated) }
+                                    },
+                                    label = { Text(stringResource(R.string.event_host_deck_recipient_role_label)) },
+                                    singleLine = true,
+                                    modifier = fieldModifier,
+                                )
+                            },
+                            second = { fieldModifier ->
+                                ThemedTextField(
+                                    value = row.percentageText,
+                                    onValueChange = { updated ->
+                                        rows = rows.toMutableList().also { it[index] = row.copy(percentageText = updated) }
+                                    },
+                                    label = { Text(stringResource(R.string.event_host_deck_recipient_percent_label)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = fieldModifier,
+                                )
+                            },
+                        )
                         ThemedTextField(
                             value = row.id,
                             onValueChange = { updated ->
