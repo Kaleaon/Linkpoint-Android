@@ -54,7 +54,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -576,12 +575,26 @@ fun InspectAvatarAttachmentsSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(FeatureInventoryR.string.world_inspect_attachments_title)
+    val headerSummary = pluralStringResource(
+        FeatureInventoryR.plurals.world_inspect_attachments_header_summary,
+        totalAttachmentCount,
+        avatarDisplayName,
+        formatArcInteger(totalArc),
+        totalAttachmentCount,
+    )
     val isOwnAvatar = target.avatarId == host.session.selfId
     var localMeshAttachmentTargetId by rememberSaveable(target.avatarId) { mutableStateOf<Long?>(null) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
+        title = sheetTitle,
+        subtitle = headerSummary,
+        subtitleTestTag = "inspect_attachments_header_summary",
+        headerActions = {
+            InspectAttachmentsSeverityBadge(severity = severity)
+        },
+        closeTestTag = "inspect_attachments_close",
+        closeContentDescription = stringResource(FeatureInventoryR.string.world_inspect_attachments_close_cd),
         sheetState = sheetState,
         accentColor = MaterialTheme.colorScheme.primary,
         scrollableBody = false,
@@ -657,6 +670,56 @@ fun InspectAvatarAttachmentsSheet(
 }
 
 @Composable
+private fun InspectAttachmentsSeverityBadge(severity: AvatarComplexitySeverity) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val severityLabel = when (severity) {
+        AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit"))
+        AvatarComplexitySeverity.JELLYDOLL -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_jellydoll_active"))
+        AvatarComplexitySeverity.NEAR_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_near_limit"))
+        AvatarComplexitySeverity.LOW -> null
+    } ?: return
+    val severityColors = resolveAvatarComplexitySeverityColors(
+        colorScheme = cs,
+        lpColors = lp,
+        severity = severity,
+        look = look,
+        containerSurface = cs.surfaceContainerLow,
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = severityColors.badgeContainerColor,
+        borderColor = severityColors.badgeBorderColor,
+        modifier = Modifier.testTag("inspect_attachments_severity_badge"),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = density.textButtonHorizontalPadding,
+                vertical = 2.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.Warning,
+                contentDescription = null,
+                tint = severityColors.badgeTextColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = severityLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = severityColors.badgeTextColor,
+            )
+        }
+    }
+}
+
+@Composable
 fun InspectAvatarAttachmentsSheetContent(
     avatarDisplayName: String,
     totalArc: Int,
@@ -679,25 +742,8 @@ fun InspectAvatarAttachmentsSheetContent(
     lazyListState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-
-    val severityColors = resolveAvatarComplexitySeverityColors(
-        colorScheme = cs,
-        lpColors = lp,
-        severity = severity,
-        containerSurface = cs.surfaceContainerLow,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
-    )
-    val severityLabel = when (severity) {
-        AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit"))
-        AvatarComplexitySeverity.JELLYDOLL -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_jellydoll_active"))
-        AvatarComplexitySeverity.NEAR_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_near_limit"))
-        AvatarComplexitySeverity.LOW -> null
-    }
 
     Column(
         modifier = Modifier
@@ -713,92 +759,6 @@ fun InspectAvatarAttachmentsSheetContent(
                 .weight(1f, fill = false)
                 .testTag("inspect_attachments_list"),
         ) {
-            // Header row: title + optional severity badge + 48dp Close button
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(FeatureInventoryR.string.world_inspect_attachments_title),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (severityLabel != null) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
-                                    shape = look.badgeShape,
-                                    containerColor = severityColors.badgeContainerColor,
-                                    borderColor = severityColors.badgeBorderColor,
-                                    modifier = Modifier.testTag("inspect_attachments_severity_badge"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(
-                                            horizontal = density.textButtonHorizontalPadding,
-                                            vertical = 2.dp,
-                                        ),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Status.Warning,
-                                            contentDescription = null,
-                                            tint = severityColors.badgeTextColor,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = severityLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = severityColors.badgeTextColor,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            text = pluralStringResource(
-                                FeatureInventoryR.plurals.world_inspect_attachments_header_summary,
-                                totalAttachmentCount,
-                                avatarDisplayName,
-                                formatArcInteger(totalArc),
-                                totalAttachmentCount,
-                            ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("inspect_attachments_header_summary"),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inspect_attachments_close"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(FeatureInventoryR.string.world_inspect_attachments_close_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
             if (!isConnected) {
                 item(key = "reconnecting_banner") {
                     SimulatorReconnectingBanner(testTag = "inspect_attachments_reconnecting_banner")

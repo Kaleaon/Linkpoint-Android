@@ -23,7 +23,7 @@ core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezFinalizationPhaseRunn
 core/src/main/kotlin/app/linkpoint/core/sim/LocalGridUdpDispatcher.kt::handlePacket 715
 core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processCommandHelper 510
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 687
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 685
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 693
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 520
@@ -31,7 +31,7 @@ viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlSta
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 635
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedSystemChatMessages.kt::formatLocalized 1015
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt::doFrame 602
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 562
+world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 527
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 632
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521

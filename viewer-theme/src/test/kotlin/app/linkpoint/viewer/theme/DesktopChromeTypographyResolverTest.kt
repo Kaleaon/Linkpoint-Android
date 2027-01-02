@@ -152,4 +152,73 @@ class DesktopChromeTypographyResolverTest {
         assertEquals(FontWeight.SemiBold, brutalistWithMetroAdaptation.activeLabelFontWeight)
         assertEquals(FontWeight.Normal, brutalistWithMetroAdaptation.inactiveLabelFontWeight)
     }
+
+    @Test
+    fun pipBoyDesktopChromeResolvesTelemetryRuleFlagExclusivelyForPipBoyAcrossAll21Packs() {
+        val pipBoyMenuWithLayout = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.PIP_BOY.desktopAdaptation,
+            layout = LayoutPacks.PIP_BOY,
+        )
+        val pipBoyTaskbarWithLayout = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = LayoutPacks.PIP_BOY.desktopAdaptation,
+            layout = LayoutPacks.PIP_BOY,
+        )
+        assertTrue(pipBoyMenuWithLayout.showPipBoyTelemetryRule)
+        assertTrue(pipBoyTaskbarWithLayout.showPipBoyTelemetryRule)
+
+        val pipBoyMenuFromAdaptation = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.PIP_BOY.desktopAdaptation,
+        )
+        val pipBoyTaskbarFromAdaptation = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = LayoutPacks.PIP_BOY.desktopAdaptation,
+        )
+        assertTrue(pipBoyMenuFromAdaptation.showPipBoyTelemetryRule)
+        assertTrue(pipBoyTaskbarFromAdaptation.showPipBoyTelemetryRule)
+
+        // Paired with a non-Pip-Boy palette adaptation, layout = PIP_BOY still activates Pip-Boy telemetry rules.
+        val pipBoyWithDefaultAdaptationMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.DEFAULT.desktopAdaptation,
+            layout = LayoutPacks.PIP_BOY,
+        )
+        val pipBoyWithDefaultAdaptationTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = LayoutPacks.DEFAULT.desktopAdaptation,
+            layout = LayoutPacks.PIP_BOY,
+        )
+        assertTrue(pipBoyWithDefaultAdaptationMenu.showPipBoyTelemetryRule)
+        assertTrue(pipBoyWithDefaultAdaptationTaskbar.showPipBoyTelemetryRule)
+
+        for (pack in LayoutPacks.ALL) {
+            if (pack.key == LayoutPacks.PIP_BOY.key) continue
+            val menu = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                layout = pack,
+            )
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                layout = pack,
+            )
+            assertFalse(
+                "${pack.key} menu bar must not set showPipBoyTelemetryRule",
+                menu.showPipBoyTelemetryRule,
+            )
+            assertFalse(
+                "${pack.key} taskbar must not set showPipBoyTelemetryRule",
+                taskbar.showPipBoyTelemetryRule,
+            )
+            val menuWithoutLayout = LookResolver.resolveDesktopMenuBarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+            )
+            val taskbarWithoutLayout = LookResolver.resolveDesktopTaskbarChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+            )
+            assertFalse(
+                "${pack.key} adaptation-only menu bar must not set showPipBoyTelemetryRule",
+                menuWithoutLayout.showPipBoyTelemetryRule,
+            )
+            assertFalse(
+                "${pack.key} adaptation-only taskbar must not set showPipBoyTelemetryRule",
+                taskbarWithoutLayout.showPipBoyTelemetryRule,
+            )
+        }
+    }
 }

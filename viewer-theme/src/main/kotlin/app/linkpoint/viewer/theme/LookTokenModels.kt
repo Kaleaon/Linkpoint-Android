@@ -264,6 +264,7 @@ enum class PresetGroupHeaderIndicator {
     BRUTALIST_BLOCK,
     TACTILE_DOT,
     SOFT_BADGE_DOT,
+    ART_DECO_DIAMOND,
 }
 
 /**
@@ -1006,6 +1007,7 @@ data class ResolvedDesktopMenuBarChrome(
     val titleCapShape: Shape = RectangleShape,
     val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
     val showElbowBar: Boolean = false,
+    val showPipBoyTelemetryRule: Boolean = false,
 )
 
 /**
@@ -1030,6 +1032,7 @@ data class ResolvedDesktopTaskbarChrome(
     val useMonospaceDockLabels: Boolean = true,
     val activeLabelFontWeight: FontWeight = FontWeight.SemiBold,
     val inactiveLabelFontWeight: FontWeight = FontWeight.Normal,
+    val showPipBoyTelemetryRule: Boolean = false,
 )
 
 /**

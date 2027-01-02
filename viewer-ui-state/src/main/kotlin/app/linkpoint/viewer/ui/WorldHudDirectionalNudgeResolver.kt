@@ -33,8 +33,8 @@ fun resolveHud2dDirectionalNudge(
     clusterHeightDp: Float,
     context: WorldHudSlotLayout.Hud2dDragPreviewContext,
 ): WorldHudSlotLayout.Hud2dDirectionalNudgeResult {
-    val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
-    val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+    val cols = context.layoutSettings.gridColumns.coerceAtLeast(1)
+    val rows = context.layoutSettings.gridRows.coerceAtLeast(1)
     val safeArea = context.safeArea
     val startSnapped = currentSnappedPosition.snapped(cols, rows)
     val (startCol, startRow) = startSnapped.cellIndices(cols, rows)
@@ -207,7 +207,10 @@ fun dispatchHud2dDirectionalNudge(
         context = nudgeContext,
     )
     if (result.moved) {
-        val (nextCol, nextRow) = result.position.cellIndices()
+        val (nextCol, nextRow) = result.position.cellIndices(
+            columns = nudgeContext.layoutSettings.gridColumns,
+            rows = nudgeContext.layoutSettings.gridRows,
+        )
         onAnnouncement(
             context.getString(
                 ViewerResourceBridge.stringRes(ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED),

@@ -165,8 +165,41 @@ class PromotedFloaterChromeResolutionTest {
     }
 
     @Test
+    fun ruleRailResolvesGeometricSteppedChromeAnd018EmTitleTracking() {
+        val palette = Palettes.byKey("deco")
+        val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, stdScheme, highContrast = false)
+        val stdLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, stdScheme, stdExtra, highContrast = false)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = stdLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertTrue(chrome.isGeometricStepped)
+                assertFalse(chrome.isGlassChrome)
+                assertFalse(chrome.isBevelFrame)
+                assertEquals(0.dp, chrome.panelRadius)
+                assertEquals(0.dp, chrome.controlRadius)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertEquals(0.18f, chrome.titleLetterSpacingEm, 0.0001f)
+            }
+        }
+
+        val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, hcScheme, highContrast = true)
+        val hcLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, hcScheme, hcExtra, highContrast = true)
+        val hcChrome = hcLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, hcChrome.headerStyle)
+        assertTrue(hcChrome.isGeometricStepped)
+        assertEquals(RectangleShape, hcChrome.shape)
+        assertEquals(2.dp, hcChrome.borderWidth)
+        assertEquals(0.18f, hcChrome.titleLetterSpacingEm, 0.0001f)
+    }
+
+    @Test
     fun promotedPacksMeetWcagContrastFloorsAcrossAllPalettesInStandardAndHighContrastModes() {
-        val packs = listOf(LayoutPacks.COMPACT, LayoutPacks.PSP_XMB, LayoutPacks.WINAMP)
+        val packs = listOf(LayoutPacks.COMPACT, LayoutPacks.PSP_XMB, LayoutPacks.WINAMP, LayoutPacks.RULE_RAIL)
         for (pack in packs) {
             for (palette in Palettes.ALL) {
                 for (highContrast in listOf(false, true)) {
@@ -180,6 +213,20 @@ class PromotedFloaterChromeResolutionTest {
                         val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = false)
                         val tag = "${pack.key} x ${palette.key} (hc=$highContrast, active=$isActive)"
                         val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+
+                        if (pack == LayoutPacks.RULE_RAIL) {
+                            assertEquals(
+                                "$tag RULE_RAIL titleLetterSpacingEm",
+                                0.18f,
+                                chrome.titleLetterSpacingEm,
+                                0.0001f,
+                            )
+                            val accentContrast = ColorContrast.contrastRatio(chrome.headerAccentRuleColor, opaqueTitleBg)
+                            assertTrue(
+                                "$tag RULE_RAIL diamond/accent contrast $accentContrast < $chromeFloor",
+                                accentContrast >= chromeFloor,
+                            )
+                        }
 
                         val titleContrast = ColorContrast.contrastRatio(chrome.titleBarForeground, opaqueTitleBg)
                         assertTrue(

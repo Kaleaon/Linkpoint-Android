@@ -614,11 +614,10 @@ fun resolveFloaterChromeInternal(
         FontWeight.SemiBold
     }
 
-    val titleBarGap = when {
-        isTitlebarChrome || isCompactDockChrome -> 4.dp
-        headerStyle == DesktopHeaderStyle.FLAT -> 6.dp
-        else -> 7.dp
-    }
+    val titleBarGap = resolveFloaterTitleBarGap(
+        isCompactGap = isTitlebarChrome || isCompactDockChrome,
+        headerStyle = headerStyle,
+    )
     val titleBarPadding = when {
         isSweepDesk -> PaddingValues(
             start = 0.dp,
@@ -635,12 +634,13 @@ fun resolveFloaterChromeInternal(
 
         else -> resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius)
     }
-    val titleLetterSpacingEm = when {
-        headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
-        isTitlebarChrome || isCompactDockChrome -> 0.04f
-        layout.headerLetterSpacing <= 0f -> 0.0f
-        else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
-    }
+    val titleLetterSpacingEm = resolveFloaterTitleLetterSpacingEm(
+        layout = layout,
+        desktopAdaptation = desktopAdaptation,
+        headerStyle = headerStyle,
+        isCompactTracking = isTitlebarChrome || isCompactDockChrome,
+        isGeometricStepped = isGeometricStepped,
+    )
 
     val showElbowBar = isSweepDesk && sweep.showElbowBar
     val elbowBadge = resolveFloaterElbowBadgeTokens(
@@ -776,6 +776,34 @@ private fun resolveOrbitalWindowFrostedEnvelope(
         addAll(cardEnvelope)
         addAll(panelEnvelope)
     }
+}
+
+private fun resolveFloaterTitleBarGap(
+    isCompactGap: Boolean,
+    headerStyle: DesktopHeaderStyle,
+): Dp = when {
+    isCompactGap -> 4.dp
+    headerStyle == DesktopHeaderStyle.FLAT -> 6.dp
+    else -> 7.dp
+}
+
+private fun resolveFloaterTitleLetterSpacingEm(
+    layout: LayoutPack,
+    desktopAdaptation: DesktopAdaptation,
+    headerStyle: DesktopHeaderStyle,
+    isCompactTracking: Boolean,
+    isGeometricStepped: Boolean,
+): Float = when {
+    headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
+
+    isCompactTracking -> 0.04f
+
+    isGeometricStepped -> desktopAdaptation.menuBar.letterSpacingEm.takeIf { it > 0f }
+        ?: (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+
+    layout.headerLetterSpacing <= 0f -> 0.0f
+
+    else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
 }
 
 private data class FloaterActionButtonChrome(

@@ -4,12 +4,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -20,15 +24,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.RegionBorderRiskLevel
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -284,6 +293,7 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
             down(center)
         }
+        composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
         assertTrue(leftPressedState)
         composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
@@ -297,6 +307,7 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
             down(center)
         }
+        composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
         assertTrue(rightPressedState)
         composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
@@ -462,5 +473,236 @@ class VehicleCockpitOverlayComposeRobolectricTest {
                 bounds.right <= compactBounds.right + 1.dp,
             )
         }
+    }
+
+    @Test
+    fun telemetryMetricPillsUseTileShapeAndFitTextAtCompactWidthAndScaledFontsUnderM3Expressive() {
+        var fontScale by mutableStateOf(1.3f)
+        var tileShape: Shape? = null
+        var chipShape: Shape? = null
+        var compactSpacing: Dp? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    compactDensityEnabled = true,
+                    highContrastOverride = true,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    tileShape = look.tileShape
+                    chipShape = look.chipShape
+                    compactSpacing = LocalLinkpointDensity.current.compactSpacing
+                    Box(modifier = Modifier.width(216.dp)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(
+                                horizontalSpeedMps = 12.4f,
+                                headingDegrees = 90,
+                                altitudeMeters = 45.2f,
+                            ),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillChip = requireNotNull(chipShape)
+        val horizontalPad = requireNotNull(compactSpacing)
+        assertEquals(RoundedCornerShape(999.dp), pillChip)
+        assertNotEquals(pillChip, expectedTile)
+
+        listOf(1.3f, 1.5f).forEach { scale ->
+            composeRule.runOnIdle { fontScale = scale }
+            composeRule.waitForIdle()
+
+            listOf(
+                "vehicle_cockpit_telemetry_speed" to "12.4 m/s",
+                "vehicle_cockpit_telemetry_heading" to "90° E",
+                "vehicle_cockpit_telemetry_altitude" to "45m",
+            ).forEach { (tag, valueText) ->
+                val tileInteraction = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                val tileNode = tileInteraction.fetchSemanticsNode()
+                val appliedShapes = collectNodeShapes(tileNode.layoutInfo)
+                assertTrue(
+                    "$tag must use tileShape ($expectedTile) at ${scale}x fontScale, found $appliedShapes",
+                    appliedShapes.contains(expectedTile),
+                )
+                assertFalse(
+                    "$tag must not use pill chipShape ($pillChip) at ${scale}x fontScale, found $appliedShapes",
+                    appliedShapes.contains(pillChip),
+                )
+                val borderShapes = observedBorderShapes(tileNode)
+                assertTrue("$tag must render an aligned border under high contrast", borderShapes.isNotEmpty())
+                borderShapes.forEach { borderShape ->
+                    assertEquals("$tag border must align with tileShape at ${scale}x fontScale", expectedTile, borderShape)
+                }
+
+                val tileBounds = tileInteraction.getUnclippedBoundsInRoot()
+                val valueBounds = composeRule.onNodeWithText(valueText, substring = true, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$tag text left (${valueBounds.left}) must fit inside horizontal padding (${tileBounds.left + horizontalPad}) at ${scale}x",
+                    valueBounds.left >= tileBounds.left + horizontalPad - 1.dp,
+                )
+                assertTrue(
+                    "$tag text right (${valueBounds.right}) must fit inside horizontal padding (${tileBounds.right - horizontalPad}) at ${scale}x",
+                    valueBounds.right <= tileBounds.right - horizontalPad + 1.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun regionBorderGuardBannerUsesCardShapeAndPreservesAutoSlowChipAtCompactWidthAndScaledFonts() {
+        var fontScale by mutableStateOf(1.3f)
+        var cardShape: Shape? = null
+        var chipShape: Shape? = null
+        var cardPadding: Dp? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    compactDensityEnabled = true,
+                    highContrastOverride = true,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    cardShape = look.cardShape
+                    chipShape = look.chipShape
+                    cardPadding = LocalLinkpointDensity.current.cardPadding
+                    Box(modifier = Modifier.width(216.dp)) {
+                        RegionBorderGuardBanner(
+                            borderGuard = RegionBorderGuardState(
+                                riskLevel = RegionBorderRiskLevel.WARNING,
+                                nearestEdgeDistanceMeters = 14.5f,
+                                horizontalSpeedMps = 18.0f,
+                                approachingDirection = RegionBorderDirection.NORTH_EAST,
+                                isDoubleEdgeCorner = true,
+                                isVoidBoundary = false,
+                            ),
+                            autoSlowEnabled = true,
+                            autoSlowTriggered = false,
+                            onToggleAutoSlow = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedCard = requireNotNull(cardShape)
+        val pillChip = requireNotNull(chipShape)
+        val horizontalPad = requireNotNull(cardPadding)
+        assertEquals(RoundedCornerShape(999.dp), pillChip)
+        assertNotEquals(pillChip, expectedCard)
+
+        listOf(1.3f, 1.5f).forEach { scale ->
+            composeRule.runOnIdle { fontScale = scale }
+            composeRule.waitForIdle()
+
+            val bannerInteraction = composeRule.onNodeWithTag("world_region_border_guard_banner", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val bannerNode = bannerInteraction.fetchSemanticsNode()
+            val bannerShapes = collectNodeShapes(bannerNode.layoutInfo)
+            assertTrue(
+                "RegionBorderGuardBanner must use cardShape ($expectedCard) at ${scale}x, found $bannerShapes",
+                bannerShapes.contains(expectedCard),
+            )
+            assertFalse(
+                "RegionBorderGuardBanner must not use pill chipShape ($pillChip) at ${scale}x, found $bannerShapes",
+                bannerShapes.contains(pillChip),
+            )
+            val borderShapes = observedBorderShapes(bannerNode)
+            assertTrue("RegionBorderGuardBanner must render a border under high contrast", borderShapes.isNotEmpty())
+            borderShapes.forEach { borderShape ->
+                assertEquals("RegionBorderGuardBanner border must align with cardShape at ${scale}x", expectedCard, borderShape)
+            }
+
+            val bannerBounds = bannerInteraction.getUnclippedBoundsInRoot()
+            listOf("NE", "18.0").forEach { textSnippet ->
+                val textBounds = composeRule.onNodeWithText(textSnippet, substring = true, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Banner text '$textSnippet' left (${textBounds.left}) must fit inside padding (${bannerBounds.left + horizontalPad}) at ${scale}x",
+                    textBounds.left >= bannerBounds.left + horizontalPad - 1.dp,
+                )
+                assertTrue(
+                    "Banner text '$textSnippet' right (${textBounds.right}) must fit inside padding (${bannerBounds.right - horizontalPad}) at ${scale}x",
+                    textBounds.right <= bannerBounds.right - horizontalPad + 1.dp,
+                )
+            }
+
+            val toggleInteraction = composeRule.onNodeWithTag("world_region_border_guard_auto_slow_toggle", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val toggleNode = toggleInteraction.fetchSemanticsNode()
+            val toggleShapes = buildList {
+                addAll(collectNodeShapes(toggleNode.layoutInfo))
+                toggleNode.children.forEach { child ->
+                    addAll(collectAncestorShapesUntil(child.layoutInfo, stopAt = toggleNode.layoutInfo))
+                }
+            }
+            assertTrue(
+                "Auto-slow toggle chip must keep chipShape ($pillChip) at ${scale}x, found $toggleShapes",
+                toggleShapes.contains(pillChip),
+            )
+        }
+    }
+
+    private fun collectAncestorShapesUntil(start: LayoutInfo, stopAt: LayoutInfo): List<Shape> = buildList {
+        var current: LayoutInfo? = start
+        while (current != null && current != stopAt) {
+            addAll(collectNodeShapes(current))
+            current = current.parentInfo
+        }
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
+        }
+    }
+
+    private fun observedBorderShapes(node: SemanticsNode): List<Shape> = node.layoutInfo.getModifierInfo().mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "BorderModifierNodeElement") return@mapNotNull null
+        val shapeField = mod.javaClass.declaredFields.firstOrNull { it.name == "shape" } ?: return@mapNotNull null
+        shapeField.isAccessible = true
+        shapeField.get(mod) as? Shape
     }
 }
