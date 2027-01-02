@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_chat_typing_sound_customize">Customize</string>
+    <string name="settings_chat_typing_sound_preview">Preview</string>
+    <string name="settings_chat_typing_sound_status_custom">Typing sound: Custom sound</string>
+    <string name="settings_chat_typing_sound_status_default">Typing sound: Default chime</string>
+    <string name="settings_chat_typing_sound_summary_off">Off — stay silent when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_summary_on">Enabled — play a soft cue when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_title">Play nearby chat typing sound</string>
     <string name="settings_clear_history_cancel">Cancel</string>
     <string name="settings_clear_history_cat_chat_logs">Chat &amp; IM Logs</string>
     <string name="settings_clear_history_cat_linden_tx">Linden Transaction History</string>
@@ -718,6 +725,13 @@
     <string name="settings_connection_open_cache_manager">Open advanced cache manager</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_connection_web_browser_in_app_all">In-app (all links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-app (SL links)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Opens web links in an in-app browser tab so the 3D viewer stays active.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Opens Second Life and grid links in an in-app browser tab; other links use your external browser.</string>
+    <string name="settings_connection_web_browser_summary_system">Opens all web links in your default external browser app.</string>
+    <string name="settings_connection_web_browser_system">External browser</string>
+    <string name="settings_connection_web_browser_title">Web browser</string>
     <string name="settings_controller_action_short_crouch_fly_down">Crouch / Dn</string>
     <string name="settings_controller_action_short_focus_chat">Local Chat</string>
     <string name="settings_controller_action_short_interact_reticle">Interact</string>
@@ -1042,6 +1056,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">giveaway, raffle, subscribe</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
     <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Clear your keyword alert lists and restore default alert settings for %1$s on %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Reset keyword alerts?</string>
     <string name="settings_keyword_alerts_subtitle">Highlight mentions and bypass muted channels</string>
     <string name="settings_keyword_alerts_title">Keyword Alerts</string>
     <string name="settings_keyword_alerts_watch_channels_label">Watch channels</string>
@@ -1250,6 +1266,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Allows RLVa @commands from your own objects and from trusted residents listed below.</string>
     <string name="settings_rlva_owner_verification_title">Command Owner Verification</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Reset RLVa rules, trust policies, and trusted owners to defaults for %1$s on %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Reset RLVa settings?</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Search for a resident or paste an avatar UUID above to allow their objects.</string>
     <string name="settings_rlva_trusted_owner_invalid">Select a resident from the list or enter a valid non-zero UUID.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">Removed %1$s from RLVa trusted owners</string>
@@ -1270,7 +1288,7 @@
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
     <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc colors colour text colors timestamps anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
-    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders</string>
+    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders browser web links custom tabs external</string>
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
@@ -1396,6 +1414,9 @@
     <string name="shell_bug_report_crash_announcement">Crash detected from previous session: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
+    <string name="shell_bug_report_delete_confirm_action">Delete</string>
+    <string name="shell_bug_report_delete_confirm_message">Permanently delete \"%1$s\" from this device? This cannot be undone.</string>
+    <string name="shell_bug_report_delete_confirm_title">Delete saved bug report?</string>
     <string name="shell_bug_report_delete_report_cd">Delete report</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D Scene Report</string>
     <string name="shell_bug_report_detail_stack_trace">Stack Trace</string>
@@ -1557,6 +1578,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">Pin %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Pinned</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Remove %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Removed %1$s from Hypergrid Passport</string>
     <string name="shell_help_hypergrid_passport_reset">Reset Passport</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Reset</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Remove all recorded Hypergrid passport stamps for this account?</string>
@@ -1633,6 +1655,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_handoff_banner_local">Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.</string>
     <string name="shell_login_handoff_banner_region">Continuing handoff to %1$s (%2$s tab).</string>
     <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
+    <string name="shell_login_hide_options">Hide sign-in options</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
     <string name="shell_login_idle_status_last_session">Last: %1$s · %2$s · %3$s · %4$s</string>
@@ -1653,6 +1676,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
     <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_more_options">More sign-in options</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
