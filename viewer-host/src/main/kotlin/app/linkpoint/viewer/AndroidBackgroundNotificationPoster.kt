@@ -672,6 +672,12 @@ class AndroidBackgroundNotificationPoster(
         }
 
         val prefs = Prefs(context)
+        val sessionScope = sessionScopeProvider()
+        val resolvedGridScope = resolveAiOptOutGridScope(
+            accountScope = effectiveSnapshot.accountScope,
+            sessionGridKey = sessionScope?.gridKey,
+            fallbackGridScope = prefs.activeGridCacheKey,
+        )
         val aiThreadKey = when (replyTarget) {
             is DirectReplyTarget.PrivateIm -> {
                 val keyId = replyTarget.peerId ?: replyTarget.sessionId
@@ -708,10 +714,27 @@ class AndroidBackgroundNotificationPoster(
                     app.linkpoint.viewer.chat.ChatIntelligenceController.localThreadKey()
                 }
 
+                NotificationDestination.ALT_MONITOR -> when (effectiveSnapshot.baseChannel) {
+                    BackgroundNotificationChannel.PRIVATE_IM,
+                    BackgroundNotificationChannel.VIP_FRIEND_IM,
+                    -> {
+                        val keyId = effectiveSnapshot.replyPeerId ?: effectiveSnapshot.deepLink.targetId ?: effectiveSnapshot.replySessionId
+                        keyId?.let { app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(it.toString()) }
+                    }
+
+                    BackgroundNotificationChannel.GROUP_CHAT -> {
+                        effectiveSnapshot.deepLink.targetId?.let {
+                            app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(it.toString())
+                        }
+                    }
+
+                    else -> null
+                }
+
                 else -> null
             }
         }
-        val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.chatAiOptOutThreadIds
+        val aiThreadOptedOut = aiThreadKey != null && aiThreadKey in prefs.loadChatAiOptOutThreadIds(gridScope = resolvedGridScope)
         val effectiveCatchUpSummary = if (!privacyShieldActive && prefs.chatAiDigestEnabled && !aiThreadOptedOut) {
             effectiveSnapshot.catchUpSummary?.let { summary ->
                 app.linkpoint.viewer.chat.ChatIntelligenceFormatter
@@ -813,7 +836,6 @@ class AndroidBackgroundNotificationPoster(
                 .setBubbleMetadata(bubbleMetadataBuilder.build())
         }
         if (replyTarget != null) {
-            val sessionScope = sessionScopeProvider()
             val replyAllowed = effectiveSnapshot.allowReply && !privacyShieldActive && canSendImForTarget(replyTarget)
             if (replyAllowed) {
                 val smartReplyChoices = if (prefs.chatAiSmartReplyEnabled && !aiThreadOptedOut) {
@@ -1674,6 +1696,22 @@ class AndroidBackgroundNotificationPoster(
         }
 
         fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
+
+        internal fun extractGridScopeFromAccountScope(accountScope: String?): String? {
+            val cleanScope = accountScope?.trim().orEmpty()
+            if (cleanScope.isEmpty() || ':' in cleanScope) return null
+            val separatorIndex = cleanScope.lastIndexOf('_')
+            if (separatorIndex <= 0 || separatorIndex >= cleanScope.lastIndex) return null
+            return cleanScope.substring(0, separatorIndex).trim().takeIf { it.isNotEmpty() }
+        }
+
+        internal fun resolveAiOptOutGridScope(
+            accountScope: String?,
+            sessionGridKey: String?,
+            fallbackGridScope: String,
+        ): String = extractGridScopeFromAccountScope(accountScope)
+            ?: sessionGridKey?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallbackGridScope
 
         internal fun extractAccountScopeTokenForChannel(
             channelId: String?,

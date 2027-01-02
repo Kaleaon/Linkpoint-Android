@@ -17,6 +17,7 @@ import app.linkpoint.viewer.audio.SpokenReadoutChannel
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -39,6 +41,7 @@ fun SpokenReadoutPanel(
     collapseToggleTestTag: String? = null,
 ) {
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val performUiAudio = rememberUiAudioPerformer()
     val cfg by host.audioSettings.collectAsStateWithLifecycle()
     val spokenReadoutState by host.spokenReadout.state.collectAsStateWithLifecycle()
     val readoutSubtitle = when {
@@ -123,12 +126,12 @@ fun SpokenReadoutPanel(
                 Triple(SpokenReadoutChannel.SCRIPT_DIALOGS, FeatureWorldToolsR.string.sound_spoken_readout_channel_script_dialogs, "script_dialogs"),
             )
             for ((channel, labelRes, tagSuffix) in channels) {
-                val selected = cfg.isSpokenReadoutChannelEnabled(channel)
+                val channelEnabled = cfg.isSpokenReadoutChannelEnabled(channel)
                 ThemedChip(
-                    selected = selected && cfg.spokenReadoutEnabled,
+                    checked = channelEnabled && cfg.spokenReadoutEnabled,
                     enabled = cfg.spokenReadoutEnabled,
                     onClick = {
-                        host.setAudio { it.withSpokenReadoutChannelEnabled(channel, !selected) }
+                        host.setAudio { it.withSpokenReadoutChannelEnabled(channel, !channelEnabled) }
                     },
                     label = { Text(stringResource(labelRes)) },
                     modifier = Modifier
@@ -153,8 +156,10 @@ fun SpokenReadoutPanel(
                             FeatureWorldToolsR.string.sound_spoken_readout_mute_chip
                         },
                     ),
+                    playInteractionSound = false,
                     onClick = {
-                        val _ = host.spokenReadout.toggleMuted()
+                        val nextMuted = host.spokenReadout.toggleMuted()
+                        LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
                     },
                     modifier = Modifier.testTag("sound_spoken_readout_mute"),
                 )

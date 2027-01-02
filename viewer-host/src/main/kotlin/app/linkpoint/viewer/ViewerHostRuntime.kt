@@ -631,6 +631,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var explorationPassportStoreRef: ExplorationPassportStore? = null
 
+    @Volatile
+    internal var incidentEvidenceLockerStoreRef: IncidentEvidenceLockerStore? = null
+
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
     internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
