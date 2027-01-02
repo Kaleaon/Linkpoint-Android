@@ -36,7 +36,12 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     if (hasViewerUiStateTestFixtures) {
+        if (hasCoreTestFixtures) {
+            testFixturesImplementation(testFixtures(project(":core")))
+        }
         testFixturesImplementation(project(":viewer-data"))
+        testFixturesImplementation(libs.kotlinx.serialization.json)
+        testFixturesImplementation(libs.junit)
     }
     if (hasViewerUiStateTestSources) {
         if (hasCoreTestFixtures) {

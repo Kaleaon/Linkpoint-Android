@@ -2545,6 +2545,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Aus — hält die Kamerabelichtung fest auf der aktuellen Umgebung</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Passt die Kamerabelichtung sanft zwischen hellen Außenbereichen und schattigen Innenräumen an</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausiert bei aktivem Überhitzungsschutz, um die GPU-Wärme zu senken</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Bei aktivem Energiesparmodus pausiert, um GPU-Bandbreite zu sparen.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, um die GPU-Speicherbandbreite einzuhalten.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Im Sparmodus des Frame-Governors pausiert, um gleichmäßige Frametimes zu schützen.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Während der thermischen Vorstufe auf 4x begrenzt, um die GPU-Temperatur stabil zu halten.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Wie Welt</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Begrenzt die Sichtweite für entfernte Avatare und ihre Anhänge, ohne die Weltsichtweite zu verringern. Ihr eigener Avatar bleibt immer sichtbar.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Weltsichtweite, Frame-Regler oder RLVa begrenzen derzeit die aktive Sichtweite entfernter Avatare.</string>
@@ -2581,6 +2586,7 @@
     <string name="settings_graphics_badge_high_end_tier">High-End-Stufe</string>
     <string name="settings_graphics_badge_low_battery">Akku niedrig</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermische Vorstufe</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
     <string name="settings_graphics_bloom_strength_summary_on">Passt die Bloom-Intensität in OpenGL ES &amp; Filament an</string>
@@ -2589,6 +2595,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Aus — rendert immer in nativer Bildschirmauflösung</string>
     <string name="settings_graphics_dynamic_res_summary_on">Passt die GPU-Renderskalierung in anspruchsvollen Szenen automatisch für flüssige FPS an</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Während der thermischen Vorstufe automatisch aktiv (auf %1$d%% Skalierung begrenzt), um Temperaturen stabil zu halten</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Bei aktivem Energiesparmodus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
         <item quantity="other">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>

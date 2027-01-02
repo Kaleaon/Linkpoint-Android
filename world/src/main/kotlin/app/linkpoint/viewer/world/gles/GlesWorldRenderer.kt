@@ -787,9 +787,11 @@ class GlesWorldRenderer(
     internal val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
-    internal val isThermalThrottling: Boolean get() = appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal val isThermalThrottling: Boolean get() = appliedThermalTier == ThermalHeadroomTier.THROTTLED
     internal val effectiveThermalThrottling: Boolean
         get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+    internal val isThermalPreThrottle: Boolean
+        get() = !effectiveThermalThrottling && appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
