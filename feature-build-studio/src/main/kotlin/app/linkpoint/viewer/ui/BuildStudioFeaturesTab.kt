@@ -59,10 +59,10 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -1343,9 +1343,9 @@ private fun BuildStudioFeaturesPhysicsSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = innerCs.onSurface,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ThemedRadioChipGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
             ) {
                 val shapes = listOf(
                     Triple(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, primLabel, "features_physics_shape_prim"),
@@ -1353,7 +1353,7 @@ private fun BuildStudioFeaturesPhysicsSection(
                     Triple(ObjectPhysicsData.PHYSICS_SHAPE_NONE, noneLabel, "features_physics_shape_none"),
                 )
                 for ((shapeCode, label, tag) in shapes) {
-                    ThemedChip(
+                    RadioChip(
                         selected = physicsShapeType == shapeCode,
                         enabled = canEdit,
                         onClick = { onSelectPhysicsShapeType(shapeCode) },

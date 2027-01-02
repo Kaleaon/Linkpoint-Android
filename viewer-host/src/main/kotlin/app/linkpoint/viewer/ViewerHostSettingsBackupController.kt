@@ -311,6 +311,7 @@ class ViewerHostSettingsBackupController(
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
             showLightRadius = reloadedBuildGrid.showLightRadius,
+            showSoundRadius = reloadedBuildGrid.showSoundRadius,
             showHiddenSelection = reloadedBuildGrid.showHiddenSelection,
         )
         host.syncPrivacyShieldFromPrefs()

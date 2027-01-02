@@ -676,10 +676,12 @@ internal class ViewerHostWorldNavigationDomainImpl(
             buildGridSettings.value = next
             val currentFilter = renderDebugFilter.value
             if (currentFilter.showLightRadius != next.showLightRadius ||
+                currentFilter.showSoundRadius != next.showSoundRadius ||
                 currentFilter.showHiddenSelection != next.showHiddenSelection
             ) {
                 renderDebugFilter.value = currentFilter.copy(
                     showLightRadius = next.showLightRadius,
+                    showSoundRadius = next.showSoundRadius,
                     showHiddenSelection = next.showHiddenSelection,
                 )
             }
