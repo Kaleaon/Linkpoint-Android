@@ -914,6 +914,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     active2dDragGuide = active2dDragGuide,
                     topBannerBoundsDp = topBannerBoundsDp,
                     dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                    movementPadScale = hudOverlayLayout.movementPadScale,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,
@@ -964,10 +965,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     safeArrivalOverride = safeArrivalOverride,
                     griefGuardState = griefGuardState,
                     activeQuotaAlert = activeQuotaAlert,
-                    onOpenGriefGuardTray = {
-                        selectedPick = null
-                        activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
-                    },
+                    onOpenGriefGuardTray = ::openGriefGuardTrayFromTopBanner,
                 )
             }
             if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
@@ -975,6 +973,11 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             }
         }
     }
+}
+
+private fun WorldScreenState.openGriefGuardTrayFromTopBanner() {
+    selectedPick = null
+    activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
 }
 
 private fun resolveEditTopBannerBoundsDp(

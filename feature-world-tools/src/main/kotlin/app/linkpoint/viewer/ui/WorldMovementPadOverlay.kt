@@ -46,6 +46,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -138,6 +139,8 @@ fun BoxScope.WorldMovementPadOverlay(
     onToggleVehicleAutoSlow: () -> Unit = {},
     onSetVehiclePreferStandardPad: (Boolean) -> Unit = {},
     onReleaseVehicleScriptControls: () -> Unit = {},
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    vehicleCockpitBudget: VehicleCockpitBudget? = null,
 ) {
     if (LocalKeypadMode.current.isKeypadActive && !hud2dEditLayoutMode) {
         return
@@ -162,23 +165,26 @@ fun BoxScope.WorldMovementPadOverlay(
         val padSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
         val padContentColor = recessedColors?.content ?: cs.onSurface
         val padBorderColor = recessedColors?.border ?: cs.hudOverlayBorderColor(look)
+        val vehicleCaps = resolveVehicleCockpitCapabilities(
+            isSeated = isSeated,
+            scriptControls = scriptControls,
+            preferStandardPad = vehicleCockpitState.preferStandardPad,
+        )
         BoxWithConstraints(
             modifier = (
                 if (useExternalPlacement) {
                     Modifier
                 } else {
-                    Modifier
-                        .align(bottomSlots.movementPadAlignment)
-                        .padding(
-                            start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
-                            end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
-                            } else {
-                                LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                            },
-                            top = LocalLinkpointDensity.current.cardPadding,
-                            bottom = hudBottomClearance,
-                        )
+                    computeMovementPadPlacementModifier(
+                        boxScope = this@WorldMovementPadOverlay,
+                        bottomSlots = bottomSlots,
+                        screenPadding = LocalLinkpointDensity.current.screenPadding,
+                        cardPadding = LocalLinkpointDensity.current.cardPadding,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        hudBottomClearance = hudBottomClearance,
+                        topClearanceOverride = if (vehicleCaps.cockpitActive) vehicleCockpitBudget?.topClearanceDp else null,
+                    )
                 }
                 )
                 .onSizeChanged { onSizeChanged(it.width, it.height) },
@@ -189,11 +195,6 @@ fun BoxScope.WorldMovementPadOverlay(
                 horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
                 verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
             ) {
-                val vehicleCaps = resolveVehicleCockpitCapabilities(
-                    isSeated = isSeated,
-                    scriptControls = scriptControls,
-                    preferStandardPad = vehicleCockpitState.preferStandardPad,
-                )
                 if (bottomSlots.autoHideWhenIdle && !movementPadRevealed && !vehicleCaps.cockpitActive) {
                     val revealBorderModifier = if (drawExplicitBorder) {
                         Modifier.themedBorder(
@@ -247,24 +248,20 @@ fun BoxScope.WorldMovementPadOverlay(
                         leftSteerInteraction = leftInteraction,
                         rightSteerInteraction = rightInteraction,
                         onPulseSteerStep = onPulseTurnStep,
+                        scale = movementPadScale,
+                        sizeBudget = vehicleCockpitBudget,
                     )
                 } else {
                     if (vehicleCaps.vehicleControlActive) {
-                        ThemedHudChip(
-                            label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
-                            icon = LinkpointIcons.System.Gamepad,
-                            active = true,
+                        VehicleCockpitReturnChip(
                             accent = cs.primary,
-                            enabled = inputEnabled,
-                            recessed = isRecessed,
-                            allowHairlineTab = false,
+                            inputEnabled = inputEnabled,
+                            isRecessed = isRecessed,
+                            movementPadScale = movementPadScale,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onSetVehiclePreferStandardPad(false)
                             },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                                .testTag("world_vehicle_cockpit_return_button"),
                         )
                     }
                     val styleToggleButton: @Composable () -> Unit = {
@@ -901,6 +898,61 @@ private fun WorldMovementPadContainer(
         hudEditLayoutMode ||
         (hardwareActive && hardwareInputEnabled)
     content(isRecessed)
+}
+
+private fun computeMovementPadPlacementModifier(
+    boxScope: BoxScope,
+    bottomSlots: WorldHudBottomSlots,
+    screenPadding: Dp,
+    cardPadding: Dp,
+    extraHudPadH: Dp,
+    trailingDrawerClearance: Dp,
+    hudBottomClearance: Dp,
+    topClearanceOverride: Dp? = null,
+): Modifier = with(boxScope) {
+    val baseHorizontalPad = screenPadding + extraHudPadH
+    val endPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
+        maxOf(baseHorizontalPad, trailingDrawerClearance)
+    } else {
+        baseHorizontalPad
+    }
+    val topPad = if (topClearanceOverride != null) {
+        maxOf(cardPadding, topClearanceOverride)
+    } else {
+        cardPadding
+    }
+    Modifier
+        .align(bottomSlots.movementPadAlignment)
+        .padding(
+            start = baseHorizontalPad,
+            end = endPad,
+            top = topPad,
+            bottom = hudBottomClearance,
+        )
+}
+
+@Composable
+private fun VehicleCockpitReturnChip(
+    accent: Color,
+    inputEnabled: Boolean,
+    isRecessed: Boolean,
+    movementPadScale: Float,
+    onClick: () -> Unit,
+) {
+    ThemedHudChip(
+        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
+        icon = LinkpointIcons.System.Gamepad,
+        active = true,
+        accent = accent,
+        enabled = inputEnabled,
+        recessed = isRecessed,
+        allowHairlineTab = false,
+        scale = movementPadScale,
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .testTag("world_vehicle_cockpit_return_button"),
+    )
 }
 
 private const val DPAD_HOLD_THRESHOLD_MS = 220L

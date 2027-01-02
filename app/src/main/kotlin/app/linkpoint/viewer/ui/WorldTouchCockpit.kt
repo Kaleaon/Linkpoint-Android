@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
@@ -145,6 +146,7 @@ data class TouchCockpitDriveState(
     val vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
     val vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
     val regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    val movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */

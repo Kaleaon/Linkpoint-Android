@@ -132,6 +132,7 @@ internal data class WorldHudLayoutMetrics(
     val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
     val topCenterChromeClearanceDp: Dp = 0.dp,
     val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
+    val vehicleCockpitBudget: VehicleCockpitBudget? = null,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive

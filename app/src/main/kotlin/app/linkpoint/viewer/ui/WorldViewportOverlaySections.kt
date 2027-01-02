@@ -1119,6 +1119,11 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
         isRtl = isRtl,
     )
+    val vehicleCockpitActive = resolveVehicleCockpitCapabilities(
+        isSeated = isSeated,
+        scriptControls = scriptControls,
+        preferStandardPad = vehicleCockpitState.preferStandardPad,
+    ).cockpitActive
     val oneHandedLayout = if (base.effectiveOneHandedMode.isActive) {
         WorldHudSlotLayout.solveOneHandedSlots(
             viewportWidthDp = base.maxWidth.value,
@@ -1141,11 +1146,44 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
             releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls),
             systemTopInsetDp = hudTopClearance.value,
             systemBottomInsetDp = 0f,
+            vehicleCockpitActive = vehicleCockpitActive,
             windowClass = base.windowClass,
         )
     } else {
         null
     }
+    val effectiveActionClusterWidthDp = if (actionClusterWidthPx > 0) {
+        with(density) { actionClusterWidthPx.toDp() }
+    } else {
+        computeActionClusterFallbackWidthDp(
+            compactActionRows = base.isNarrowActionStack,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            hasWornHud = displayedHud != null && rlvaCanShowHud,
+            hudAdjustActive = hudEditLayoutMode,
+            postureExpanded = postureExpanded,
+            actionClusterScale = hudOverlayLayout.actionClusterScale,
+        )
+    }
+    val vehicleCockpitBudget = computeVehicleCockpitBudget(
+        viewportWidthDp = base.maxWidth,
+        viewportHeightDp = base.maxHeight,
+        hudTopClearanceDp = hudTopClearance,
+        hudBottomClearanceDp = base.hudBottomClearance,
+        activeTopBanner = base.activeTopBanner != null && !base.effectiveOneHandedMode.isActive,
+        activeTopBannerHeightDp = base.activeTopBannerHeightDp,
+        actionClusterWidthDp = effectiveActionClusterWidthDp,
+        actionClusterVisible = !zenMode && !imeVisible && hudVisibility.showActionCluster,
+        horizontalEdgeInsetDp = LocalLinkpointDensity.current.screenPadding,
+        extraHorizontalInsetDp = base.extraHudPadH,
+        sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
+        sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+        trailingDrawerClearanceDp = base.trailingDrawerClearance,
+        oneHandedOuterStackWidthDp = oneHandedLayout?.outerStackWidthDp?.dp,
+        oneHandedPadMaxHeightDp = oneHandedLayout?.movementPadBounds?.height?.dp,
+        foldableSafePanes = base.foldableSafePanes,
+    )
     return WorldHudLayoutMetrics(
         maxWidth = base.maxWidth,
         maxHeight = base.maxHeight,
@@ -1207,6 +1245,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         topLeadingChromeOccupiedWidthDp = base.topLeadingChromeOccupiedWidthDp,
         topCenterChromeClearanceDp = base.topCenterChromeClearanceDp,
         topCenterChromeOccupiedWidthDp = base.topCenterChromeOccupiedWidthDp,
+        vehicleCockpitBudget = vehicleCockpitBudget,
     )
 }
 
