@@ -115,37 +115,53 @@ class ContactSetsComposeRobolectricTest {
     @Test
     fun metroFilterBarRendersHairlineTabsWithContrastedUnderlineAndPreservesSelectionSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestFeatureSocialApp>()
-        val metroPack = CanonicalLayoutPacks.METRO
-        for (palette in listOf(Palettes.ALL.first(), Palettes.ALL.last())) {
-            val cs = buildLinkpointColorScheme(palette, metroPack)
-            val extra = buildLinkpointExtraColors(palette, metroPack)
-            val look = LookResolver.resolve(metroPack, cs, extra)
-            assertFalse("${palette.key}: Metro must disable boxed chips", look.chipsEnabled)
+        val chipDisabledPacks = listOf(CanonicalLayoutPacks.METRO, CanonicalLayoutPacks.SWISS)
+        val palettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        for (pack in chipDisabledPacks) {
+            for (palette in palettes) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                for (highContrast in listOf(false, true)) {
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertFalse("${pack.key}/${palette.key}: pack must disable boxed chips", look.chipsEnabled)
 
-            for (rawSwatch in listOf(Color(0xFFF5F5F5), Color(0xFF101010), Color(0xFF1565C0))) {
-                val contrasted = ColorContrast.ensureMinContrast(rawSwatch, cs.surface, look.chromeFloor)
-                val selectedTokens = resolveHairlineChipTabTokens(
-                    selected = true,
-                    enabled = true,
-                    look = look,
-                    colorScheme = cs,
-                    accent = contrasted,
-                )
-                val unselectedTokens = resolveHairlineChipTabTokens(
-                    selected = false,
-                    enabled = true,
-                    look = look,
-                    colorScheme = cs,
-                    accent = contrasted,
-                )
-                assertEquals(Color.Transparent, selectedTokens.containerColor)
-                assertEquals(RectangleShape, selectedTokens.shape)
-                assertEquals(contrasted, selectedTokens.underlineColor)
-                assertNull(unselectedTokens.underlineColor)
-                assertTrue(
-                    "Contrasted underline accent must meet chromeFloor on ${palette.key}",
-                    ColorContrast.contrastRatio(contrasted, cs.surface) >= look.chromeFloor - 0.05,
-                )
+                    val accentsToCheck = listOf(
+                        look.chipActiveContainer,
+                        Color(0xFFF5F5F5),
+                        Color(0xFF101010),
+                        Color(0xFF1565C0),
+                    )
+                    for (rawSwatch in accentsToCheck) {
+                        val contrasted = ColorContrast.ensureMinContrast(rawSwatch, cs.surface, look.chromeFloor)
+                        val selectedTokens = resolveHairlineChipTabTokens(
+                            selected = true,
+                            enabled = true,
+                            look = look,
+                            colorScheme = cs,
+                            highContrast = highContrast,
+                            accent = contrasted,
+                        )
+                        val unselectedTokens = resolveHairlineChipTabTokens(
+                            selected = false,
+                            enabled = true,
+                            look = look,
+                            colorScheme = cs,
+                            highContrast = highContrast,
+                            accent = contrasted,
+                        )
+                        assertEquals(Color.Transparent, selectedTokens.containerColor)
+                        assertEquals(RectangleShape, selectedTokens.shape)
+                        assertEquals(contrasted, selectedTokens.underlineColor)
+                        assertNull(unselectedTokens.underlineColor)
+                        assertTrue(
+                            "Contrasted underline accent must meet chromeFloor on ${pack.key}/${palette.key}/hc=$highContrast",
+                            ColorContrast.contrastRatio(contrasted, cs.surface) >= look.chromeFloor - 0.05,
+                        )
+                    }
+                }
             }
         }
 
@@ -160,11 +176,12 @@ class ContactSetsComposeRobolectricTest {
             Friend(id = aliceId, name = "Alice", rightsGiven = 0, rightsHas = 0, online = true),
             Friend(id = bobId, name = "Bob", rightsGiven = 0, rightsHas = 0, online = false),
         )
+        var currentPack by mutableStateOf(CanonicalLayoutPacks.METRO)
         var selectedId by mutableStateOf<String?>(null)
         var managerOpened = false
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
                 ContactSetFilterBar(
                     sets = listOf(staffSet),
                     selectedSetId = selectedId,
@@ -174,33 +191,59 @@ class ContactSetsComposeRobolectricTest {
                 )
             }
         }
-        composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("contact_sets_filter_all").assertIsDisplayed()
-        val staffNode = composeRule.onNodeWithTag("contact_sets_filter_staff")
-        val _ = staffNode
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .assertIsNotSelected()
-        val _ = composeRule.onNodeWithText("Club Staff (2)", useUnmergedTree = true).assertIsDisplayed()
-        val _ = composeRule.onNodeWithContentDescription(
-            app.getString(FeatureSocialR.string.social_contact_sets_alerts_muted),
-            useUnmergedTree = true,
-        ).assertIsDisplayed()
+        for (pack in chipDisabledPacks) {
+            currentPack = pack
+            selectedId = null
+            managerOpened = false
+            composeRule.waitForIdle()
 
-        val _ = staffNode.performClick()
-        composeRule.waitForIdle()
-        assertEquals("staff", selectedId)
-        val _ = staffNode.assertIsSelected()
+            val allNode = composeRule.onNodeWithTag("contact_sets_filter_all")
+            val _ = allNode
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertIsSelected()
 
-        val _ = staffNode.performClick()
-        composeRule.waitForIdle()
-        assertNull(selectedId)
-        val _ = staffNode.assertIsNotSelected()
+            val staffNode = composeRule.onNodeWithTag("contact_sets_filter_staff")
+            val _ = staffNode
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .assertIsNotSelected()
+            val _ = composeRule.onNodeWithText("Club Staff (2)", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithContentDescription(
+                app.getString(FeatureSocialR.string.social_contact_sets_alerts_muted),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithTag("contact_sets_manage_button").performClick()
-        assertTrue(managerOpened)
+            val _ = staffNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("staff", selectedId)
+            val _ = staffNode.assertIsSelected()
+            val _ = allNode.assertIsNotSelected()
+
+            val _ = allNode.performClick()
+            composeRule.waitForIdle()
+            assertNull(selectedId)
+            val _ = allNode.assertIsSelected()
+            val _ = staffNode.assertIsNotSelected()
+
+            val _ = staffNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("staff", selectedId)
+            val _ = staffNode.assertIsSelected()
+            val _ = allNode.assertIsNotSelected()
+
+            val _ = staffNode.performClick()
+            composeRule.waitForIdle()
+            assertNull(selectedId)
+            val _ = allNode.assertIsSelected()
+            val _ = staffNode.assertIsNotSelected()
+
+            val _ = composeRule.onNodeWithTag("contact_sets_manage_button").performClick()
+            assertTrue(managerOpened)
+        }
     }
 
     @Test

@@ -830,12 +830,7 @@ fun InventoryBulkSharePickerDialog(dialogs: InventoryBulkDialogsContext) {
                     onDeliverySuccess = { folderName, result ->
                         showBulkSharePicker = false
                         selectionState = InventorySelectionState()
-                        val msg = ctx.resources.getQuantityString(
-                            FeatureInventoryR.plurals.inventory_gift_bundle_success_summary,
-                            result.succeededCount,
-                            LocaleFormatters.isolateBidi(folderName),
-                            result.succeededCount,
-                        )
+                        val msg = formatGiftBundleSuccessSummary(ctx, folderName, result)
                         uiScope.launch {
                             snack.showSnackbar(msg)
                         }

@@ -1042,6 +1042,16 @@ private fun FloaterTitleBarDecoratedTitle(
             highContrast = look.highContrast,
         )
     }
+    if (chrome.headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED && chrome.isGeometricStepped) {
+        Text(
+            text = "◆",
+            style = MaterialTheme.typography.labelSmall,
+            color = chrome.headerAccentRuleColor,
+            modifier = Modifier.clearAndSetSemantics {
+                testTag = "floater_art_deco_diamond_$panelId"
+            },
+        )
+    }
     if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {
         Box(
             modifier = Modifier

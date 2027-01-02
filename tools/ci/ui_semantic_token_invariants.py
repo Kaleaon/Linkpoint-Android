@@ -140,6 +140,13 @@ _WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
 
 
 @dataclass(frozen=True)
+class BrutalistUiWashCanvasExemption:
+    rationale: str
+    functions: tuple[str, ...] = ()
+    line_ranges: tuple[tuple[int, int], ...] = ()
+
+
+@dataclass(frozen=True)
 class UiTokenExemptionManifest:
     schema_version: int
     inline_exemption_markers: Mapping[str, str]
@@ -169,7 +176,7 @@ class UiTokenExemptionManifest:
     non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
-    brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
+    brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, BrutalistUiWashCanvasExemption] = None  # type: ignore[assignment]
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
     unshaped_modal_exempt_files: frozenset[str] = frozenset()
     brutalist_wireframe_chrome_identity_exempt_files: frozenset[str] = frozenset()
@@ -441,9 +448,27 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             }
         ),
         brutalist_ui_wash_exempt_canvas_overlays={
-            "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
-            "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
-            "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
+            "HudOverlayLayoutControls.kt": BrutalistUiWashCanvasExemption(
+                functions=("HudOverlayLayoutPreview",),
+                rationale=(
+                    "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn "
+                    "on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
+                ),
+            ),
+            "ProjectedWorldLabelOverlaySupport.kt": BrutalistUiWashCanvasExemption(
+                functions=("resolveAvatarNameplateAccentColors",),
+                rationale=(
+                    "resolveAvatarNameplateAccentColors (L209/L223/L237): 3D world avatar nameplate overlay "
+                    "border rendered over the live 3D viewport; partial alpha preserves underlying world visibility."
+                ),
+            ),
+            "ParcelBoundsSelector.kt": BrutalistUiWashCanvasExemption(
+                line_ranges=((388, 395),),
+                rationale=(
+                    "L388-L395: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
+                    "partial alpha keeps parcel grid lines and map terrain legible."
+                ),
+            ),
         },
         non_ui_root_composable_allowlist=frozenset(
             {
@@ -567,17 +592,80 @@ def load_ui_token_exemption_manifest(
                 non_spacing_allowlists[marker] = frozenset(files)
 
     brutalist_wash_exempt_raw = raw.get("brutalist_ui_wash_exempt_canvas_overlays", {})
-    brutalist_wash_exempt: dict[str, str] = {}
+    brutalist_wash_exempt: dict[str, BrutalistUiWashCanvasExemption] = {}
     if not isinstance(brutalist_wash_exempt_raw, dict):
         errors.append(f"{rel}:1: 'brutalist_ui_wash_exempt_canvas_overlays' must be an object")
     else:
+        allowed_scope_keys = frozenset({"rationale", "functions", "line_ranges"})
         for k, v in brutalist_wash_exempt_raw.items():
-            if not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, dict):
                 errors.append(
-                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: {v!r}"
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"expected scoped object with 'rationale' and 'functions' and/or 'line_ranges', got {v!r}"
                 )
-            else:
-                brutalist_wash_exempt[k] = v
+                continue
+            unknown_keys = sorted(set(v.keys()) - allowed_scope_keys)
+            if unknown_keys:
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"unknown keys {unknown_keys!r}"
+                )
+                continue
+            rationale = v.get("rationale")
+            if not isinstance(rationale, str) or not rationale.strip():
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"'rationale' must be a non-empty string"
+                )
+                continue
+            functions_raw = v.get("functions", [])
+            if (
+                not isinstance(functions_raw, list)
+                or not all(
+                    isinstance(fn, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", fn) is not None
+                    for fn in functions_raw
+                )
+            ):
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"'functions' must be a list of valid Kotlin function identifiers"
+                )
+                continue
+            line_ranges_raw = v.get("line_ranges", [])
+            parsed_line_ranges: list[tuple[int, int]] = []
+            line_ranges_valid = isinstance(line_ranges_raw, list)
+            if line_ranges_valid:
+                for item in line_ranges_raw:
+                    if (
+                        not isinstance(item, list)
+                        or len(item) != 2
+                        or not isinstance(item[0], int)
+                        or isinstance(item[0], bool)
+                        or not isinstance(item[1], int)
+                        or isinstance(item[1], bool)
+                        or item[0] < 1
+                        or item[1] < item[0]
+                    ):
+                        line_ranges_valid = False
+                        break
+                    parsed_line_ranges.append((item[0], item[1]))
+            if not line_ranges_valid:
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"'line_ranges' must be a list of [startLine, endLine] pairs with 1 <= startLine <= endLine"
+                )
+                continue
+            if not functions_raw and not parsed_line_ranges:
+                errors.append(
+                    f"{rel}:1: invalid brutalist_ui_wash_exempt_canvas_overlays entry {k!r}: "
+                    f"must declare at least one function name or line range"
+                )
+                continue
+            brutalist_wash_exempt[k] = BrutalistUiWashCanvasExemption(
+                rationale=rationale,
+                functions=tuple(functions_raw),
+                line_ranges=tuple(parsed_line_ranges),
+            )
 
     unshaped_modal_exempt_raw = raw.get("unshaped_modal_exempt_files", [])
     unshaped_modal_exempt: list[str] = []
@@ -4630,9 +4718,20 @@ def check_ui_semantic_token_invariants(
         if (
             rel_ui not in manifest.core_chrome_wrapper_files
             and rel_ui not in _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES
-            and rel_ui not in manifest.brutalist_ui_wash_exempt_canvas_overlays
         ):
-            violations.extend(find_unguarded_brutalist_ui_wash_violations(source, display))
+            canvas_exemption = manifest.brutalist_ui_wash_exempt_canvas_overlays.get(rel_ui)
+            exempt_ranges = (
+                _resolve_brutalist_wash_exempt_line_ranges(source, canvas_exemption)
+                if canvas_exemption is not None
+                else ()
+            )
+            violations.extend(
+                find_unguarded_brutalist_ui_wash_violations(
+                    source,
+                    display,
+                    exempt_line_ranges=exempt_ranges,
+                )
+            )
 
         # Pip-Boy unclamped low-alpha primary strokes
         is_dedicated_pipboy = rel_ui.rsplit("/", 1)[-1].startswith("PipBoy")
@@ -4987,17 +5086,40 @@ def check_ui_semantic_token_invariants(
                 violations.append(
                     f"{_UI_PREFIX}{rel}:1: stale core_divider_wrapper_files entry (file not found)"
                 )
-        for rel in sorted(manifest.brutalist_ui_wash_exempt_canvas_overlays):
+        for rel, exemption in sorted(manifest.brutalist_ui_wash_exempt_canvas_overlays.items()):
             exempt_source = ui_sources.get(rel)
             if exempt_source is None:
                 violations.append(
                     f"{_UI_PREFIX}{rel}:1: stale brutalist_ui_wash_exempt_canvas_overlays entry (file not found)"
                 )
-            elif not _has_sub_opaque_copy_alpha(exempt_source):
-                violations.append(
-                    f"{_UI_PREFIX}{rel}:1: stale brutalist_ui_wash_exempt_canvas_overlays entry "
-                    f"(0 remaining sub-opaque .copy(alpha = ...) calls; remove exemption)"
-                )
+                continue
+            total_lines = len(_get_raw_lines(exempt_source))
+            for fn_name in exemption.functions:
+                fn_ranges = _find_kotlin_function_line_ranges(exempt_source, fn_name)
+                if not fn_ranges:
+                    violations.append(
+                        f"{_UI_PREFIX}{rel}:1: stale brutalist_ui_wash_exempt_canvas_overlays entry "
+                        f"(function '{fn_name}' not found; refresh or remove exemption)"
+                    )
+                elif not _has_sub_opaque_copy_alpha_in_ranges(exempt_source, fn_ranges):
+                    violations.append(
+                        f"{_UI_PREFIX}{rel}:{fn_ranges[0][0]}: stale brutalist_ui_wash_exempt_canvas_overlays entry "
+                        f"(function '{fn_name}' has 0 remaining sub-opaque .copy(alpha = ...) calls; "
+                        f"refresh or remove exemption)"
+                    )
+            for start_line, end_line in exemption.line_ranges:
+                if start_line < 1 or end_line > total_lines or start_line > end_line:
+                    violations.append(
+                        f"{_UI_PREFIX}{rel}:{start_line}: stale brutalist_ui_wash_exempt_canvas_overlays entry "
+                        f"(line range L{start_line}-L{end_line} out of bounds for {total_lines}-line file; "
+                        f"refresh or remove exemption)"
+                    )
+                elif not _has_sub_opaque_copy_alpha_in_ranges(exempt_source, ((start_line, end_line),)):
+                    violations.append(
+                        f"{_UI_PREFIX}{rel}:{start_line}: stale brutalist_ui_wash_exempt_canvas_overlays entry "
+                        f"(line range L{start_line}-L{end_line} has 0 remaining sub-opaque .copy(alpha = ...) calls; "
+                        f"refresh or remove exemption)"
+                    )
         for rel in manifest.desktop_chrome_adaptive_height_files:
             if rel not in ui_sources:
                 violations.append(
@@ -5526,6 +5648,145 @@ def _find_matching_paren(text: str, open_paren_idx: int) -> int:
     return -1
 
 
+_KOTLIN_EXPR_BODY_CONT_START_RE = re.compile(r"^(?:else\b|catch\b|finally\b|\?\.|\?:|\.|&&|\|\||[+\-*/])")
+_KOTLIN_EXPR_BODY_CONT_END_RE = re.compile(r"(?:=|\?\.|\?:|\.|&&|\|\||[+\-*/,]|->|\belse)$")
+_KOTLIN_TOP_LEVEL_DECL_START_RE = re.compile(
+    r"^(?:@|fun\b|private\b|internal\b|public\b|protected\b|override\b|class\b|object\b|"
+    r"interface\b|data\b|sealed\b|enum\b|val\b|var\b|typealias\b|\})"
+)
+
+
+def _is_line_in_ranges(line_no: int, ranges: Sequence[tuple[int, int]]) -> bool:
+    return any(start <= line_no <= end for start, end in ranges)
+
+
+def _find_kotlin_function_line_ranges(source: str, function_name: str) -> list[tuple[int, int]]:
+    """Return 1-based inclusive (start_line, end_line) ranges for Kotlin functions named `function_name`."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
+    n = len(masked)
+    fn_re = re.compile(rf"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?{re.escape(function_name)}\s*\(")
+    ranges: list[tuple[int, int]] = []
+
+    for match in fn_re.finditer(masked):
+        start_line_idx = _line_index_for_offset(line_starts, match.start())
+        open_paren_idx = match.end() - 1
+        close_paren_idx = _find_matching_delimiter(masked, open_paren_idx, "(", ")")
+        if close_paren_idx < 0:
+            continue
+
+        # Scan past optional return type / where-clause to find body opener `{` or `=` at depth 0.
+        idx = close_paren_idx + 1
+        paren_depth = 0
+        angle_depth = 0
+        bracket_depth = 0
+        body_kind: str | None = None
+        body_idx = -1
+        while idx < n:
+            ch = masked[idx]
+            if ch == "(":
+                paren_depth += 1
+            elif ch == ")":
+                paren_depth = max(0, paren_depth - 1)
+            elif ch == "<":
+                angle_depth += 1
+            elif ch == ">":
+                angle_depth = max(0, angle_depth - 1)
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]":
+                bracket_depth = max(0, bracket_depth - 1)
+            elif paren_depth == 0 and angle_depth == 0 and bracket_depth == 0:
+                if ch == "{":
+                    body_kind = "{"
+                    body_idx = idx
+                    break
+                if ch == "=" and (idx + 1 >= n or masked[idx + 1] != "="):
+                    body_kind = "="
+                    body_idx = idx
+                    break
+            idx += 1
+
+        if body_kind == "{":
+            close_brace_idx = _find_matching_delimiter(masked, body_idx, "{", "}")
+            if close_brace_idx < 0:
+                continue
+            end_line_idx = _line_index_for_offset(line_starts, close_brace_idx)
+            ranges.append((start_line_idx + 1, end_line_idx + 1))
+        elif body_kind == "=":
+            fn_line_raw = masked_lines[start_line_idx] if start_line_idx < len(masked_lines) else ""
+            fn_indent = len(fn_line_raw) - len(fn_line_raw.lstrip(" \t"))
+            expr_start_line_idx = _line_index_for_offset(line_starts, body_idx)
+            p_depth = 0
+            b_depth = 0
+            k_depth = 0
+            saw_brace = False
+            saw_token = False
+            end_line_idx = expr_start_line_idx
+
+            for line_i in range(expr_start_line_idx, len(masked_lines)):
+                seg = (
+                    masked_lines[line_i][body_idx - line_starts[line_i] + 1 :]
+                    if line_i == expr_start_line_idx
+                    else masked_lines[line_i]
+                )
+                stripped = seg.strip()
+                if stripped:
+                    saw_token = True
+                for ch in seg:
+                    if ch == "(":
+                        p_depth += 1
+                    elif ch == ")":
+                        p_depth = max(0, p_depth - 1)
+                    elif ch == "{":
+                        b_depth += 1
+                        saw_brace = True
+                    elif ch == "}":
+                        b_depth = max(0, b_depth - 1)
+                    elif ch == "[":
+                        k_depth += 1
+                    elif ch == "]":
+                        k_depth = max(0, k_depth - 1)
+                end_line_idx = line_i
+                if not saw_token or p_depth > 0 or b_depth > 0 or k_depth > 0:
+                    continue
+
+                # Look ahead to next non-blank line to determine if expression continues.
+                next_non_blank_line = ""
+                next_indent = 0
+                for look_i in range(line_i + 1, len(masked_lines)):
+                    cand = masked_lines[look_i]
+                    if cand.strip():
+                        next_non_blank_line = cand.strip()
+                        next_indent = len(cand) - len(cand.lstrip(" \t"))
+                        break
+                if not next_non_blank_line:
+                    break
+                if _KOTLIN_EXPR_BODY_CONT_START_RE.match(next_non_blank_line) is not None:
+                    continue
+                if saw_brace:
+                    break
+                if next_indent <= fn_indent and _KOTLIN_TOP_LEVEL_DECL_START_RE.match(next_non_blank_line) is not None:
+                    break
+                if _KOTLIN_EXPR_BODY_CONT_END_RE.search(stripped) is None:
+                    break
+
+            ranges.append((start_line_idx + 1, end_line_idx + 1))
+
+    return ranges
+
+
+def _resolve_brutalist_wash_exempt_line_ranges(
+    source: str,
+    exemption: BrutalistUiWashCanvasExemption,
+) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = list(exemption.line_ranges)
+    for fn_name in exemption.functions:
+        ranges.extend(_find_kotlin_function_line_ranges(source, fn_name))
+    return ranges
+
+
 def _has_sub_opaque_copy_alpha(source: str) -> bool:
     masked = mask_kotlin_strings_and_comments_fast(source)
     file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
@@ -5535,7 +5796,33 @@ def _has_sub_opaque_copy_alpha(source: str) -> bool:
     return False
 
 
-def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) -> list[str]:
+def _has_sub_opaque_copy_alpha_in_ranges(
+    source: str,
+    ranges: Sequence[tuple[int, int]],
+) -> bool:
+    if not ranges:
+        return False
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
+    masked_lines = _get_masked_lines(source)
+    n_lines = len(masked_lines)
+    for start_line, end_line in ranges:
+        lo = max(1, start_line)
+        hi = min(n_lines, end_line)
+        for line_no in range(lo, hi + 1):
+            mline = masked_lines[line_no - 1]
+            for match in _BRUTALIST_UI_WASH_COPY_ALPHA_RE.finditer(mline):
+                if _resolve_brutalist_wash_alpha(match, file_alpha_constants) is not None:
+                    return True
+    return False
+
+
+def find_unguarded_brutalist_ui_wash_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_line_ranges: Sequence[tuple[int, int]] = (),
+) -> list[str]:
     """Flag unguarded sub-opaque `.copy(alpha = ...)`, `Modifier.alpha(...)`, and tinted helper calls.
 
     Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` and shared UI component
@@ -5599,6 +5886,8 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
             call_args = masked[open_paren_idx + 1 : close_paren_idx]
             if re.search(r"\b(?:brutalist|look)\s*=", call_args) is None:
                 line_idx = masked.count("\n", 0, match.start())
+                if exempt_line_ranges and _is_line_in_ranges(line_idx + 1, exempt_line_ranges):
+                    continue
                 raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
                 violations.append(
                     f"{display_path}:{line_idx + 1}: {match.group(1)}(...) omits brutalist = ... "
@@ -5618,11 +5907,12 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
             if re.search(r"\bfun\s+resolve(?:TintedSurface|StatusBadge|StatusCard)Colors\s*\(", mline) is None:
                 fn_uses_tinted_helper = True
         if fn_uses_tinted_helper and _BRUTALIST_TINTED_HELPER_RAW_BG_RE.search(mline) is not None:
-            raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
-            violations.append(
-                f"{display_path}:{idx + 1}: tinted helper containerColor painted directly via "
-                f".background(...) instead of ThemedSurface: {raw_line}"
-            )
+            if not (exempt_line_ranges and _is_line_in_ranges(idx + 1, exempt_line_ranges)):
+                raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{idx + 1}: tinted helper containerColor painted directly via "
+                    f".background(...) instead of ThemedSurface: {raw_line}"
+                )
         if not has_copy_alpha or in_skin_only_fn or ".copy" not in mline:
             continue
         if "==" in mline:
@@ -5674,6 +5964,8 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                     or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
                 ):
                     continue
+            if exempt_line_ranges and _is_line_in_ranges(idx + 1, exempt_line_ranges):
+                break
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
                 f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {alpha_desc}) UI wash "
@@ -5735,6 +6027,8 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
                 or _BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE.search(window_raw) is not None
             ):
+                continue
+            if exempt_line_ranges and _is_line_in_ranges(line_idx + 1, exempt_line_ranges):
                 continue
             reported_mod_alpha_lines.add(line_idx)
             raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""

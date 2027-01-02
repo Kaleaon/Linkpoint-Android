@@ -268,8 +268,11 @@ class RlvaEngine(
         return removed
     }
 
-    /** Clear every restriction, exception, and `@notify` subscription (e.g. on logout or when user disables RLVa). */
-    fun clearAll() {
+    /**
+     * Clear every restriction, exception, and `@notify` subscription (e.g. on logout or when user
+     * disables RLVa). When [clearAuditLog] is `true`, also clears the bounded command audit log.
+     */
+    fun clearAll(clearAuditLog: Boolean = false) {
         synchronized(thisLockStateLock) {
             globalClearEpoch += 1L
             objectClearEpochs.clear()
@@ -284,6 +287,9 @@ class RlvaEngine(
             sphereParamsByObject.clear()
             debugSettingsByObject.clear()
             standOrigin.set(null)
+        }
+        if (clearAuditLog) {
+            clearAuditLog()
         }
         debugSettingBridge?.restoreAll()
     }

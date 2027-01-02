@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.GiftBundleDeliveryProgress
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.GiftBundleDeliveryResult
 import app.linkpoint.core.model.GiftBundleRecipient
+import app.linkpoint.core.model.GiftBundleStagingFolderDisposition
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
@@ -94,6 +96,37 @@ data class GiftBundleRecipientOption(
     val subtitle: String,
     val isOnline: Boolean = false,
 )
+
+internal fun formatGiftBundleSuccessSummary(
+    ctx: Context,
+    folderName: String,
+    result: GiftBundleDeliveryResult,
+): String {
+    val base = ctx.resources.getQuantityString(
+        FeatureInventoryR.plurals.inventory_gift_bundle_success_summary,
+        result.succeededCount,
+        LocaleFormatters.isolateBidi(folderName),
+        result.succeededCount,
+    )
+    val dispositionNote = when (result.stagingFolderDisposition) {
+        GiftBundleStagingFolderDisposition.MOVED_TO_TRASH ->
+            ctx.getString(FeatureInventoryR.string.inventory_gift_bundle_result_moved_to_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION ->
+            ctx.getString(FeatureInventoryR.string.inventory_gift_bundle_result_retained_nocopy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_LOCAL_COPY ->
+            ctx.getString(FeatureInventoryR.string.inventory_gift_bundle_result_retained_local_copy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH ->
+            ctx.getString(FeatureInventoryR.string.inventory_gift_bundle_result_retained_no_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE ->
+            result.cleanupError?.takeIf { it.isNotBlank() }
+                ?: ctx.getString(FeatureInventoryR.string.inventory_gift_bundle_result_retained_cleanup_failed)
+    }
+    return "$base $dispositionNote"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -758,6 +791,14 @@ fun InventoryGiftBundleComposerContent(
                     icon = null,
                     modifier = Modifier.testTag("gift_bundle_delivery_result"),
                 )
+            } else if (deliveryResult != null && deliveryResult.allSucceeded) {
+                val ctx = LocalContext.current
+                ThemedInlineStatusBanner(
+                    message = formatGiftBundleSuccessSummary(ctx, folderName, deliveryResult),
+                    tone = StatusBadgeTone.POSITIVE,
+                    icon = null,
+                    modifier = Modifier.testTag("gift_bundle_delivery_success_result"),
+                )
             }
 
             // 2. Section 1: Items & Permissions
@@ -793,6 +834,7 @@ fun InventoryGiftBundleComposerContent(
                 onNotecardBodyChange = { notecardBody = it },
                 keepLocalCopy = keepLocalCopy,
                 onKeepLocalCopyChange = { keepLocalCopy = it },
+                hasIncludedNoCopy = hasIncludedNoCopy,
                 isDelivering = isDelivering,
                 modifier = textInputModifier,
                 sectionShape = sectionShape,
@@ -1034,6 +1076,7 @@ private fun GiftBundlePackageSection(
     onNotecardBodyChange: (String) -> Unit,
     keepLocalCopy: Boolean,
     onKeepLocalCopyChange: (Boolean) -> Unit,
+    hasIncludedNoCopy: Boolean,
     isDelivering: Boolean,
     modifier: Modifier,
     sectionShape: Shape,
@@ -1107,6 +1150,14 @@ private fun GiftBundlePackageSection(
                 onCheckedChange = onKeepLocalCopyChange,
                 modifier = Modifier.testTag("gift_bundle_keep_local_copy"),
             )
+            if (hasIncludedNoCopy) {
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_gift_bundle_nocopy_staging_kept_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("gift_bundle_nocopy_staging_note"),
+                )
+            }
         }
     }
 }

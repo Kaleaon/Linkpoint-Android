@@ -271,6 +271,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_more_remove" -> FeatureSocialR.string.shell_more_remove
     "shell_notification_center_dismiss" -> R.string.shell_notification_center_dismiss
     "shell_notification_center_ok" -> R.string.shell_notification_center_ok
+    "shell_pipboy_telemetry_crt" -> R.string.shell_pipboy_telemetry_crt
     "shell_reader_typography_large" -> R.string.shell_reader_typography_large
     "shell_reader_typography_normal" -> R.string.shell_reader_typography_normal
     "shell_reader_typography_state_large" -> R.string.shell_reader_typography_state_large
@@ -296,6 +297,10 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
     "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
     "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
+    "shell_state_3d_off" -> R.string.shell_state_3d_off
+    "shell_state_off" -> R.string.shell_state_off
+    "shell_state_on" -> R.string.shell_state_on
+    "shell_state_paused" -> R.string.shell_state_paused
     "shell_teleport_history_dropd_search_region_or_coords" -> R.string.shell_teleport_history_dropd_search_region_or_coords
     "shell_undo_action" -> UiComponentsR.string.shell_undo_action
     "shortcut_mute_voice_long" -> R.string.shortcut_mute_voice_long

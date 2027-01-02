@@ -395,7 +395,7 @@ internal fun Win95ClassicShell(
                             ).coerceAtLeast(48.dp)
                         val showWin95ClockTray = shouldShowWin95ClassicTaskbarClockTray(
                             isWide = state.isWide,
-                            viewportWidthDp = state.viewportWidthDp,
+                            viewportWidthDp = LocalCompactNavBarAvailableWidth.current ?: state.viewportWidthDp,
                             fontScale = currentEffectiveFontScale(),
                         )
                         val trayUnreadCount = resolveWin95TrayUnreadCount(state)
@@ -647,6 +647,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -657,6 +658,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_inventory)) },
                                 selected = state.isDestinationActive(NavDestination.INVENTORY),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -670,6 +672,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_world_rail)) },
                                 selected = state.isDestinationActive(NavDestination.WORLD),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -680,6 +683,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_map)) },
                                 selected = state.isDestinationActive(NavDestination.MAP),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -690,6 +694,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_radar)) },
                                 selected = state.isDestinationActive(NavDestination.RADAR),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -700,6 +705,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(FeatureSocialR.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null
@@ -713,6 +719,7 @@ private fun Win95MenuBarStrip(
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.shell_classic_menu_more_hub)) },
                                 selected = state.isDestinationActive(NavDestination.MORE),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                                 playInteractionSound = false,
                                 onClick = {
                                     openMenu = null

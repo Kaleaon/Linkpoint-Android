@@ -80,24 +80,8 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
         externalStorageContributors = listOf(
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS,
-                purgePriority = -8,
-                bytesUsedProvider = {
-                    with(runtime.host) {
-                        SafPendingActionStore.stagedBytesUsed(app.cacheDir)
-                    }
-                },
-                reclaimer = { bytesToFree ->
-                    with(runtime.host) {
-                        SafPendingActionStore.reclaimStaleBytes(
-                            cacheDir = app.cacheDir,
-                            bytesToFree = bytesToFree,
-                        )
-                    }
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
-            ),
+            vaultAndBackupStagingContributor(runtime),
+            safPendingActionsContributor(runtime),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
                 purgePriority = -7,
@@ -701,8 +685,78 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            explorationPassportContributor(runtime),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
+    )
+}
+
+private fun vaultAndBackupStagingContributor(runtime: ViewerHostRuntime): ExternalStorageContributor = ExternalStorageContributor(
+    id = AssetCacheManager.CONTRIBUTOR_VAULT_STAGING,
+    purgePriority = -9,
+    bytesUsedProvider = {
+        with(runtime.host) {
+            ResidentVaultCodec.stagedBytesUsed(app.cacheDir) +
+                LinkpointBackupAgent.stagedBytesUsed(app.filesDir)
+        }
+    },
+    reclaimer = { bytesToFree ->
+        with(runtime.host) {
+            val vaultPurged = ResidentVaultCodec.reclaimStaleBytes(
+                stagingParentDir = app.cacheDir,
+                bytesToFree = bytesToFree,
+            )
+            val remainingBytes = (bytesToFree - vaultPurged.bytesFreed).coerceAtLeast(0L)
+            val backupPurged = if (remainingBytes > 0L) {
+                LinkpointBackupAgent.reclaimStaleFiles(
+                    filesDir = app.filesDir,
+                    bytesToFree = remainingBytes,
+                    bypassGraceWindow = false,
+                )
+            } else {
+                PurgeResult()
+            }
+            PurgeResult(
+                filesRemoved = vaultPurged.filesRemoved + backupPurged.filesRemoved,
+                bytesFreed = vaultPurged.bytesFreed + backupPurged.bytesFreed,
+            )
+        }
+    },
+    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+)
+
+private fun safPendingActionsContributor(runtime: ViewerHostRuntime): ExternalStorageContributor = ExternalStorageContributor(
+    id = AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS,
+    purgePriority = -8,
+    bytesUsedProvider = {
+        with(runtime.host) {
+            SafPendingActionStore.stagedBytesUsed(app.cacheDir)
+        }
+    },
+    reclaimer = { bytesToFree ->
+        with(runtime.host) {
+            SafPendingActionStore.reclaimStaleBytes(
+                cacheDir = app.cacheDir,
+                bytesToFree = bytesToFree,
+            )
+        }
+    },
+    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+)
+
+private fun explorationPassportContributor(runtime: ViewerHostRuntime): ExternalStorageContributor = with(runtime) {
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
+        purgePriority = 34,
+        bytesUsedProvider = { runtime.explorationPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.explorationPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.explorationPassportStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     )
 }

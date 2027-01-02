@@ -23,6 +23,16 @@ object ViewportOverlayRoleScanner {
             "role = ThemedSurfaceRole.VIEWPORT_OVERLAY. Use ThemedViewportOverlay(...) instead -> ${line.trim()}"
     }
 
+    data class HudOverlaySurfaceViolation(
+        val filePath: String,
+        val lineNumber: Int,
+        val line: String,
+    ) {
+        override fun toString(): String = "$filePath:$lineNumber: ThemedSurface(...) passes hudOverlaySurface(...) without " +
+            "role = ThemedSurfaceRole.VIEWPORT_OVERLAY, explicit border/borderColor, useDefaultBorder = false, or " +
+            "// guardrail-allow-non-overlay-surface: <reason>. Use ThemedViewportOverlay(...) instead -> ${line.trim()}"
+    }
+
     data class OuterColorCaptureViolation(
         val filePath: String,
         val lineNumber: Int,
@@ -85,6 +95,8 @@ object ViewportOverlayRoleScanner {
     private val THEMED_VIEWPORT_OVERLAY_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])ThemedViewportOverlay\s*\(""")
     private val VIEWPORT_OVERLAY_ROLE_REGEX = Regex("""\brole\s*=\s*ThemedSurfaceRole\.VIEWPORT_OVERLAY\b""")
     private val USE_DEFAULT_BORDER_FALSE_REGEX = Regex("""\buseDefaultBorder\s*=\s*false\b""")
+    private val HUD_OVERLAY_SURFACE_CALL_REGEX = Regex("""(?<![A-Za-z0-9_])hudOverlaySurface\s*\(""")
+    private val EXPLICIT_BORDER_ARG_REGEX = Regex("""\b(?:border|borderColor)\s*=""")
     private val INLINE_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-non-overlay-surface:\s*\S+""")
     private val INLINE_OUTER_COLOR_EXEMPTION_REGEX = Regex("""//\s*guardrail-allow-outer-overlay-color:\s*\S+""")
     private val LOCAL_CS_REBIND_REGEX = Regex("""\bval\s+cs\s*=\s*MaterialTheme\.colorScheme\b""")
@@ -132,6 +144,59 @@ object ViewportOverlayRoleScanner {
             val disablesDefaultBorder = USE_DEFAULT_BORDER_FALSE_REGEX.containsMatchIn(argsMasked)
             if (!hasOverlayRole && !disablesDefaultBorder) {
                 violations += Violation(
+                    filePath = filePath,
+                    lineNumber = lineNumber,
+                    line = rawLine,
+                )
+            }
+        }
+        return violations
+    }
+
+    /**
+     * Repository-wide scan across all `.kt` files in [uiRoots] (defaulting to
+     * [UiSourceRootManifest.resolveUiDirs]) flagging any `ThemedSurface(...)` call that passes
+     * `hudOverlaySurface(...)` without `role = ThemedSurfaceRole.VIEWPORT_OVERLAY`, an explicit
+     * `border` or `borderColor`, `useDefaultBorder = false`, or an inline
+     * `// guardrail-allow-non-overlay-surface: <reason>` exemption.
+     */
+    fun scanDirectoriesForHudOverlaySurfaceViolations(
+        uiRoots: List<File> = resolveUiRoots(),
+    ): List<HudOverlaySurfaceViolation> {
+        val violations = mutableListOf<HudOverlaySurfaceViolation>()
+        for ((relPath, file) in UiSourceRootManifest.listKotlinFiles(uiRoots)) {
+            val source = file.readText()
+            if (!HUD_OVERLAY_SURFACE_CALL_REGEX.containsMatchIn(source)) continue
+            violations += scanSourceForHudOverlaySurfaceViolations(relPath, source)
+        }
+        return violations
+    }
+
+    fun scanSourceForHudOverlaySurfaceViolations(
+        filePath: String,
+        source: String,
+    ): List<HudOverlaySurfaceViolation> {
+        val masked = maskCommentsAndStrings(source)
+        val rawLines = source.lines()
+        val lineStarts = computeLineStartOffsets(source)
+        val violations = mutableListOf<HudOverlaySurfaceViolation>()
+
+        for (match in THEMED_SURFACE_CALL_REGEX.findAll(masked)) {
+            val callStart = match.range.first
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingCloseParen(masked, openParenIdx) ?: continue
+            val argsMasked = masked.substring(openParenIdx + 1, closeParenIdx)
+            if (!HUD_OVERLAY_SURFACE_CALL_REGEX.containsMatchIn(argsMasked)) continue
+
+            val lineNumber = lineNumberForOffset(lineStarts, callStart)
+            val rawLine = rawLines.getOrElse(lineNumber - 1) { "" }
+            if (INLINE_EXEMPTION_REGEX.containsMatchIn(rawLine)) continue
+
+            val hasOverlayRole = VIEWPORT_OVERLAY_ROLE_REGEX.containsMatchIn(argsMasked)
+            val hasExplicitBorder = EXPLICIT_BORDER_ARG_REGEX.containsMatchIn(argsMasked)
+            val disablesDefaultBorder = USE_DEFAULT_BORDER_FALSE_REGEX.containsMatchIn(argsMasked)
+            if (!hasOverlayRole && !hasExplicitBorder && !disablesDefaultBorder) {
+                violations += HudOverlaySurfaceViolation(
                     filePath = filePath,
                     lineNumber = lineNumber,
                     line = rawLine,

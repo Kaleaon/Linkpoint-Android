@@ -686,7 +686,7 @@ fun PhototoolsCameraRailSection(
                 ThemedChip(
                     label = stringResource(FeatureWorldToolsR.string.phototools_camera_rail_stop),
                     icon = LinkpointIcons.Media.Stop,
-                    checked = true,
+                    active = true,
                     accent = cs.error,
                     onClick = onStopRail,
                     modifier = Modifier

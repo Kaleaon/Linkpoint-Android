@@ -447,6 +447,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">This bundle includes no-copy items that will be permanently removed from your inventory when sent to %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Confirm no-copy gift transfer</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">No-copy item included — limited to 1 recipient.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">The staging folder is kept in your inventory to protect no-copy items until transfer finishes.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Remove extra recipients or uncheck no-copy items to send.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Write a short greeting message…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Gift Note</string>
@@ -460,10 +461,15 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Remove %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Delivery cancelled. The staging folder was kept.</string>
     <string name="inventory_gift_bundle_result_failed">Gift bundle delivery failed. No staging folder was deleted.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">The temporary folder was moved to Trash.</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="one">Sent to %1$d of %2$d recipient. The staging folder was kept so you can retry.</item>
         <item quantity="other">Sent to %1$d of %2$d recipients. The staging folder was kept so you can retry.</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">The staging folder was kept in your inventory because it could not be moved to Trash.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">The gift folder was kept in your inventory.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">This grid has no Trash folder, so the staging folder was kept in your inventory.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">The staging folder was kept in your inventory to protect no-copy items until transfer finishes.</string>
     <string name="inventory_gift_bundle_section_items">Items &amp; Permissions</string>
     <string name="inventory_gift_bundle_section_package">Gift Package</string>
     <string name="inventory_gift_bundle_section_recipients">Recipients (%1$d)</string>

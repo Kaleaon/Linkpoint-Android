@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,6 +19,8 @@ import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -310,5 +313,49 @@ class PhototoolsCameraPresetUiComposeTest {
         composeRule.waitForIdle()
         assertEquals(1, host.cameraRails.value.size)
         assertEquals(8, host.cameraRails.value.single().keyframes.size)
+    }
+
+    @Test
+    fun cameraRailStopChipEmitsButtonTapInsteadOfToggleOff() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val host = app.host
+        for (existing in host.cameraBookmarks.value) {
+            host.removeCameraBookmark(existing.name)
+        }
+        for (existing in host.cameraRails.value) {
+            host.removeCameraRail(existing.id)
+        }
+
+        val rig = CameraRig()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> capturedSounds += sound },
+                ) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = rig,
+                        videoRecordingSupported = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_rail").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_rail_preset_orbit_360").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_rail_preview").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        capturedSounds.clear()
+        composeRule.onNodeWithTag("phototools_rail_stop").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
     }
 }

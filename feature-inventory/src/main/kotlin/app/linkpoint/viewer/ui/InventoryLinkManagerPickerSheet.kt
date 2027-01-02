@@ -163,6 +163,7 @@ fun LinkManagerItemPickerSheet(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("link_manager_picker_close"),
+                    // ui-audio-quiet: closing link manager sheet emits modal close transition audio
                     playInteractionSound = false,
                 ) {
                     Icon(

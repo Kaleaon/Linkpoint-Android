@@ -656,6 +656,16 @@ internal val ViewerSession.currentSeenOfflineImKeysCap: Int get() = seenOfflineI
 
 internal val ViewerSession.currentConfirmedMissingInventoryItemIdsCap: Int get() = confirmedMissingInventoryItemIdsBacking.capacity
 
+internal val ViewerSession.currentAvatarAgeDaysCacheCap: Int get() = avatarAgeDaysCache.capacity
+
+internal val ViewerSession.currentAvatarAgeRequestedIdsCap: Int get() = avatarAgeRequestedIds.capacity
+
+internal val ViewerSession.currentMeanCollisionCooldownsCap: Int get() = meanCollisionCooldowns.capacity
+
+internal val ViewerSession.currentLastFetchedMediaVersionCap: Int get() = lastFetchedMediaVersion.capacity
+
+internal val ViewerSession.currentMediaFetchCooldownUntilCap: Int get() = mediaFetchCooldownUntil.capacity
+
 internal val ViewerSession.serverDmCursorCount: Int get() = serverDmCursors.size
 
 internal val ViewerSession.serverDmTerminalPeerCount: Int get() = serverDmTerminalPeers.size

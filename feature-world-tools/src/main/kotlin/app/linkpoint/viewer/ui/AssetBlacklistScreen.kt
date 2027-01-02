@@ -381,6 +381,7 @@ fun AssetBlacklistScreen(
                                         } else {
                                             ThemedButtonVariant.OUTLINED
                                         },
+                                        // ui-audio-quiet: sound preview button avoids masking the previewed asset
                                         playInteractionSound = false,
                                     ) {
                                         Icon(

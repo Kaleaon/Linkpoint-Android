@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.os.Looper
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +62,9 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
@@ -844,5 +849,120 @@ class TextureConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
             .assertIsDisplayed()
             .assertTextContains(normalLabel)
+    }
+
+    @Test
+    fun swissGridSortSelectorKeepsNeutralFillAndFourSidedOutlineWithoutTopOnlyRule() {
+        lateinit var capturedLook: ResolvedLook
+        lateinit var capturedCs: ColorScheme
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                capturedLook = LocalLinkpointLook.current
+                capturedCs = MaterialTheme.colorScheme
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = 128,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sortButton = composeRule.onNodeWithTag("texture_console_sort_button")
+        val _ = sortButton.assertIsDisplayed()
+
+        // Collapsed state: neutral surfaceContainer fill + 4-sided outlineVariant border, no top-only rule.
+        val collapsedNode = sortButton.fetchSemanticsNode()
+        assertTrue(
+            "Swiss Grid sort selector collapsed must keep surfaceContainer fill",
+            collapsedNode.observedBackgroundColors().contains(capturedCs.surfaceContainer),
+        )
+        val collapsedBorder = capturedLook.borderStroke(color = capturedCs.outlineVariant)
+        assertEquals(
+            "Swiss Grid sort selector collapsed must draw 4-sided outlineVariant border",
+            listOf(ObservedBorder(width = collapsedBorder.width, color = capturedCs.outlineVariant, shape = capturedLook.inputShape)),
+            collapsedNode.observedBorders(),
+        )
+
+        val (collapsedStyle, collapsedPolicy) = resolveThemedSurfacePolicy(
+            look = capturedLook,
+            colorScheme = capturedCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.TILE,
+            shape = capturedLook.inputShape,
+            containerColor = capturedCs.surfaceContainer,
+            border = collapsedBorder,
+            allowRuleBorderRouting = false,
+            allowNeutralCardFillNormalization = false,
+        )
+        val collapsedRule = resolveThemedSurfaceRuleStyle(
+            look = capturedLook,
+            role = ThemedSurfaceRole.TILE,
+            useDefaultBorder = true,
+            border = collapsedBorder,
+            borderColor = null,
+            containerColor = capturedCs.surfaceContainer,
+            colorScheme = capturedCs,
+            allowRuleBorderRouting = false,
+        )
+        assertEquals(capturedCs.surfaceContainer, collapsedStyle.containerColor)
+        assertEquals(collapsedBorder, collapsedPolicy.surfaceBorder)
+        assertEquals(0.dp, collapsedRule.topRuleWidth)
+        assertEquals(0.dp, collapsedRule.bottomRuleWidth)
+
+        // Expanded state: neutral fill + 4-sided primary border.
+        val _ = sortButton.performClick()
+        composeRule.waitForIdle()
+        val expandedNode = sortButton.fetchSemanticsNode()
+        val expandedBorder = capturedLook.borderStroke(color = capturedCs.primary)
+        assertTrue(
+            "Swiss Grid sort selector expanded must keep surfaceContainer fill",
+            expandedNode.observedBackgroundColors().contains(capturedCs.surfaceContainer),
+        )
+        assertEquals(
+            "Swiss Grid sort selector expanded must draw 4-sided primary border",
+            listOf(ObservedBorder(width = expandedBorder.width, color = capturedCs.primary, shape = capturedLook.inputShape)),
+            expandedNode.observedBorders(),
+        )
+    }
+
+    @Test
+    fun tonalSortSelectorStaysBorderlessWhenNotHighContrast() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = 128,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sortButton = composeRule.onNodeWithTag("texture_console_sort_button")
+        val _ = sortButton.assertIsDisplayed()
+        assertTrue(
+            "Material tonal sort selector must stay borderless when collapsed",
+            sortButton.fetchSemanticsNode().observedBorders().isEmpty(),
+        )
+        val _ = sortButton.performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Material tonal sort selector must stay borderless when expanded",
+            sortButton.fetchSemanticsNode().observedBorders().isEmpty(),
+        )
     }
 }

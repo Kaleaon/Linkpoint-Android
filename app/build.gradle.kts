@@ -87,13 +87,13 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
-                pathCcacheProvider
+                providers
+                    .environmentVariable("LINKPOINT_CCACHE_BIN")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
             .orElse(
-                providers
-                    .environmentVariable("LINKPOINT_CCACHE_BIN")
+                pathCcacheProvider
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
@@ -270,7 +270,7 @@ val explicitBenchmarkAbis =
 val benchmarkAbis =
     explicitBenchmarkAbis
         ?: if (injectedBuildAbi == null) {
-            listOf("arm64-v8a", "x86_64")
+            listOf("arm64-v8a")
         } else {
             emptyList()
         }
@@ -495,9 +495,9 @@ android {
                 isMinifyEnabled = false
                 isShrinkResources = false
                 ndk {
-                    // Override release ARM-only ABIs so benchmark builds target
-                    // arm64-v8a physical devices and x86_64 managed emulators by
-                    // default; Android Studio single-ABI deploys
+                    // Override release ARM-only ABIs so benchmark builds default to
+                    // arm64-v8a (matching debugAbis); pass -Plinkpoint.benchmarkAbis=x86_64
+                    // for managed emulators, while Android Studio single-ABI deploys
                     // (android.injected.build.abi) pass through untouched.
                     abiFilters.clear()
                     if (benchmarkAbis.isNotEmpty()) {

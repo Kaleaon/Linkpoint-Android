@@ -529,6 +529,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">تتضمن هذه الحزمة عناصر غير قابلة للنسخ ستُزال نهائيًا من مخزونك عند إرسالها إلى %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">تأكيد إرسال هدية غير قابلة للنسخ</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">يتضمن عنصرًا غير قابل للنسخ — يقتصر على مستلم واحد.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">يتم الاحتفاظ بالمجلد المؤقت في مخزونك لحماية العناصر غير القابلة للنسخ حتى يكتمل النقل.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">أزل المستلمين الإضافيين أو ألغِ تحديد العناصر غير القابلة للنسخ للإرسال.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">اكتب رسالة تهنئة قصيرة…</string>
     <string name="inventory_gift_bundle_notecard_title_default">رسالة هدية</string>
@@ -542,6 +543,7 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">إزالة %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">تم إلغاء الإرسال. تم الاحتفاظ بالمجلد المؤقت.</string>
     <string name="inventory_gift_bundle_result_failed">فشل إرسال حزمة الهدايا. لم يتم حذف أي مجلد مؤقت.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">تم نقل المجلد المؤقت إلى سلة المهملات.</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="zero">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
         <item quantity="one">تم الإرسال إلى %1$d من مستلم واحد (%2$d). تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
@@ -550,6 +552,10 @@
         <item quantity="many">تم الإرسال إلى %1$d من %2$d مستلمًا. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
         <item quantity="other">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">تم الاحتفاظ بالمجلد المؤقت في مخزونك لتعذر نقله إلى سلة المهملات.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">تم الاحتفاظ بمجلد الهدايا في مخزونك.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">لا تحتوي هذه الشبكة على مجلد سلة المهملات، لذا تم الاحتفاظ بالمجلد المؤقت في مخزونك.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">تم الاحتفاظ بالمجلد المؤقت في مخزونك لحماية العناصر غير القابلة للنسخ حتى يكتمل النقل.</string>
     <string name="inventory_gift_bundle_section_items">العناصر والأذونات</string>
     <string name="inventory_gift_bundle_section_package">حزمة الهدية</string>
     <string name="inventory_gift_bundle_section_recipients">المستلمون (%1$d)</string>

@@ -60,6 +60,47 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 internal val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 internal val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
 
+internal fun resolveActiveTopBannerKind(
+    zenMode: Boolean = false,
+    hudAdjustActive: Boolean = false,
+    hud2dLayoutEditActive: Boolean = false,
+    diagnosticPickActive: Boolean = false,
+    mcpApprovalPending: Boolean = false,
+    lovenseConsentPending: Boolean = false,
+    griefGuardBannerVisible: Boolean = false,
+    safeArrivalActive: Boolean = false,
+    regionBorderGuardVisible: Boolean = false,
+    crowdDietActive: Boolean = false,
+    friendsOnlyActive: Boolean = false,
+    parcelObjectHighlightActive: Boolean = false,
+    renderFallbackVisible: Boolean = false,
+    landQuotaBannerVisible: Boolean = false,
+    autopilotActive: Boolean = false,
+    captureStatusVisible: Boolean = false,
+    worldFrozen: Boolean = false,
+    tryOnSandboxActive: Boolean = false,
+    cameraDecoupled: Boolean = false,
+): TopCenterBannerKind? = WorldHudBannerQueue.selectHighestPriority(
+    hudAdjustActive = !zenMode && hudAdjustActive,
+    hud2dLayoutEditActive = !zenMode && hud2dLayoutEditActive,
+    diagnosticPickActive = !zenMode && diagnosticPickActive,
+    mcpApprovalPending = mcpApprovalPending,
+    lovenseConsentPending = !zenMode && lovenseConsentPending,
+    griefGuardBannerVisible = !zenMode && griefGuardBannerVisible,
+    safeArrivalActive = !zenMode && safeArrivalActive,
+    regionBorderGuardVisible = !zenMode && regionBorderGuardVisible,
+    crowdDietActive = !zenMode && crowdDietActive,
+    friendsOnlyActive = !zenMode && friendsOnlyActive,
+    parcelObjectHighlightActive = !zenMode && parcelObjectHighlightActive,
+    renderFallbackVisible = !zenMode && renderFallbackVisible,
+    landQuotaBannerVisible = !zenMode && landQuotaBannerVisible,
+    autopilotActive = !zenMode && autopilotActive,
+    captureStatusVisible = !zenMode && captureStatusVisible,
+    worldFrozen = !zenMode && worldFrozen,
+    tryOnSandboxActive = !zenMode && tryOnSandboxActive,
+    cameraDecoupled = !zenMode && cameraDecoupled,
+)
+
 @Composable
 internal fun WorldScreenState.resolveActiveTopBanner(
     effectiveCanShowHuds: Boolean,
@@ -72,25 +113,26 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
-    return WorldHudBannerQueue.selectHighestPriority(
-        hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
-        hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
-        diagnosticPickActive = !zenMode && diagnosticPickMode,
+    return resolveActiveTopBannerKind(
+        zenMode = zenMode,
+        hudAdjustActive = effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
+        hud2dLayoutEditActive = hud2dEditLayoutMode,
+        diagnosticPickActive = diagnosticPickMode,
         mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
-        lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
-        griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
-        safeArrivalActive = !zenMode && safeArrivalOverride.active,
-        regionBorderGuardVisible = !zenMode && regionBorderGuard.isWarningActive,
-        crowdDietActive = !zenMode && crowdDietState.active,
-        friendsOnlyActive = !zenMode && renderFriendsOnly,
-        parcelObjectHighlightActive = !zenMode && (parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty()),
-        renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
-        landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
-        autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
-        captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+        lovenseConsentPending = !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
+        griefGuardBannerVisible = griefPanicShield.active || griefGuardState.latestBannerIncident != null,
+        safeArrivalActive = safeArrivalOverride.active,
+        regionBorderGuardVisible = regionBorderGuard.isWarningActive,
+        crowdDietActive = crowdDietState.active,
+        friendsOnlyActive = renderFriendsOnly,
+        parcelObjectHighlightActive = parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty(),
+        renderFallbackVisible = renderBackendStatus.showFallbackBanner,
+        landQuotaBannerVisible = activeQuotaAlert != null,
+        autopilotActive = miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle,
+        captureStatusVisible = !captureStatus.isNullOrBlank(),
         worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
-        tryOnSandboxActive = !zenMode && (tryOnSession != null || tryOnHandoff != null),
-        cameraDecoupled = !zenMode && isCameraDecoupled,
+        tryOnSandboxActive = tryOnSession != null || tryOnHandoff != null,
+        cameraDecoupled = isCameraDecoupled,
     )
 }
 
@@ -483,7 +525,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 },
                                 active = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening quick prefs tool drawer emits transition audio
                                 modifier = Modifier
                                     .size(railButtonSize)
                                     .focusRequester(quickPrefsTriggerFocusRequester)
@@ -504,7 +546,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 },
                                 active = oneHandedToolsActive,
                                 accent = cs.tertiary,
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening tools menu drawer emits transition audio
                                 modifier = Modifier
                                     .size(railButtonSize)
                                     .focusRequester(toolsMenuTriggerFocusRequester)

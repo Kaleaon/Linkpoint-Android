@@ -36,6 +36,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.voice.DictationState
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MultiHudState
@@ -90,6 +92,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -1068,13 +1072,43 @@ class HudClusterScaleComposeRobolectricTest {
                         onOpenFullChat = {},
                         compactLayout = true,
                         barMinHeight = barMinHeight,
+                        hudScale = chatBarScale,
                         onInputBarHeightChanged = { reportedBarHeightPx = it },
                     )
                 }
             }
         }
 
-        // 0.75x scale: every inner control enforces the >= 48dp floor and stays in a single row.
+        val rangeText = app.getString(LocalChatRange.SAY.shortLabelRes)
+        val placeholderText = app.getString(LocalChatRange.SAY.placeholderRes)
+        val historyCd = app.getString(FeatureSocialR.string.world_chat_history_show_cd)
+        val overflowCd = app.getString(FeatureInventoryR.string.inventory_preview_more_actions)
+        val sendCd = app.getString(FeatureSocialR.string.social_world_chat_send_local_cd)
+
+        fun readTextLayout(tagOrText: String, byTag: Boolean = false): TextLayoutResult {
+            val node = (
+                if (byTag) {
+                    composeRule.onNodeWithTag(tagOrText, useUnmergedTree = true)
+                } else {
+                    composeRule.onNodeWithText(tagOrText, useUnmergedTree = true)
+                }
+                ).assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Node '$tagOrText' must expose GetTextLayoutResult", action?.invoke(layouts) == true)
+            return layouts.first()
+        }
+
+        fun assertIconBounds(cd: String, expectedDp: Float, label: String) {
+            val bounds = composeRule.onNodeWithContentDescription(cd, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals("$label width", expectedDp, bounds.width.value, 1.0f)
+            assertEquals("$label height", expectedDp, bounds.height.value, 1.0f)
+        }
+
+        // 0.75x scale: every inner control enforces the >= 48dp floor and stays in a single row,
+        // while internal typography and 20dp icons scale down proportionally (15dp).
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
             .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
@@ -1088,8 +1122,13 @@ class HudClusterScaleComposeRobolectricTest {
             "0.75x compact chat input width (${smallInputBounds.width}) must stay >= 160.dp",
             smallInputBounds.width >= 160.dp,
         )
+        assertIconBounds(historyCd, 15f, "0.75x history icon")
+        assertIconBounds(overflowCd, 15f, "0.75x overflow icon")
+        val smallRangeFontSp = readTextLayout(rangeText).layoutInput.style.fontSize.value
+        val smallChannelFontSp = readTextLayout("world_chat_channel_label", byTag = true).layoutInput.style.fontSize.value
+        val smallPlaceholderFontSp = readTextLayout(placeholderText).layoutInput.style.fontSize.value
 
-        // 1.0x scale with default English labels: single horizontal row on 360dp phone.
+        // 1.0x scale with default English labels: single horizontal row on 360dp phone, 20dp icons.
         composeRule.runOnUiThread {
             chatBarScale = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE
         }
@@ -1104,10 +1143,19 @@ class HudClusterScaleComposeRobolectricTest {
             "1.0x default compact chat input width (${defaultInputBounds.width}) must stay >= 160.dp",
             defaultInputBounds.width >= 160.dp,
         )
+        assertIconBounds(historyCd, 20f, "1.0x history icon")
+        assertIconBounds(overflowCd, 20f, "1.0x overflow icon")
+        val defaultRangeFontSp = readTextLayout(rangeText).layoutInput.style.fontSize.value
+        val defaultChannelFontSp = readTextLayout("world_chat_channel_label", byTag = true).layoutInput.style.fontSize.value
+        val defaultPlaceholderFontSp = readTextLayout(placeholderText).layoutInput.style.fontSize.value
+        assertTrue("1.0x range fontSize ($defaultRangeFontSp) > 0.75x ($smallRangeFontSp)", defaultRangeFontSp > smallRangeFontSp)
+        assertTrue("1.0x channel fontSize ($defaultChannelFontSp) > 0.75x ($smallChannelFontSp)", defaultChannelFontSp > smallChannelFontSp)
+        assertTrue("1.0x placeholder fontSize ($defaultPlaceholderFontSp) > 0.75x ($smallPlaceholderFontSp)", defaultPlaceholderFontSp > smallPlaceholderFontSp)
         val singleRowHeightPx = reportedBarHeightPx
         assertTrue("onInputBarHeightChanged must report positive single-row height", singleRowHeightPx > 0)
 
-        // 1.40x scale (67.2dp targets): all inner controls grow to >= 67.2dp and reflow into two rows.
+        // 1.40x scale (67.2dp targets): all inner controls grow to >= 67.2dp, icons scale to 28dp,
+        // typography scales up cleanly without clipping, and bar reflows into two rows.
         val expectedMaxTarget = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE)
         composeRule.runOnUiThread {
             chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
@@ -1136,6 +1184,20 @@ class HudClusterScaleComposeRobolectricTest {
             .assertHeightIsAtLeast(expectedMaxTarget)
             .getUnclippedBoundsInRoot()
 
+        assertIconBounds(historyCd, 28f, "1.40x history icon")
+        assertIconBounds(overflowCd, 28f, "1.40x overflow icon")
+        assertIconBounds(sendCd, 28f, "1.40x send icon")
+        val largeRangeLayout = readTextLayout(rangeText)
+        val largeChannelLayout = readTextLayout("world_chat_channel_label", byTag = true)
+        val largePlaceholderFontSp = readTextLayout(placeholderText).layoutInput.style.fontSize.value
+        assertTrue("1.40x range fontSize (${largeRangeLayout.layoutInput.style.fontSize.value}) > 1.0x ($defaultRangeFontSp)", largeRangeLayout.layoutInput.style.fontSize.value > defaultRangeFontSp)
+        assertTrue("1.40x channel fontSize (${largeChannelLayout.layoutInput.style.fontSize.value}) > 1.0x ($defaultChannelFontSp)", largeChannelLayout.layoutInput.style.fontSize.value > defaultChannelFontSp)
+        assertTrue("1.40x placeholder fontSize ($largePlaceholderFontSp) > 1.0x ($defaultPlaceholderFontSp)", largePlaceholderFontSp > defaultPlaceholderFontSp)
+        assertFalse("1.40x range label must not ellipsize", largeRangeLayout.isLineEllipsized(0))
+        assertFalse("1.40x range label must not overflow vertically", largeRangeLayout.didOverflowHeight)
+        assertFalse("1.40x channel label must not ellipsize", largeChannelLayout.isLineEllipsized(0))
+        assertFalse("1.40x channel label must not overflow vertically", largeChannelLayout.didOverflowHeight)
+
         assertTrue(
             "1.40x compact chat bar must reflow input below top strip (input.top=${largeInputBounds.top} >= range.bottom=${largeRangeBounds.bottom})",
             largeInputBounds.top >= largeRangeBounds.bottom,
@@ -1148,6 +1210,52 @@ class HudClusterScaleComposeRobolectricTest {
             "onInputBarHeightChanged must report taller height after two-row reflow ($reportedBarHeightPx > $singleRowHeightPx)",
             reportedBarHeightPx > singleRowHeightPx,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun worldChatDictationBannerScalesTypographyAndIconAcrossClusterScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var chatBarScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+        val bannerText = app.getString(FeatureSocialR.string.world_world_chat_bar_dictate_listening)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    WorldChatDictationStatusBanner(
+                        listeningState = DictationState.Listening(voiceMicTemporarilyMuted = false),
+                        hudScale = chatBarScale,
+                    )
+                }
+            }
+        }
+
+        fun measureBanner(): Pair<Float, Float> {
+            composeRule.waitForIdle()
+            val iconBounds = composeRule.onNodeWithTag("world_chat_dictate_status_icon", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val textNode = composeRule.onNodeWithText(bannerText, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) == true)
+            assertFalse("Dictation banner text must not ellipsize at scale=$chatBarScale", layouts.first().isLineEllipsized(0))
+            return iconBounds.width.value to layouts.first().layoutInput.style.fontSize.value
+        }
+
+        val (smallIconDp, smallFontSp) = measureBanner()
+        assertEquals("0.75x dictation mic icon bounded at 12dp", 12f, smallIconDp, 1.0f)
+
+        composeRule.runOnUiThread { chatBarScale = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE }
+        val (defaultIconDp, defaultFontSp) = measureBanner()
+        assertEquals("1.0x dictation mic icon at 14dp", 14f, defaultIconDp, 1.0f)
+        assertTrue("1.0x dictation fontSize ($defaultFontSp) > 0.75x ($smallFontSp)", defaultFontSp > smallFontSp)
+
+        composeRule.runOnUiThread { chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE }
+        val (largeIconDp, largeFontSp) = measureBanner()
+        assertEquals("1.40x dictation mic icon at 19.6dp", 19.6f, largeIconDp, 1.0f)
+        assertTrue("1.40x dictation fontSize ($largeFontSp) > 1.0x ($defaultFontSp)", largeFontSp > defaultFontSp)
     }
 
     @Test
@@ -1180,6 +1288,7 @@ class HudClusterScaleComposeRobolectricTest {
                                 onOpenFullChat = {},
                                 compactLayout = true,
                                 barMinHeight = computeScaledTouchTargetDp(scale = chatBarScale),
+                                hudScale = chatBarScale,
                             )
                         }
                     }
@@ -1706,6 +1815,7 @@ class HudClusterScaleComposeRobolectricTest {
                             onDismissed = { dismissedCount++ },
                             compactLayout = isCompactChatBar,
                             barMinHeight = computeScaledTouchTargetDp(scale = chatBarScale),
+                            hudScale = chatBarScale,
                         )
                     }
                 }

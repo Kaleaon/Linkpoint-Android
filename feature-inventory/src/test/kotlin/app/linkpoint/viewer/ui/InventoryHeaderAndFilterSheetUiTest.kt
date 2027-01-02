@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,8 +59,15 @@ import app.linkpoint.viewer.data.setLastLogoffEpochSec
 import app.linkpoint.viewer.inventoryItemTagStore
 import app.linkpoint.viewer.inventoryOrganizationController
 import app.linkpoint.viewer.inventorySmartCollectionStore
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveLinkpointInlineTextFieldBorder
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1612,6 +1621,120 @@ class InventoryHeaderAndFilterSheetUiTest {
         assertEquals(
             listOf("aditi-beta"),
             host.inventoryOrganizationController.itemTags.value[clothingItem.id]?.tags,
+        )
+    }
+
+    @Test
+    fun swissGridSearchSurfaceKeepsNeutralFillAndFourSidedOutlineWithoutTopOnlyRule() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        lateinit var capturedLook: ResolvedLook
+        lateinit var capturedCs: ColorScheme
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                capturedLook = LocalLinkpointLook.current
+                capturedCs = MaterialTheme.colorScheme
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchSurface = composeRule.onNodeWithTag("inventory_search_surface")
+        val _ = searchSurface.assertIsDisplayed()
+        val idleNode = searchSurface.fetchSemanticsNode()
+        val idleBackgrounds = idleNode.observedBackgroundColors()
+        val idleBorders = idleNode.observedBorders()
+
+        assertTrue(
+            "Swiss Grid inventory search must keep non-transparent surfaceContainerLow fill (observed=$idleBackgrounds)",
+            idleBackgrounds.contains(capturedCs.surfaceContainerLow),
+        )
+        val idleBorder = resolveLinkpointInlineTextFieldBorder(capturedLook, capturedCs.outlineVariant)
+        assertEquals(
+            "Swiss Grid inventory search must draw a 4-sided outline border when empty",
+            listOf(ObservedBorder(width = requireNotNull(idleBorder).width, color = capturedCs.outlineVariant, shape = capturedLook.inputShape)),
+            idleBorders,
+        )
+
+        val (idleStyle, idlePolicy) = resolveThemedSurfacePolicy(
+            look = capturedLook,
+            colorScheme = capturedCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.TILE,
+            shape = capturedLook.inputShape,
+            containerColor = capturedCs.surfaceContainerLow,
+            border = idleBorder,
+            useDefaultBorder = true,
+            allowSurfaceTreatment = false,
+            allowRuleBorderRouting = false,
+            allowNeutralCardFillNormalization = false,
+        )
+        val idleRule = resolveThemedSurfaceRuleStyle(
+            look = capturedLook,
+            role = ThemedSurfaceRole.TILE,
+            useDefaultBorder = true,
+            border = idleBorder,
+            borderColor = null,
+            containerColor = capturedCs.surfaceContainerLow,
+            colorScheme = capturedCs,
+            allowRuleBorderRouting = false,
+        )
+        assertEquals(capturedCs.surfaceContainerLow, idleStyle.containerColor)
+        assertEquals(idleBorder, idlePolicy.surfaceBorder)
+        assertEquals(0.dp, idleRule.topRuleWidth)
+        assertEquals(0.dp, idleRule.bottomRuleWidth)
+
+        // Active query switches the 4-sided border to primary while retaining the neutral fill.
+        composeRule.onNodeWithTag("inventory_search_input").performTextReplacement("Jacket")
+        composeRule.waitForIdle()
+        val activeNode = searchSurface.fetchSemanticsNode()
+        val activeBorder = requireNotNull(resolveLinkpointInlineTextFieldBorder(capturedLook, capturedCs.primary))
+        assertTrue(
+            "Active query search must retain neutral surfaceContainerLow fill",
+            activeNode.observedBackgroundColors().contains(capturedCs.surfaceContainerLow),
+        )
+        assertEquals(
+            "Active query search must draw a 4-sided primary border",
+            listOf(ObservedBorder(width = activeBorder.width, color = capturedCs.primary, shape = capturedLook.inputShape)),
+            activeNode.observedBorders(),
+        )
+    }
+
+    @Test
+    fun inventorySearchSurfaceStaysBorderlessInTonalAndRetroBevelLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var layoutPack by mutableIntStateOf(0)
+        val layouts = listOf(LayoutPacks.DEFAULT, LayoutPacks.WIN95)
+        composeRule.setContent {
+            key(layoutPack) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layouts[layoutPack]) {
+                    InventoryScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Material tonal (non-high-contrast) stays borderless.
+        val tonalSurface = composeRule.onNodeWithTag("inventory_search_surface").fetchSemanticsNode()
+        assertTrue(
+            "Material tonal inventory search surface must stay borderless (observed=${tonalSurface.observedBorders()})",
+            tonalSurface.observedBorders().isEmpty(),
+        )
+
+        // Win95 retroControlBevel stays borderless on ThemedSurface so retroInputWell draws the bezel without double border.
+        layoutPack = 1
+        composeRule.waitForIdle()
+        val win95Surface = composeRule.onNodeWithTag("inventory_search_input_well").fetchSemanticsNode()
+        assertTrue(
+            "Win95 retro-bevel inventory search surface must stay borderless (observed=${win95Surface.observedBorders()})",
+            win95Surface.observedBorders().isEmpty(),
         )
     }
 }
