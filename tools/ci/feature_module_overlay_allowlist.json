@@ -329,5 +329,12 @@
       "repoPath": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/BatchTeleportConfirmDialog.kt",
       "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
     }
+  ],
+  "migratedPendingUpstreamRemoval": [
+    {
+      "androidSource": "IncidentEvidenceLockerSheet.kt",
+      "repoPath": "app/src/main/kotlin/app/linkpoint/viewer/ui/IncidentEvidenceLockerSheet.kt",
+      "reason": "Migrated to AdaptiveSheetArchetype.CONTENT_READER on Linkpoint-Android main (commit ba59e064fa6); pending upstream removal from Kaleaon/linkpoint-design docs/android-overlay-allowlist.json."
+    }
   ]
 }

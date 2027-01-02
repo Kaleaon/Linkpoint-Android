@@ -126,11 +126,14 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
- 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
-     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
-     resets LocalFrostedBackdropHost provides false must also reset
-     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
-     and previews do not inherit nested Aero gloss suppression.
+ 30. Modal and frosted backdrop boundary-reset parity across configured UI Kotlin
+     source roots:
+     (a) every CompositionLocalProvider(...) that resets LocalFrostedBackdropHost
+         provides false must also reset LocalAeroGlossHost provides false and
+         LocalFrostedCompositeEnvelope provides emptyList();
+     (b) every CompositionLocalProvider(...) that sets LocalInsideModalWindow
+         provides true must either reset all three backdrop locals or wrap its
+         body in ProvideStandaloneModalSurfaceScope.
  31. Filament sun shadowFar tier-ceiling wiring:
      WorldRendererEnvironmentDelegate.syncSunShadows and
      WorldRendererSceneSyncFrameUpdate.collectSecondaryPassVisibilityVolumes
@@ -3314,17 +3317,44 @@ _COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
 )
 _FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
 _AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+_FROSTED_COMPOSITE_ENVELOPE_RESET_RE = re.compile(
+    r"\bLocalFrostedCompositeEnvelope\s+provides\s+emptyList\s*(?:<[^>]*>\s*)?\(\s*\)"
+)
+_INSIDE_MODAL_WINDOW_TRUE_RE = re.compile(r"\bLocalInsideModalWindow\s+provides\s+true\b")
+_STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])ProvideStandaloneModalSurfaceScope\b"
+)
+_SPREAD_IDENT_RE = re.compile(r"\*\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def _resolve_provider_effective_args(masked: str, match_start: int, call_args: str) -> str:
+    parts = [call_args]
+    prefix = masked[:match_start]
+    for spread_match in _SPREAD_IDENT_RE.finditer(call_args):
+        var_name = spread_match.group(1)
+        decl_matches = list(
+            re.finditer(rf"\b(?:val|var)\s+{re.escape(var_name)}\b", prefix)
+        )
+        if decl_matches:
+            parts.append(prefix[decl_matches[-1].start() :])
+    return "\n".join(parts)
 
 
 def find_frosted_host_reset_missing_aero_gloss_reset_violations(
     source: str,
     rel_repo: str,
 ) -> list[str]:
-    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
-    if "LocalFrostedBackdropHost" not in source:
+    """Flag incomplete frosted backdrop resets and modal window providers missing backdrop resets."""
+    if (
+        "LocalFrostedBackdropHost" not in source
+        and "LocalInsideModalWindow" not in source
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _FROSTED_HOST_RESET_RE.search(masked):
+    if (
+        not _FROSTED_HOST_RESET_RE.search(masked)
+        and not _INSIDE_MODAL_WINDOW_TRUE_RE.search(masked)
+    ):
         return []
     violations: list[str] = []
     for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
@@ -3335,16 +3365,46 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
         if end_idx < 0:
             continue
         call_args = masked[open_idx:end_idx]
-        if not _FROSTED_HOST_RESET_RE.search(call_args):
-            continue
-        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
-            continue
+        effective_args = _resolve_provider_effective_args(masked, match.start(), call_args)
+        has_frosted_reset = bool(_FROSTED_HOST_RESET_RE.search(effective_args))
+        has_aero_reset = bool(_AERO_GLOSS_HOST_RESET_RE.search(effective_args))
+        has_envelope_reset = bool(_FROSTED_COMPOSITE_ENVELOPE_RESET_RE.search(effective_args))
+        has_modal_window = bool(_INSIDE_MODAL_WINDOW_TRUE_RE.search(effective_args))
         line_no = source.count("\n", 0, match.start()) + 1
-        violations.append(
-            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
-            "LocalFrostedBackdropHost provides false without also resetting "
-            "LocalAeroGlossHost provides false"
-        )
+
+        if has_frosted_reset:
+            missing: list[str] = []
+            if not has_aero_reset:
+                missing.append("LocalAeroGlossHost provides false")
+            if not has_envelope_reset:
+                missing.append("LocalFrostedCompositeEnvelope provides emptyList()")
+            if missing:
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+                    "LocalFrostedBackdropHost provides false without also resetting "
+                    + " and ".join(missing)
+                )
+
+        if has_modal_window and not (
+            has_frosted_reset and has_aero_reset and has_envelope_reset
+        ):
+            pos = end_idx
+            while pos < len(masked) and masked[pos].isspace():
+                pos += 1
+            body = ""
+            if pos < len(masked) and masked[pos] == "{":
+                body_end = _skip_balanced_braces(masked, pos)
+                if body_end > pos:
+                    body = masked[pos:body_end]
+            if not _STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE.search(body):
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider sets "
+                    "LocalInsideModalWindow provides true without wrapping its body in "
+                    "ProvideStandaloneModalSurfaceScope or resetting "
+                    "LocalFrostedBackdropHost provides false, "
+                    "LocalAeroGlossHost provides false, and "
+                    "LocalFrostedCompositeEnvelope provides emptyList()"
+                )
     return violations
 
 
@@ -3946,12 +4006,16 @@ def find_overlay_allowlist_parity_violations(
     feature_legacy, feature_legacy_paths = _extract_allowlist_sources(
         feature_module_allowlist, "legacyNonArchetypeOverlays", feature_label, violations
     )
+    migrated_pending, migrated_pending_paths = _extract_allowlist_sources(
+        feature_module_allowlist, "migratedPendingUpstreamRemoval", feature_label, violations
+    )
 
     mirrored_viewport_set = set(mirrored_viewport)
     mirrored_legacy_set = set(mirrored_legacy)
     mirrored_exemptions_set = set(mirrored_exemptions)
     feature_viewport_set = set(feature_viewport)
     feature_legacy_set = set(feature_legacy)
+    migrated_pending_set = set(migrated_pending)
 
     # 1. Section non-overlap checks.
     for name in sorted(mirrored_viewport_set & mirrored_legacy_set):
@@ -3966,11 +4030,21 @@ def find_overlay_allowlist_parity_violations(
         violations.append(
             f"{feature_label}: '{name}' appears in both viewportAndHudPrimitives and legacyNonArchetypeOverlays"
         )
+    for name in sorted((feature_viewport_set | feature_legacy_set) & migrated_pending_set):
+        violations.append(
+            f"{feature_label}: '{name}' appears in migratedPendingUpstreamRemoval and another allowlist section"
+        )
     mirrored_all = mirrored_viewport_set | mirrored_legacy_set | mirrored_exemptions_set
+    mirrored_legacy_or_exemption = mirrored_legacy_set | mirrored_exemptions_set
     feature_all = feature_viewport_set | feature_legacy_set
     for name in sorted(mirrored_all & feature_all):
         violations.append(
             f"{feature_label}: '{name}' is already listed in {allowlist_label} (remove duplicate entry)"
+        )
+    for name in sorted(migrated_pending_set - mirrored_legacy_or_exemption):
+        violations.append(
+            f"{feature_label}: stale migratedPendingUpstreamRemoval entry '{name}' is no longer in "
+            f"{allowlist_label} legacyNonArchetypeOverlays/legacyArchetypeExemptions; remove it"
         )
 
     # 2. Catalog vs allowlist duplicate & exemption membership checks.
@@ -4025,11 +4099,34 @@ def find_overlay_allowlist_parity_violations(
                     usage = _file_uses_archetype_direct_or_wrapper(
                         rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
                     )
-                    if usage is not None:
+                    if usage is not None and name not in migrated_pending_set:
                         violations.append(
                             f"{allowlist_label}: stale {section_name} entry '{name}' ({rel_path}) "
                             f"already uses AdaptiveSheetArchetype ({usage}); remove it from {section_name}"
                         )
+
+    for name in migrated_pending:
+        matches = files_by_name.get(name, [])
+        expected_path = migrated_pending_paths.get(name)
+        if not matches or (expected_path and expected_path not in viewer_ui_sources):
+            if check_missing_entries:
+                violations.append(
+                    f"{feature_label}: stale migratedPendingUpstreamRemoval entry '{name}' not found under "
+                    "production viewer UI source roots"
+                )
+            continue
+        candidate_paths = [expected_path] if expected_path else sorted(matches)
+        if not any(
+            _file_uses_archetype_direct_or_wrapper(
+                rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
+            )
+            is not None
+            for rel_path in candidate_paths
+        ):
+            violations.append(
+                f"{feature_label}: invalid migratedPendingUpstreamRemoval entry '{name}' does not use "
+                "AdaptiveSheetArchetype yet; remove it from migratedPendingUpstreamRemoval"
+            )
 
     # 4. Missing-file and stale-entry checks for supplemental feature-module allowlist.
     for section_name, names, path_hints, check_stale_archetype in (

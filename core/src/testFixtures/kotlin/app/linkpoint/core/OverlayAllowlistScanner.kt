@@ -133,12 +133,19 @@ object OverlayAllowlistScanner {
             FEATURE_MODULE_ALLOWLIST_REL_PATH,
             violations,
         )
+        val migratedPending = extractSection(
+            featureModuleAllowlist,
+            "migratedPendingUpstreamRemoval",
+            FEATURE_MODULE_ALLOWLIST_REL_PATH,
+            violations,
+        )
 
         val mirroredViewportSet = mirroredViewport.names.toSet()
         val mirroredLegacySet = mirroredLegacy.names.toSet()
         val mirroredExemptionsSet = mirroredExemptions.names.toSet()
         val featureViewportSet = featureViewport.names.toSet()
         val featureLegacySet = featureLegacy.names.toSet()
+        val migratedPendingSet = migratedPending.names.toSet()
 
         // 1. Section non-overlap checks.
         for (name in (mirroredViewportSet intersect mirroredLegacySet).sorted()) {
@@ -150,10 +157,17 @@ object OverlayAllowlistScanner {
         for (name in (featureViewportSet intersect featureLegacySet).sorted()) {
             violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: '$name' appears in both viewportAndHudPrimitives and legacyNonArchetypeOverlays"
         }
+        for (name in ((featureViewportSet + featureLegacySet) intersect migratedPendingSet).sorted()) {
+            violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: '$name' appears in migratedPendingUpstreamRemoval and another allowlist section"
+        }
         val mirroredAll = mirroredViewportSet + mirroredLegacySet + mirroredExemptionsSet
+        val mirroredLegacyOrExemption = mirroredLegacySet + mirroredExemptionsSet
         val featureAll = featureViewportSet + featureLegacySet
         for (name in (mirroredAll intersect featureAll).sorted()) {
             violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: '$name' is already listed in $OVERLAY_ALLOWLIST_REL_PATH (remove duplicate entry)"
+        }
+        for (name in (migratedPendingSet - mirroredLegacyOrExemption).sorted()) {
+            violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: stale migratedPendingUpstreamRemoval entry '$name' is no longer in $OVERLAY_ALLOWLIST_REL_PATH legacyNonArchetypeOverlays/legacyArchetypeExemptions; remove it"
         }
 
         // 2. Catalog vs allowlist duplicate & exemption membership checks.
@@ -209,11 +223,26 @@ object OverlayAllowlistScanner {
                 if (checkStale) {
                     for (relPath in paths) {
                         val usage = fileUsesArchetype(relPath, maskedSources, directArchetypeFiles, wrapperFuns)
-                        if (usage != null) {
+                        val acknowledgedMirroredMigration =
+                            label == OVERLAY_ALLOWLIST_REL_PATH && name in migratedPendingSet
+                        if (usage != null && !acknowledgedMirroredMigration) {
                             violations += "$label: stale $sectionName entry '$name' ($relPath) already uses AdaptiveSheetArchetype ($usage); remove it from $sectionName"
                         }
                     }
                 }
+            }
+        }
+        for (name in migratedPending.names) {
+            val paths = resolvePaths(name, migratedPending.repoPaths)
+            if (paths.isEmpty()) {
+                violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: stale migratedPendingUpstreamRemoval entry '$name' not found under production viewer UI source roots"
+                continue
+            }
+            val anyUsesArchetype = paths.any { relPath ->
+                fileUsesArchetype(relPath, maskedSources, directArchetypeFiles, wrapperFuns) != null
+            }
+            if (!anyUsesArchetype) {
+                violations += "$FEATURE_MODULE_ALLOWLIST_REL_PATH: invalid migratedPendingUpstreamRemoval entry '$name' does not use AdaptiveSheetArchetype yet; remove it from migratedPendingUpstreamRemoval"
             }
         }
 
