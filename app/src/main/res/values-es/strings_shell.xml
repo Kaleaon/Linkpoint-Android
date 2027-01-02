@@ -1238,6 +1238,8 @@
     <string name="shell_subview_cache">Caché</string>
     <string name="shell_subview_destinations_categories">Categorías</string>
     <string name="shell_subview_destinations_featured">Destacados</string>
+    <string name="shell_subview_gestures_editor">Editor de pasos</string>
+    <string name="shell_subview_gestures_list">Lista de gestos</string>
     <string name="shell_subview_world_camera_short">CÁM</string>
     <string name="shell_subview_world_graphics_short">GRÁF</string>
     <plurals name="shell_tab_unread_count">
