@@ -98,6 +98,7 @@ object WorldHudSlotLayout {
         releaseKeysVisible: Boolean = false,
         systemTopInsetDp: Float = 0f,
         systemBottomInsetDp: Float = 0f,
+        vehicleCockpitActive: Boolean = false,
         windowClass: LinkpointWindowClass = classifyLinkpointWindowClass(
             widthDp = viewportWidthDp,
             heightDp = viewportHeightDp,
@@ -180,8 +181,23 @@ object WorldHudSlotLayout {
             baseSpacing = 6.dp,
             scale = normalizedLayout.movementPadScale,
         ).value
-        val rawPadWidth = if (useDpad) maxOf(dpadSpan, toolbarWidth) else maxOf(joystickDiameter, toolbarWidth)
-        val rawPadHeight = if (useDpad) toolbarHeight + padToolbarSpacing + dpadSpan else toolbarHeight + padToolbarSpacing + joystickDiameter
+        val rawPadWidth = if (vehicleCockpitActive) {
+            val railPreservingWidth = (
+                availableHorizontalSpan - HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH.value - HUD_SLOT_HORIZONTAL_GUTTER.value
+                ).coerceAtLeast(HUD_VEHICLE_COCKPIT_COMPACT_MIN_WIDTH.value)
+            minOf(HUD_VEHICLE_COCKPIT_MAX_WIDTH.value, railPreservingWidth)
+        } else if (useDpad) {
+            maxOf(dpadSpan, toolbarWidth)
+        } else {
+            maxOf(joystickDiameter, toolbarWidth)
+        }
+        val rawPadHeight = if (vehicleCockpitActive) {
+            HUD_VEHICLE_COCKPIT_ESTIMATED_HEIGHT.value * normalizedLayout.movementPadScale.coerceAtLeast(1f)
+        } else if (useDpad) {
+            toolbarHeight + padToolbarSpacing + dpadSpan
+        } else {
+            toolbarHeight + padToolbarSpacing + joystickDiameter
+        }
 
         val actionScale = normalizedLayout.actionClusterScale
         val actionRowHeight = computeScaledTouchTargetDp(scale = actionScale).value
@@ -455,6 +471,7 @@ object WorldHudSlotLayout {
         sideToolbarStartClearanceDp: Float = 0f,
         sideToolbarEndClearanceDp: Float = 0f,
         isRtl: Boolean = false,
+        vehicleCockpitActive: Boolean = false,
     ): HudRect = computeHud2dDefaultClusterBounds(
         clusterId = clusterId,
         viewportWidthDp = viewportWidthDp,
@@ -480,6 +497,7 @@ object WorldHudSlotLayout {
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         isRtl = isRtl,
+        vehicleCockpitActive = vehicleCockpitActive,
     )
 
     /**

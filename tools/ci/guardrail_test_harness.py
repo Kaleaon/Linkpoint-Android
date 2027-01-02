@@ -49,6 +49,11 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    # Native texcomp header and benchmark source: check_benchmark_coverage_guardrail.py
+    # (run by the guardrails) verifies every compressed Format enumerator is benchmarked,
+    # so isolated fixtures must include both files.
+    "app/src/main/cpp/linkpoint_texcomp.h",
+    "app/src/test/cpp/linkpoint_texcomp_benchmark.cpp",
     # Mirrored design contracts: check_contract_provenance.py (run by the
     # guardrails) requires all mirrored contracts in the fixture, or every fixture test
     # fails on missing-contract errors masking the guardrail under test.
