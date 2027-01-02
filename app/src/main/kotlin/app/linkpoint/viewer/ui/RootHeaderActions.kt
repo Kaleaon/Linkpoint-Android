@@ -107,6 +107,8 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldCollapseHeaderActions(
     windowClass: LinkpointWindowClass,
@@ -274,7 +276,7 @@ internal fun HeaderActionIcons(
         } else {
             false
         }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val reportDisconnected: (String) -> Unit = { msg ->
         val _ = coroutineScope.launch {
             val _ = resolvedSnack?.showSnackbar(msg)
@@ -621,7 +623,7 @@ private fun HeaderSoundButtonSlot(
 
         HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
     }
-    val soundCd = stringResource(R.string.shell_login_sound)
+    val soundCd = stringResource(FeatureWorldToolsR.string.shell_login_sound)
     val soundContainerColor = resolveHeaderSoundContainerColor(
         state = soundIndicator.state,
         look = look,
@@ -737,7 +739,7 @@ private fun HeaderAccountHubSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+    val residentName = host?.activeAccountLabel() ?: stringResource(UiComponentsR.string.notif_fallback_resident)
     val gridLabel =
         if (host != null) {
             val customGrids by host.customGrids.collectAsStateWithLifecycle()

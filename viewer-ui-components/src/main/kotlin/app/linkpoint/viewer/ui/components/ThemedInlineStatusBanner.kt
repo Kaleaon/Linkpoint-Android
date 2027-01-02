@@ -223,10 +223,40 @@ fun resolveThemedInlineStatusBannerSurfaceStyle(
     )
     val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
     val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
+    val calibratedContainerColor = if (
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        !look.highContrast &&
+        look.frostedCardEnvelope.isNotEmpty() &&
+        colors.containerColor != Color.Unspecified &&
+        colors.containerColor.alpha > 0f &&
+        colors.containerColor.alpha < 1f
+    ) {
+        val anchorInk = if (linkpointColors.isLight) ColorContrast.BLACK else ColorContrast.WHITE
+        val floor = look.textFloor
+        fun supportsFloor(alpha: Float): Boolean {
+            val tint = colors.containerColor.copy(alpha = alpha)
+            return look.frostedCardEnvelope.all { bg ->
+                ColorContrast.contrastRatio(anchorInk, ColorContrast.compositeOver(tint, bg)) >= floor
+            }
+        }
+        if (supportsFloor(colors.containerColor.alpha)) {
+            colors.containerColor
+        } else {
+            var lo = 0f
+            var hi = colors.containerColor.alpha
+            repeat(12) {
+                val mid = (lo + hi) * 0.5f
+                if (supportsFloor(mid)) lo = mid else hi = mid
+            }
+            colors.containerColor.copy(alpha = lo)
+        }
+    } else {
+        colors.containerColor
+    }
     return ThemedInlineStatusBannerSurfaceStyle(
         role = if (usesCardRule) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
         shape = if (usesCardRule) look.cardShape else look.tileShape,
-        containerColor = colors.containerColor,
+        containerColor = calibratedContainerColor,
         borderColor = borderColor,
     )
 }

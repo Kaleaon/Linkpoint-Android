@@ -127,6 +127,7 @@ fun OfflineBuildStudioInspectorPane(
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
@@ -246,6 +247,7 @@ fun OfflineBuildStudioInspectorPane(
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+            onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
             onUpdateParticlePreview = onUpdateParticlePreview,
             onEditScript = onEditScript,
             onViewNotecard = onViewNotecard,
@@ -469,6 +471,7 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
+                BuildStudioTab.SIT_TARGET -> stringResource(BuildStudioR.string.world_build_studio_tab_sit_target)
             }
             ThemedSegmentedOption(
                 value = tab,

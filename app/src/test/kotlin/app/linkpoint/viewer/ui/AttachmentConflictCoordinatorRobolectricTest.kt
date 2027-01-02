@@ -48,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class AttachmentConflictCoordinatorRobolectricTest {
@@ -243,7 +244,7 @@ class AttachmentConflictCoordinatorRobolectricTest {
     @Test
     fun formatFavoriteWearableOutfitResultUsesTypedLocalizedMessages() {
         val ctx = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val genericFailed = ctx.getString(R.string.inventory_favorite_wearable_failed)
+        val genericFailed = ctx.getString(FeatureInventoryR.string.inventory_favorite_wearable_failed)
 
         val mandatory = formatFavoriteWearableOutfitResult(
             context = ctx,

@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 class WorldQuickTouchRlvaGateTest {
 
@@ -55,9 +56,9 @@ class WorldQuickTouchRlvaGateTest {
     @Test
     fun blockedPayBuyOpenPlayOpenMediaSkipCallbacksAndHapticsAndReturnLocalizedBanner() {
         val cases = listOf(
-            Triple(ClickAction.PAY, SessionNoticeReason.RlvaPayRestricted, R.string.core_notice_rlva_pay_restricted),
-            Triple(ClickAction.BUY, SessionNoticeReason.RlvaBuyRestricted, R.string.core_notice_rlva_buy_restricted),
-            Triple(ClickAction.OPEN, SessionNoticeReason.RlvaEditRestricted, R.string.core_notice_rlva_edit_restricted),
+            Triple(ClickAction.PAY, SessionNoticeReason.RlvaPayRestricted, FeatureWorldToolsR.string.core_notice_rlva_pay_restricted),
+            Triple(ClickAction.BUY, SessionNoticeReason.RlvaBuyRestricted, FeatureWorldToolsR.string.core_notice_rlva_buy_restricted),
+            Triple(ClickAction.OPEN, SessionNoticeReason.RlvaEditRestricted, FeatureWorldToolsR.string.core_notice_rlva_edit_restricted),
             Triple(ClickAction.PLAY, SessionNoticeReason.RlvaTouchRestricted, R.string.core_notice_rlva_touch_restricted),
             Triple(ClickAction.OPEN_MEDIA, SessionNoticeReason.RlvaInteractRestricted, R.string.core_notice_rlva_interact_restricted),
         )

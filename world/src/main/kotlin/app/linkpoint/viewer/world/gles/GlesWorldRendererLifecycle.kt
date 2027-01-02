@@ -417,6 +417,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     parcelOverlayRenderer.resetAfterContextLoss()
     physicsOverlayRenderer.resetAfterContextLoss()
     arrayGhostOverlayRenderer.resetAfterContextLoss()
+    sitTargetGhostOverlayRenderer.resetAfterContextLoss()
     parcelHighlightOverlayRenderer.resetAfterContextLoss()
     renderMetadataOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
@@ -634,6 +635,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         parcelOverlayRenderer.destroy()
         physicsOverlayRenderer.destroy()
         arrayGhostOverlayRenderer.destroy()
+        sitTargetGhostOverlayRenderer.destroy()
         parcelHighlightOverlayRenderer.destroy()
         renderMetadataOverlayRenderer.destroy()
         hudPass?.destroy()
