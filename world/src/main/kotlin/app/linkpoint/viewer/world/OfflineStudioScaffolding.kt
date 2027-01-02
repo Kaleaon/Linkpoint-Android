@@ -212,11 +212,17 @@ internal fun resolveStudioBaseRenderProfile(
         conserveMode = false,
         hasRefractiveMaterials = true,
     )
+    val spatialUpscalingActive = resolutionProfile.spatialUpscalingActive
     val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
         reducedQuality = reducedQuality,
     )
+    val effectiveDithering = if (spatialUpscalingActive) {
+        FilamentDithering.NONE
+    } else {
+        bufferAndDithering.dithering
+    }
     return StudioBaseRenderProfile(
         reducedQuality = reducedQuality,
         anisotropyLevel = anisotropyLevel,
@@ -227,9 +233,9 @@ internal fun resolveStudioBaseRenderProfile(
         ssaoQuality = ssaoQuality,
         screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         capTo30Fps = reducedQuality,
-        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
+        antiAliasingEnabled = postProcessingSupported && !reducedQuality && !spatialUpscalingActive,
         resolutionProfile = resolutionProfile,
         hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
-        dithering = bufferAndDithering.dithering,
+        dithering = effectiveDithering,
     )
 }

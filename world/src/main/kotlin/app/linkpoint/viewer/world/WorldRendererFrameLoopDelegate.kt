@@ -277,6 +277,7 @@ internal class WorldRendererFrameLoopDelegate(
             displayPowerMonitor.updateDisplay(attachedSurface?.display)
             framePacing.resetPresentedTimestamp()
             vsyncDirty = true
+            syncGlow()
         }
     }
 
