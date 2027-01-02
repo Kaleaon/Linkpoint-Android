@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +21,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
@@ -157,37 +157,37 @@ internal fun ParcelMediaConfigCard(
                     modifier = Modifier.testTag("parcel_media_loop_switch"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                ThemedTextField(
-                    value = draft.mediaWidthText,
-                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaWidthText(it)) },
-                    enabled = capEditable,
-                    readOnly = !capEditable,
-                    label = { Text(stringResource(R.string.settings_parcel_admin_media_width)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("parcel_media_width_input"),
-                )
-                ThemedTextField(
-                    value = draft.mediaHeightText,
-                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaHeightText(it)) },
-                    enabled = capEditable,
-                    readOnly = !capEditable,
-                    label = { Text(stringResource(R.string.settings_parcel_admin_media_height)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("parcel_media_height_input"),
-                )
-            }
+            AdaptiveTwoColumnFormRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+                first = { fieldModifier ->
+                    ThemedTextField(
+                        value = draft.mediaWidthText,
+                        onValueChange = { if (capEditable) onDraftChange(draft.withMediaWidthText(it)) },
+                        enabled = capEditable,
+                        readOnly = !capEditable,
+                        label = { Text(stringResource(R.string.settings_parcel_admin_media_width)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("parcel_media_width_input"),
+                    )
+                },
+                second = { fieldModifier ->
+                    ThemedTextField(
+                        value = draft.mediaHeightText,
+                        onValueChange = { if (capEditable) onDraftChange(draft.withMediaHeightText(it)) },
+                        enabled = capEditable,
+                        readOnly = !capEditable,
+                        label = { Text(stringResource(R.string.settings_parcel_admin_media_height)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("parcel_media_height_input"),
+                    )
+                },
+            )
         }
     }
 }

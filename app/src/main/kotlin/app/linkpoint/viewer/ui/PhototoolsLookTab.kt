@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -373,39 +374,36 @@ internal fun PhototoolsLookTabContent(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = lookPresetName,
-                onValueChange = { onLookPresetNameChange(it.take(SavedLookPreset.MAX_NAME_LENGTH)) },
-                label = { Text(stringResource(R.string.world_phototools_look_name)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("phototools_look_name_input"),
-            )
-            ThemedButton(
-                onClick = {
-                    host.auroraWeather.saveCurrentLookPreset(lookPresetName)
-                    onLookPresetNameChange("")
-                },
-                enabled = lookPresetName.isNotBlank(),
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_save_look_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.world_phototools_save_look))
-            }
-        }
+        AdaptiveInputActionRow(
+            input = { fieldModifier ->
+                ThemedTextField(
+                    value = lookPresetName,
+                    onValueChange = { onLookPresetNameChange(it.take(SavedLookPreset.MAX_NAME_LENGTH)) },
+                    label = { Text(stringResource(R.string.world_phototools_look_name)) },
+                    singleLine = true,
+                    modifier = fieldModifier
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("phototools_look_name_input"),
+                )
+            },
+            action = { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        host.auroraWeather.saveCurrentLookPreset(lookPresetName)
+                        onLookPresetNameChange("")
+                    },
+                    enabled = lookPresetName.isNotBlank(),
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_save_look_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(R.string.world_phototools_save_look))
+                }
+            },
+        )
         for (preset in savedLookPresets) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

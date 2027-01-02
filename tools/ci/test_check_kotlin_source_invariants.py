@@ -8247,6 +8247,72 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
 
+    def test_rigid_adaptive_row_violations_flags_unwrapped_rows_and_allows_adaptive_primitives(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_rigid_adaptive_row_violations
+
+        bad_source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun BadRows() {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedTextField(value = "a", onValueChange = {}, modifier = Modifier.weight(1f))
+        ThemedTextField(value = "b", onValueChange = {}, modifier = Modifier.weight(1f))
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedTextField(value = "a", onValueChange = {}, modifier = Modifier.weight(1f))
+        ThemedButton(onClick = {}) { Text("Save") }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedChip(label = "One", onClick = {}, modifier = Modifier.weight(1f))
+        ThemedChip(label = "Two", onClick = {}, modifier = Modifier.weight(1f))
+    }
+}
+"""
+        violations = find_rigid_adaptive_row_violations(bad_source, "BadRows.kt")
+        self.assertEqual(len(violations), 3, violations)
+        self.assertTrue(any("AdaptiveTwoColumnFormRow" in v for v in violations))
+        self.assertTrue(any("AdaptiveInputActionRow" in v for v in violations))
+        self.assertTrue(any("AdaptiveActionButtonGroup" in v for v in violations))
+
+        clean_source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun CleanRows(mode: Int) {
+    AdaptiveTwoColumnFormRow(
+        firstField = { mod -> ThemedTextField(value = "a", onValueChange = {}, modifier = mod) },
+        secondField = { mod -> ThemedTextField(value = "b", onValueChange = {}, modifier = mod) },
+    )
+    AdaptiveInputActionRow(
+        input = { mod -> ThemedTextField(value = "a", onValueChange = {}, modifier = mod) },
+        action = { mod -> ThemedButton(onClick = {}, modifier = mod) { Text("Save") } },
+    )
+    AdaptiveActionButtonGroup { itemModifier ->
+        ThemedChip(label = "One", onClick = {}, modifier = itemModifier)
+        ThemedChip(label = "Two", onClick = {}, modifier = itemModifier)
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        when (mode) {
+            0 -> ThemedChip(label = "Add", onClick = {}, modifier = Modifier.weight(1f))
+            else -> ThemedChip(label = "Remove", onClick = {}, modifier = Modifier.weight(1f))
+        }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            ThemedTextField(value = "a", onValueChange = {})
+            ThemedTextField(value = "b", onValueChange = {})
+        }
+    }
+}
+"""
+        self.assertEqual(
+            find_rigid_adaptive_row_violations(clean_source, "CleanRows.kt"),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

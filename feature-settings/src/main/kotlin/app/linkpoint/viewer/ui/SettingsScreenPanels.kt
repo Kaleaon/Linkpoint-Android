@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -495,33 +496,28 @@ internal fun SettingsLovensePanel(
                     .fillMaxWidth()
                     .testTag("settings_lovense_host_field"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = state.lovenseHttpPortText,
-                    onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag("settings_lovense_http_port_field"),
-                )
-                ThemedTextField(
-                    value = state.lovenseHttpsPortText,
-                    onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag("settings_lovense_https_port_field"),
-                )
-            }
+            AdaptiveTwoColumnFormRow(
+                first = { fieldModifier ->
+                    ThemedTextField(
+                        value = state.lovenseHttpPortText,
+                        onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                        label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier.testTag("settings_lovense_http_port_field"),
+                    )
+                },
+                second = { fieldModifier ->
+                    ThemedTextField(
+                        value = state.lovenseHttpsPortText,
+                        onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                        label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier.testTag("settings_lovense_https_port_field"),
+                    )
+                },
+            )
             ThemedSwitchRow(
                 title = viewerStringResource("settings_lovense_https_title", "Use local .lovense.club HTTPS"),
                 summary = viewerStringResource("settings_lovense_https_summary", "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints"),
