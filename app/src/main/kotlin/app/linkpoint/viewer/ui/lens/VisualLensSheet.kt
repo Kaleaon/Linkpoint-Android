@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -76,6 +78,7 @@ fun VisualLensSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     maxHeightDp: Dp = Dp.Unspecified,
+    headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -95,9 +98,11 @@ fun VisualLensSheet(
     }
     ThemedToolPanel(
         title = title,
+        titleTestTag = "visual_lens_header",
         subtitle = sourceLabel,
         onClose = onDismiss,
         closeTestTag = "visual_lens_close",
+        headerFocusRequester = headerFocusRequester,
         modifier = modifier
             .fillMaxWidth()
             .then(
