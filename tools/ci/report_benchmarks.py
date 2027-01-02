@@ -2108,6 +2108,20 @@ def validate_baseline_document(
                     f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of median {entry_median}); "
                     f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
                 )
+            unit_floor = unit_floors.get(unit, 0.0)
+            if (
+                "workloadContract" not in data
+                and (require_max_spread or default_max_spread is not None)
+                and entry_min_delta_abs is None
+                and unit_floor > 0.0
+                and abs(entry_median) < unit_floor
+            ):
+                raise ValueError(
+                    f"Baseline entry {key!r} has median ({entry_median} {unit}) below "
+                    f"minDeltaAbsByUnit[{unit!r}] ({unit_floor} {unit}); "
+                    f"switch to a finer unit (e.g. 'us'), increase per-sample batching, "
+                    f"or set 'allowUncappedNoiseFloor': true."
+                )
 
         entry_p95_soft = default_p95_soft
         if "p95SoftThresholdPct" in entry:
