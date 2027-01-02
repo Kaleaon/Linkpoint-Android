@@ -50,6 +50,7 @@ object UntypedSelectedThemedChipScanner {
         "BuildStudioMediaSection.kt",
         "BuildStudioScriptRecompileSheet.kt",
         "BuildStudioSheet.kt",
+        "BuildStudioSitTargetTab.kt",
         "CacheSettingsSection.kt",
         "CalendarScreen.kt",
         "CameraTextureCaptureDialog.kt",
