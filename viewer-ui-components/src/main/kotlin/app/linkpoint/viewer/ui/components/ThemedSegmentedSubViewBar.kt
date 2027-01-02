@@ -691,7 +691,7 @@ fun <T> ThemedSegmentedSelector(
                         val segmentFillModifier = when {
                             isPipBoy -> Modifier.background(segBg)
 
-                            isFrostedMode -> resolveFrostedSegmentModifier(
+                            isFrostedMode -> Modifier.frostedSegmentModifier(
                                 selected = selected,
                                 enabled = enabled,
                                 frostedPillStyle = frostedPillStyle,
@@ -709,7 +709,7 @@ fun <T> ThemedSegmentedSelector(
                                 cornerRadius = macAquaTabGel.cornerRadius,
                             )
 
-                            isAeroFill -> resolveAeroSegmentFillModifier(
+                            isAeroFill -> Modifier.aeroSegmentFillModifier(
                                 selected = selected,
                                 enabled = enabled,
                                 aeroMode = aeroMode,
@@ -1060,7 +1060,7 @@ private fun resolveAeroSegmentColors(
 }
 
 @Composable
-private fun resolveFrostedSegmentModifier(
+private fun Modifier.frostedSegmentModifier(
     selected: Boolean,
     enabled: Boolean,
     frostedPillStyle: FrostedSegmentedPillStyle?,
@@ -1069,7 +1069,7 @@ private fun resolveFrostedSegmentModifier(
     segShape: Shape,
     stateTokens: ThemedControlStateTokens,
 ): Modifier {
-    if (!selected) return Modifier
+    if (!selected) return this
     val pillFill = if (enabled) {
         frostedPillStyle?.activeFill ?: activeContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA)
     } else {
@@ -1080,13 +1080,13 @@ private fun resolveFrostedSegmentModifier(
     } else {
         stateTokens.chipDisabledSelectedBorderColor
     }
-    return Modifier
+    return this
         .background(pillFill, segShape)
         .themedBorder(width = 1.dp, color = pillBorder, shape = segShape)
 }
 
 @Composable
-private fun resolveAeroSegmentFillModifier(
+private fun Modifier.aeroSegmentFillModifier(
     selected: Boolean,
     enabled: Boolean,
     aeroMode: AeroControlSurfaceMode,
@@ -1096,10 +1096,10 @@ private fun resolveAeroSegmentFillModifier(
     contentCs: ColorScheme,
     specularHighlight: Color,
 ): Modifier = when {
-    !selected -> Modifier
+    !selected -> this
 
     enabled && aeroMode == AeroControlSurfaceMode.STANDALONE_GLOSS ->
-        Modifier.frutigerAeroGloss(cornerRadius = LocalLinkpointLayout.current.cornerSmall, tint = segBg)
+        this.frutigerAeroGloss(cornerRadius = LocalLinkpointLayout.current.cornerSmall, tint = segBg)
 
     enabled && aeroMode == AeroControlSurfaceMode.NESTED_INSET -> {
         val rimColor = resolveAeroNestedInsetRimColor(
@@ -1109,7 +1109,7 @@ private fun resolveAeroSegmentFillModifier(
             look = look,
             specularHighlight = specularHighlight,
         )
-        Modifier
+        this
             .background(segBg, segShape)
             .themedBorder(
                 width = look.controlBorderWidth,
@@ -1119,7 +1119,7 @@ private fun resolveAeroSegmentFillModifier(
             )
     }
 
-    else -> Modifier.background(segBg, segShape)
+    else -> this.background(segBg, segShape)
 }
 
 private fun createFitOrScrollSegmentedBarMeasurePolicy(
