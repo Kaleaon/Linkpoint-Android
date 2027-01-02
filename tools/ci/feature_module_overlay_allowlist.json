@@ -230,6 +230,11 @@
       "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
     },
     {
+      "androidSource": "PlanMeetupSheet.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PlanMeetupSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
       "androidSource": "PresenceSettingsDialog.kt",
       "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
       "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."

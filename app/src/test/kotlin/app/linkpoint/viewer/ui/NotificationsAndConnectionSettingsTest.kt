@@ -58,6 +58,9 @@ class NotificationsAndConnectionSettingsTest {
             "settings_radar_alert_sound_toggle",
             "settings_radar_alert_background_toggle",
             "settings_keep_wifi_on_toggle",
+            "settings_web_browser_in_app_all",
+            "settings_web_browser_in_app_sl_only",
+            "settings_web_browser_system",
             "settings_battery_optimization_row",
         )
         for (tag in requiredTags) {

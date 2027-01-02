@@ -12,6 +12,7 @@ on:
       - "app/src/test/resources/android-overlay-allowlist.json"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**"
       - "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"
+      - "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/**"
       - "tools/ci/sync_design_release.py"
       - ".github/workflows/design-drift-check.yml"
   workflow_dispatch:
