@@ -219,7 +219,11 @@ internal fun SkinSegmentedBlocksCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -411,9 +415,12 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val strokePx = strokeWidth.toPx()
-                .coerceAtMost(radius * 0.42f)
-                .coerceAtLeast(look.lcars.progressCircularMinStrokeWidth.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+                standardMinStrokeDp = look.lcars.progressCircularMinStrokeWidth.value,
+            )
             val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -633,7 +640,11 @@ internal fun SkinChamferedHudCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -847,7 +858,11 @@ internal fun SkinStargateChevronsCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -1043,7 +1058,12 @@ internal fun SkinHairlineRuleCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
-            val activeStrokePx = strokeWidth.toPx().coerceAtMost(radius * 0.35f).coerceAtLeast(2.dp.toPx())
+            val activeStrokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+                maxRadiusFraction = 0.35f,
+            )
             val trackStrokePx = ruleStroke.toPx().coerceAtLeast(1f)
             val ringRadius = (radius - activeStrokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
@@ -1225,7 +1245,11 @@ internal fun SkinSharpBlockCircularProgressIndicator(
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
             val borderPx = borderWidth.toPx().coerceAtLeast(1f)
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -1412,7 +1436,11 @@ internal fun SkinGlassSpecularCircularProgressIndicator(
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
             val borderPx = borderWidth.toPx().coerceAtLeast(1f)
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
@@ -1623,7 +1651,11 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
             } else {
                 0f
             }
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = resolveSoftRoundedCircularProgressRingRadius(
                 radiusPx = radius,
                 strokePx = strokePx,

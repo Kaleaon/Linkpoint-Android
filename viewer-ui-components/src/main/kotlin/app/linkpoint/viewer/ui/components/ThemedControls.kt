@@ -48,7 +48,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +74,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Semantic look-driven button wrapper replacing raw Material 3 `Button`, `FilledTonalButton`,
@@ -978,12 +983,26 @@ private fun DispatchThemedCircularProgressIndicator(
     color: Color,
     trackColor: Color,
     strokeWidth: Dp,
+    contentDescription: String? = null,
+    liveRegionMode: LiveRegionMode? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedModifier = if (contentDescription != null || liveRegionMode != null) {
+        modifier.semantics {
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+            if (liveRegionMode != null) {
+                this.liveRegion = liveRegionMode
+            }
+        }
+    } else {
+        modifier
+    }
     when (look.controlProfile.progressStyle) {
         SkinProgressStyle.RETRO_BEVEL -> SkinRetroCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -991,7 +1010,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.MAC_AQUA_GEL -> SkinMacAquaCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -999,7 +1018,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.SKEUOMORPH_GROOVE -> SkinSkeuomorphCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1007,7 +1026,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.SEGMENTED_BLOCKS -> SkinSegmentedBlocksCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1015,7 +1034,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1023,7 +1042,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1031,7 +1050,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1039,7 +1058,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1047,7 +1066,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.SHARP_BLOCK -> SkinSharpBlockCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1055,7 +1074,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.GLASS_SPECULAR -> SkinGlassSpecularCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1063,7 +1082,7 @@ private fun DispatchThemedCircularProgressIndicator(
 
         SkinProgressStyle.SOFT_ROUNDED -> SkinSoftRoundedCircularProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = resolvedModifier,
             color = color,
             trackColor = trackColor,
             strokeWidth = strokeWidth,
@@ -1116,7 +1135,9 @@ fun ThemedLinearProgressIndicator(
  * Theme-adapted indeterminate circular progress indicator for compact loading states.
  *
  * Exhaustively dispatches to the active layout pack's skin-native circular renderer via
- * [SkinControlProfile.progressStyle].
+ * [SkinControlProfile.progressStyle]. Standalone indicators default to a localized loading
+ * [contentDescription] and [LiveRegionMode.Polite]; pass `contentDescription = null` when nested
+ * inside a labeled button or status wrapper so TalkBack does not announce duplicate labels.
  */
 @Composable
 fun ThemedCircularProgressIndicator(
@@ -1124,6 +1145,8 @@ fun ThemedCircularProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
     strokeWidth: Dp = 4.dp,
+    contentDescription: String? = stringResource(UiComponentsR.string.shell_crystal_loader_content_description),
+    liveRegionMode: LiveRegionMode? = if (contentDescription != null) LiveRegionMode.Polite else null,
 ) {
     DispatchThemedCircularProgressIndicator(
         progress = null,
@@ -1131,6 +1154,8 @@ fun ThemedCircularProgressIndicator(
         color = color,
         trackColor = trackColor,
         strokeWidth = strokeWidth,
+        contentDescription = contentDescription,
+        liveRegionMode = liveRegionMode,
     )
 }
 
@@ -1147,6 +1172,8 @@ fun ThemedCircularProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
     strokeWidth: Dp = 4.dp,
+    contentDescription: String? = null,
+    liveRegionMode: LiveRegionMode? = null,
 ) {
     DispatchThemedCircularProgressIndicator(
         progress = progress,
@@ -1154,6 +1181,8 @@ fun ThemedCircularProgressIndicator(
         color = color,
         trackColor = trackColor,
         strokeWidth = strokeWidth,
+        contentDescription = contentDescription,
+        liveRegionMode = liveRegionMode,
     )
 }
 

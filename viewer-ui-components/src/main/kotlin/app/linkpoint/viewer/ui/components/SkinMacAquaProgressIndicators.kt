@@ -1,11 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,7 +7,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -35,7 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -200,26 +192,11 @@ fun SkinMacAquaLinearProgressIndicator(
     )
 
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = motionCollapsed,
-        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    val stripePhase = rememberIndeterminateProgressPhase(
+        active = clampedProgress == null && !motionCollapsed,
+        durationMillis = 900,
+        label = "mac_aqua_linear_progress",
     )
-    val stripePhase = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "mac_aqua_linear_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "mac_aqua_linear_stripe_phase",
-        )
-        animated
-    } else {
-        0f
-    }
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
@@ -464,26 +441,11 @@ fun SkinMacAquaCircularProgressIndicator(
     )
 
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = motionCollapsed,
-        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    val chaseRotation = rememberIndeterminateRotationDegrees(
+        active = clampedProgress == null && !motionCollapsed,
+        durationMillis = 1100,
+        label = "mac_aqua_circular_progress",
     )
-    val chaseRotation = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "mac_aqua_circular_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1100, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "mac_aqua_circular_rotation",
-        )
-        animated
-    } else {
-        0f
-    }
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
@@ -509,9 +471,13 @@ fun SkinMacAquaCircularProgressIndicator(
 
             val radius = minDim / 2f
             val borderPx = (if (highContrast) 1.5.dp else 1.dp).toPx()
-            val strokePx = strokeWidth.toPx()
-                .coerceAtMost(radius * 0.45f)
-                .coerceAtLeast(1.5.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+                maxRadiusFraction = 0.45f,
+                standardMinStrokeDp = 1.5f,
+            )
             val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(

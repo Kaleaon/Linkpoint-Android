@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,7 +19,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.ui.crystal.LocalCrystalLoaderBounded
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -318,26 +322,11 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = reducedMotion,
-        decorativeMotionAllowed = decorativeMotionAllowed,
+    val indeterminatePhase = rememberIndeterminateProgressPhase(
+        active = clampedProgress == null && !reducedMotion,
+        durationMillis = 1200,
+        label = "skeuomorph_linear_progress",
     )
-    val indeterminatePhase = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "skeuomorph_linear_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "skeuomorph_linear_sweep_phase",
-        )
-        animated
-    } else {
-        0f
-    }
 
     val recessedWellBrush = if (!highContrast) {
         skeuomorphRecessedWellBrush(
@@ -447,21 +436,12 @@ fun SkinRetroLinearProgressIndicator(
         reducedMotion = reducedMotion,
         decorativeMotionAllowed = decorativeMotionAllowed,
     )
-    val marqueePhase = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "win95_linear_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "win95_linear_marquee_phase",
-        )
-        animated
-    } else {
-        0.35f
-    }
+    val animatedPhase = rememberIndeterminateProgressPhase(
+        active = shouldAnimate,
+        durationMillis = 1200,
+        label = "win95_linear_progress",
+    )
+    val marqueePhase = if (shouldAnimate) animatedPhase else 0.35f
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
@@ -571,31 +551,16 @@ fun SkinRetroCircularProgressIndicator(
     val retroBevel = look.retroControlBevel
     val effectiveBevelThickness = resolveCircularSunkenBevelStrokeWidth(retroBevel.thickness, highContrast)
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
-    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
     val segmentCount = 8
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = motionCollapsed,
-        decorativeMotionAllowed = decorativeMotionAllowed,
+    val phase = rememberIndeterminateProgressPhase(
+        active = clampedProgress == null && !motionCollapsed,
+        durationMillis = 960,
+        label = "win95_circular_progress",
     )
-    val activeStep = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "win95_circular_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = segmentCount.toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 960, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "win95_circular_step",
-        )
-        floor(animated).toInt().mod(segmentCount)
-    } else {
-        0
-    }
+    val activeStep = floor(phase * segmentCount).toInt().mod(segmentCount)
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
@@ -627,7 +592,13 @@ fun SkinRetroCircularProgressIndicator(
                 center = center,
             )
 
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.4f).coerceAtLeast(1.5.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+                maxRadiusFraction = 0.4f,
+                standardMinStrokeDp = 1.5f,
+            )
             val insetPx = (effectiveBevelThickness.coerceAtLeast(retroBevel.thickness) + 3.dp).toPx() + strokePx / 2f
             val arcDiameter = (minDim - insetPx * 2f).coerceAtLeast(0f)
             if (arcDiameter <= 0f) return@Canvas
@@ -880,6 +851,31 @@ fun resolveCircularProgressArcGeometry(
     CircularProgressArcGeometry(startAngle = -90f + safeRotation, sweepAngle = 110f)
 }
 
+/**
+ * Pure helper computing circular progress stroke width in pixels. Scales default stroke widths
+ * cleanly for compact inline indicators (`< 24.dp`, e.g. 14–20.dp button spinners) while
+ * preserving standard `>= 24.dp` proportions and caller overrides.
+ */
+internal fun resolveCircularProgressStrokePx(
+    strokeWidthPx: Float,
+    minDimensionPx: Float,
+    density: Float,
+    maxRadiusFraction: Float = 0.42f,
+    standardMinStrokeDp: Float = 2f,
+    compactMinStrokeDp: Float = 1.5f,
+): Float {
+    val radius = minDimensionPx / 2f
+    val minDimensionDp = if (density > 0f) minDimensionPx / density else 40f
+    val isCompact = minDimensionDp < 24f
+    val scaledStrokePx = if (isCompact) {
+        minOf(strokeWidthPx, (minDimensionDp * 0.125f) * density)
+    } else {
+        strokeWidthPx
+    }
+    val minStrokePx = (if (isCompact) compactMinStrokeDp else standardMinStrokeDp) * density
+    return scaledStrokePx.coerceAtMost(radius * maxRadiusFraction).coerceAtLeast(minStrokePx)
+}
+
 internal fun clampProgressValue(progress: (() -> Float)?): Float? = progress?.invoke()?.let { value ->
     if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
 }
@@ -897,26 +893,35 @@ internal fun rememberIndeterminateProgressPhase(
     label: String,
 ): Float {
     val motion = rememberEffectiveLinkpointMotion()
+    val bounded = LocalCrystalLoaderBounded.current
     val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
         requested = active,
         reducedMotion = motion.isMotionCollapsed,
         decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
     )
-    return if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = label)
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "${label}_phase",
-        )
-        animated
-    } else {
-        0f
+    if (!shouldAnimate) return 0f
+    if (bounded) {
+        val animated = remember(label) { Animatable(0f) }
+        LaunchedEffect(label, durationMillis) {
+            animated.snapTo(0f)
+            animated.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+            )
+        }
+        return animated.value
     }
+    val transition = rememberInfiniteTransition(label = label)
+    val animated by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "${label}_phase",
+    )
+    return animated
 }
 
 @Composable
@@ -926,26 +931,35 @@ internal fun rememberIndeterminateRotationDegrees(
     label: String,
 ): Float {
     val motion = rememberEffectiveLinkpointMotion()
+    val bounded = LocalCrystalLoaderBounded.current
     val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
         requested = active,
         reducedMotion = motion.isMotionCollapsed,
         decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
     )
-    return if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = label)
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "${label}_rotation",
-        )
-        animated
-    } else {
-        0f
+    if (!shouldAnimate) return 0f
+    if (bounded) {
+        val animated = remember(label) { Animatable(0f) }
+        LaunchedEffect(label, durationMillis) {
+            animated.snapTo(0f)
+            animated.animateTo(
+                targetValue = 360f,
+                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+            )
+        }
+        return animated.value
     }
+    val transition = rememberInfiniteTransition(label = label)
+    val animated by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "${label}_rotation",
+    )
+    return animated
 }
 
 internal fun buildCapsulePath(
@@ -1031,7 +1045,11 @@ internal fun SkinSkeuomorphCircularProgressIndicator(
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
             val borderPx = borderWidth.toPx().coerceAtLeast(1f)
-            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+            )
             val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)

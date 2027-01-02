@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -62,8 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
 
 internal const val PARCEL_BAN_MIN_HOURS = 1
@@ -432,10 +431,9 @@ internal fun ParcelEditDetailsCard(
                         ).testTag("parcel_save_general"),
                 ) {
                     if (isSavingGeneral) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(16.dp).testTag("parcel_save_general_progress"),
-                            variant = CrystalLoaderVariant.Inline,
-                            bounded = true,
+                            contentDescription = null,
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     }

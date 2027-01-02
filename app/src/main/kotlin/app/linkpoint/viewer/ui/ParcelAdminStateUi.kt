@@ -58,10 +58,9 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -839,10 +838,9 @@ internal fun ParcelGroupAccessCard(
                     .testTag("parcel_access_group_apply"),
             ) {
                 if (savingGroupAccess) {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier.size(16.dp).testTag("parcel_access_group_apply_progress"),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
+                        contentDescription = null,
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 }
@@ -937,10 +935,9 @@ internal fun ParcelAccountVerificationGatesCard(
                         .testTag("parcel_access_gates_apply"),
                 ) {
                     if (savingGates) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(16.dp).testTag("parcel_access_gates_apply_progress"),
-                            variant = CrystalLoaderVariant.Inline,
-                            bounded = true,
+                            contentDescription = null,
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     }

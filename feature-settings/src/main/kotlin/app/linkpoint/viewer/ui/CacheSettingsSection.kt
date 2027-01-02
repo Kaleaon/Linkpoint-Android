@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -89,8 +90,6 @@ import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -337,11 +336,10 @@ fun CacheOperationStatusBanner(
                 tone = StatusBadgeTone.NEUTRAL,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier
                             .size(16.dp)
                             .testTag("settings_cache_operation_loader"),
-                        variant = CrystalLoaderVariant.Inline,
                         contentDescription = null,
                     )
                 },

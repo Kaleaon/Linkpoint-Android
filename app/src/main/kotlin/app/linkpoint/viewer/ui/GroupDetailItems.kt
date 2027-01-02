@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -60,8 +61,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -395,11 +394,10 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     .testTag("group_notices_refresh_button"),
             ) {
                 if (noticesRefreshing) {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier
                             .size(18.dp)
                             .testTag("group_notices_refresh_progress"),
-                        variant = CrystalLoaderVariant.Inline,
                         contentDescription = null,
                     )
                 } else {
@@ -685,9 +683,8 @@ internal fun LazyListScope.groupDetailNoticesItems(
                             }
                         }
                         if (isLoading) {
-                            CrystalLoader(
+                            ThemedCircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
                             )
                         } else {
