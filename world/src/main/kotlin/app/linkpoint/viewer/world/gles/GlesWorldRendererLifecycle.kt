@@ -287,30 +287,16 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         )
     }
     val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->
-        retainedDrawCache.onBeforeDestroyTexture(
+        handleGlesAuxiliaryTextureBeforeDestroy(
             oldGlId = oldGlId,
-            replacementGlId = null,
             whiteTextureId = texCache.whiteTextureId,
+            retainedDrawCache = retainedDrawCache,
+            isBuildingDrawItems = isBuildingDrawItems,
+            scratchDrawItems = scratchDrawItems,
+            isRebuildingObjectDrawItems = isRebuildingObjectDrawItems,
+            scratchObjectDrawItems = scratchObjectDrawItems,
+            onIncrementDestroyEpoch = { textureDestroyEpoch++ },
         )
-        val scrubbedDrawItems =
-            isBuildingDrawItems &&
-                rebindOrClearDrawItemsTexture(
-                    items = scratchDrawItems,
-                    oldGlId = oldGlId,
-                    replacementGlId = null,
-                    whiteTextureId = texCache.whiteTextureId,
-                )
-        val scrubbedObjectItems =
-            isRebuildingObjectDrawItems &&
-                rebindOrClearDrawItemsTexture(
-                    items = scratchObjectDrawItems,
-                    oldGlId = oldGlId,
-                    replacementGlId = null,
-                    whiteTextureId = texCache.whiteTextureId,
-                )
-        if (scrubbedDrawItems || scrubbedObjectItems) {
-            retainedDrawCache.invalidate()
-        }
     }
     legacyBumpCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
     splitSpecularGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
@@ -709,4 +695,41 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lastDiffuseTransmissionReadyGeneration = -1L
     GlesGeometryBuilder.releaseScratchBuffers()
     glContext.destroy()
+}
+
+internal inline fun <M> handleGlesAuxiliaryTextureBeforeDestroy(
+    oldGlId: Int,
+    whiteTextureId: Int,
+    retainedDrawCache: RetainedGlesDrawCache<M>,
+    isBuildingDrawItems: Boolean,
+    scratchDrawItems: MutableList<GlesDrawItem<M>>,
+    isRebuildingObjectDrawItems: Boolean,
+    scratchObjectDrawItems: MutableList<GlesDrawItem<M>>,
+    onIncrementDestroyEpoch: () -> Unit,
+) {
+    onIncrementDestroyEpoch()
+    retainedDrawCache.onBeforeDestroyTexture(
+        oldGlId = oldGlId,
+        replacementGlId = null,
+        whiteTextureId = whiteTextureId,
+    )
+    val scrubbedDrawItems =
+        isBuildingDrawItems &&
+            rebindOrClearDrawItemsTexture(
+                items = scratchDrawItems,
+                oldGlId = oldGlId,
+                replacementGlId = null,
+                whiteTextureId = whiteTextureId,
+            )
+    val scrubbedObjectItems =
+        isRebuildingObjectDrawItems &&
+            rebindOrClearDrawItemsTexture(
+                items = scratchObjectDrawItems,
+                oldGlId = oldGlId,
+                replacementGlId = null,
+                whiteTextureId = whiteTextureId,
+            )
+    if (scrubbedDrawItems || scrubbedObjectItems) {
+        retainedDrawCache.invalidate()
+    }
 }
