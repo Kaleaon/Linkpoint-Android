@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -43,8 +44,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -261,11 +260,10 @@ fun GroupsNoticesDigestSubView(
                         .testTag("groups_digest_refresh_button"),
                 ) {
                     if (refreshState.isRefreshing) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier
                                 .size(18.dp)
                                 .testTag("groups_digest_refresh_progress"),
-                            variant = CrystalLoaderVariant.Inline,
                             contentDescription = null,
                         )
                     } else {
@@ -625,9 +623,8 @@ fun GroupsNoticesDigestSubView(
                                 }
                             }
                             if (isLoading) {
-                                CrystalLoader(
+                                ThemedCircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
-                                    variant = CrystalLoaderVariant.Inline,
                                     contentDescription = null,
                                 )
                             } else {
