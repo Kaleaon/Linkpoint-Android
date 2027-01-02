@@ -756,18 +756,18 @@ internal fun MiniMapNearbyCountBadge(
     modifier: Modifier = Modifier,
     onComposed: (() -> Unit)? = null,
     content: @Composable (Int) -> Unit = { nearbyCount ->
-        val cs = MaterialTheme.colorScheme
         val look = LocalLinkpointLook.current
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+        ThemedViewportOverlay(
             modifier = modifier,
             shape = look.chipShape,
-            containerColor = cs.hudOverlaySurface(look),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            allowTacticalFrame = false,
         ) {
             Text(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             )
         }

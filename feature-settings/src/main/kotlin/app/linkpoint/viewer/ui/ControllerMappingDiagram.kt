@@ -770,14 +770,15 @@ private fun ShoulderButtonHotspot(
     val localizedStateBound = viewerStringResource("settings_controls_binding_bound", "Bound")
     val localizedStateUnbound = viewerStringResource("settings_controller_mapping_unbound", "Unbound")
 
+    val cardShape = LocalLinkpointLook.current.cardShape
     val hotspotInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
-            .clip(LocalLinkpointLook.current.cardShape)
+            .clip(cardShape)
             .themedInteractiveState(
                 interactionSource = hotspotInteractionSource,
-                shape = MaterialTheme.shapes.medium,
+                shape = cardShape,
             )
             .audioSelectable(
                 selected = selected,
@@ -1057,14 +1058,15 @@ private fun PadNodeButton(
     val localizedStateBound = viewerStringResource("settings_controls_binding_bound", "Bound")
     val localizedStateUnbound = viewerStringResource("settings_controller_mapping_unbound", "Unbound")
 
+    val cardShape = LocalLinkpointLook.current.cardShape
     val chipInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.cardShape)
+            .clip(cardShape)
             .themedInteractiveState(
                 interactionSource = chipInteractionSource,
-                shape = MaterialTheme.shapes.medium,
+                shape = cardShape,
             )
             .audioSelectable(
                 selected = selected,

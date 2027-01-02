@@ -1315,7 +1315,7 @@ object GeneratedWearDesignTokens {
             onOkArgb = 0xFF001F1C.toInt(),
             warnArgb = 0xFFF0A30A.toInt(),
             onWarnArgb = 0xFF000000.toInt(),
-            errorArgb = 0xFFF46672.toInt(),
+            errorArgb = 0xFFF46975.toInt(),
             onErrorArgb = 0xFF000000.toInt(),
             infoArgb = 0xFF00E5CC.toInt(),
             surfaceElevationBounds = WearSurfaceElevationBounds(

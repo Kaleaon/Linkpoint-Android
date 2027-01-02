@@ -42,9 +42,11 @@ internal val WorldScreenState.viewportOverlayIsolationState: ViewportOverlayIsol
         capturing360 = capturing360,
         isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
         showSnapshotPreview = showSnapshotPreview,
+        showContactSheetStudio = showContactSheetStudio,
         hud2dEditLayoutMode = hud2dEditLayoutMode,
         hudEditLayoutMode = hudEditLayoutMode,
         cameraPassthroughActive = cameraPassthroughState.active,
+        timelapseDimScreenActive = timelapseDimScreenActive,
         isInPip = isInPip,
     )
 
@@ -300,11 +302,18 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     }
 
     var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val windowContainerWidthPx = LocalWindowInfo.current.containerSize.width
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    val windowContainerSize = LocalWindowInfo.current.containerSize
     val effectiveViewportWidthDp = with(density) {
-        (if (viewportWidthPx > 0) viewportWidthPx else windowContainerWidthPx).toDp()
+        (if (viewportWidthPx > 0) viewportWidthPx else windowContainerSize.width).toDp()
     }
-    val dockedTrailingDrawerActive = effectiveViewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH &&
+    val effectiveViewportHeightDp = with(density) {
+        (if (viewportHeightPx > 0) viewportHeightPx else windowContainerSize.height).toDp()
+    }
+    val dockedTrailingDrawerActive = !shouldUseDockedBottomSheet(
+        viewportWidthDp = effectiveViewportWidthDp,
+        viewportHeightDp = effectiveViewportHeightDp,
+    ) &&
         shouldShowDockedViewportHost(
             zenMode = zenMode,
             hasSelectedPick = selectedPick != null,
@@ -324,6 +333,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 dragAndStylusState.viewportOriginInRoot = it.positionInRoot()
                 if (it.size.width > 0 && it.size.width != viewportWidthPx) {
                     viewportWidthPx = it.size.width
+                }
+                if (it.size.height > 0 && it.size.height != viewportHeightPx) {
+                    viewportHeightPx = it.size.height
                 }
             }
             .dragAndDropTarget(

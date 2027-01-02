@@ -47,11 +47,13 @@ import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
@@ -98,6 +100,7 @@ fun FloorplanCanvas(
 
     val latestTool by rememberUpdatedState(activeTool)
     val latestOnTap by rememberUpdatedState(onCanvasTapMeters)
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
 
     val gridStepMeters = gridSettings.effectiveLinearStepMeters.coerceIn(0.1f, 5f)
     val canvasCd = viewerStringResource(
@@ -241,6 +244,7 @@ fun FloorplanCanvas(
                             val centerY = canvasSize.height * 0.5f + panOffsetPx.y
                             val metersX = (tapOffset.x - centerX) / pixelsPerMeter
                             val metersY = (centerY - tapOffset.y) / pixelsPerMeter
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                             latestOnTap(FloorplanPoint(metersX, metersY))
                         }
                     },

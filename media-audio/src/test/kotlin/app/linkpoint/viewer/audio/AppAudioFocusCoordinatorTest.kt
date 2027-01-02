@@ -4045,4 +4045,100 @@ class AppAudioFocusCoordinatorTest {
         val _ = coordinator.setWorldAudioWanted(false)
         assertFalse(bridge.isNoisyReceiverRegistered)
     }
+
+    @Test
+    fun mediaFocusLostPermanentlyMirrorsPermanentLossAndRecoveryPaths() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        // Acquiring media focus keeps permanent loss false.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        // Transient external focus losses never mark permanent loss.
+        val mediaToken1 = bridge.activeMediaTokens.keys.single()
+        bridge.activeMediaTokens.getValue(mediaToken1).invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        bridge.activeMediaTokens.getValue(mediaToken1).invoke(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        bridge.activeMediaTokens.getValue(mediaToken1).invoke(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        // Higher-priority app lanes (voice, mic capture, dictation, overlay media) never mark permanent loss.
+        val voiceOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        coordinator.abandonVoiceFocus(voiceOwner)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        val micOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestMicCaptureFocus(micOwner) {})
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        coordinator.abandonMicCaptureFocus(micOwner)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        val dictationOwner = Any()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestDictationFocus(dictationOwner) {})
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        coordinator.abandonDictationFocus(dictationOwner)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        val overlayLease = coordinator.acquireOverlayMediaLease()
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        coordinator.releaseOverlayMediaLease(overlayLease)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        // Noisy disconnect marks permanent loss and suppresses implicit re-acquisition.
+        val requestsBeforeNoisy = bridge.mediaRequestCount
+        coordinator.onMediaAudioBecomingNoisy()
+        assertTrue(coordinator.mediaFocusLostPermanently.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.mediaFocusLostPermanently.value)
+        assertEquals(requestsBeforeNoisy, bridge.mediaRequestCount)
+
+        // Explicit recovery resets permanent loss and re-acquires focus.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        assertEquals(requestsBeforeNoisy + 1, bridge.mediaRequestCount)
+
+        // External AUDIOFOCUS_LOSS marks permanent loss; setMediaPlaybackWanted(false) resets it.
+        val mediaToken2 = bridge.activeMediaTokens.keys.single()
+        bridge.activeMediaTokens.getValue(mediaToken2).invoke(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(coordinator.mediaFocusLostPermanently.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(false))
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+
+        // Remote casting handoff resets permanent loss.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val mediaToken3 = bridge.activeMediaTokens.keys.single()
+        bridge.activeMediaTokens.getValue(mediaToken3).invoke(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(coordinator.mediaFocusLostPermanently.value)
+
+        coordinator.setRemoteCastingActive(true)
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+        coordinator.setRemoteCastingActive(false)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+
+        // Coordinator release() resets permanent loss.
+        val mediaToken4 = bridge.activeMediaTokens.keys.single()
+        bridge.activeMediaTokens.getValue(mediaToken4).invoke(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(coordinator.mediaFocusLostPermanently.value)
+
+        coordinator.release()
+        assertFalse(coordinator.mediaFocusLostPermanently.value)
+    }
 }
