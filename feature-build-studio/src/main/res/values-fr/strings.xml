@@ -748,6 +748,10 @@
     <string name="world_build_studio_particles_burst_rate">Fréquence de Salve</string>
     <string name="world_build_studio_particles_clear_texture">Effacer</string>
     <string name="world_build_studio_particles_copy_lsl">Copier LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Échec de la compilation du script sur le simulateur.</string>
+    <string name="world_build_studio_particles_deploy_failed">Impossible de déployer le script de particules.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script créé, mais le contenu du prim ne s\'est pas actualisé à temps.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Le prim sélectionné n\'est plus disponible.</string>
     <string name="world_build_studio_particles_deploy_script">Déployer le script sur la prim</string>
     <string name="world_build_studio_particles_deploy_success">Script de particules déployé sur le prim.</string>
     <string name="world_build_studio_particles_deploying">Déploiement…</string>

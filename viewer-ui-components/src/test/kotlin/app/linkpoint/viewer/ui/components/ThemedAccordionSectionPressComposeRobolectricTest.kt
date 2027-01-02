@@ -52,6 +52,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedAccordionSectionPressComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -60,7 +61,6 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressAccordionRendersTransparentRuledHeaderZeroGapAndFilledCountBadge() {
         var expanded by mutableStateOf(true)
         var resolvedLook: ResolvedLook? = null
@@ -203,7 +203,6 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressDangerAccordionRendersErrorRuleWithoutBoxBorderAndFilledErrorBadge() {
         var resolvedLook: ResolvedLook? = null
         var colorSchemeSnapshot: ColorScheme? = null
@@ -306,7 +305,6 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressExpandedAccordionBodyContainerAlignsFlushAt0dpWithoutDuplicateBottomRule() {
         var resolvedLook: ResolvedLook? = null
         var colorSchemeSnapshot: ColorScheme? = null
