@@ -207,4 +207,25 @@ class SkinControlBorderWidthTest {
             resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = true, strokeWidth = 3.dp),
         )
     }
+
+    @Test
+    fun retroTextFieldAndLinearProgressBevelInsetsExpandInHighContrast() {
+        val winampBevel = LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
+        assertEquals(1.25.dp, resolveRetroTextFieldBevelInset(winampBevel, highContrast = false))
+        assertEquals(2.dp, resolveRetroTextFieldBevelInset(winampBevel, highContrast = true))
+        assertEquals(3.25.dp, resolveRetroLinearProgressInset(winampBevel, highContrast = false))
+        assertEquals(4.dp, resolveRetroLinearProgressInset(winampBevel, highContrast = true))
+
+        val win95Bevel = LookResolver.retroControlBevelFor(LayoutPacks.WIN95)
+        assertEquals(3.dp, resolveRetroTextFieldBevelInset(win95Bevel, highContrast = false))
+        assertEquals(4.dp, resolveRetroTextFieldBevelInset(win95Bevel, highContrast = true))
+        assertEquals(5.dp, resolveRetroLinearProgressInset(win95Bevel, highContrast = false))
+        assertEquals(6.dp, resolveRetroLinearProgressInset(win95Bevel, highContrast = true))
+
+        val nonRetroBevel = LookResolver.retroControlBevelFor(LayoutPacks.POLISHED)
+        assertEquals(0.dp, resolveRetroTextFieldBevelInset(nonRetroBevel, highContrast = false))
+        assertEquals(0.dp, resolveRetroTextFieldBevelInset(nonRetroBevel, highContrast = true))
+        assertEquals(2.dp, resolveRetroLinearProgressInset(nonRetroBevel, highContrast = false))
+        assertEquals(2.dp, resolveRetroLinearProgressInset(nonRetroBevel, highContrast = true))
+    }
 }

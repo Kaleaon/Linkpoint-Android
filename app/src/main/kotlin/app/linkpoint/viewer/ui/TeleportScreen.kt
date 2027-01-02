@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -807,8 +808,7 @@ private fun TeleportSlurlResolverCard(
         currentRegionName?.takeIf { it.isNotBlank() } ?: "—"
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -818,8 +818,7 @@ private fun TeleportSlurlResolverCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -958,8 +957,7 @@ internal fun TeleportLandmarkCard(
         else -> null
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -969,8 +967,7 @@ internal fun TeleportLandmarkCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -1096,8 +1093,7 @@ private fun TeleportHistoryCard(
         if (entry.timestampMs > 0L) LocaleFormatters.formatLocalizedShortTime(entry.timestampMs) else "—"
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -1107,8 +1103,7 @@ private fun TeleportHistoryCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
