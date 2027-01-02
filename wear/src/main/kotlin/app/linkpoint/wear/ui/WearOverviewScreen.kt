@@ -15,7 +15,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
@@ -208,20 +207,15 @@ internal fun WearOverviewScreen(
 
         if (norm.connected) {
             item(key = WearCompanionTestTags.SECTION_PRESENCE_VOICE) {
-                ListHeader(
+                WearSectionHeader(
+                    title = stringResource(R.string.wear_section_presence_voice),
+                    dividerTagKey = "presence_voice",
                     modifier = Modifier
                         .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE),
                     transformation = SurfaceTransformation(transformationSpec),
-                ) {
-                    Text(
-                        text = stringResource(R.string.wear_section_presence_voice),
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
 
             item {
@@ -390,20 +384,15 @@ internal fun WearOverviewScreen(
             }
 
             item(key = WearCompanionTestTags.SECTION_COMPANION) {
-                ListHeader(
+                WearSectionHeader(
+                    title = stringResource(R.string.wear_section_companion),
+                    dividerTagKey = "companion",
                     modifier = Modifier
                         .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.SECTION_COMPANION),
                     transformation = SurfaceTransformation(transformationSpec),
-                ) {
-                    Text(
-                        text = stringResource(R.string.wear_section_companion),
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
 
             item(key = WearCompanionTestTags.NAV_IM_CHIP) {
@@ -750,20 +739,15 @@ private fun TransformingLazyColumnScope.wearSafetyAndWatchSection(
     onToggleOffWristAway: (Boolean) -> Unit,
 ) {
     item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
-        ListHeader(
+        WearSectionHeader(
+            title = stringResource(R.string.wear_section_safety_watch),
+            dividerTagKey = "safety_watch",
             modifier = Modifier
                 .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                 .transformedHeight(this, transformationSpec)
                 .testTag(WearCompanionTestTags.SECTION_SAFETY_WATCH),
             transformation = SurfaceTransformation(transformationSpec),
-        ) {
-            Text(
-                text = stringResource(R.string.wear_section_safety_watch),
-                color = palette.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
     }
 
     if (norm.connected) {

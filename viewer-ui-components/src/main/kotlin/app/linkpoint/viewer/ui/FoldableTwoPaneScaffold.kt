@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -44,8 +46,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.LocalNestedMovableFocusCoordinator
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import kotlin.math.roundToInt
 
 /**
@@ -458,6 +463,215 @@ private fun resolveTabletopBottomInsetsModifier(
  * [rememberUpdatedState] so remembered UI state (scroll positions, open menus, active tabs,
  * focus) survives posture transitions while callbacks and state inputs stay up to date.
  */
+private data class FoldableScaffoldContainerTransitionKey(
+    val splitMode: SplitCockpitMode,
+    val shouldEnterSplitBranch: Boolean,
+    val showSecondary: Boolean,
+    val stackVerticallyWhenCompact: Boolean,
+    val isSinglePaneFallback: Boolean,
+    val hasTrailingHorizontalRail: Boolean,
+    val swapPanesInTabletop: Boolean,
+)
+
+private data class FoldableScaffoldLayoutPrereqs(
+    val shouldEnterSplitBranch: Boolean,
+    val tabletopStructuralWindowHeightDp: Float,
+    val precomputedTabletopLayout: TabletopSplitLayout?,
+    val tabletopFallbackToSinglePane: Boolean,
+    val bookMinGapDp: Float,
+    val precomputedBookGeometry: HingeSplitGeometry?,
+    val bookFallbackToSinglePane: Boolean,
+    val isSecondaryMounted: Boolean,
+    val containerTransitionKey: FoldableScaffoldContainerTransitionKey,
+)
+
+private fun resolveFoldableScaffoldLayoutPrereqs(
+    splitMode: SplitCockpitMode,
+    posture: WindowPostureState,
+    density: androidx.compose.ui.unit.Density,
+    parentLayoutClass: WindowLayoutClass,
+    containerOriginInWindow: Offset,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    bottomChromeHeightDp: Dp,
+    overlayBottomDp: Dp,
+    showSecondary: Boolean,
+    stackVerticallyWhenCompact: Boolean,
+    swapPanesInTabletop: Boolean,
+    fallbackToSinglePaneInTabletopWithoutHinge: Boolean,
+    fallbackToSinglePaneInBookWithoutHinge: Boolean,
+    hasTrailingHorizontalRail: Boolean,
+    hasTrailingTabletopBar: Boolean,
+): FoldableScaffoldLayoutPrereqs {
+    val shouldEnterSplitBranch =
+        showSecondary ||
+            splitMode == SplitCockpitMode.TABLETOP ||
+            (splitMode == SplitCockpitMode.PORTRAIT_STACKED && hasTrailingTabletopBar)
+    val useWindowLayoutHeight = parentLayoutClass != WindowLayoutClass.DEFAULT
+    val tabletopStructuralWindowHeightDp =
+        if (!useWindowLayoutHeight && containerHeightPx > 0f) {
+            with(density) { containerHeightPx.toDp().value }
+        } else {
+            parentLayoutClass.heightDp
+        }
+    val precomputedTabletopLayout = if (shouldEnterSplitBranch && splitMode == SplitCockpitMode.TABLETOP) {
+        resolveTabletopSplitLayout(
+            posture = posture,
+            density = density.density,
+            containerOriginInWindowYPx = containerOriginInWindow.y,
+            liveContainerHeightPx = containerHeightPx,
+            structuralWindowHeightDp = tabletopStructuralWindowHeightDp,
+            useWindowLayoutHeight = useWindowLayoutHeight,
+            bottomChromeHeightDp = bottomChromeHeightDp.value,
+            bottomOverlayHeightDp = overlayBottomDp.value,
+            showSecondary = showSecondary,
+            hasTrailingTabletopBar = hasTrailingTabletopBar,
+        )
+    } else {
+        null
+    }
+    val tabletopFallbackToSinglePane = precomputedTabletopLayout != null &&
+        precomputedTabletopLayout.structuralGeometry == null &&
+        (fallbackToSinglePaneInTabletopWithoutHinge || (!showSecondary && !hasTrailingTabletopBar))
+    val bookMinGapDp = if (shouldEnterSplitBranch && splitMode == SplitCockpitMode.BOOK) {
+        resolveMinHingeGapDp(posture)
+    } else {
+        0f
+    }
+    val precomputedBookGeometry = if (shouldEnterSplitBranch && splitMode == SplitCockpitMode.BOOK) {
+        posture.hingeBoundsPx?.let { bounds ->
+            with(density) {
+                computeHingeSplitGeometry(
+                    containerOriginPx = containerOriginInWindow.x,
+                    containerSizePx = containerWidthPx,
+                    hingeStartPx = bounds.left.toFloat(),
+                    hingeEndPx = bounds.right.toFloat(),
+                    minHingeGapPx = bookMinGapDp.dp.toPx(),
+                    minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+                )
+            }
+        }
+    } else {
+        null
+    }
+    val bookFallbackToSinglePane = shouldEnterSplitBranch &&
+        splitMode == SplitCockpitMode.BOOK &&
+        precomputedBookGeometry == null &&
+        (!showSecondary || fallbackToSinglePaneInBookWithoutHinge)
+    val isSinglePaneFallback = !shouldEnterSplitBranch || tabletopFallbackToSinglePane || bookFallbackToSinglePane
+    val isSecondaryMounted = !isSinglePaneFallback && showSecondary
+    val containerTransitionKey = FoldableScaffoldContainerTransitionKey(
+        splitMode = splitMode,
+        shouldEnterSplitBranch = shouldEnterSplitBranch,
+        showSecondary = showSecondary,
+        stackVerticallyWhenCompact = stackVerticallyWhenCompact,
+        isSinglePaneFallback = isSinglePaneFallback,
+        hasTrailingHorizontalRail = hasTrailingHorizontalRail,
+        swapPanesInTabletop = swapPanesInTabletop,
+    )
+    return FoldableScaffoldLayoutPrereqs(
+        shouldEnterSplitBranch = shouldEnterSplitBranch,
+        tabletopStructuralWindowHeightDp = tabletopStructuralWindowHeightDp,
+        precomputedTabletopLayout = precomputedTabletopLayout,
+        tabletopFallbackToSinglePane = tabletopFallbackToSinglePane,
+        bookMinGapDp = bookMinGapDp,
+        precomputedBookGeometry = precomputedBookGeometry,
+        bookFallbackToSinglePane = bookFallbackToSinglePane,
+        isSecondaryMounted = isSecondaryMounted,
+        containerTransitionKey = containerTransitionKey,
+    )
+}
+
+private class FoldableScaffoldFocusState(
+    val primaryFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    val secondaryFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    val effectivePrimaryHasFocus: Boolean,
+    val effectiveSecondaryHasFocus: Boolean,
+    val onPrimaryFocusChange: (Boolean) -> Unit,
+    val onSecondaryFocusChange: (Boolean) -> Unit,
+)
+
+@Composable
+private fun rememberFoldableScaffoldFocusState(
+    containerTransitionKey: FoldableScaffoldContainerTransitionKey,
+    isSecondaryMounted: Boolean,
+    onPrimaryFocusChanged: ((Boolean) -> Unit)?,
+    onSecondaryFocusChanged: ((Boolean) -> Unit)?,
+    onLatchFocusedPane: (ScaffoldFocusedPane) -> Unit,
+): FoldableScaffoldFocusState {
+    val primaryFocusController = rememberMovableFocusController(containerTransitionKey)
+    val secondaryFocusController = rememberMovableFocusController(
+        if (isSecondaryMounted) containerTransitionKey else null,
+    )
+    var primaryHasFocus by remember { mutableStateOf(false) }
+    var secondaryHasFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(primaryFocusController, primaryFocusController?.restoreFocusPending) {
+        val controller = primaryFocusController
+        if (controller != null && !controller.restoreFocusPending && !controller.isCurrentlyFocused) {
+            primaryHasFocus = false
+            controller.hasFocus = false
+        }
+    }
+    LaunchedEffect(secondaryFocusController, secondaryFocusController?.restoreFocusPending, isSecondaryMounted) {
+        val controller = secondaryFocusController
+        if (!isSecondaryMounted) {
+            secondaryHasFocus = false
+        } else if (controller != null && !controller.restoreFocusPending && !controller.isCurrentlyFocused) {
+            secondaryHasFocus = false
+            controller.hasFocus = false
+        }
+    }
+
+    val effectivePrimaryHasFocus = primaryHasFocus ||
+        (primaryFocusController?.let { it.restoreFocusPending && it.hasFocus } == true)
+    val effectiveSecondaryHasFocus = isSecondaryMounted && (
+        secondaryHasFocus ||
+            (secondaryFocusController?.let { it.restoreFocusPending && it.hasFocus } == true)
+        )
+    SideEffect {
+        onPrimaryFocusChanged?.invoke(effectivePrimaryHasFocus)
+        onSecondaryFocusChanged?.invoke(effectiveSecondaryHasFocus)
+    }
+
+    val parentNestedFocusCoordinator = LocalNestedMovableFocusCoordinator.current
+    val hasPendingInnerRestore =
+        primaryFocusController?.restoreFocusPending == true ||
+            secondaryFocusController?.restoreFocusPending == true
+    DisposableEffect(parentNestedFocusCoordinator, hasPendingInnerRestore) {
+        if (parentNestedFocusCoordinator != null && hasPendingInnerRestore) {
+            parentNestedFocusCoordinator.activeInnerRestoreCount++
+            onDispose {
+                parentNestedFocusCoordinator.activeInnerRestoreCount =
+                    (parentNestedFocusCoordinator.activeInnerRestoreCount - 1).coerceAtLeast(0)
+            }
+        } else {
+            onDispose { }
+        }
+    }
+
+    return FoldableScaffoldFocusState(
+        primaryFocusController = primaryFocusController,
+        secondaryFocusController = secondaryFocusController,
+        effectivePrimaryHasFocus = effectivePrimaryHasFocus,
+        effectiveSecondaryHasFocus = effectiveSecondaryHasFocus,
+        onPrimaryFocusChange = { hasFocus ->
+            val keepingFocusDuringRestore =
+                primaryFocusController != null && primaryFocusController.restoreFocusPending && primaryFocusController.hasFocus
+            val effective = hasFocus || keepingFocusDuringRestore
+            primaryHasFocus = effective
+            if (effective) onLatchFocusedPane(ScaffoldFocusedPane.PRIMARY)
+        },
+        onSecondaryFocusChange = { hasFocus ->
+            val keepingFocusDuringRestore =
+                secondaryFocusController != null && secondaryFocusController.restoreFocusPending && secondaryFocusController.hasFocus
+            val effective = hasFocus || keepingFocusDuringRestore
+            secondaryHasFocus = effective
+            if (effective) onLatchFocusedPane(ScaffoldFocusedPane.SECONDARY)
+        },
+    )
+}
+
 @Composable
 fun FoldableTwoPaneScaffold(
     splitMode: SplitCockpitMode,
@@ -491,6 +705,8 @@ fun FoldableTwoPaneScaffold(
     compactVerticalSpacing: Dp = 0.dp,
     bottomChromeHeightDp: Dp = LocalShellBottomChromeHeightDp.current,
     wideHorizontalSecondaryWidthDp: Dp? = null,
+    onPrimaryFocusChanged: ((Boolean) -> Unit)? = null,
+    onSecondaryFocusChanged: ((Boolean) -> Unit)? = null,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
 ) {
@@ -498,39 +714,68 @@ fun FoldableTwoPaneScaffold(
     val layoutDirection = LocalLayoutDirection.current
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val leadingPaneBottomDockOnly = LocalShellLeadingPaneBottomDock.current
+    val parentLayoutClass = LocalWindowLayoutClass.current
     val resolvedHingeSpacerColor = if (hingeSpacerColor != Color.Unspecified) {
         hingeSpacerColor
     } else {
         MaterialTheme.colorScheme.background
     }
     val overlayBottomDp = shellOverlayInsets.calculateBottomPadding().coerceAtLeast(0.dp)
+    val layoutPrereqs = resolveFoldableScaffoldLayoutPrereqs(
+        splitMode = splitMode,
+        posture = posture,
+        density = density,
+        parentLayoutClass = parentLayoutClass,
+        containerOriginInWindow = containerOriginInWindow,
+        containerWidthPx = containerWidthPx,
+        containerHeightPx = containerHeightPx,
+        bottomChromeHeightDp = bottomChromeHeightDp,
+        overlayBottomDp = overlayBottomDp,
+        showSecondary = showSecondary,
+        stackVerticallyWhenCompact = stackVerticallyWhenCompact,
+        swapPanesInTabletop = swapPanesInTabletop,
+        fallbackToSinglePaneInTabletopWithoutHinge = fallbackToSinglePaneInTabletopWithoutHinge,
+        fallbackToSinglePaneInBookWithoutHinge = fallbackToSinglePaneInBookWithoutHinge,
+        hasTrailingHorizontalRail = trailingHorizontalRail != null,
+        hasTrailingTabletopBar = trailingTabletopBar != null,
+    )
+    val shouldEnterSplitBranch = layoutPrereqs.shouldEnterSplitBranch
+    val tabletopStructuralWindowHeightDp = layoutPrereqs.tabletopStructuralWindowHeightDp
+    val precomputedTabletopLayout = layoutPrereqs.precomputedTabletopLayout
+    val tabletopFallbackToSinglePane = layoutPrereqs.tabletopFallbackToSinglePane
+    val bookMinGapDp = layoutPrereqs.bookMinGapDp
+    val precomputedBookGeometry = layoutPrereqs.precomputedBookGeometry
+    val bookFallbackToSinglePane = layoutPrereqs.bookFallbackToSinglePane
+
+    var latchedTabletopFocusedPane by remember { mutableStateOf(ScaffoldFocusedPane.NONE) }
+    val focusState = rememberFoldableScaffoldFocusState(
+        containerTransitionKey = layoutPrereqs.containerTransitionKey,
+        isSecondaryMounted = layoutPrereqs.isSecondaryMounted,
+        onPrimaryFocusChanged = onPrimaryFocusChanged,
+        onSecondaryFocusChanged = onSecondaryFocusChanged,
+        onLatchFocusedPane = { latchedTabletopFocusedPane = it },
+    )
+    val effectivePrimaryHasFocus = focusState.effectivePrimaryHasFocus
+    val effectiveSecondaryHasFocus = focusState.effectiveSecondaryHasFocus
+    val currentFocusState = rememberUpdatedState(focusState)
     val currentPrimaryContent = rememberUpdatedState(primaryContent)
     val currentSecondaryContent = rememberUpdatedState(secondaryContent)
-    var primaryHasFocus by remember { mutableStateOf(false) }
-    var secondaryHasFocus by remember { mutableStateOf(false) }
-    var latchedTabletopFocusedPane by remember { mutableStateOf(ScaffoldFocusedPane.NONE) }
 
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
             currentPrimaryContent.value(
-                paneModifier.onFocusChanged { focusState ->
-                    primaryHasFocus = focusState.hasFocus
-                    if (focusState.hasFocus) {
-                        latchedTabletopFocusedPane = ScaffoldFocusedPane.PRIMARY
-                    }
-                },
+                paneModifier
+                    .onFocusChanged { currentFocusState.value.onPrimaryFocusChange(it.hasFocus) }
+                    .movableFocusPreserving(currentFocusState.value.primaryFocusController),
             )
         }
     }
     val movableSecondary = remember {
         movableContentOf<Modifier> { paneModifier ->
             currentSecondaryContent.value(
-                paneModifier.onFocusChanged { focusState ->
-                    secondaryHasFocus = focusState.hasFocus
-                    if (focusState.hasFocus) {
-                        latchedTabletopFocusedPane = ScaffoldFocusedPane.SECONDARY
-                    }
-                },
+                paneModifier
+                    .onFocusChanged { currentFocusState.value.onSecondaryFocusChange(it.hasFocus) }
+                    .movableFocusPreserving(currentFocusState.value.secondaryFocusController),
             )
         }
     }
@@ -563,10 +808,6 @@ fun FoldableTwoPaneScaffold(
         }
     }
 
-    val shouldEnterSplitBranch =
-        showSecondary ||
-            splitMode == SplitCockpitMode.TABLETOP ||
-            (splitMode == SplitCockpitMode.PORTRAIT_STACKED && trailingTabletopBar != null)
     if (!shouldEnterSplitBranch) {
         renderSinglePane()
         return
@@ -574,34 +815,16 @@ fun FoldableTwoPaneScaffold(
 
     when (splitMode) {
         SplitCockpitMode.TABLETOP -> {
-            val parentLayoutClass = LocalWindowLayoutClass.current
-            val useWindowLayoutHeight = parentLayoutClass != WindowLayoutClass.DEFAULT
-            val structuralWindowHeightDp =
-                if (!useWindowLayoutHeight && containerHeightPx > 0f) {
-                    with(density) { containerHeightPx.toDp().value }
-                } else {
-                    parentLayoutClass.heightDp
-                }
-            val tabletopLayout = resolveTabletopSplitLayout(
-                posture = posture,
-                density = density.density,
-                containerOriginInWindowYPx = containerOriginInWindow.y,
-                liveContainerHeightPx = containerHeightPx,
-                structuralWindowHeightDp = structuralWindowHeightDp,
-                useWindowLayoutHeight = useWindowLayoutHeight,
-                bottomChromeHeightDp = bottomChromeHeightDp.value,
-                bottomOverlayHeightDp = overlayBottomDp.value,
-                showSecondary = showSecondary,
-                hasTrailingTabletopBar = trailingTabletopBar != null,
-            )
+            val structuralWindowHeightDp = tabletopStructuralWindowHeightDp
+            val tabletopLayout = requireNotNull(precomputedTabletopLayout)
             val geometry = tabletopLayout.structuralGeometry
-            if (geometry == null && (fallbackToSinglePaneInTabletopWithoutHinge || (!showSecondary && trailingTabletopBar == null))) {
+            if (tabletopFallbackToSinglePane) {
                 renderSinglePane()
                 return
             }
             val currentFocusedPane = when {
-                secondaryHasFocus -> ScaffoldFocusedPane.SECONDARY
-                primaryHasFocus -> ScaffoldFocusedPane.PRIMARY
+                effectiveSecondaryHasFocus -> ScaffoldFocusedPane.SECONDARY
+                effectivePrimaryHasFocus -> ScaffoldFocusedPane.PRIMARY
                 else -> ScaffoldFocusedPane.NONE
             }
             LaunchedEffect(tabletopLayout.relocateFocusedPaneAboveHinge, showSecondary, currentFocusedPane) {
@@ -894,21 +1117,9 @@ fun FoldableTwoPaneScaffold(
                 hasTrailingTabletopBar = false,
                 stackVerticallyWhenCompact = stackVerticallyWhenCompact,
             )
-            val hingeBounds = posture.hingeBoundsPx
-            val minGapDp = resolveMinHingeGapDp(posture)
-            val geometry = hingeBounds?.let { bounds ->
-                with(density) {
-                    computeHingeSplitGeometry(
-                        containerOriginPx = containerOriginInWindow.x,
-                        containerSizePx = containerWidthPx,
-                        hingeStartPx = bounds.left.toFloat(),
-                        hingeEndPx = bounds.right.toFloat(),
-                        minHingeGapPx = minGapDp.dp.toPx(),
-                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
-                    )
-                }
-            }
-            if (geometry == null && (!showSecondary || fallbackToSinglePaneInBookWithoutHinge)) {
+            val minGapDp = bookMinGapDp
+            val geometry = precomputedBookGeometry
+            if (bookFallbackToSinglePane) {
                 renderSinglePane()
                 return
             }

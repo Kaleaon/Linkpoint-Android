@@ -2380,6 +2380,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e RCE estão em pausa enquanto Battery Saver está ativa.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR e FXAA exigem OpenGL ES 3.0+; 4x MSAA continua disponível no OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO e SSR estão ativos no OpenGL ES 3.0; TAA exige Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA e SSR ficam pausados enquanto o regulador de quadros estiver no modo Econômico.</string>
     <string name="world_phototools_quality_overrides">Qualidade do Instantâneo Sobrescreve</string>
     <string name="world_phototools_quality_ssao_label">Oclusão Ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Impulsiona reflexões para fotos (exige Dynamic Sky IBL)</string>
@@ -2847,8 +2848,16 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloqueado por RLVa</string>
     <string name="world_radial_pie_state_unavailable">Indisponível</string>
     <string name="world_radial_resident_fallback_id">Residente #%1$d</string>
+    <string name="world_render_metadata_lod">Nível de detalhe %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (Alto)</string>
+    <string name="world_render_metadata_lod_low">1 (Baixo)</string>
+    <string name="world_render_metadata_lod_med">2 (Médio)</string>
+    <string name="world_render_metadata_lod_min">0 (Mín.)</string>
     <string name="world_render_metadata_range_label">Alcance de metadados</string>
     <string name="world_render_metadata_section_title">Metadados de renderização</string>
+    <string name="world_render_metadata_texture_density">%1$d píx/m</string>
+    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <string name="world_render_metadata_tris_k">%1$sk tri.</string>
     <string name="world_rlva_inventory_locked_message">O acesso ao inventário está restrito no momento por uma sessão RLVa ativa.</string>
     <string name="world_rlva_location_locked_message">Os detalhes de localização da região estão ocultos no momento por uma sessão RLVa ativa.</string>
     <string name="world_rlva_location_locked_title">Localização oculta</string>

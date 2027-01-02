@@ -13,7 +13,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
-import kotlin.math.abs
 
 internal fun resolveFilamentAdaptiveExposureEnabled(
     requestedEnabled: Boolean,
@@ -349,7 +348,8 @@ internal class WorldRendererEnvironmentDelegate(
             // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
             syncGlow()
             syncQualityPostOptions()
-            // Sync directional sun light direction, color, and EEP v2 intensity.
+            // Sync directional sun light direction, color, and EEP v2 intensity, fading smoothly
+            // toward zero across sunDir[2] == 0.0 so the single CSM light swaps between sun and moon invisibly.
             appliedSunIntensity = applyDirectionalSunLight(
                 lm = lm,
                 sunEntity = sunEntity,
@@ -360,6 +360,7 @@ internal class WorldRendererEnvironmentDelegate(
                 lighting = lighting,
                 visualComfort = effectiveVisualComfortSettings(),
                 dtSeconds = 1f,
+                horizonIntensityFactor = sample.state.horizonLightIntensityFactor.toFloat(),
             )
             if (!reflections.installed) {
                 reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
@@ -479,6 +480,7 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaver = effectiveBatterySaver,
                 deviceTier = deviceTier,
             )
+            val quantizedMapSize = quantizeSunShadowMapSize(options.mapSize, maxMapSize)
             val contactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
                 shadowDetail = effectiveShadowDetail,
                 sunShadowsActive = enabled,
@@ -487,35 +489,29 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
             )
             val applied = appliedSunShadowOptions
-            val needsOptions = enabled && (
-                applied == null ||
-                    applied.mapSize != options.mapSize ||
-                    appliedSunCascades != cascades ||
-                    appliedSunMaxMapSize != maxMapSize ||
-                    appliedSunContactShadows != contactShadows ||
-                    shouldUpdateSunShadowFar(appliedSunShadowFar, shadowFar) ||
-                    applied.splitFractions.indices.any {
-                        abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
-                    }
-                )
+            val needsOptions = shouldApplySunShadowOptions(
+                enabled = enabled,
+                applied = applied,
+                quantizedMapSize = quantizedMapSize,
+                appliedCascades = appliedSunCascades,
+                cascades = cascades,
+                appliedContactShadows = appliedSunContactShadows,
+                contactShadows = contactShadows,
+                appliedShadowFar = appliedSunShadowFar,
+                shadowFar = shadowFar,
+                splitFractions = options.splitFractions,
+            )
             if (needsOptions) {
-                val clampedCascades = cascades.coerceIn(1, 4)
-                val shadowOptions = LightManager.ShadowOptions()
-                shadowOptions.mapSize = options.mapSize.coerceIn(512, maxMapSize)
-                shadowOptions.shadowCascades = clampedCascades
-                if (clampedCascades > 1) {
-                    shadowOptions.setCascadeSplitPositions(
-                        FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, clampedCascades),
-                    )
-                }
-                shadowOptions.stable = true
-                shadowOptions.shadowFar = shadowFar
-                shadowOptions.constantBias = 0.001f
-                shadowOptions.normalBias = 1.0f
-                shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
-                shadowOptions.screenSpaceContactShadows = contactShadows
+                val shadowOptions = buildSunShadowOptions(
+                    requestedMapSize = options.mapSize,
+                    maxMapSize = maxMapSize,
+                    cascades = cascades,
+                    splitFractions = options.splitFractions,
+                    shadowFar = shadowFar,
+                    contactShadows = contactShadows,
+                )
                 lm.setShadowOptions(sunInst, shadowOptions)
-                appliedSunShadowOptions = options
+                appliedSunShadowOptions = options.copy(mapSize = quantizedMapSize)
                 appliedSunCascades = cascades
                 appliedSunMaxMapSize = maxMapSize
                 appliedSunContactShadows = contactShadows
@@ -1149,6 +1145,10 @@ internal class WorldRendererEnvironmentDelegate(
                 bloomAnamorphism = grade.bloomAnamorphism,
                 bloomLensFlare = grade.bloomLensFlare,
                 visualComfort = effectiveVisualComfortSettings(),
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                dynamicResolutionActive = appliedDynamicResolutionEnabled,
+                dynamicResolutionMinScale = appliedDynamicResolutionMinScale,
             )
             val telemetry = displayPowerMonitor.telemetry.value
             val powerState = telemetry.powerState
@@ -1171,6 +1171,7 @@ internal class WorldRendererEnvironmentDelegate(
                 colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
                 cubemapCaptureActive = cubemapCaptureActive,
                 sharedViewDithering = sharedViewDithering,
+                spatialUpscalingActive = appliedDynamicResolutionFsrActive,
             )
             val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
@@ -1180,6 +1181,8 @@ internal class WorldRendererEnvironmentDelegate(
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
+                dynamicResolutionActive = appliedDynamicResolutionEnabled,
+                fsrUpscalingActive = appliedDynamicResolutionFsrActive,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 fxaaSupported = postProcessingSupported,
@@ -1525,6 +1528,7 @@ internal class WorldRendererEnvironmentDelegate(
                 colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled ?: true,
                 cubemapCaptureActive = cubemapCaptureActive,
                 sharedViewDithering = viewBufferDitheringBaseline.dithering,
+                spatialUpscalingActive = appliedDynamicResolutionFsrActive,
             )
             val splitWipeTemporalSuspended = lookCompareDelegate.isSplitWipeTemporalSuspended
             if (
@@ -1603,6 +1607,7 @@ internal class WorldRendererEnvironmentDelegate(
                 profile = profile,
                 powerPolicy = powerPolicy,
                 deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported && view.isPostProcessingEnabled,
             )
             view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
@@ -1627,6 +1632,7 @@ internal class WorldRendererEnvironmentDelegate(
             val msaa = View.MultiSampleAntiAliasingOptions()
             msaa.enabled = resolvedAa.msaaEnabled
             msaa.sampleCount = resolvedAa.msaaSampleCount
+            msaa.customResolve = resolvedAa.msaaCustomResolve
             view.multiSampleAntiAliasingOptions = msaa
 
             val resolvedSsao = resolveWorldViewSsaoOptions(

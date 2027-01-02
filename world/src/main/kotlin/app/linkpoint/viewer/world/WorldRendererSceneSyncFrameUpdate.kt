@@ -646,8 +646,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
             val comfort = effectiveVisualComfortSettings()
             val rawLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
             val targetLightningBoost = rawLightningBoost * comfort.lightningBoostMultiplier
-            val targetSunIntensity = FilamentRenderPolicy.resolveSunLightIntensity(
-                sky = latestEnvSample.sky,
+            val targetSunIntensity = resolveHorizonAttenuatedSunIntensity(
+                sample = latestEnvSample,
                 baseSunIntensity = SUN_INTENSITY,
                 lightningBoost = rawLightningBoost,
                 visualComfort = comfort,
@@ -659,7 +659,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
                 appliedSunIntensity = applyDirectionalSunLight(
                     lm = engine.lightManager,
                     sunEntity = sunEntity,
-                    sky = latestEnvSample.sky,
+                    sample = latestEnvSample,
                     baseSunIntensity = SUN_INTENSITY,
                     lightningBoost = rawLightningBoost,
                     previousIntensity = appliedSunIntensity,
