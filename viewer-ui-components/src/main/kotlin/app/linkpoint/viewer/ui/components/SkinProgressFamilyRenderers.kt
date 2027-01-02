@@ -82,7 +82,7 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -177,7 +177,7 @@ internal fun SkinSegmentedBlocksCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val segmentCount = 12
     val phase = rememberIndeterminateProgressPhase(
@@ -266,7 +266,7 @@ internal fun SkinSegmentedPillsLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -370,7 +370,7 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val segmentCount = 10
     val phase = rememberIndeterminateProgressPhase(
@@ -495,7 +495,7 @@ internal fun SkinChamferedHudLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -598,7 +598,7 @@ internal fun SkinChamferedHudCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -710,7 +710,7 @@ internal fun SkinStargateChevronsLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -809,7 +809,7 @@ internal fun SkinStargateChevronsCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -912,7 +912,7 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -1005,7 +1005,7 @@ internal fun SkinHairlineRuleCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1105,7 +1105,7 @@ internal fun SkinSharpBlockLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -1189,7 +1189,7 @@ internal fun SkinSharpBlockCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1279,7 +1279,7 @@ internal fun SkinGlassSpecularLinearProgressIndicator(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val glassEnabled = LocalGlassEffectsEnabled.current && !highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -1376,7 +1376,7 @@ internal fun SkinGlassSpecularCircularProgressIndicator(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val glassEnabled = LocalGlassEffectsEnabled.current && !highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
@@ -1481,7 +1481,7 @@ internal fun SkinSoftRoundedLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val phase = rememberIndeterminateProgressPhase(
         active = clampedProgress == null && !reducedMotion,
@@ -1584,7 +1584,7 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,
