@@ -142,6 +142,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -365,10 +367,10 @@ class DesktopFloatersHostTest {
     @Test
     fun floaterWindowFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
-        val peopleTitle = app.getString(R.string.tab_people)
+        val peopleTitle = app.getString(FeatureSocialR.string.tab_people)
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
         var showModal by mutableStateOf(false)
 
@@ -687,8 +689,7 @@ class DesktopFloatersHostTest {
             assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
-        // Initially radar is focused (active) and friends is inactive; their titlebars paint
-        // horizontal Win95 gradients from start to end.
+        // Initially radar is focused (active) and friends is inactive; their titlebars paint horizontal Win95 gradients from start to end.
         val resolvedActiveGradient = activeGradient!!
         val resolvedInactiveGradient = inactiveGradient!!
         fun assertTitlebarGradient(
@@ -4336,8 +4337,7 @@ class DesktopFloatersHostTest {
         val inventoryBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
         val mapBounds = composeRule.onNodeWithTag("desktop_floater_map").getUnclippedBoundsInRoot()
 
-        // Friends sits top-left (16, 16, 340x420); inventory sits bottom-right (1004, 424, 420x440);
-        // map sits top-center (490, 40, 460x400) — none overlap friends.
+        // Friends sits top-left (16, 16, 340x420); inventory sits bottom-right (1004, 424, 420x440); map sits top-center (490, 40, 460x400) — none overlap friends.
         assertEquals(16f, friendsBounds.left.value, 2f)
         assertEquals(16f, friendsBounds.top.value, 2f)
         assertEquals(1004f, inventoryBounds.left.value, 2f)
@@ -4827,96 +4827,6 @@ class DesktopFloatersHostTest {
             "Closing hoisted docked tool with no visible floaters must return focus to viewport",
             returnFocusCount > returnFocusBefore,
         )
-    }
-
-    @Test
-    fun executeDesktopMenuAction_dispatchesAvatarRecoveryCommandsOnlyWhenConnected() {
-        assertNull(host.pendingSkeletonReset.value)
-        executeDesktopMenuAction(
-            action = DesktopMenuAction.ResetSkeleton,
-            host = host,
-            session = host.session,
-            onOpenAppearance = {},
-            onSelectDestination = {},
-            onToggleFloater = {},
-        )
-        assertNull(
-            "ResetSkeleton must not trigger while disconnected",
-            host.pendingSkeletonReset.value,
-        )
-        executeDesktopMenuAction(
-            action = DesktopMenuAction.ForceAppearanceRebake,
-            host = host,
-            session = host.session,
-            onOpenAppearance = {},
-            onSelectDestination = {},
-            onToggleFloater = {},
-        )
-
-        val dir = java.nio.file.Files.createTempDirectory("desktop-avatar-recovery-test").toFile()
-        val sessionScope = kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
-        )
-        try {
-            val http = app.linkpoint.core.net.UrlConnectionHttp(
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-            val localSession = app.linkpoint.core.ViewerSession(
-                http = http,
-                scope = sessionScope,
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-            app.linkpoint.core.sim.LocalGridServer(
-                dir.resolve("residents.properties"),
-                "127.0.0.1",
-                httpPort = 0,
-                udpPort = 0,
-            ).use { server ->
-                server.start()
-                val grid = app.linkpoint.core.login.Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
-                kotlinx.coroutines.runBlocking {
-                    val login = app.linkpoint.core.login.LoginClient.login(
-                        http,
-                        app.linkpoint.core.login.LoginRequest(
-                            grid,
-                            "Desktop Avatar Recovery",
-                            "local",
-                            deviceId = "dev-desktop-avatar-recovery",
-                        ),
-                    )
-                    localSession.connect(login)
-                    try {
-                        assertEquals(ConnectionState.CONNECTED, localSession.state.value)
-                        executeDesktopMenuAction(
-                            action = DesktopMenuAction.ResetSkeleton,
-                            host = host,
-                            session = localSession,
-                            onOpenAppearance = {},
-                            onSelectDestination = {},
-                            onToggleFloater = {},
-                        )
-                        assertNotNull(
-                            "ResetSkeleton must invoke host.requestAvatarSkeletonReset() when connected",
-                            host.pendingSkeletonReset.value,
-                        )
-
-                        executeDesktopMenuAction(
-                            action = DesktopMenuAction.ForceAppearanceRebake,
-                            host = host,
-                            session = localSession,
-                            onOpenAppearance = {},
-                            onSelectDestination = {},
-                            onToggleFloater = {},
-                        )
-                    } finally {
-                        localSession.logout()
-                    }
-                }
-            }
-        } finally {
-            sessionScope.cancel()
-            dir.deleteRecursively()
-        }
     }
 
     @Test

@@ -28,6 +28,7 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.CompanionStartResult
@@ -381,28 +382,23 @@ class AltMonitorSheetRobolectricTest {
 
     @Test
     fun rendersEmptyStateWhenNoCompanionsActive() {
-        val application = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-        val host = app.linkpoint.viewer.TestViewerHostFactory.createHost(application)
-        try {
-            var manageClicked = false
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    AltMonitorBottomSheet(
-                        host = host,
-                        onManageAlts = { manageClicked = true },
-                        onPromoteAlt = {},
-                        onReconnectAlt = { _, _ -> },
-                        onDismiss = {},
-                    )
-                }
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        var manageClicked = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorBottomSheet(
+                    host = app.host,
+                    onManageAlts = { manageClicked = true },
+                    onPromoteAlt = {},
+                    onReconnectAlt = { _, _ -> },
+                    onDismiss = {},
+                )
             }
-
-            composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
-            assertTrue(manageClicked)
-        } finally {
-            host.close()
         }
+
+        composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
+        assertTrue(manageClicked)
     }
 
     @Test

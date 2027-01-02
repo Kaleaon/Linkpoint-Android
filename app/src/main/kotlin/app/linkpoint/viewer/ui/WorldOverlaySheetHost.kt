@@ -24,6 +24,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.clipGriefGuardIncidentToEvidenceLocker
 import app.linkpoint.viewer.openShoppingWishlist
+import app.linkpoint.viewer.promoteGriefGuardIncidentToWatchlist
 import app.linkpoint.viewer.setVisualComfortAutoQuarantineStrobes
 import app.linkpoint.viewer.setVisualComfortGlareCeiling
 import app.linkpoint.viewer.setVisualComfortMode
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,12 +105,12 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.COMBAT_STATUS -> stringResource(R.string.world_combat_status_title)
-                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(R.string.world_parcel_budget_title)
+                        ActiveWorldTool.PARCEL_BUDGET -> stringResource(FeatureWorldToolsR.string.world_parcel_budget_title)
                         ActiveWorldTool.VENUE_PROFILE -> stringResource(R.string.venue_profile_sheet_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.VISUAL_COMFORT -> stringResource(R.string.world_visual_comfort_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
-                        ActiveWorldTool.TARGET_PICKER -> stringResource(R.string.world_target_picker_title)
+                        ActiveWorldTool.TARGET_PICKER -> stringResource(FeatureWorldToolsR.string.world_target_picker_title)
                         else -> stringResource(R.string.world_tools_sheet_title)
                     }
                     WorldModalToolSheet(
@@ -365,6 +367,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             },
                                             onPromotePermanent = { incident ->
                                                 val _ = host.promoteGriefGuardIncidentPermanent(incident)
+                                            },
+                                            onPromoteWatchlist = { incident ->
+                                                val _ = host.promoteGriefGuardIncidentToWatchlist(incident)
                                             },
                                             onClipToEvidenceLocker = { incident ->
                                                 val _ = host.clipGriefGuardIncidentToEvidenceLocker(incident)

@@ -80,7 +80,6 @@ import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -100,6 +99,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1375,7 +1376,7 @@ class PipBoyInventoryTerminalUiTest {
             itemId = shapeItem.id,
             assetId = shapeItem.assetId!!,
         )
-        val expectedNotice = app.getString(R.string.social_info_required_body_part_cannot_be)
+        val expectedNotice = app.getString(FeatureInventoryR.string.social_info_required_body_part_cannot_be)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -2087,7 +2088,7 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        val protectedLabel = app.getString(R.string.inventory_protected_folder_lock_cd).uppercase()
+        val protectedLabel = app.getString(FeatureInventoryR.string.inventory_protected_folder_lock_cd).uppercase()
         composeRule.onNode(
             hasAnyAncestor(hasTestTag("inventory_pipboy_field_state")) and hasText(protectedLabel, substring = true),
             useUnmergedTree = true,
@@ -2100,8 +2101,8 @@ class PipBoyInventoryTerminalUiTest {
         target = InventoryTarget.Folder(suitcaseFolder)
         composeRule.waitForIdle()
 
-        val suitcaseLabel = app.getString(R.string.inventory_suitcase_badge).uppercase()
-        val suitcaseDesc = app.getString(R.string.inventory_suitcase_badge_cd)
+        val suitcaseLabel = app.getString(FeatureInventoryR.string.inventory_suitcase_badge).uppercase()
+        val suitcaseDesc = app.getString(FeatureInventoryR.string.inventory_suitcase_badge_cd)
         composeRule.onNode(
             hasAnyAncestor(hasTestTag("inventory_pipboy_field_type")) and hasText(suitcaseLabel, substring = true),
             useUnmergedTree = true,
@@ -2299,7 +2300,7 @@ class PipBoyInventoryTerminalUiTest {
             val _ = folderRow.assertIsFocused()
             composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true).assertIsDisplayed()
             composeRule.onNodeWithText(jacketItem.name).assertDoesNotExist()
-            val protectedLabel = app.getString(R.string.inventory_protected_folder_lock_cd).uppercase()
+            val protectedLabel = app.getString(FeatureInventoryR.string.inventory_protected_folder_lock_cd).uppercase()
             composeRule.onNode(
                 hasAnyAncestor(hasTestTag("inventory_pipboy_field_perms")) and hasText(protectedLabel, substring = true),
                 useUnmergedTree = true,
@@ -2315,7 +2316,7 @@ class PipBoyInventoryTerminalUiTest {
             val _ = suitcaseCard.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.waitForIdle()
             val _ = suitcaseCard.assertIsFocused()
-            val suitcaseLabel = app.getString(R.string.inventory_suitcase_badge).uppercase()
+            val suitcaseLabel = app.getString(FeatureInventoryR.string.inventory_suitcase_badge).uppercase()
             composeRule.onNode(
                 hasAnyAncestor(hasTestTag("inventory_pipboy_field_type")) and hasText(suitcaseLabel, substring = true),
                 useUnmergedTree = true,
@@ -2774,7 +2775,7 @@ class PipBoyInventoryTerminalUiTest {
             composeRule.onNodeWithTag("attach_picker_point_1").assertDoesNotExist()
 
             // Dismiss picker and tap inline Attach -> picker must reset back to ALL and show occupied Chest (1).
-            composeRule.onNodeWithText(app.getString(R.string.settings_cache_settings_cancel)).performClick()
+            composeRule.onNodeWithText(app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)).performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("inventory_pipboy_action_attach").performClick()
             composeRule.waitForIdle()
@@ -3406,8 +3407,7 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        // At 300dp height with 57.5dp bottom tabs, remaining 242.5dp < 276dp so inspector cannot expand
-        // and the collapsed 49.5dp dock hides to preserve list height.
+        // At 300dp height with 57.5dp bottom tabs, remaining 242.5dp < 276dp so inspector cannot expand and the collapsed 49.5dp dock hides to preserve list height.
         composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").assertDoesNotExist()
 

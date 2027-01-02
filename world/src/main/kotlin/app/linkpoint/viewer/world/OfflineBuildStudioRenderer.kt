@@ -809,9 +809,14 @@ class OfflineBuildStudioRenderer(
             this.assetResolver.clearAll()
         },
         onMarkSceneGeometryDirty = { sceneGeometryDirty = true },
-        onRequestPostDrainFrame = { fromStoppedHandler ->
-            val hasVisibleSurface = started && !framePacer.isPaused && swapChainCoordinator.windowSwapChain != null
-            if ((!fromStoppedHandler && hasVisibleSurface) || framePacer.isPaused) {
+        onRequestPostDrainFrame = { _ ->
+            if (
+                shouldRequestPostDrainFrame(
+                    started = started,
+                    paused = framePacer.isPaused,
+                    hasSwapChain = swapChainCoordinator.windowSwapChain != null,
+                )
+            ) {
                 framePacer.markDirty(started = started, destroyed = destroyed)
             }
         },
@@ -1455,6 +1460,12 @@ class OfflineBuildStudioRenderer(
             repeatV = 1f,
             glow = 0f,
         )
+
+        internal fun shouldRequestPostDrainFrame(
+            started: Boolean,
+            paused: Boolean,
+            hasSwapChain: Boolean,
+        ): Boolean = (started && !paused && hasSwapChain) || paused
 
         internal fun drainDirtyPrimGeometryRebuilds(
             dirtyPrimGeometryIds: MutableSet<Long>,
