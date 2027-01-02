@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBannerDefaults
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
@@ -9,6 +13,10 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSkinControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerColors
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerLiveRegionMode
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedInlineStatusBannerVerticalPadding
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -19,6 +27,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -245,5 +254,182 @@ class SkinContractsV2ParityTest {
         assertTrue(defaultSubmit.getValue("dismissKeyboard").jsonPrimitive.boolean)
         assertTrue(defaultSubmit.getValue("clearFocus").jsonPrimitive.boolean)
         assertTrue(defaultSubmit.getValue("preservesQuery").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun inlineStatusBannerContractMatchesResolversAndDefaults() {
+        val root = loadSkinContractsV2Root()
+        val contract = root.getValue("inlineStatusBanner").jsonObject
+
+        val tonesObj = contract.getValue("tones").jsonObject
+        assertEquals(
+            "inlineStatusBanner.tones must cover all StatusBadgeTone entries",
+            StatusBadgeTone.entries.map { it.name }.toSet(),
+            tonesObj.keys,
+        )
+
+        val palette = Palettes.ALL.first()
+        val standardPack = LayoutPacks.COMPACT
+        val standardCs = buildLinkpointColorScheme(palette, standardPack, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(palette, standardPack, highContrast = false)
+
+        for (tone in StatusBadgeTone.entries) {
+            val toneContract = tonesObj.getValue(tone.name).jsonObject
+            val resolvedColors = resolveThemedInlineStatusBannerColors(
+                tone = tone,
+                cs = standardCs,
+                lp = standardExtra,
+                highContrast = false,
+                cardStyle = standardPack.look.card,
+                usesWireframeChromePolicy = false,
+            )
+
+            val expectedContainer = when (val source = toneContract.getValue("containerSource").jsonPrimitive.content) {
+                "subtleErrorTint" -> standardCs.subtleContainerTint(ContainerTone.ERROR, highContrast = false, brutalist = false)
+                "subtlePrimaryTint" -> standardCs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = false, brutalist = false)
+                "surfaceContainerLow" -> standardCs.surfaceContainerLow
+                else -> error("Unexpected inlineStatusBanner containerSource '$source' for $tone")
+            }
+            assertEquals(
+                "inlineStatusBanner $tone containerSource must match resolver",
+                expectedContainer,
+                resolvedColors.containerColor,
+            )
+
+            val expectedBorder = when (val role = toneContract.getValue("borderRole").jsonPrimitive.content) {
+                "error" -> standardCs.error
+                "warn" -> standardExtra.warn
+                "ok" -> standardExtra.ok
+                "primary" -> standardCs.primary
+                "outlineVariant" -> standardCs.outlineVariant
+                else -> error("Unexpected inlineStatusBanner borderRole '$role' for $tone")
+            }
+            assertEquals(
+                "inlineStatusBanner $tone borderRole must match resolver",
+                expectedBorder,
+                resolvedColors.borderColor,
+            )
+
+            val expectedContent = when (val role = toneContract.getValue("contentRole").jsonPrimitive.content) {
+                "error" -> standardCs.error
+                "onSurface" -> standardCs.onSurface
+                "primary" -> standardCs.primary
+                "onSurfaceVariant" -> standardCs.onSurfaceVariant
+                else -> error("Unexpected inlineStatusBanner contentRole '$role' for $tone")
+            }
+            assertEquals(
+                "inlineStatusBanner $tone contentRole must match resolver",
+                expectedContent,
+                resolvedColors.contentColor,
+            )
+
+            val expectedLiveRegion = when (val priority = toneContract.getValue("liveRegionPriority").jsonPrimitive.content) {
+                "ASSERTIVE" -> LiveRegionMode.Assertive
+                "POLITE" -> LiveRegionMode.Polite
+                else -> error("Unexpected inlineStatusBanner liveRegionPriority '$priority' for $tone")
+            }
+            assertEquals(
+                "inlineStatusBanner $tone liveRegionPriority must match resolver",
+                expectedLiveRegion,
+                resolveThemedInlineStatusBannerLiveRegionMode(tone),
+            )
+        }
+
+        val tonalSuppression = contract.getValue("tonalBorderSuppression").jsonObject
+        val suppressedCardStyle = CardStyle.valueOf(tonalSuppression.getValue("suppressedWhenCardStyleIs").jsonPrimitive.content)
+        val restoredInHc = tonalSuppression.getValue("restoredInHighContrast").jsonPrimitive.boolean
+        val expectedBlend = tonalSuppression.getValue("tonalSemanticBlendFraction").jsonPrimitive.double.toFloat()
+        assertEquals(CardStyle.TONAL, suppressedCardStyle)
+        assertTrue(restoredInHc)
+        assertEquals(expectedBlend, ThemedInlineStatusBannerDefaults.TONAL_SEMANTIC_BANNER_BLEND_FRACTION, 0.0001f)
+
+        val liveRegion = contract.getValue("liveRegion").jsonObject
+        assertEquals("ASSERTIVE", liveRegion.getValue("errorPriority").jsonPrimitive.content)
+        assertEquals("POLITE", liveRegion.getValue("defaultPriority").jsonPrimitive.content)
+        assertTrue(liveRegion.getValue("callerOverrideWins").jsonPrimitive.boolean)
+        assertEquals(LiveRegionMode.Assertive, resolveThemedInlineStatusBannerLiveRegionMode(StatusBadgeTone.ERROR))
+        for (tone in StatusBadgeTone.entries.filter { it != StatusBadgeTone.ERROR }) {
+            assertEquals(LiveRegionMode.Polite, resolveThemedInlineStatusBannerLiveRegionMode(tone))
+        }
+
+        val actionSlotPadding = contract.getValue("actionSlotPadding").jsonObject
+        val standardDensity = GeneratedCanonicalDensityAndBevelTokens.densityTokensFor(DensityProfile.STANDARD)
+        assertEquals(
+            actionSlotPadding.getValue("trailingOnlyVerticalPadding").jsonPrimitive.int.dp,
+            resolveThemedInlineStatusBannerVerticalPadding(
+                densityTokens = standardDensity,
+                hasTrailingAction = true,
+                hasBottomAction = false,
+            ),
+        )
+        assertEquals(
+            actionSlotPadding.getValue("defaultVerticalPadding").jsonPrimitive.int.dp,
+            resolveThemedInlineStatusBannerVerticalPadding(
+                densityTokens = standardDensity,
+                hasTrailingAction = false,
+                hasBottomAction = false,
+            ),
+        )
+        assertEquals(
+            actionSlotPadding.getValue("iconSize").jsonPrimitive.int.dp,
+            ThemedInlineStatusBannerDefaults.ICON_SIZE,
+        )
+
+        val roleRouting = contract.getValue("surfaceRoleRouting").jsonObject
+        val cardRoleStyles = roleRouting.getValue("cardRoleCardStyles").jsonArray
+            .map { CardStyle.valueOf(it.jsonPrimitive.content) }
+            .toSet()
+        val defaultRole = ThemedSurfaceRole.valueOf(roleRouting.getValue("defaultRole").jsonPrimitive.content)
+        assertEquals(setOf(CardStyle.RULE, CardStyle.QUIET), cardRoleStyles)
+        assertEquals(ThemedSurfaceRole.TILE, defaultRole)
+
+        val tonalPacks = LayoutPacks.ALL.filter { it.look.card == suppressedCardStyle }
+        assertTrue("Expected at least one TONAL layout pack", tonalPacks.isNotEmpty())
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, pack, highContrast = false)
+            val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = false)
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+
+            val expectedRole = if (pack.look.card in cardRoleStyles) ThemedSurfaceRole.CARD else defaultRole
+            for (tone in StatusBadgeTone.entries) {
+                val standardSurface = resolveThemedInlineStatusBannerSurfaceStyle(
+                    tone = tone,
+                    look = look,
+                    colorScheme = cs,
+                    linkpointColors = extra,
+                )
+                assertEquals(
+                    "${pack.key}/$tone must route to $expectedRole per skin-contracts.v2.json",
+                    expectedRole,
+                    standardSurface.role,
+                )
+                if (pack.look.card == suppressedCardStyle) {
+                    assertNull(
+                        "${pack.key}/$tone must suppress border in standard TONAL mode",
+                        standardSurface.borderColor,
+                    )
+                } else {
+                    assertNotNull(
+                        "${pack.key}/$tone (${pack.look.card}) must retain border in standard mode",
+                        standardSurface.borderColor,
+                    )
+                }
+
+                val hcSurface = resolveThemedInlineStatusBannerSurfaceStyle(
+                    tone = tone,
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    linkpointColors = hcExtra,
+                )
+                assertEquals(expectedRole, hcSurface.role)
+                assertNotNull(
+                    "${pack.key}/$tone must restore/retain border in High Contrast mode",
+                    hcSurface.borderColor,
+                )
+            }
+        }
     }
 }
