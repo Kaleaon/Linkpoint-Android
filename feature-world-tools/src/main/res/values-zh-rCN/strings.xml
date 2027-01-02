@@ -822,6 +822,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">就地更新现有实时图元需要批准。请打开“编辑”允许就地更新，然后重试。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">此建筑中的一个链接组超过了 54 米的最大跨度。请在建筑工作室中拆分该链接组后重新加入队列。</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">此建筑中的一个链接组超过了 255 个图元的上限。请在建筑工作室中拆分该链接组后重新加入队列。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
