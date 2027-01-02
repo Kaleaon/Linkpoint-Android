@@ -1,15 +1,23 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurElement
+import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurNode
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.resolveBackdropBlurRadiusPx
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.graphics.BlurEffect as ComposeBlurEffect
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 
 /**
  * Pure-JVM unit tests for palette-level blur/overlay resolution in [LookResolver],
@@ -745,5 +753,150 @@ class LiquidGlassEffectsAndBlurTest {
             paletteEffects = palette.effects,
         )
         assertEquals("Metro CardStyle.FLAT cardAccentBarWidth must remain 4.dp", 4.dp, metroLook.cardAccentBarWidth)
+    }
+
+    @Test
+    fun liquidGlassBackdropBlurElementComparesFieldsByValue() {
+        val base = LiquidGlassBackdropBlurElement(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 18f,
+        )
+        val identical = LiquidGlassBackdropBlurElement(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 18f,
+        )
+        assertEquals(base, identical)
+        assertEquals(base.hashCode(), identical.hashCode())
+        assertNotEquals(base, base.copy(active = false))
+        assertNotEquals(base, base.copy(surfaceTreatment = SurfaceTreatment.STANDARD))
+        assertNotEquals(base, base.copy(glassEffectsEnabled = false))
+        assertNotEquals(base, base.copy(backdropBlurAllowed = false))
+        assertNotEquals(base, base.copy(blurRadiusDp = 12f))
+    }
+
+    @Test
+    fun liquidGlassBackdropBlurNodeCachesRenderEffectAndClearsOnDeactivationOrDetach() {
+        val allocatedRadii = mutableListOf<Float>()
+        val node = LiquidGlassBackdropBlurNode(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 16f,
+            sdkInt = UiEffectsPolicy.MIN_BACKDROP_BLUR_API,
+            renderEffectFactory = { radiusPx ->
+                allocatedRadii += radiusPx
+                ComposeBlurEffect(radiusX = radiusPx, radiusY = radiusPx)
+            },
+        )
+        val scope = RecordingGraphicsLayerScope(density = 2.0f)
+
+        // First layer pass allocates once for 16dp @ 2x = 32px
+        assertTrue(node.isBlurEligible())
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f), allocatedRadii)
+        val firstEffect = scope.renderEffect
+        assertTrue(firstEffect != null)
+
+        // Repeated pass with identical inputs reuses cached RenderEffect without reallocating
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f), allocatedRadii)
+        assertSame(firstEffect, scope.renderEffect)
+
+        // No-op update keeps cached RenderEffect intact
+        node.update(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 16f,
+        )
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f), allocatedRadii)
+        assertSame(firstEffect, scope.renderEffect)
+
+        // Changing blurRadiusDp reallocates for 24dp @ 2x = 48px
+        node.update(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 24f,
+        )
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f, 48f), allocatedRadii)
+        val secondEffect = scope.renderEffect
+        assertNotSame(firstEffect, secondEffect)
+
+        // Changing density at runtime alters pixel radius (24dp @ 3x = 72px) and reallocates
+        scope.density = 3.0f
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f, 48f, 72f), allocatedRadii)
+        val thirdEffect = scope.renderEffect
+        assertNotSame(secondEffect, thirdEffect)
+
+        // Deactivating clears cached RenderEffect and suppresses blur eligibility
+        node.update(
+            active = false,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 24f,
+        )
+        assertFalse(node.isBlurEligible())
+        with(node) { scope.applyLayerBlock() }
+        assertNull(scope.renderEffect)
+        assertEquals(listOf(32f, 48f, 72f), allocatedRadii)
+
+        // Reactivating allocates a fresh RenderEffect because deactivation cleared the cache
+        node.update(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 24f,
+        )
+        assertTrue(node.isBlurEligible())
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f, 48f, 72f, 72f), allocatedRadii)
+        val fourthEffect = scope.renderEffect
+        assertNotSame(thirdEffect, fourthEffect)
+
+        // Detaching clears the cached RenderEffect so a subsequent layer pass reallocates cleanly
+        node.onDetach()
+        with(node) { scope.applyLayerBlock() }
+        assertEquals(listOf(32f, 48f, 72f, 72f, 72f), allocatedRadii)
+        assertNotSame(fourthEffect, scope.renderEffect)
+
+        // API < 31 node is ineligible and never allocates a RenderEffect
+        val preApi31Allocations = mutableListOf<Float>()
+        val preApi31Node = LiquidGlassBackdropBlurNode(
+            active = true,
+            surfaceTreatment = SurfaceTreatment.FROSTED,
+            glassEffectsEnabled = true,
+            backdropBlurAllowed = true,
+            blurRadiusDp = 16f,
+            sdkInt = UiEffectsPolicy.MIN_BACKDROP_BLUR_API - 1,
+            renderEffectFactory = { radiusPx ->
+                preApi31Allocations += radiusPx
+                ComposeBlurEffect(radiusX = radiusPx, radiusY = radiusPx)
+            },
+        )
+        assertFalse(preApi31Node.isBlurEligible())
+        with(preApi31Node) { scope.applyLayerBlock() }
+        assertNull(scope.renderEffect)
+        assertTrue(preApi31Allocations.isEmpty())
+    }
+
+    private class RecordingGraphicsLayerScope(
+        override var density: Float,
+    ) : GraphicsLayerScope by GraphicsLayerScope() {
+        override var renderEffect: ComposeRenderEffect? = null
     }
 }

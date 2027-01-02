@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -499,7 +500,6 @@ private fun ThemedBottomSheetImpl(
     val currentHeaderFocusRequester by rememberUpdatedState(headerFocusRequester)
     val currentRestoreFocusRequester by rememberUpdatedState(restoreFocusRequester)
     val currentFocusKey by rememberUpdatedState(focusKey)
-    val currentArchetype by rememberUpdatedState(archetype)
     val currentFooter by rememberUpdatedState(footer)
     val currentContent by rememberUpdatedState(content)
     val currentAdaptiveSpec by rememberUpdatedState(adaptiveSpec)
@@ -536,12 +536,10 @@ private fun ThemedBottomSheetImpl(
         density = density,
         isHingeConstrained = safePane.isConstrained,
     )
-    val anchorToLeadingWorldPane =
-        !slotInModalBottomSheet &&
-            adaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
-            splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
-            !safePane.isConstrained &&
-            splitWorldPaneBounds.hasValidBounds
+    val anchorToLeadingWorldPane = !slotInModalBottomSheet &&
+        adaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
+        splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
+        !safePane.isConstrained && splitWorldPaneBounds.hasValidBounds
 
     val sheetTransitionKey = Triple(slotInModalBottomSheet, adaptiveSpec.presentation, anchorToLeadingWorldPane)
     val hostTransitionInFlight = slotInModalBottomSheet != wantModalBottomSheet || mountModalBottomSheet != wantModalBottomSheet || mountDialogHost == wantModalBottomSheet
@@ -549,6 +547,7 @@ private fun ThemedBottomSheetImpl(
     bodyFocusController?.onDeferRestore(hostTransitionInFlight)
     val currentBodyFocusController by rememberUpdatedState(bodyFocusController)
     val currentHostTransitionInFlight by rememberUpdatedState(hostTransitionInFlight)
+    val currentHostInputModeManager by rememberUpdatedState(LocalInputModeManager.current)
     val movableSheetSurfaceContent = rememberMovableSlot<SheetSurfaceSlotParams>(
         transitionKey = sheetTransitionKey,
         deferRestore = hostTransitionInFlight,
@@ -588,6 +587,7 @@ private fun ThemedBottomSheetImpl(
                 restoreFocusRequester = currentRestoreFocusRequester,
                 focusKey = currentFocusKey,
                 panelHasFocus = { panelHasFocus },
+                restoreInputModeManager = currentHostInputModeManager,
             )
             val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
             val sheetView = LocalView.current
@@ -644,7 +644,7 @@ private fun ThemedBottomSheetImpl(
             ) {
                 ProvideModalTransitionAudioScope(currentTransitionAudio) {
                     val bodyFocusModifier = Modifier.movableFocusPreserving(currentBodyFocusController, currentHostTransitionInFlight)
-                    val applyReadingMeasure = !(currentArchetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && currentAdaptiveSpec.twoColumn)
+                    val applyReadingMeasure = currentAdaptiveSpec.applyReadingMeasure
                     val activeTitle = currentTitle
                     if (activeTitle != null) {
                         ThemedToolPanel(
@@ -707,25 +707,14 @@ private fun ThemedBottomSheetImpl(
                                                 .fillMaxWidth()
                                                 .onSizeChanged { measuredFooterHeightPx = it.height },
                                         ) {
-                                            val sheetPack = LocalLinkpointLayout.current
-                                            val footerDivider = resolveUntitledBottomSheetFooterDivider(
+                                            UntitledBottomSheetFooterDivider(
                                                 dividerKind = currentResolvedLook.dialogFooterChrome.dividerKind,
                                                 chromeProfile = currentResolvedLook.chromeProfile,
-                                                navChrome = sheetPack.navChrome,
+                                                navChrome = LocalLinkpointLayout.current.navChrome,
+                                                accentColor = currentAccentColor,
+                                                opaqueSurfaceRef = currentTokens.opaqueSurfaceRef,
+                                                highContrast = currentResolvedLook.highContrast,
                                             )
-                                            when (footerDivider) {
-                                                ToolChromeFooterDivider.None -> Unit
-
-                                                ToolChromeFooterDivider.ArtDecoRule -> ArtDecoRuleHeaderDivider(
-                                                    modifier = Modifier.testTag("bottom_sheet_footer_divider"),
-                                                    metallic = LocalLinkpoint.current.metallic,
-                                                    fallbackAccent = currentAccentColor,
-                                                    showSteppedTicks = true,
-                                                    surfaceBackground = currentTokens.opaqueSurfaceRef,
-                                                )
-
-                                                is ToolChromeFooterDivider.Horizontal -> ThemedHorizontalDivider(modifier = Modifier.testTag("bottom_sheet_footer_divider"), style = footerDivider.style)
-                                            }
                                             Box(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 contentAlignment = Alignment.TopCenter,
@@ -1057,7 +1046,7 @@ private fun ThemedBottomSheetImpl(
                             } else {
                                 windowHeightDp
                             }
-                            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
+                            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp, archetype, windowWidthDp)
                             val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
                                 adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
                             } else {
@@ -1168,5 +1157,45 @@ private fun ThemedBottomSheetImpl(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UntitledBottomSheetFooterDivider(
+    dividerKind: app.linkpoint.viewer.theme.DialogFooterDividerKind,
+    chromeProfile: app.linkpoint.viewer.theme.ChromeProfile,
+    navChrome: app.linkpoint.viewer.theme.NavChrome,
+    accentColor: Color,
+    opaqueSurfaceRef: Color,
+    highContrast: Boolean,
+) {
+    when (
+        val footerDivider = resolveUntitledBottomSheetFooterDivider(
+            dividerKind = dividerKind,
+            chromeProfile = chromeProfile,
+            navChrome = navChrome,
+        )
+    ) {
+        ToolChromeFooterDivider.None -> Unit
+
+        ToolChromeFooterDivider.ArtDecoRule -> ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = accentColor,
+            showSteppedTicks = true,
+            surfaceBackground = opaqueSurfaceRef,
+        )
+
+        ToolChromeFooterDivider.StargateRule -> StargateTacticalFooterRule(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            accentColor = accentColor,
+            surfaceBackground = opaqueSurfaceRef,
+            highContrast = highContrast,
+        )
+
+        is ToolChromeFooterDivider.Horizontal -> ThemedHorizontalDivider(
+            modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+            style = footerDivider.style,
+        )
     }
 }

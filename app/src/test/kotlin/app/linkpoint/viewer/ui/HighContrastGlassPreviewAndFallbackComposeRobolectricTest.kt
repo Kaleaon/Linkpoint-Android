@@ -64,6 +64,7 @@ import kotlin.math.roundToInt
  * - renders [LiquidGlassShell] rail, top bar, and bottom dock with opaque high-contrast framing.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -95,7 +96,6 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         return cropped
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liveDesignPreviewCard_disablesGlassAndGlossWhenHighContrastEnabled() {
         var rootView: View? = null
@@ -148,7 +148,6 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liveDesignPreviewCard_polishedDisablesGlassInHighContrastAndShowsPausedBadge() {
         var rootView: View? = null
@@ -336,7 +335,6 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liveDesignPreviewCard_frutigerAeroSkipsGlossShaderInHighContrast() {
         var rootView: View? = null
@@ -376,7 +374,6 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun themedLiquidGlass_forcesOpaqueFallbackWith2DpHighContrastBorderEvenIfGlassLocalTrue() {
         var rootView: View? = null
@@ -474,7 +471,6 @@ class HighContrastGlassPreviewAndFallbackComposeRobolectricTest {
         look = LocalLinkpointLook.current,
     )
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liquidGlassShell_rendersOpaqueChromeWithHighContrastBorderWidth() {
         var controlBorderWidthDp = 0.dp
