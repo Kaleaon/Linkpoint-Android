@@ -3300,6 +3300,71 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun wireframeHudLoupeCrosshairRingAndReticleUseOpaqueStrokesWithoutTranslucentWashes() {
+        val ink = Palettes.byKey("ink")
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(ink, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(ink, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                assertTrue("${pack.key} must use wireframe chrome policy", look.usesWireframeChromePolicy)
+
+                val crosshairStyle = resolveHudLoupeCrosshairStyle(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                assertEquals("${pack.key} crosshair must be opaque", 1f, crosshairStyle.strokeColor.alpha, 0.001f)
+                assertEquals("${pack.key} crosshair has no halo", null, crosshairStyle.haloColor)
+                assertEquals(0.dp, crosshairStyle.haloPad)
+                if (highContrast) {
+                    assertTrue("${pack.key} HC crosshair width >= 2.dp", crosshairStyle.strokeWidth >= 2.dp)
+                } else {
+                    assertEquals("${pack.key} std crosshair width == 1.dp", 1.dp, crosshairStyle.strokeWidth)
+                }
+
+                val ringAndReticle = resolveHudLoupeRingAndReticleStyle(
+                    look = look,
+                    colorScheme = cs,
+                )
+                assertEquals("${pack.key} finger ring must omit translucent fill", null, ringAndReticle.fingerRingFillColor)
+                assertEquals("${pack.key} reticle must omit translucent fill", null, ringAndReticle.reticleFillColor)
+                assertEquals("${pack.key} finger ring stroke must be opaque", 1f, ringAndReticle.fingerRingStrokeColor.alpha, 0.001f)
+                assertEquals("${pack.key} reticle stroke must be opaque", 1f, ringAndReticle.reticleStrokeColor.alpha, 0.001f)
+                if (highContrast) {
+                    assertTrue("${pack.key} HC finger ring width >= 2.dp", ringAndReticle.fingerRingStrokeWidth >= 2.dp)
+                    assertTrue("${pack.key} HC reticle width >= 2.dp", ringAndReticle.reticleStrokeWidth >= 2.dp)
+                } else {
+                    assertEquals("${pack.key} std finger ring width == 1.dp", 1.dp, ringAndReticle.fingerRingStrokeWidth)
+                    assertEquals("${pack.key} std reticle width == 1.dp", 1.dp, ringAndReticle.reticleStrokeWidth)
+                }
+            }
+        }
+
+        // Standard non-wireframe pack preserves translucent fills and 0.78f crosshair/ring strokes.
+        val defaultCs = buildLinkpointColorScheme(ink, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultExtra = buildLinkpointExtraColors(ink, LayoutPacks.DEFAULT, defaultCs, highContrast = false)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = false)
+        val defaultRingAndReticle = resolveHudLoupeRingAndReticleStyle(defaultLook, defaultCs)
+        assertEquals(defaultCs.primary.copy(alpha = 0.16f), defaultRingAndReticle.fingerRingFillColor)
+        assertEquals(defaultCs.primary.copy(alpha = 0.78f), defaultRingAndReticle.fingerRingStrokeColor)
+        assertEquals(2.dp, defaultRingAndReticle.fingerRingStrokeWidth)
+        assertEquals(defaultCs.primary.copy(alpha = 0.22f), defaultRingAndReticle.reticleFillColor)
+        assertEquals(defaultCs.primary, defaultRingAndReticle.reticleStrokeColor)
+        assertEquals(1.5.dp, defaultRingAndReticle.reticleStrokeWidth)
+
+        // Cyberpunk preserves its octagon halo crosshair and non-wireframe ring/reticle washes.
+        val cyberCs = buildLinkpointColorScheme(ink, LayoutPacks.CYBERPUNK, highContrast = false)
+        val cyberExtra = buildLinkpointExtraColors(ink, LayoutPacks.CYBERPUNK, cyberCs, highContrast = false)
+        val cyberLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberCs, cyberExtra, highContrast = false)
+        val cyberCrosshair = resolveHudLoupeCrosshairStyle(cyberLook, cyberCs, cyberExtra)
+        assertNotNull("Cyberpunk loupe crosshair keeps contrast halo", cyberCrosshair.haloColor)
+        val cyberRingAndReticle = resolveHudLoupeRingAndReticleStyle(cyberLook, cyberCs)
+        assertEquals(cyberCs.primary.copy(alpha = 0.16f), cyberRingAndReticle.fingerRingFillColor)
+        assertEquals(cyberCs.primary.copy(alpha = 0.22f), cyberRingAndReticle.reticleFillColor)
+    }
+
+    @Test
     fun terminalAndPipBoyProjectedBubblesPreservePrimaryWireframeBordersAcrossModes() {
         val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
         val failures = mutableListOf<String>()

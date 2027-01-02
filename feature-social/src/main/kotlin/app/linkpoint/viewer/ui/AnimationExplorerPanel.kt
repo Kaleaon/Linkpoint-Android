@@ -411,10 +411,16 @@ fun AnimationExplorerPanelContent(
         if (displayStatus != null) {
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
+                useDefaultBorder = false,
+                allowBorderlessInBrutalist = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("animation_explorer_status_bar"),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider()
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("animation_explorer_status_divider"),
+                    )
                     ThemedInlineStatusBanner(
                         message = displayStatus,
                         tone = if (!isConnected && statusMessage == null) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,

@@ -111,6 +111,8 @@ internal class HudSyncGate {
         private set
     var texturesDirty: Boolean = false
         private set
+    var textureDirtyGeneration: Long = 0L
+        private set
     var hasPendingHudAssets: Boolean = false
         private set
     var lastVisibleIds: List<Long> = emptyList()
@@ -133,6 +135,7 @@ internal class HudSyncGate {
 
     fun markTexturesDirty() {
         texturesDirty = true
+        textureDirtyGeneration++
     }
 
     fun recordIdleEmpty(
@@ -214,11 +217,14 @@ internal class HudSyncGate {
         aspect: Float,
         visibleIds: List<Long>,
         anyPendingHudAssets: Boolean,
+        observedTextureDirtyGeneration: Long = textureDirtyGeneration,
     ) {
         lastStructuralVersion = structuralVersion
         lastHudStateRevision = hudStateRevision
         lastAspect = aspect
-        texturesDirty = false
+        if (textureDirtyGeneration == observedTextureDirtyGeneration) {
+            texturesDirty = false
+        }
         hasPendingHudAssets = anyPendingHudAssets
         lastVisibleIds = visibleIds
     }
