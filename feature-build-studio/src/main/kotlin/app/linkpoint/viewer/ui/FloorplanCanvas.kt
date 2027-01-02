@@ -34,10 +34,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +53,7 @@ import app.linkpoint.core.scene.FloorplanOpeningKind
 import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -96,7 +100,8 @@ fun FloorplanCanvas(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val textMeasurer = rememberTextMeasurer()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
 
     var pixelsPerMeter by rememberSaveable { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
     var panOffsetPx by rememberSaveable(stateSaver = FloorplanOffsetSaver) { mutableStateOf(Offset.Zero) }
@@ -141,16 +146,24 @@ fun FloorplanCanvas(
     val anchorColor = cs.tertiary
     val doorColor = cs.tertiary
     val windowColor = cs.secondary
-    val gridStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
-    val axisStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
-    val doorwayStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
-    val windowStrokeWidth = resolveThemedCanvasStrokeWidth(look, 4.dp)
-    val chainAnchorStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
-    val reticleStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
-    val reticleHaloStrokeWidth = reticleStrokeWidth + 2.dp
+    val drawMetrics = rememberFloorplanCanvasDrawMetrics(look)
     val baseLabelStyle = MaterialTheme.typography.labelSmall
     val labelStyle = remember(baseLabelStyle, cs.onSurfaceVariant) {
         baseLabelStyle.copy(color = cs.onSurfaceVariant)
+    }
+    val wallLengthLabels = remember(document.walls, activeLocale, labelStyle, textMeasurer) {
+        val measuredByLabel = HashMap<String, TextLayoutResult>()
+        document.walls.map { wall ->
+            val len = wall.lengthMeters
+            if (len >= 0.05f) {
+                val label = "${LocaleFormatters.formatTrimmedDecimal(len.toDouble(), maxDecimals = 1, locale = activeLocale)}m"
+                measuredByLabel.getOrPut(label) {
+                    textMeasurer.measure(label, style = labelStyle)
+                }
+            } else {
+                null
+            }
+        }
     }
 
     val ambientLayout = LocalWindowLayoutClass.current
@@ -297,8 +310,6 @@ fun FloorplanCanvas(
                 val minMeterY = floor((originY - size.height) / pixelsPerMeter / gridStepMeters).toInt()
                 val maxMeterY = ceil(originY / pixelsPerMeter / gridStepMeters).toInt()
 
-                val gridStrokePx = gridStrokeWidth.toPx()
-                val axisStrokePx = axisStrokeWidth.toPx()
                 val drawMinor = gridStepMeters * pixelsPerMeter >= 10f
                 for (ix in minMeterX..maxMeterX) {
                     val mx = ix * gridStepMeters
@@ -315,7 +326,7 @@ fun FloorplanCanvas(
                         },
                         start = Offset(sx, 0f),
                         end = Offset(sx, size.height),
-                        strokeWidth = if (ix == 0) axisStrokePx else gridStrokePx,
+                        strokeWidth = if (ix == 0) drawMetrics.axisStrokePx else drawMetrics.gridStrokePx,
                     )
                 }
                 for (iy in minMeterY..maxMeterY) {
@@ -333,7 +344,7 @@ fun FloorplanCanvas(
                         },
                         start = Offset(0f, sy),
                         end = Offset(size.width, sy),
-                        strokeWidth = if (iy == 0) axisStrokePx else gridStrokePx,
+                        strokeWidth = if (iy == 0) drawMetrics.axisStrokePx else drawMetrics.gridStrokePx,
                     )
                 }
 
@@ -362,7 +373,8 @@ fun FloorplanCanvas(
                 }
 
                 // 3. Walls, openings, vertices, and dimension labels.
-                for (wall in document.walls) {
+                for (wallIndex in document.walls.indices) {
+                    val wall = document.walls[wallIndex]
                     val pStart = toScreen(wall.start)
                     val pEnd = toScreen(wall.end)
                     val thicknessPx = ((wall.thicknessMeters ?: document.defaultWallThicknessMeters) * pixelsPerMeter)
@@ -397,14 +409,11 @@ fun FloorplanCanvas(
                                     wall.start.y + dirY * oEndDist,
                                 ),
                             )
-                            val openingCutoutMarginPx = 2.dp.toPx()
-                            val doorwayStrokePx = doorwayStrokeWidth.toPx()
-                            val windowStrokePx = windowStrokeWidth.toPx()
                             drawLine(
                                 color = surfaceColor,
                                 start = oStart,
                                 end = oEnd,
-                                strokeWidth = thicknessPx + openingCutoutMarginPx,
+                                strokeWidth = thicknessPx + drawMetrics.openingCutoutMarginPx,
                                 cap = StrokeCap.Butt,
                             )
                             val accentColor = when (opening.kind) {
@@ -415,15 +424,18 @@ fun FloorplanCanvas(
                                 color = accentColor,
                                 start = oStart,
                                 end = oEnd,
-                                strokeWidth = if (opening.kind == FloorplanOpeningKind.WINDOW) windowStrokePx else doorwayStrokePx,
+                                strokeWidth = if (opening.kind == FloorplanOpeningKind.WINDOW) {
+                                    drawMetrics.windowStrokePx
+                                } else {
+                                    drawMetrics.doorwayStrokePx
+                                },
                                 cap = StrokeCap.Round,
                             )
                         }
 
                         val screenLen = hypot(pEnd.x - pStart.x, pEnd.y - pStart.y)
-                        if (screenLen >= 28f) {
-                            val label = "${LocaleFormatters.formatTrimmedDecimal(len.toDouble(), maxDecimals = 1)}m"
-                            val measured = textMeasurer.measure(label, style = labelStyle)
+                        val measured = wallLengthLabels[wallIndex]
+                        if (screenLen >= 28f && measured != null) {
                             val midX = (pStart.x + pEnd.x) * 0.5f - measured.size.width * 0.5f
                             val midY = (pStart.y + pEnd.y) * 0.5f - measured.size.height - 4f
                             if (midX in 0f..(size.width - measured.size.width) &&
@@ -448,7 +460,7 @@ fun FloorplanCanvas(
                         color = anchorColor,
                         radius = 8f,
                         center = anchorScreen,
-                        style = Stroke(width = chainAnchorStrokeWidth.toPx()),
+                        style = drawMetrics.chainAnchorStroke,
                     )
                     drawCircle(
                         color = anchorColor,
@@ -460,49 +472,45 @@ fun FloorplanCanvas(
                 // 5. High-contrast center reticle crosshair while D-pad capture is active.
                 if (isCanvasCaptured) {
                     val reticleCenter = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val armLengthPx = 12.dp.toPx()
-                    val ringRadiusPx = 5.dp.toPx()
-                    val haloStrokePx = reticleHaloStrokeWidth.toPx()
-                    val reticleStrokePx = reticleStrokeWidth.toPx()
                     drawLine(
                         color = surfaceColor,
-                        start = Offset(reticleCenter.x - armLengthPx, reticleCenter.y),
-                        end = Offset(reticleCenter.x + armLengthPx, reticleCenter.y),
-                        strokeWidth = haloStrokePx,
+                        start = Offset(reticleCenter.x - drawMetrics.reticleArmLengthPx, reticleCenter.y),
+                        end = Offset(reticleCenter.x + drawMetrics.reticleArmLengthPx, reticleCenter.y),
+                        strokeWidth = drawMetrics.reticleHaloStrokePx,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         color = surfaceColor,
-                        start = Offset(reticleCenter.x, reticleCenter.y - armLengthPx),
-                        end = Offset(reticleCenter.x, reticleCenter.y + armLengthPx),
-                        strokeWidth = haloStrokePx,
+                        start = Offset(reticleCenter.x, reticleCenter.y - drawMetrics.reticleArmLengthPx),
+                        end = Offset(reticleCenter.x, reticleCenter.y + drawMetrics.reticleArmLengthPx),
+                        strokeWidth = drawMetrics.reticleHaloStrokePx,
                         cap = StrokeCap.Round,
                     )
                     drawCircle(
                         color = surfaceColor,
-                        radius = ringRadiusPx,
+                        radius = drawMetrics.reticleRingRadiusPx,
                         center = reticleCenter,
-                        style = Stroke(width = haloStrokePx),
+                        style = drawMetrics.reticleHaloStroke,
                     )
                     drawLine(
                         color = anchorColor,
-                        start = Offset(reticleCenter.x - armLengthPx, reticleCenter.y),
-                        end = Offset(reticleCenter.x + armLengthPx, reticleCenter.y),
-                        strokeWidth = reticleStrokePx,
+                        start = Offset(reticleCenter.x - drawMetrics.reticleArmLengthPx, reticleCenter.y),
+                        end = Offset(reticleCenter.x + drawMetrics.reticleArmLengthPx, reticleCenter.y),
+                        strokeWidth = drawMetrics.reticleStrokePx,
                         cap = StrokeCap.Round,
                     )
                     drawLine(
                         color = anchorColor,
-                        start = Offset(reticleCenter.x, reticleCenter.y - armLengthPx),
-                        end = Offset(reticleCenter.x, reticleCenter.y + armLengthPx),
-                        strokeWidth = reticleStrokePx,
+                        start = Offset(reticleCenter.x, reticleCenter.y - drawMetrics.reticleArmLengthPx),
+                        end = Offset(reticleCenter.x, reticleCenter.y + drawMetrics.reticleArmLengthPx),
+                        strokeWidth = drawMetrics.reticleStrokePx,
                         cap = StrokeCap.Round,
                     )
                     drawCircle(
                         color = anchorColor,
-                        radius = ringRadiusPx,
+                        radius = drawMetrics.reticleRingRadiusPx,
                         center = reticleCenter,
-                        style = Stroke(width = reticleStrokePx),
+                        style = drawMetrics.reticleStroke,
                     )
                 }
             }
@@ -554,6 +562,62 @@ fun FloorplanCanvas(
         }
     }
 }
+
+@Composable
+private fun rememberFloorplanCanvasDrawMetrics(look: ResolvedLook): FloorplanCanvasDrawMetrics {
+    val localDensity = LocalDensity.current
+    val gridStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
+    val axisStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
+    val doorwayStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val windowStrokeWidth = resolveThemedCanvasStrokeWidth(look, 4.dp)
+    val chainAnchorStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val reticleStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    val reticleHaloStrokeWidth = reticleStrokeWidth + 2.dp
+    return remember(
+        localDensity,
+        gridStrokeWidth,
+        axisStrokeWidth,
+        doorwayStrokeWidth,
+        windowStrokeWidth,
+        chainAnchorStrokeWidth,
+        reticleStrokeWidth,
+        reticleHaloStrokeWidth,
+    ) {
+        with(localDensity) {
+            val reticleHaloStrokePx = reticleHaloStrokeWidth.toPx()
+            val reticleStrokePx = reticleStrokeWidth.toPx()
+            FloorplanCanvasDrawMetrics(
+                gridStrokePx = gridStrokeWidth.toPx(),
+                axisStrokePx = axisStrokeWidth.toPx(),
+                openingCutoutMarginPx = 2.dp.toPx(),
+                doorwayStrokePx = doorwayStrokeWidth.toPx(),
+                windowStrokePx = windowStrokeWidth.toPx(),
+                chainAnchorStroke = Stroke(width = chainAnchorStrokeWidth.toPx()),
+                reticleArmLengthPx = 12.dp.toPx(),
+                reticleRingRadiusPx = 5.dp.toPx(),
+                reticleHaloStrokePx = reticleHaloStrokePx,
+                reticleStrokePx = reticleStrokePx,
+                reticleHaloStroke = Stroke(width = reticleHaloStrokePx),
+                reticleStroke = Stroke(width = reticleStrokePx),
+            )
+        }
+    }
+}
+
+private data class FloorplanCanvasDrawMetrics(
+    val gridStrokePx: Float,
+    val axisStrokePx: Float,
+    val openingCutoutMarginPx: Float,
+    val doorwayStrokePx: Float,
+    val windowStrokePx: Float,
+    val chainAnchorStroke: Stroke,
+    val reticleArmLengthPx: Float,
+    val reticleRingRadiusPx: Float,
+    val reticleHaloStrokePx: Float,
+    val reticleStrokePx: Float,
+    val reticleHaloStroke: Stroke,
+    val reticleStroke: Stroke,
+)
 
 @Composable
 private fun FloorplanViewportControls(
