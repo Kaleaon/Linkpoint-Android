@@ -40,6 +40,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
 
 class UiLocalizationCoveragePart3Test : UiLocalizationCoverageTestBase() {
@@ -131,7 +132,7 @@ class UiLocalizationCoveragePart3Test : UiLocalizationCoverageTestBase() {
 
         val goodPluralSource = """
             // if (count == 1) "commented out"
-            fun label(count: Int): UiText = UiText.PluralResource(R.plurals.world_map_resident_count, count, count)
+            fun label(count: Int): UiText = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, count, count)
         """.trimIndent()
         assertTrue(findManualEnglishPluralViolations("GoodSample.kt", goodPluralSource).isEmpty())
 
@@ -747,7 +748,7 @@ class UiLocalizationCoveragePart3Test : UiLocalizationCoverageTestBase() {
     @Test
     fun centralizedSkyAndRoutineLabelMappersCoverAllKeysAndSixScreensAvoidRawLiterals() {
         val skyCases = listOf(
-            "Region" to R.string.world_quick_prefs_sky_preset_region,
+            "Region" to FeatureWorldToolsR.string.world_quick_prefs_sky_preset_region,
             "Sunrise" to R.string.world_quick_prefs_sky_preset_sunrise,
             "Midday" to R.string.world_quick_prefs_sky_preset_midday,
             "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
@@ -767,7 +768,7 @@ class UiLocalizationCoveragePart3Test : UiLocalizationCoverageTestBase() {
         }
         assertEquals(skyCases.size, skyCases.map { it.second }.toSet().size)
         assertNull(skyPresetLabelResOrNull("unknown_sky"))
-        assertEquals(R.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
+        assertEquals(FeatureWorldToolsR.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
 
         val presenceCases = listOf(
             "online" to (PresenceStatus.ONLINE to PresenceStatus.ONLINE.presenceShortLabelRes()),
@@ -1443,8 +1444,8 @@ class UiLocalizationCoveragePart3Test : UiLocalizationCoverageTestBase() {
             "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,
         )
         assertTrue(
-            "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
-            "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
+            "ParcelAdminScreen.kt should use FeatureWorldToolsR.string.settings_parcel_admin_parcel_fallback_with_id",
+            "FeatureWorldToolsR.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
         )
         val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
         Assume.assumeTrue(
