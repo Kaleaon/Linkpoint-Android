@@ -969,4 +969,113 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureBadgeKey)
         assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureSummaryKey(true))
     }
+
+    @Test
+    fun `Filament spatial upscaling suppresses FXAA reporting without affecting MSAA_4X, TAA, CONSTRAINED, or GLES`() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        val standard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(standard.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = false))
+        assertTrue(standard.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        // When dynamic resolution activates spatial upscaling on Filament STANDARD, FXAA is suppressed.
+        assertFalse(standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.NONE,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = true),
+        )
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE, spatialUpscalingActive = true))
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA, spatialUpscalingActive = true))
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.TAA,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA, spatialUpscalingActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, spatialUpscalingActive = true),
+        )
+
+        // When spatial upscaling is inactive, FXAA remains enabled and effective.
+        assertTrue(standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = false))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = false),
+        )
+
+        // BALANCED governor forces spatial upscaling active even when dynamic resolution pref is off.
+        val standardBalanced = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.BALANCED,
+        )
+        assertTrue(standardBalanced.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = false))
+        assertEquals(
+            AntiAliasingMode.NONE,
+            standardBalanced.effectiveAntiAliasingMode(
+                AntiAliasingMode.FXAA,
+                spatialUpscalingActive = standardBalanced.isFilamentSpatialUpscalingActive(false),
+            ),
+        )
+
+        // CONSERVE, Battery Saver, Thermal Protection, and CONSTRAINED disable spatial upscaling (bilinear LOW).
+        val standardConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertFalse(standardConserve.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val standardBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+        )
+        assertFalse(standardBattery.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val standardThermal = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            thermalProtectionActive = true,
+        )
+        assertFalse(standardThermal.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+        assertTrue(
+            constrained.isAntiAliasingModeEnabled(
+                AntiAliasingMode.FXAA,
+                spatialUpscalingActive = constrained.isFilamentSpatialUpscalingActive(true),
+            ),
+        )
+
+        // OpenGL ES does not run Filament spatial upscaling and keeps FXAA available.
+        val gles3 = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(gles3.isFilamentSpatialUpscalingActive(dynamicResolutionEnabled = true))
+        assertTrue(gles3.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, spatialUpscalingActive = true),
+        )
+    }
 }

@@ -14,6 +14,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SyntheticPbrPackCompressionConfig
 import java.util.UUID
@@ -139,7 +140,10 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
     val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
     _gpuSkinningSupportedState.value = es3Pipeline && glContext.supportsHardwareSkinning
-    legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
+    legacyBumpCache.configureContext(
+        isEs3 = es3Pipeline,
+        maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+    )
     splitSpecularGpuCache.configureContext(
         maxTextureSize = glContext.maxTextureSize,
         isEs3 = es3Pipeline,
@@ -490,9 +494,14 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
 internal fun GlesWorldRenderer.reconcileEs2WindowMsaaIfNeeded(
     recoverySurface: Surface? = null,
     forceCheck: Boolean = false,
+    nowNanos: Long = System.nanoTime(),
 ): Boolean {
-    if (!forceCheck && !es2WindowMsaaReconcileDirty) return false
+    if (!forceCheck && !es2WindowMsaaReconcileDirty && !es2WindowMsaaRecoveryCooldown.isRecoveryPending) {
+        return false
+    }
     es2WindowMsaaReconcileDirty = false
+    val bypassCooldown = forceCheck || es2WindowMsaaCooldownBypassRequested
+    es2WindowMsaaCooldownBypassRequested = false
     if (destroyed) return false
     return GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
         isInitialized = glContext.isInitialized,
@@ -505,6 +514,11 @@ internal fun GlesWorldRenderer.reconcileEs2WindowMsaaIfNeeded(
         ),
         eglConfigSamples = glContext.eglConfigSamples,
         es2WindowMsaaHardwareFallback = glContext.es2WindowMsaaHardwareFallback,
+        thermalThrottling = effectiveThermalThrottling,
+        conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        recoveryCooldown = es2WindowMsaaRecoveryCooldown,
+        nowNanos = nowNanos,
+        bypassRecoveryCooldown = bypassCooldown,
         onRebuild = { handleContextLost(recoverySurface) },
     )
 }
@@ -515,6 +529,9 @@ internal fun GlesWorldRenderer.handleContextLost(recoverySurface: Surface?) {
 
     glContext.destroy()
     val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa()
+    if (allowEs2WindowMsaa) {
+        es2WindowMsaaRecoveryCooldown.reset()
+    }
     val surface =
         recoverySurface?.takeIf { it.isValid }
             ?: attachedSurface?.holder?.surface?.takeIf { it.isValid }
@@ -564,6 +581,10 @@ internal fun GlesWorldRenderer.handleSurfaceError() {
 internal fun GlesWorldRenderer.destroyImpl() {
     if (destroyed) return
     destroyed = true
+    es2WindowMsaaRecoveryCooldown.reset()
+    es2WindowMsaaCooldownBypassRequested = false
+    lastObservedEs2MsaaThermalThrottling = false
+    lastObservedEs2MsaaConserveBudget = false
     firstFrameGate.markDestroyed()
     regionFirstFrameGate.markDestroyed()
     _studioLightThermalCapActive.value = false
