@@ -80,6 +80,11 @@ object WearSpacingTokens {
 
     val TilePillCornerRadius: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP)
+    val TileRuleRailCornerRadius: DimensionBuilders.DpProp =
+        DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_RULE_RAIL_CORNER_RADIUS_DP)
+    val TileRuleRailHairlineWidth: DimensionBuilders.DpProp = DimensionBuilders.dp(72f)
+    val TileRuleRailHairlineThickness: DimensionBuilders.DpProp =
+        DimensionBuilders.dp(GeneratedWearDesignTokens.RULE_RAIL_HAIRLINE_DP)
     val TilePillHorizontalPadding: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_PILL_HORIZONTAL_PADDING_DP)
     val TilePillVerticalPadding: DimensionBuilders.DpProp =
@@ -88,4 +93,10 @@ object WearSpacingTokens {
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_SPACER_DP)
     val TileActionIconSize: DimensionBuilders.DpProp = DimensionBuilders.dp(20f)
     val TileActionIconGap: DimensionBuilders.DpProp = DimensionBuilders.dp(4f)
+
+    val RuleRailHairlineWidth: Dp = GeneratedWearDesignTokens.RULE_RAIL_HAIRLINE_DP.dp
+    val RuleRailContainerCornerRadius: Dp = GeneratedWearDesignTokens.TILE_RULE_RAIL_CORNER_RADIUS_DP.dp
+    val DefaultContainerCornerRadius: Dp = GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP.dp
+    val RuleRailHeaderRuleGap: Dp = 3.dp
+    val ZeroDp: Dp = 0.dp
 }

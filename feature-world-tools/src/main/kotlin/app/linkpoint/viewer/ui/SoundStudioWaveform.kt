@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -78,11 +79,17 @@ data class SoundStudioMultiChunkExport(
     val loopPlayback: Boolean,
 )
 
-internal fun formatStudioTimestamp(seconds: Float): String {
-    val safeSec = seconds.coerceAtLeast(0f)
+internal fun formatStudioTimestamp(
+    seconds: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val safeSec = if (seconds.isFinite()) seconds.coerceAtLeast(0f) else 0f
     val mins = (safeSec / 60f).toInt()
     val remSec = safeSec - (mins * 60f)
-    return String.format(Locale.US, "%d:%04.1f", mins, remSec)
+    return LocaleFormatters.isolateLtr(
+        LocaleFormatters.format("%d:%04.1f", mins, remSec, locale = locale),
+        locale = locale,
+    )
 }
 
 @Composable

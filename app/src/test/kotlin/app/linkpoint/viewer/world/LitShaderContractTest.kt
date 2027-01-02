@@ -1815,8 +1815,8 @@ class LitShaderContractTest {
                 paramsByName["uKhrDiffuseTransmissionXform"]?.type,
             )
             assertEquals(
-                "$fileName must declare uKhrDiffuseTransmissionRotation as float",
-                "float",
+                "$fileName must declare uKhrDiffuseTransmissionRotation as float2",
+                "float2",
                 paramsByName["uKhrDiffuseTransmissionRotation"]?.type,
             )
             if (fileName in fl1ExtMaterials) {
@@ -2007,6 +2007,59 @@ class LitShaderContractTest {
                     src.contains("vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);") &&
                     src.contains("vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);"),
             )
+        }
+    }
+
+    @Test
+    fun uvRotationHelpersPrecomputeCosSinWithoutFragmentTrig() {
+        val helpersSrc = File(File(materialsDir(), "include"), "pbr_lit_helpers.glsl").readText()
+        // Strip single-line comments so doc comments explaining rot = vec2(cos(angle), sin(angle)) don't false-positive.
+        val helpersCode = helpersSrc.lineSequence()
+            .map { line -> line.substringBefore("//") }
+            .joinToString("\n")
+        assertFalse(
+            "pbr_lit_helpers.glsl must not call cos() per fragment",
+            Regex("""\bcos\s*\(""").containsMatchIn(helpersCode),
+        )
+        assertFalse(
+            "pbr_lit_helpers.glsl must not call sin() per fragment",
+            Regex("""\bsin\s*\(""").containsMatchIn(helpersCode),
+        )
+        assertTrue(
+            "teUv must accept precomputed vec2 rot with Second Life (-sin, +sin) sign convention",
+            helpersCode.contains("vec2 teUv(vec2 uv, vec2 repeat, vec2 offset, vec2 rot)") &&
+                helpersCode.contains("return vec2(centered.x * rot.x - centered.y * rot.y, centered.x * rot.y + centered.y * rot.x) * repeat + vec2(0.5) + offset;"),
+        )
+        assertTrue(
+            "khrUv must accept precomputed vec2 rot with glTF KHR_texture_transform (+sin, -sin) sign convention",
+            helpersCode.contains("vec2 khrUv(vec2 uv, vec4 xform, vec2 rot)") &&
+                helpersCode.contains("return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;"),
+        )
+
+        val targets = litShaders.map { it.fileName } + listOf(
+            "prim_mirror.mat",
+            "prim.mat",
+            "prim_instanced.mat",
+            "prim_mask.mat",
+            "prim_mask_instanced.mat",
+            "prim_blend.mat",
+            "prim_blend_2pass.mat",
+        )
+        val rotationParamRegex = Regex("""\{\s*type\s*:\s*([^,\s]+)\s*,\s*name\s*:\s*(u(?:Khr[A-Za-z]*)?Rotation)\b([^}]*)\}""")
+        for (fileName in targets) {
+            val src = mat(fileName)
+            val matches = rotationParamRegex.findAll(src).toList()
+            assertTrue("$fileName must declare at least uRotation", matches.any { it.groupValues[2] == "uRotation" })
+            for (match in matches) {
+                val type = match.groupValues[1]
+                val name = match.groupValues[2]
+                val tail = match.groupValues[3]
+                assertEquals("$fileName: $name must be declared as float2", "float2", type)
+                assertTrue(
+                    "$fileName: $name must declare default : [1.0, 0.0] to avoid zero-vector UV collapse",
+                    Regex("""default\s*:\s*\[\s*1\.0\s*,\s*0\.0\s*]""").containsMatchIn(tail),
+                )
+            }
         }
     }
 }

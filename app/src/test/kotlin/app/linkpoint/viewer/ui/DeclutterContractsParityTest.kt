@@ -1200,4 +1200,118 @@ class DeclutterContractsParityTest {
         assertEquals(compactMinWidthDp, VEHICLE_HUD_COMPACT_MIN_WIDTH_DP)
         assertEquals(compactMaxWidthDp, VEHICLE_HUD_COMPACT_MAX_WIDTH_DP)
     }
+
+    @Test
+    fun soundControlsParityMatchesContract() {
+        val cfg = loadContract().getValue("soundControls").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showActiveOverrideBadges = cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+        val uiSoundEventCardsUseAccordionSemantics =
+            cfg.getValue("uiSoundEventCardsUseAccordionSemantics").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, SoundControlsSectionIds.DEFAULT_EXPANDED_SECTIONS.toList())
+        assertEquals(defaultCollapsed, SoundControlsSectionIds.DEFAULT_COLLAPSED_SECTIONS.toList())
+        assertEquals(showActiveOverrideBadges, SoundControlsSectionIds.SHOW_ACTIVE_OVERRIDE_BADGES)
+        assertEquals(
+            uiSoundEventCardsUseAccordionSemantics,
+            SoundControlsSectionIds.UI_SOUND_EVENT_CARDS_USE_ACCORDION_SEMANTICS,
+        )
+        assertTrue("Contract expects showActiveOverrideBadges == true", showActiveOverrideBadges)
+        assertTrue(
+            "Contract expects uiSoundEventCardsUseAccordionSemantics == true",
+            uiSoundEventCardsUseAccordionSemantics,
+        )
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded per soundControls contract",
+                isSoundControlsSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed per soundControls contract",
+                isSoundControlsSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun worldAoParityMatchesContract() {
+        val cfg = loadContract().getValue("worldAo").jsonObject
+        val alwaysVisible = cfg.getValue("alwaysVisibleSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showActiveOverrideBadges = cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+
+        assertEquals(alwaysVisible, WorldAoSectionIds.ALWAYS_VISIBLE_SECTIONS.toList())
+        assertEquals(defaultCollapsed, WorldAoSectionIds.DEFAULT_COLLAPSED_SECTIONS.toList())
+        assertEquals(showActiveOverrideBadges, WorldAoSectionIds.SHOW_ACTIVE_OVERRIDE_BADGES)
+        assertTrue("Contract expects showActiveOverrideBadges == true", showActiveOverrideBadges)
+
+        alwaysVisible.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded per worldAo contract",
+                isWorldAoSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed per worldAo contract",
+                isWorldAoSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun routinesAndRulesParityMatchesContract() {
+        val cfg = loadContract().getValue("routinesAndRules").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showActiveOverrideBadges = cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, RoutinesAndRulesSectionIds.DEFAULT_EXPANDED_SECTIONS.toList())
+        assertEquals(defaultCollapsed, RoutinesAndRulesSectionIds.DEFAULT_COLLAPSED_SECTIONS.toList())
+        assertEquals(showActiveOverrideBadges, RoutinesAndRulesSectionIds.SHOW_ACTIVE_OVERRIDE_BADGES)
+        assertTrue("Contract expects showActiveOverrideBadges == true", showActiveOverrideBadges)
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded per routinesAndRules contract",
+                isRoutinesAndRulesSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed per routinesAndRules contract",
+                isRoutinesAndRulesSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun phototoolsSubPanelsParityMatchesContract() {
+        val cfg = loadContract().getValue("phototoolsSubPanels").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showActiveOverrideBadges = cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, PhototoolsSubPanelSectionIds.DEFAULT_EXPANDED_SECTIONS.toList())
+        assertEquals(defaultCollapsed, PhototoolsSubPanelSectionIds.DEFAULT_COLLAPSED_SECTIONS.toList())
+        assertEquals(showActiveOverrideBadges, PhototoolsSubPanelSectionIds.SHOW_ACTIVE_OVERRIDE_BADGES)
+        assertTrue("Contract expects showActiveOverrideBadges == true", showActiveOverrideBadges)
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded per phototoolsSubPanels contract",
+                isPhototoolsSubPanelSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed per phototoolsSubPanels contract",
+                isPhototoolsSubPanelSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
 }

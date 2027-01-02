@@ -1166,7 +1166,7 @@ fun resolveToolPanelChrome(navChrome: NavChrome): ToolPanelChromeTokens = when (
 /** Exhaustively resolves [OverlayHeaderPaddingTokens] for a [NavChrome] pack. */
 fun resolveOverlayHeaderPadding(
     navChrome: NavChrome,
-    lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    lcars: LcarsChromeTokens = LookResolver.standardLcarsTokens(),
 ): OverlayHeaderPaddingTokens = when (navChrome) {
     NavChrome.WIN95_CLASSIC -> OverlayHeaderPaddingTokens(
         start = 8.dp,
@@ -1338,9 +1338,13 @@ fun resolveHudChipChrome(navChrome: NavChrome): HudChipChromeTokens = when (navC
         borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
     )
 
-    NavChrome.LEFT_RAIL,
-    NavChrome.BOTTOM_EDITORIAL,
-    -> HudChipChromeTokens(
+    NavChrome.LEFT_RAIL -> HudChipChromeTokens(
+        inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+        activeCueThickness = 1.dp,
+        borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,
+    )
+
+    NavChrome.BOTTOM_EDITORIAL -> HudChipChromeTokens(
         inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
         activeCueThickness = 2.dp,
         borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,
