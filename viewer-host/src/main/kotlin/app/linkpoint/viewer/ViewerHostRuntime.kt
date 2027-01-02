@@ -628,6 +628,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
 
+    @Volatile
+    internal var explorationPassportStoreRef: ExplorationPassportStore? = null
+
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
     internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
@@ -1163,6 +1166,7 @@ internal class ViewerHostRuntime(
                 soundController.cancelStereoPanTest()
                 notificationTonePreview.stop()
                 inventorySoundPreview.stop()
+                backgroundNotifications.onAppBackgrounded()
                 scheduleBackgroundWorldTeardown()
             }
             if (inForeground) {

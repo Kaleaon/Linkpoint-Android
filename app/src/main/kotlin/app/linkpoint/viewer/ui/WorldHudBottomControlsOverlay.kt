@@ -792,10 +792,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 },
                                 compactLayout = isCompactChatBar,
                                 barMinHeight = chatBarMinHeight,
+                                hudScale = chatBarScale,
                                 feedExpanded = chatMiniFeedExpanded,
-                                onFeedExpandedChange = { expanded ->
-                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                                },
+                                onFeedExpandedChange = { applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(it)) },
                                 onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 onOpenCommandPaletteVoice = {
                                     commandPaletteStartVoice = true

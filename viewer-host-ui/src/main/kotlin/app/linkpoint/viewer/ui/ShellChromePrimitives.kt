@@ -767,6 +767,7 @@ fun Modifier.shellTabSelectable(
             interactionSource = resolvedInteractionSource,
             indication = ripple(),
             role = role,
+            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
             sound = null,
             onClick = onClick,
         )

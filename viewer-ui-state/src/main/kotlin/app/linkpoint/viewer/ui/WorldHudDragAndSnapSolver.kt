@@ -245,10 +245,12 @@ private inline fun findNearestOpenGridRect(
     maxLeft: Float,
     maxTop: Float,
     protectedTopEndBounds: HudRect?,
+    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
+    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
     isBlocked: (HudRect) -> Boolean,
 ): HudRect? {
-    val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
-    val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+    val cols = gridColumns.coerceAtLeast(1)
+    val rows = gridRows.coerceAtLeast(1)
     val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
     val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
     var bestFallback: HudRect? = null
@@ -389,6 +391,9 @@ internal fun solveHud2dClusterLayout(
 
         // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
         // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+        val gridColumns = layoutSettings.gridColumns
+        val gridRows = layoutSettings.gridRows
+        val snapToGrid = layoutSettings.snapToGrid
         if ((protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) || placedRects.any { rect.overlaps(it) }) {
             val bestFallback = findNearestOpenGridRect(
                 targetLeft = rect.left,
@@ -399,6 +404,8 @@ internal fun solveHud2dClusterLayout(
                 maxLeft = maxLeft,
                 maxTop = maxTop,
                 protectedTopEndBounds = protectedTopEndBounds,
+                gridColumns = gridColumns,
+                gridRows = gridRows,
                 isBlocked = { candidate -> placedRects.any { it.overlaps(candidate) } },
             )
             if (bestFallback != null) {
@@ -413,7 +420,9 @@ internal fun solveHud2dClusterLayout(
             clusterWidthDp = effectiveW,
             clusterHeightDp = effectiveH,
             safeArea = safeArea,
-            snapToGrid = true,
+            snapToGrid = snapToGrid,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
         )
         resolved[spec.clusterId] = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
             clusterId = spec.clusterId,
@@ -506,6 +515,10 @@ internal fun resolveHud2dDragPreview(
         }
     }
 
+    val gridColumns = context.layoutSettings.gridColumns
+    val gridRows = context.layoutSettings.gridRows
+    val snapToGrid = context.layoutSettings.snapToGrid
+
     if (isBlocked(rect)) {
         val bestFallback = findNearestOpenGridRect(
             targetLeft = rect.left,
@@ -516,6 +529,8 @@ internal fun resolveHud2dDragPreview(
             maxLeft = maxLeft,
             maxTop = maxTop,
             protectedTopEndBounds = context.protectedTopEndBounds,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
             isBlocked = ::isBlocked,
         )
         if (bestFallback != null) {
@@ -529,7 +544,9 @@ internal fun resolveHud2dDragPreview(
         clusterWidthDp = effectiveW,
         clusterHeightDp = effectiveH,
         safeArea = safeArea,
-        snapToGrid = true,
+        snapToGrid = snapToGrid,
+        gridColumns = gridColumns,
+        gridRows = gridRows,
     )
 
     // Ensure commit-to-recomposition parity: committing resolvedSnappedPosition must resolve
@@ -554,6 +571,8 @@ internal fun resolveHud2dDragPreview(
             maxLeft = maxLeft,
             maxTop = maxTop,
             protectedTopEndBounds = context.protectedTopEndBounds,
+            gridColumns = gridColumns,
+            gridRows = gridRows,
             isBlocked = ::isBlocked,
         )
         if (openGridRect != null) {
@@ -564,7 +583,9 @@ internal fun resolveHud2dDragPreview(
                 clusterWidthDp = effectiveW,
                 clusterHeightDp = effectiveH,
                 safeArea = safeArea,
-                snapToGrid = true,
+                snapToGrid = snapToGrid,
+                gridColumns = gridColumns,
+                gridRows = gridRows,
             )
         } else if (context.clusters.isNotEmpty()) {
             val updatedSpecs = context.clusters.map { spec ->

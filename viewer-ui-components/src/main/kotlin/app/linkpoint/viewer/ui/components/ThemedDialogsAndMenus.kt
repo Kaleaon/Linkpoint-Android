@@ -623,6 +623,7 @@ private fun PopupOverlaySoftKeyHost(
         right = if (canDismiss) {
             SoftKeyAction(
                 label = closeSoftKeyLabel,
+                // ui-audio-primitive: onDismiss emits modal close transition audio
                 sound = null,
                 allowDuringTextInput = true,
                 onInvoke = onDismiss,

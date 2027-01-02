@@ -110,6 +110,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                     containerColor = cs.surface,
                     border = if (chromeRuleWidth > 0.dp) chromeBorder else null,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     modifier =
@@ -998,6 +999,7 @@ private fun LcarsRailSubViewItems(
                             containerColor = segBg,
                             border = segColors.borderColor.takeIf { it != Color.Unspecified && it.alpha > 0f }?.let { look.borderStroke(color = it) },
                             useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
                             modifier =
                             with(railScope) {
                                 Modifier

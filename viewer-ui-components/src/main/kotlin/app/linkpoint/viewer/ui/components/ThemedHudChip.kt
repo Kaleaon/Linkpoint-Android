@@ -369,7 +369,7 @@ fun ThemedHudChip(
             role = role,
             onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick,
-            sound = null,
+            sound = null, // ui-audio-primitive: ThemedHudChip dispatches semantic chip audio in hapticClick
             interactionSource = chipInteractionSource,
             indication = interactionIndication,
             onClick = hapticClick,
@@ -390,7 +390,7 @@ fun ThemedHudChip(
             interactionSource = chipInteractionSource,
             indication = interactionIndication,
             enabled = enabled,
-            sound = null,
+            sound = null, // ui-audio-primitive: ThemedHudChip dispatches semantic chip audio in hapticClick
             onClick = hapticClick,
             role = role,
         )
@@ -399,7 +399,7 @@ fun ThemedHudChip(
             interactionSource = chipInteractionSource,
             indication = interactionIndication,
             enabled = enabled,
-            sound = null,
+            sound = null, // ui-audio-primitive: ThemedHudChip dispatches semantic chip audio in hapticClick
             onClick = hapticClick,
             role = role,
         )
