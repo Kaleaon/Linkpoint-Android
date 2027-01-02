@@ -208,6 +208,7 @@ class NotificationPayloadLocalizationTest {
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
                 scope = sc,
                 notificationStore = store,
+                logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
             )
 
             session.onAlertMessage(

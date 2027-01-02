@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.ChatDigestBullet
@@ -47,6 +48,8 @@ import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.chatAiDigestEnabled
 import app.linkpoint.viewer.data.chatAiOptOutThreadIds
+import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
+import app.linkpoint.viewer.data.saveChatAiOptOutThreadIds
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -339,6 +342,276 @@ class ChatDirectReplySmartChoicesTest {
         val localNotif = requireNotNull(shadowOf(nm).getNotification(localNotificationId))
         val textLines = localNotif.extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
         assertFalse(textLines.contains(catchUpText))
+    }
+
+    @Test
+    fun `postConversation honors companion ALT_MONITOR IM and group notice opt-out on non-primary and underscore grids`() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val prefs = Prefs(context)
+        prefs.gridKey = "agni"
+        prefs.chatAiDigestEnabled = true
+        prefs.saveChatAiOptOutThreadIds(emptySet(), gridScope = "agni")
+
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+        )
+
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val imKey = ChatIntelligenceController.imThreadKey(peerId.toString())
+        val groupKey = ChatIntelligenceController.groupThreadKey(groupId.toString())
+        prefs.saveChatAiOptOutThreadIds(setOf(imKey, groupKey), gridScope = "aditi")
+        prefs.saveChatAiOptOutThreadIds(setOf(imKey), gridScope = "custom_grid_east")
+
+        val catchUpSummary = NotificationCatchUpSummary(
+            unreadCount = 9,
+            singleSpeakerName = "Maya",
+            speakerCount = 1,
+            mentionCount = 0,
+            slurlCount = 1,
+            questionCount = 0,
+            highlightSnippet = "Meet at Moonbay",
+        )
+        val catchUpText = ChatIntelligenceFormatter.formatNotificationCatchUp(context, catchUpSummary)
+
+        // Companion PRIVATE_IM on aditi (opted out on aditi, persisted grid is agni) -> summary suppressed.
+        val aditiImId = 7311
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:aditi_deadbeef:im_$peerId",
+                notificationId = aditiImId,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                title = "Alt: Maya",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, peerId, "Alt"),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Maya: Hello"),
+                latestLine = "Maya: Hello",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "aditi_deadbeef",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val aditiImLines = requireNotNull(shadowOf(nm).getNotification(aditiImId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertFalse(aditiImLines.contains(catchUpText))
+
+        // Companion VIP_FRIEND_IM on custom grid cache key containing underscores -> full prefix preserved and suppressed.
+        val customVipId = 7312
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:custom_grid_east_a1b2c3d4:im_$peerId",
+                notificationId = customVipId,
+                baseChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+                title = "Alt: Maya",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, peerId, "Alt"),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Maya: Hello"),
+                latestLine = "Maya: Hello",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "custom_grid_east_a1b2c3d4",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val customVipLines = requireNotNull(shadowOf(nm).getNotification(customVipId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertFalse(customVipLines.contains(catchUpText))
+
+        // Companion GROUP_CHAT notice on aditi (opted out) -> summary suppressed.
+        val aditiGroupId = 7313
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:aditi_deadbeef:group_$groupId",
+                notificationId = aditiGroupId,
+                baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+                title = "Alt: Builders",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, groupId, "Alt", showNotices = true),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Notice: Event starts now"),
+                latestLine = "Notice: Event starts now",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "aditi_deadbeef",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val aditiGroupLines = requireNotNull(shadowOf(nm).getNotification(aditiGroupId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertFalse(aditiGroupLines.contains(catchUpText))
+
+        // Same peer on agni (not opted out) -> summary remains visible.
+        val agniImId = 7314
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:agni_deadbeef:im_$peerId",
+                notificationId = agniImId,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                title = "Alt: Maya",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, peerId, "Alt"),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Maya: Hello"),
+                latestLine = "Maya: Hello",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "agni_deadbeef",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val agniImLines = requireNotNull(shadowOf(nm).getNotification(agniImId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertTrue(agniImLines.contains(catchUpText))
+
+        // Non-chat ALT_MONITOR channel (WORLD_ALERTS) and null targetId stay unaffected and do not throw.
+        val worldAlertId = 7315
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:aditi_deadbeef:alert",
+                notificationId = worldAlertId,
+                baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+                title = "Alt: World Alert",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, peerId, "Alt"),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Region restart"),
+                latestLine = "Region restart",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "aditi_deadbeef",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val worldAlertLines = requireNotNull(shadowOf(nm).getNotification(worldAlertId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertTrue(worldAlertLines.contains(catchUpText))
+
+        val missingTargetId = 7316
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = "companion:aditi_deadbeef:im_unknown",
+                notificationId = missingTargetId,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                title = "Alt: Unknown",
+                deepLink = NotificationDeepLink(NotificationDestination.ALT_MONITOR, null, "Alt"),
+                totalUnreadCount = 9,
+                inboxLines = listOf("Unknown: Hello"),
+                latestLine = "Unknown: Hello",
+                latestTimestampMs = 2_000L,
+                allowReply = false,
+                accountScope = "aditi_deadbeef",
+                catchUpSummary = catchUpSummary,
+                burstMessageCount = 9,
+            ),
+            onlyAlertOnce = true,
+        )
+        val missingTargetLines = requireNotNull(shadowOf(nm).getNotification(missingTargetId))
+            .extras.getCharSequenceArray(NotificationCompat.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        assertTrue(missingTargetLines.contains(catchUpText))
+    }
+
+    @Test
+    fun `postConversation resolves primary session grid opt-out for catch-up summary and smart replies when sessionScope differs from persisted gridKey`() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val prefs = Prefs(context)
+        prefs.gridKey = "agni"
+        prefs.chatAiDigestEnabled = true
+        prefs.chatAiSmartReplyEnabled = true
+        prefs.saveChatAiOptOutThreadIds(emptySet(), gridScope = "agni")
+
+        val peerId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+        prefs.saveChatAiOptOutThreadIds(
+            setOf(ChatIntelligenceController.imThreadKey(peerId.toString())),
+            gridScope = "aditi",
+        )
+
+        val catchUpSummary = NotificationCatchUpSummary(
+            unreadCount = 8,
+            singleSpeakerName = "Maya",
+            speakerCount = 1,
+            mentionCount = 0,
+            slurlCount = 1,
+            questionCount = 1,
+            highlightSnippet = "Are you coming to Moonbay?",
+        )
+        val catchUpText = ChatIntelligenceFormatter.formatNotificationCatchUp(context, catchUpSummary)
+        val baseSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 7321,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = "Maya",
+            deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Maya"),
+            totalUnreadCount = 8,
+            inboxLines = listOf("Maya: Are you coming?"),
+            latestLine = "Maya: Are you coming?",
+            latestTimestampMs = 2_000L,
+            messages = listOf(UnreadLine(text = "Are you coming?", timestampMs = 2_000L, senderName = "Maya")),
+            replyPeerId = peerId,
+            allowReply = true,
+            catchUpSummary = catchUpSummary,
+            burstMessageCount = 8,
+        )
+
+        // Active session on aditi while persisted gridKey is agni: both summary and smart replies are suppressed.
+        val aditiPoster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            sessionScopeProvider = { ChatSessionScope(gridKey = "aditi", accountId = accountId) },
+        )
+        aditiPoster.postConversation(baseSnapshot, onlyAlertOnce = true)
+        val aditiNotif = requireNotNull(shadowOf(nm).getNotification(7321))
+        val aditiStyle = requireNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(aditiNotif))
+        assertFalse(aditiStyle.messages.any { it.text.toString() == catchUpText })
+        val aditiReplyChoices = aditiNotif.actions
+            ?.flatMap { it.remoteInputs?.toList().orEmpty() }
+            ?.flatMap { it.choices?.map { choice -> choice.toString() }.orEmpty() }
+            .orEmpty()
+        assertTrue(aditiReplyChoices.isEmpty())
+
+        // Colon-delimited accountScope falls back safely to sessionScope.gridKey ("aditi") without throwing.
+        aditiPoster.postConversation(
+            baseSnapshot.copy(notificationId = 7322, accountScope = "legacy:agni:resident"),
+            onlyAlertOnce = true,
+        )
+        val colonFallbackNotif = requireNotNull(shadowOf(nm).getNotification(7322))
+        val colonFallbackStyle = requireNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(colonFallbackNotif))
+        assertFalse(colonFallbackStyle.messages.any { it.text.toString() == catchUpText })
+
+        // Opt-in notification on agni (same peer, different grid) retains both summary and smart replies.
+        val agniPoster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            sessionScopeProvider = { ChatSessionScope(gridKey = "agni", accountId = accountId) },
+        )
+        agniPoster.postConversation(baseSnapshot.copy(notificationId = 7323), onlyAlertOnce = true)
+        val agniNotif = requireNotNull(shadowOf(nm).getNotification(7323))
+        val agniStyle = requireNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(agniNotif))
+        assertTrue(agniStyle.messages.any { it.text.toString() == catchUpText })
+        val agniReplyChoices = agniNotif.actions
+            ?.flatMap { it.remoteInputs?.toList().orEmpty() }
+            ?.flatMap { it.choices?.map { choice -> choice.toString() }.orEmpty() }
+            .orEmpty()
+        assertTrue(agniReplyChoices.isNotEmpty())
     }
 
     @Test
