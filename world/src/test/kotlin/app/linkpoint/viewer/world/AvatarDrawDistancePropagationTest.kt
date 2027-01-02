@@ -265,16 +265,19 @@ class AvatarDrawDistancePropagationTest {
         val farFriendId = UUID(103L, 2L)
         val nearAId = UUID(103L, 3L)
         val nearBId = UUID(103L, 4L)
+        val beyondWorldAlwaysRenderId = UUID(103L, 5L)
 
         scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(2f, 0f, 2f)))
-        // Far ALWAYS_RENDER friend at 40m (beyond 20m avatar draw distance).
+        // Far priority friend at 40m (beyond 20m avatar draw distance, within 64m world draw distance).
         scene.putForTest(SimObject(localId = 2L, fullId = farFriendId, pcode = PCode.AVATAR, position = Vec3(40f, 0f, 2f)))
         // Two visible remote avatars within 20m.
         scene.putForTest(SimObject(localId = 3L, fullId = nearAId, pcode = PCode.AVATAR, position = Vec3(10f, 0f, 2f)))
         scene.putForTest(SimObject(localId = 4L, fullId = nearBId, pcode = PCode.AVATAR, position = Vec3(15f, 0f, 2f)))
+        // Far ALWAYS_RENDER avatar at 80m (beyond 64m outer world draw distance).
+        scene.putForTest(SimObject(localId = 5L, fullId = beyondWorldAlwaysRenderId, pcode = PCode.AVATAR, position = Vec3(80f, 0f, 2f)))
 
         val vp = morphedAndPhysicsParams()
-        for (id in listOf(farFriendId, nearAId, nearBId)) {
+        for (id in listOf(farFriendId, nearAId, nearBId, beyondWorldAlwaysRenderId)) {
             val _ = scene.applyAvatarAppearance(
                 avatarId = id,
                 textureEntryBytes = ByteArray(0),
@@ -285,10 +288,13 @@ class AvatarDrawDistancePropagationTest {
         }
 
         val coordinator = SharedAvatarPoseCoordinator()
-        coordinator.avatarOverrides = mapOf(farFriendId to AvatarRenderOverride.ALWAYS_RENDER)
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = setOf(farFriendId)
+        coordinator.avatarOverrides = mapOf(beyondWorldAlwaysRenderId to AvatarRenderOverride.ALWAYS_RENDER)
 
         // Cap non-impostor avatars to 2 and morphed remote avatars to 2.
-        // Because farFriendId is beyond maxAvatarDistanceMeters=20m, it must NOT consume a slot from nearAId or nearBId.
+        // Because farFriendId is beyond maxAvatarDistanceMeters=20m and beyondWorldAlwaysRenderId is beyond
+        // worldDrawDistanceMeters=64m, neither may consume a slot from nearAId or nearBId.
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,
@@ -300,13 +306,15 @@ class AvatarDrawDistancePropagationTest {
             maxMorphedRemoteAvatars = 2,
             avatarMorphMaxDistanceMeters = 64f,
             maxAvatarDistanceMeters = 20f,
+            worldDrawDistanceMeters = 64f,
         )
 
         assertFalse("Visible nearA must keep non-impostor slot", coordinator.isJellyDolled(3L))
-        assertFalse("Visible nearB must keep non-impostor slot (culled farFriend must not take it)", coordinator.isJellyDolled(4L))
+        assertFalse("Visible nearB must keep non-impostor slot (culled distant avatars must not take it)", coordinator.isJellyDolled(4L))
         assertTrue("Visible nearA must keep morph slot", coordinator.stateFor(3L)!!.vertexMorphEligible)
-        assertTrue("Visible nearB must keep morph slot (culled farFriend must not take it)", coordinator.stateFor(4L)!!.vertexMorphEligible)
+        assertTrue("Visible nearB must keep morph slot (culled distant avatars must not take it)", coordinator.stateFor(4L)!!.vertexMorphEligible)
         assertFalse("Culled farFriend must not hold active morph eligibility", coordinator.stateFor(2L)!!.vertexMorphEligible)
+        assertTrue("ALWAYS_RENDER avatar beyond worldDrawDistanceMeters must be crowd-demoted", coordinator.isJellyDolled(5L))
     }
 
     @Test

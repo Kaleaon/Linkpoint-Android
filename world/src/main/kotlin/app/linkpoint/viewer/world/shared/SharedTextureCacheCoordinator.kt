@@ -67,6 +67,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     internal var cachedFrameActiveTextureIdsAtMs: Long = Long.MIN_VALUE
     internal var frameEvictionExhausted: Boolean = false
     internal var frameEvictionExhaustedProtectedMediaId: UUID? = null
+    internal var frameEvictionExhaustedAtMs: Long = Long.MIN_VALUE
     internal var evictionLruScanCountForTest: Int = 0
 
     internal fun invalidateFrameActiveTextureIds() {
@@ -79,6 +80,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     internal fun clearFrameEvictionExhausted() {
         frameEvictionExhausted = false
         frameEvictionExhaustedProtectedMediaId = null
+        frameEvictionExhaustedAtMs = Long.MIN_VALUE
     }
 
     internal fun resolveFrameActiveTextureIds(nowMs: Long = clockMs()): Set<UUID>? {
@@ -1427,6 +1429,7 @@ class SharedTextureCacheCoordinator<T : Any>(
      */
     fun applyBudgetBytes(newBudgetBytes: Long) {
         budgetBytes = newBudgetBytes.coerceAtLeast(0L)
+        invalidateFrameActiveTextureIds()
         evictFor(0L)
     }
 
@@ -1435,6 +1438,7 @@ class SharedTextureCacheCoordinator<T : Any>(
      * Must run on the owning render or GL thread.
      */
     fun enforceBudget() {
+        invalidateFrameActiveTextureIds()
         evictFor(0L)
     }
 

@@ -6,12 +6,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Standard modal confirmation dialog for irreversible server, session, credential,
@@ -31,7 +31,11 @@ fun ConfirmDestructiveDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val buttonMinWidth = if (LocalDensity.current.fontScale >= 1.5f) 140.dp else 120.dp
+    val buttonMinWidth = if (currentEffectiveFontScale() >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD) {
+        140.dp
+    } else {
+        120.dp
+    }
     val destructiveContent = ColorContrast.bestOnColor(
         container = cs.error,
         preferred = cs.onError,

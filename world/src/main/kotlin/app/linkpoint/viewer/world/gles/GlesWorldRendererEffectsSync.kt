@@ -70,7 +70,7 @@ internal fun GlesWorldRenderer.syncLights(
         maxWorldLights
     }
     val activeCubemapPose = activeFrameCubemapToken.pose
-    val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+    val stereoActive = activeCubemapPose == null && activeFrameEffectiveStereoActive
     val pose = lastCameraPose
     val activePose = activeCubemapPose ?: pose
     val effectiveFovDegrees = if (activeCubemapPose != null) {

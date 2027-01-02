@@ -4,6 +4,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -13,17 +14,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidatePlacement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -33,6 +40,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 
 /**
  * Pure AGSL shader source strings for Android 13+ (API 33+) [RuntimeShader] rendering.
@@ -327,17 +335,17 @@ class LiquidGlassDrawCache {
             )
         },
     ): Color {
-        if (explicitBorderColor != null) return explicitBorderColor
+        val targetBorderColor = explicitBorderColor ?: outlineVariant
         if (!hasCachedBorderContrast ||
-            cachedOutlineVariant != outlineVariant ||
+            cachedOutlineVariant != targetBorderColor ||
             cachedSurfaceContainerHigh != surfaceContainerHigh ||
             cachedBorderMinChromeContrast != minChromeContrast
         ) {
             cachedContrastBorderColor = computeContrast(
-                outlineVariant,
+                targetBorderColor,
                 surfaceContainerHigh.copy(alpha = 1f),
             )
-            cachedOutlineVariant = outlineVariant
+            cachedOutlineVariant = targetBorderColor
             cachedSurfaceContainerHigh = surfaceContainerHigh
             cachedBorderMinChromeContrast = minChromeContrast
             hasCachedBorderContrast = true
@@ -619,6 +627,25 @@ fun resolveBackdropBlurRadiusPx(
     return (blurRadiusDp * density).coerceAtLeast(0f)
 }
 
+private val defaultBackdropBlurRenderEffectFactory: (Float) -> ComposeRenderEffect? = { radiusPx ->
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radiusPx > 0f) {
+        RenderEffect
+            .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+            .asComposeRenderEffect()
+    } else {
+        null
+    }
+}
+
+@VisibleForTesting
+@Volatile
+var backdropBlurRenderEffectFactoryForTesting: ((Float) -> ComposeRenderEffect?)? = null
+
+private fun createBackdropBlurRenderEffect(radiusPx: Float): ComposeRenderEffect? {
+    val factory = backdropBlurRenderEffectFactoryForTesting ?: defaultBackdropBlurRenderEffectFactory
+    return factory(radiusPx)
+}
+
 /**
  * Applies a gated Android 12+ (API 31+) [RenderEffect.createBlurEffect] blur to a 2D Compose
  * container layer behind [ThemedDialog], modal sheets, and Compose overlays.
@@ -635,30 +662,149 @@ fun Modifier.liquidGlassBackdropBlur(
     blurRadiusDp: Float,
 ): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
-    if (!active || !UiEffectsPolicy.isBackdropBlurEligible(
-            sdkInt = Build.VERSION.SDK_INT,
+    return this then LiquidGlassBackdropBlurElement(
+        active = active,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadiusDp = blurRadiusDp,
+    )
+}
+
+data class LiquidGlassBackdropBlurElement(
+    val active: Boolean,
+    val surfaceTreatment: SurfaceTreatment,
+    val glassEffectsEnabled: Boolean,
+    val backdropBlurAllowed: Boolean,
+    val blurRadiusDp: Float,
+) : ModifierNodeElement<LiquidGlassBackdropBlurNode>() {
+
+    override fun create(): LiquidGlassBackdropBlurNode = LiquidGlassBackdropBlurNode(
+        active = active,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadiusDp = blurRadiusDp,
+    )
+
+    override fun update(node: LiquidGlassBackdropBlurNode) {
+        node.update(
+            active = active,
             surfaceTreatment = surfaceTreatment,
             glassEffectsEnabled = glassEffectsEnabled,
             backdropBlurAllowed = backdropBlurAllowed,
-            blurRadius = blurRadiusDp,
+            blurRadiusDp = blurRadiusDp,
         )
-    ) {
-        return this
     }
-    return graphicsLayer {
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "liquidGlassBackdropBlur"
+        properties["active"] = active
+        properties["surfaceTreatment"] = surfaceTreatment
+        properties["glassEffectsEnabled"] = glassEffectsEnabled
+        properties["backdropBlurAllowed"] = backdropBlurAllowed
+        properties["blurRadiusDp"] = blurRadiusDp
+    }
+}
+
+class LiquidGlassBackdropBlurNode(
+    private var active: Boolean,
+    private var surfaceTreatment: SurfaceTreatment,
+    private var glassEffectsEnabled: Boolean,
+    private var backdropBlurAllowed: Boolean,
+    private var blurRadiusDp: Float,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val renderEffectFactory: (Float) -> ComposeRenderEffect? = ::createBackdropBlurRenderEffect,
+) : Modifier.Node(),
+    LayoutModifierNode {
+
+    private var cachedRadiusPx: Float = Float.NaN
+    private var cachedRenderEffect: ComposeRenderEffect? = null
+
+    private var layerBlock: GraphicsLayerScope.() -> Unit = buildLayerBlock()
+
+    private fun buildLayerBlock(): GraphicsLayerScope.() -> Unit = {
+        applyLayerBlock()
+    }
+
+    internal fun GraphicsLayerScope.applyLayerBlock() {
         val radiusPx = resolveBackdropBlurRadiusPx(
-            active = true,
-            sdkInt = Build.VERSION.SDK_INT,
+            active = active,
+            sdkInt = sdkInt,
             surfaceTreatment = surfaceTreatment,
             glassEffectsEnabled = glassEffectsEnabled,
             backdropBlurAllowed = backdropBlurAllowed,
             blurRadiusDp = blurRadiusDp,
             density = density,
         )
-        if (radiusPx > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            renderEffect = RenderEffect
-                .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+        if (radiusPx > 0f) {
+            if (cachedRenderEffect == null || cachedRadiusPx != radiusPx) {
+                cachedRadiusPx = radiusPx
+                cachedRenderEffect = renderEffectFactory(radiusPx)
+            }
+            renderEffect = cachedRenderEffect
+        } else {
+            clearCachedRenderEffect()
+            renderEffect = null
+        }
+    }
+
+    internal fun isBlurEligible(): Boolean = active && UiEffectsPolicy.isBackdropBlurEligible(
+        sdkInt = sdkInt,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadius = blurRadiusDp,
+    )
+
+    private fun clearCachedRenderEffect() {
+        cachedRadiusPx = Float.NaN
+        cachedRenderEffect = null
+    }
+
+    fun update(
+        active: Boolean,
+        surfaceTreatment: SurfaceTreatment,
+        glassEffectsEnabled: Boolean,
+        backdropBlurAllowed: Boolean,
+        blurRadiusDp: Float,
+    ) {
+        val changed = this.active != active ||
+            this.surfaceTreatment != surfaceTreatment ||
+            this.glassEffectsEnabled != glassEffectsEnabled ||
+            this.backdropBlurAllowed != backdropBlurAllowed ||
+            this.blurRadiusDp != blurRadiusDp
+        this.active = active
+        this.surfaceTreatment = surfaceTreatment
+        this.glassEffectsEnabled = glassEffectsEnabled
+        this.backdropBlurAllowed = backdropBlurAllowed
+        this.blurRadiusDp = blurRadiusDp
+        if (!isBlurEligible()) {
+            clearCachedRenderEffect()
+        }
+        if (changed) {
+            layerBlock = buildLayerBlock()
+            if (isAttached) {
+                invalidatePlacement()
+            }
+        }
+    }
+
+    override fun onDetach() {
+        clearCachedRenderEffect()
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            if (isBlurEligible()) {
+                placeable.placeWithLayer(0, 0, layerBlock = layerBlock)
+            } else {
+                placeable.place(0, 0)
+            }
         }
     }
 }
@@ -1431,297 +1577,6 @@ fun resolveLiquidGlassCanvasTokens(
         compositeEnvelope = compositeEnvelope,
         glassEnabled = true,
     )
-}
-
-private fun liquidGlassCanvasTopSpecularAlpha(isLight: Boolean): Float = if (isLight) 0.18f else 0.06f
-
-/**
- * Include the actual Canvas source-over specular extremes as well as the shared AGSL model.
- * The Canvas gradient is a separate overlay, not a change to the fill shader's RGB/alpha.
- */
-private fun liquidGlassCanvasCompositeEnvelope(
-    tint: Color,
-    highlight: Color,
-    isLight: Boolean,
-    refractionStrength: Float,
-): List<Color> {
-    val plainOverBlack = tint.compositeOver(ColorContrast.BLACK)
-    val plainOverWhite = tint.compositeOver(ColorContrast.WHITE)
-    val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
-    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
-        listOf(
-            plainOverBlack,
-            plainOverWhite,
-            specular.compositeOver(plainOverBlack),
-            specular.compositeOver(plainOverWhite),
-        )
-}
-
-fun resolveLiquidGlassCanvasTint(
-    baseTint: Color,
-    alpha: Float,
-    highlight: Color,
-    isLight: Boolean,
-    refractionStrength: Float,
-    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
-): Color {
-    val initial = ColorContrast.resolveLiquidGlassTint(
-        baseTint,
-        alpha,
-        highlight,
-        isLight,
-        refractionStrength,
-        minTextContrast = minTextContrast,
-    )
-    val ink = if (isLight) ColorContrast.BLACK else ColorContrast.WHITE
-    fun feasible(tint: Color): Boolean = liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
-        ColorContrast.contrastRatio(ink, it) >= minTextContrast
-    }
-    if (feasible(initial)) return initial
-
-    // Only deepen/lighten a tint (and, if necessary, raise opacity) when actual Canvas ink
-    // would otherwise fall below the established text contrast floor.
-    val target = if (isLight) ColorContrast.WHITE else ColorContrast.BLACK
-    fun candidate(t: Float, targetAlpha: Float): Color = Color(
-        red = initial.red + (target.red - initial.red) * t,
-        green = initial.green + (target.green - initial.green) * t,
-        blue = initial.blue + (target.blue - initial.blue) * t,
-        alpha = initial.alpha + (targetAlpha - initial.alpha) * t,
-    )
-    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) {
-        initial.alpha
-    } else {
-        ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
-    }
-    var lo = 0f
-    var hi = 1f
-    repeat(16) {
-        val mid = (lo + hi) * 0.5f
-        if (feasible(candidate(mid, fixedAlpha))) hi = mid else lo = mid
-    }
-    return candidate(hi, fixedAlpha)
-}
-
-/**
- * Reusable per-overlay draw cache for [drawLiquidGlassCanvasFrame], eliminating steady-state
- * per-frame [Stroke], specular [Brush.verticalGradient], and rim-geometry allocations across
- * `Canvas` draw loops with panning `topLeft` positions and mixed label heights.
- */
-class LiquidGlassCanvasFrameCache {
-    internal val rimGeometry: MutableLiquidGlassCanvasFrameRimGeometry =
-        MutableLiquidGlassCanvasFrameRimGeometry()
-
-    private val strokeWidths = FloatArray(STROKE_CACHE_SIZE) { Float.NaN }
-    private val strokes = arrayOfNulls<Stroke>(STROKE_CACHE_SIZE)
-    private var nextStrokeSlot: Int = 0
-
-    private val specularHeights = FloatArray(SPECULAR_BRUSH_CACHE_SIZE) { Float.NaN }
-    private val specularHighlights = LongArray(SPECULAR_BRUSH_CACHE_SIZE)
-    private val specularIsLights = BooleanArray(SPECULAR_BRUSH_CACHE_SIZE)
-    private val specularAlphaScales = FloatArray(SPECULAR_BRUSH_CACHE_SIZE) { Float.NaN }
-    private val specularBrushes = arrayOfNulls<Brush>(SPECULAR_BRUSH_CACHE_SIZE)
-    private var nextSpecularSlot: Int = 0
-
-    fun stroke(strokeWidthPx: Float): Stroke {
-        for (i in 0 until STROKE_CACHE_SIZE) {
-            val cached = strokes[i]
-            if (cached != null && strokeWidths[i] == strokeWidthPx) {
-                return cached
-            }
-        }
-        val created = Stroke(width = strokeWidthPx)
-        val slot = nextStrokeSlot
-        strokeWidths[slot] = strokeWidthPx
-        strokes[slot] = created
-        nextStrokeSlot = (slot + 1) % STROKE_CACHE_SIZE
-        return created
-    }
-
-    fun specularBrush(
-        heightPx: Float,
-        highlight: Color,
-        isLight: Boolean,
-        alphaScale: Float,
-    ): Brush {
-        val highlightBits = highlight.value.toLong()
-        for (i in 0 until SPECULAR_BRUSH_CACHE_SIZE) {
-            val cached = specularBrushes[i]
-            if (cached != null &&
-                specularHeights[i] == heightPx &&
-                specularHighlights[i] == highlightBits &&
-                specularIsLights[i] == isLight &&
-                specularAlphaScales[i] == alphaScale
-            ) {
-                return cached
-            }
-        }
-        val created = buildLiquidGlassCanvasSpecularBrush(
-            heightPx = heightPx,
-            highlight = highlight,
-            isLight = isLight,
-            alphaScale = alphaScale,
-        )
-        val slot = nextSpecularSlot
-        specularHeights[slot] = heightPx
-        specularHighlights[slot] = highlightBits
-        specularIsLights[slot] = isLight
-        specularAlphaScales[slot] = alphaScale
-        specularBrushes[slot] = created
-        nextSpecularSlot = (slot + 1) % SPECULAR_BRUSH_CACHE_SIZE
-        return created
-    }
-
-    companion object {
-        internal const val STROKE_CACHE_SIZE: Int = 8
-        internal const val SPECULAR_BRUSH_CACHE_SIZE: Int = 8
-    }
-}
-
-private fun buildLiquidGlassCanvasSpecularBrush(
-    heightPx: Float,
-    highlight: Color,
-    isLight: Boolean,
-    alphaScale: Float,
-): Brush {
-    val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * alphaScale
-    val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * alphaScale
-    val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * alphaScale
-    return Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = topSpecularAlpha),
-            0.28f to highlight.copy(alpha = midSpecularAlpha),
-            0.62f to Color.Transparent,
-            1.0f to highlight.copy(alpha = bottomCausticAlpha),
-        ),
-        startY = 0f,
-        endY = heightPx,
-    )
-}
-
-/**
- * Shared `DrawScope` Liquid Glass frosted frame helper for rounded-rectangle Canvas overlays
- * (tooltips, projected world labels, speech/voice bubbles, and off-screen sound radar caption pills).
- *
- * Renders the calibrated frosted tint fill, vertical upper specular meniscus + subtle bottom
- * caustic gradient, inner specular highlight stroke, and contrast-verified outer rim stroke with
- * zero `Path` or `RuntimeShader` allocations when [glassEnabled] is `true`. Collapses to an
- * opaque `1.0f` fill (scaled only by [alphaScale] for fade animations) when [glassEnabled] is `false`.
- * Pass a remembered [LiquidGlassCanvasFrameCache] via [drawCache] to eliminate steady-state
- * per-frame [Stroke], [Brush], and rim-geometry allocations.
- */
-fun DrawScope.drawLiquidGlassCanvasFrame(
-    topLeft: Offset,
-    size: Size,
-    cornerRadiusPx: Float,
-    fillTint: Color,
-    highlight: Color,
-    borderColor: Color,
-    isLight: Boolean,
-    glassEnabled: Boolean = true,
-    borderWidthPx: Float = 1.dp.toPx(),
-    drawRim: Boolean = true,
-    alphaScale: Float = 1f,
-    drawCache: LiquidGlassCanvasFrameCache? = null,
-) {
-    if (!topLeft.x.isFinite() || !topLeft.y.isFinite()) return
-    if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 0f || size.height <= 0f) return
-    if (!alphaScale.isFinite()) return
-    val clampedScale = alphaScale.coerceIn(0f, 1f)
-    if (clampedScale <= 0f) return
-
-    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
-    val clampedRadiusPx = if (cornerRadiusPx.isFinite()) cornerRadiusPx.coerceIn(0f, maxRadiusPx) else 0f
-    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
-    val highlightStrokePx = 1.dp.toPx()
-    val rimGeometry = if (drawRim) {
-        val scratch = drawCache?.rimGeometry ?: MutableLiquidGlassCanvasFrameRimGeometry()
-        fillLiquidGlassCanvasFrameRimGeometry(
-            out = scratch,
-            size = size,
-            cornerRadius = corner,
-            borderWidthPx = borderWidthPx,
-            highlightStrokePx = highlightStrokePx,
-        )
-        scratch
-    } else {
-        null
-    }
-    val effectiveBorder = if (clampedScale < 1f) {
-        borderColor.copy(alpha = borderColor.alpha * clampedScale)
-    } else {
-        borderColor
-    }
-
-    // Both modes use the same rounded frame geometry. Only enabled glass
-    // contributes the specular fill and inset highlight before the outer rim.
-    val effectiveFill = if (!glassEnabled) {
-        fillTint.copy(alpha = clampedScale)
-    } else if (clampedScale < 1f) {
-        fillTint.copy(alpha = fillTint.alpha * clampedScale)
-    } else {
-        fillTint
-    }
-
-    translate(left = topLeft.x, top = topLeft.y) {
-        drawGlassRoundRect(
-            color = effectiveFill,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = corner,
-        )
-
-        if (glassEnabled) {
-            val specularBrush = drawCache?.specularBrush(
-                heightPx = size.height,
-                highlight = highlight,
-                isLight = isLight,
-                alphaScale = clampedScale,
-            ) ?: buildLiquidGlassCanvasSpecularBrush(
-                heightPx = size.height,
-                highlight = highlight,
-                isLight = isLight,
-                alphaScale = clampedScale,
-            )
-            drawGlassRoundRect(
-                brush = specularBrush,
-                topLeft = Offset.Zero,
-                size = size,
-                cornerRadius = corner,
-            )
-
-            if (rimGeometry != null && rimGeometry.hasInnerHighlight) {
-                val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-                val highlightStroke = drawCache?.stroke(highlightStrokePx) ?: Stroke(width = highlightStrokePx)
-                drawGlassRoundRect(
-                    color = highlight.copy(alpha = innerStrokeAlpha),
-                    topLeft = Offset(rimGeometry.innerLeft, rimGeometry.innerTop),
-                    size = Size(rimGeometry.innerWidth, rimGeometry.innerHeight),
-                    cornerRadius = CornerRadius(rimGeometry.innerCornerRadiusX, rimGeometry.innerCornerRadiusY),
-                    style = highlightStroke,
-                )
-            }
-        }
-        if (drawRim && borderWidthPx.isFinite() && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            val borderStroke = drawCache?.stroke(borderWidthPx) ?: Stroke(width = borderWidthPx)
-            if (rimGeometry != null && rimGeometry.outerInsetPx > 0f) {
-                drawGlassRoundRect(
-                    color = effectiveBorder,
-                    topLeft = Offset(rimGeometry.outerLeft, rimGeometry.outerTop),
-                    size = Size(rimGeometry.outerWidth, rimGeometry.outerHeight),
-                    cornerRadius = CornerRadius(rimGeometry.outerCornerRadiusX, rimGeometry.outerCornerRadiusY),
-                    style = borderStroke,
-                )
-            } else {
-                drawGlassRoundRect(
-                    color = effectiveBorder,
-                    topLeft = Offset.Zero,
-                    size = size,
-                    cornerRadius = corner,
-                    style = borderStroke,
-                )
-            }
-        }
-    }
 }
 
 /**
