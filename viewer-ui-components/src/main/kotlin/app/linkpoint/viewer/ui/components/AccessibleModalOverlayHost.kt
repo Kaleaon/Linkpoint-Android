@@ -105,17 +105,6 @@ fun AccessibleModalOverlayHost(
     }
     val softKeyRegistry = LocalSoftKeyRegistry.current
     val defaultOverlayCloseLabel = viewerStringResource("shell_soft_key_close", "Close")
-    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
-        SoftKeyAction(
-            label = defaultOverlayCloseLabel,
-            // ui-audio-primitive: handleDismiss emits modal close transition audio
-            sound = null,
-            allowDuringTextInput = true,
-            onInvoke = handleDismiss,
-        )
-    } else {
-        null
-    }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
@@ -139,16 +128,35 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
-        RegisterSoftKeys(
-            left = softKeyLeft,
-            center = softKeyCenter,
-            right = resolvedSoftKeyRight,
-            priority = SoftKeyPriority.MODAL,
-        )
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = false)
         val modalSnackbarHostState = rememberModalSnackbarHostState()
         ProvideModalBackPressedDispatcherOwner { dialogBackDispatcher ->
+            val handleBackOrDismiss: () -> Unit = {
+                val _ = dispatchModalBackOrDismiss(
+                    backDispatcher = dialogBackDispatcher,
+                    canDismissOnBack = currentCanDismiss,
+                    onDismiss = handleDismiss,
+                    onBackOverride = currentOnBackOverride,
+                )
+            }
+            val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+                SoftKeyAction(
+                    label = defaultOverlayCloseLabel,
+                    // ui-audio-primitive: handleDismiss emits modal close transition audio
+                    sound = null,
+                    allowDuringTextInput = true,
+                    onInvoke = handleBackOrDismiss,
+                )
+            } else {
+                null
+            }
+            RegisterSoftKeys(
+                left = softKeyLeft,
+                center = softKeyCenter,
+                right = resolvedSoftKeyRight,
+                priority = SoftKeyPriority.MODAL,
+            )
             CompositionLocalProvider(
                 LocalDensity provides hostDensity,
                 LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
