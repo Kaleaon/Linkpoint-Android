@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
@@ -24,6 +25,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.nonSelfCadenceMultiplier
+import app.linkpoint.viewer.world.shared.resolveSkinCadenceNs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1550,5 +1553,230 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun nonSelfCadenceMultiplierAndResolveSkinCadenceRespectDegradationPriorityAndBatterySaver() {
+        val base = SharedAvatarPoseCoordinator.ACTIVE_SKIN_INTERVAL_NS
+
+        // FULL tier always stays 1x unless battery saver is enabled.
+        for (priority in GovernorDegradationPriority.entries) {
+            assertEquals(1L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.FULL, priority))
+            assertEquals(3L, nonSelfCadenceMultiplier(true, AdaptiveFrameGovernor.BudgetTier.FULL, priority))
+        }
+
+        // BALANCED tier: PROTECT_AVATARS stays 1x, BALANCED & PROTECT_WORLD throttle 2x.
+        assertEquals(1L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.BALANCED, GovernorDegradationPriority.PROTECT_AVATARS))
+        assertEquals(2L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.BALANCED, GovernorDegradationPriority.BALANCED))
+        assertEquals(2L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.BALANCED, GovernorDegradationPriority.PROTECT_WORLD))
+
+        // CONSERVE tier: PROTECT_AVATARS throttles 2x, BALANCED & PROTECT_WORLD throttle 3x.
+        assertEquals(2L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.CONSERVE, GovernorDegradationPriority.PROTECT_AVATARS))
+        assertEquals(3L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.CONSERVE, GovernorDegradationPriority.BALANCED))
+        assertEquals(3L, nonSelfCadenceMultiplier(false, AdaptiveFrameGovernor.BudgetTier.CONSERVE, GovernorDegradationPriority.PROTECT_WORLD))
+
+        // Battery saver takes precedence over PROTECT_AVATARS across all governor tiers.
+        for (tier in AdaptiveFrameGovernor.BudgetTier.entries) {
+            assertEquals(3L, nonSelfCadenceMultiplier(true, tier, GovernorDegradationPriority.PROTECT_AVATARS))
+        }
+
+        // resolveSkinCadenceNs forwards priority for non-self and leaves self untouched.
+        assertEquals(
+            base,
+            resolveSkinCadenceNs(
+                baseCadenceNs = base,
+                isSelf = false,
+                isJellyDolled = false,
+                camDistSq = 16f,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+        assertEquals(
+            base * 2L,
+            resolveSkinCadenceNs(
+                baseCadenceNs = base,
+                isSelf = false,
+                isJellyDolled = false,
+                camDistSq = 16f,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+        assertEquals(
+            base * 3L,
+            resolveSkinCadenceNs(
+                baseCadenceNs = base,
+                isSelf = false,
+                isJellyDolled = false,
+                camDistSq = 16f,
+                batterySaverEnabled = true,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+        assertEquals(
+            base,
+            resolveSkinCadenceNs(
+                baseCadenceNs = base,
+                isSelf = true,
+                isJellyDolled = false,
+                camDistSq = 16f,
+                batterySaverEnabled = true,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            ),
+        )
+    }
+
+    @Test
+    fun protectAvatarsPreservesRemoteAvatarAndWornAnimeshCadenceWhileKeepingWorldAnimeshBalanced() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val remoteId = UUID.randomUUID()
+        val wornAnimeshId = UUID.randomUUID()
+        val worldAnimeshId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val camPos = Vec3(128f, 128f, 25f)
+
+        scene.putForTest(SimObject(localId = 10L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 130f, 25f)))
+        scene.putForTest(SimObject(localId = 20L, fullId = remoteId, pcode = PCode.AVATAR, position = Vec3(128f, 132f, 25f)))
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = wornAnimeshId,
+                parentId = 20L,
+                attachmentPoint = 1,
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 300L,
+                fullId = worldAnimeshId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 133f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.applyAvatarAnimation(remoteId, listOf(animId))
+        scene.applyObjectAnimation(wornAnimeshId, listOf(animId))
+        scene.applyObjectAnimation(worldAnimeshId, listOf(animId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val activeNs = SharedAvatarPoseCoordinator.ACTIVE_SKIN_INTERVAL_NS
+        var now = 1_000_000_000L
+
+        // Initial frame computes all poses.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(1L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals(1L, coordinator.animeshPoseRevision(200L))
+        assertEquals(1L, coordinator.animeshPoseRevision(300L))
+
+        // BALANCED + PROTECT_AVATARS: after 1x active interval, remote avatar & worn animesh update (1x),
+        // while world animesh stays on BALANCED (2x).
+        now += activeNs
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.034f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals("Remote avatar should update at 1x under BALANCED + PROTECT_AVATARS", 2L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals("Worn animesh should update at 1x under BALANCED + PROTECT_AVATARS", 2L, coordinator.animeshPoseRevision(200L))
+        assertEquals("World animesh must remain throttled to 2x under BALANCED + PROTECT_AVATARS", 1L, coordinator.animeshPoseRevision(300L))
+
+        // After another 1x interval (total 2x since world animesh's last update), world animesh updates.
+        now += activeNs
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.034f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(3L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals(3L, coordinator.animeshPoseRevision(200L))
+        assertEquals(2L, coordinator.animeshPoseRevision(300L))
+
+        // CONSERVE + PROTECT_AVATARS: after 2x active interval, remote avatar & worn animesh update (2x),
+        // while world animesh remains throttled to 3x.
+        now += activeNs * 2L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.067f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals("Remote avatar should update at 2x under CONSERVE + PROTECT_AVATARS", 4L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals("Worn animesh should update at 2x under CONSERVE + PROTECT_AVATARS", 4L, coordinator.animeshPoseRevision(200L))
+        assertEquals("World animesh must remain throttled to 3x under CONSERVE + PROTECT_AVATARS", 2L, coordinator.animeshPoseRevision(300L))
+
+        // After 1 more interval (total 3x for world animesh), world animesh updates while remote/worn wait for 2x.
+        now += activeNs
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.034f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(4L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals(4L, coordinator.animeshPoseRevision(200L))
+        assertEquals(3L, coordinator.animeshPoseRevision(300L))
+
+        // Battery Saver overrides PROTECT_AVATARS (3x for remote avatar and worn animesh as well).
+        // At 2x elapsed since their last update (rev 4), both must stay throttled; at 3x elapsed, both update.
+        now += activeNs
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.034f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            batterySaverEnabled = true,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals("Battery saver must enforce 3x on remote avatar even with PROTECT_AVATARS", 4L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals("Battery saver must enforce 3x on worn animesh even with PROTECT_AVATARS", 4L, coordinator.animeshPoseRevision(200L))
+
+        now += activeNs
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.034f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            batterySaverEnabled = true,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals("Remote avatar should update once 3x battery saver interval elapses", 5L, coordinator.stateFor(20L)!!.poseRevision)
+        assertEquals("Worn animesh should update once 3x battery saver interval elapses", 5L, coordinator.animeshPoseRevision(200L))
     }
 }

@@ -63,6 +63,56 @@ internal inline fun renderSecondaryExternalFramePasses(
 
 internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
 
+internal fun buildSunShadowOptions(
+    requestedMapSize: Int,
+    maxMapSize: Int,
+    cascades: Int,
+    splitFractions: FloatArray,
+    shadowFar: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val clampedCascades = cascades.coerceIn(1, 4)
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = quantizeSunShadowMapSize(requestedMapSize, maxMapSize)
+    shadowOptions.shadowCascades = clampedCascades
+    if (clampedCascades > 1) {
+        shadowOptions.setCascadeSplitPositions(
+            FilamentRenderPolicy.selectCascadeSplitPositions(splitFractions, clampedCascades),
+        )
+    }
+    shadowOptions.stable = true
+    shadowOptions.shadowFar = shadowFar
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
+internal fun shouldApplySunShadowOptions(
+    enabled: Boolean,
+    applied: SunShadowOptions?,
+    quantizedMapSize: Int,
+    appliedCascades: Int,
+    cascades: Int,
+    appliedContactShadows: Boolean?,
+    contactShadows: Boolean,
+    appliedShadowFar: Float,
+    shadowFar: Float,
+    splitFractions: FloatArray,
+): Boolean = enabled && (
+    applied == null ||
+        applied.mapSize != quantizedMapSize ||
+        appliedCascades != cascades ||
+        appliedContactShadows != contactShadows ||
+        shouldUpdateSunShadowFar(appliedShadowFar, shadowFar) ||
+        applied.splitFractions.size != splitFractions.size ||
+        applied.splitFractions.indices.any {
+            abs(applied.splitFractions[it] - splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
+        }
+    )
+
 internal fun buildSpotShadowOptions(
     mapSize: Int,
     falloffMeters: Float,
@@ -74,6 +124,7 @@ internal fun buildSpotShadowOptions(
     shadowOptions.normalBias = 1.0f
     shadowOptions.shadowBulbRadius = SPOT_SHADOW_BULB_RADIUS_METERS
     shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
     shadowOptions.screenSpaceContactShadows = contactShadows
     return shadowOptions
 }
@@ -93,6 +144,7 @@ internal fun buildPointShadowOptions(
     shadowOptions.normalBias = 1.0f
     shadowOptions.shadowBulbRadius = POINT_SHADOW_BULB_RADIUS_METERS
     shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
     shadowOptions.screenSpaceContactShadows = contactShadows
     return shadowOptions
 }
@@ -933,6 +985,7 @@ internal data class ResolvedWorldViewAntiAliasing(
     val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
+    val msaaCustomResolve: Boolean = false,
     val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
 ) {
     val taaPreventFlickering: Boolean
@@ -959,6 +1012,7 @@ internal fun resolveWorldViewAntiAliasing(
     profile: WorldRenderOptimization.QualityPostOptionsProfile,
     powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    postProcessingSupported: Boolean = true,
 ): ResolvedWorldViewAntiAliasing {
     val throttled = !powerPolicy.allowHighViewQuality ||
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
@@ -997,6 +1051,10 @@ internal fun resolveWorldViewAntiAliasing(
         FilamentTaaQualityPlan.DISABLED
     }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
+    val msaaCustomResolve = msaaSampleCount > 1 &&
+        deviceTier == DeviceTier.HIGH_END &&
+        !throttled &&
+        postProcessingSupported
     return ResolvedWorldViewAntiAliasing(
         fxaaEnabled = profile.fxaaEnabled,
         taaEnabled = taaPlan.enabled,
@@ -1005,6 +1063,7 @@ internal fun resolveWorldViewAntiAliasing(
         taaFeedback = taaPlan.feedback,
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+        msaaCustomResolve = msaaCustomResolve,
         taaPlan = taaPlan,
     )
 }
@@ -1423,6 +1482,60 @@ internal fun shouldThrottleEnvironmentSync(
 ): Boolean = lastEnvNanos != 0L &&
     lastSyncedDynamicSkyIbl == dynamicSkyIbl &&
     nowNanos - lastEnvNanos < intervalNanos
+
+/**
+ * Immutable snapshot of the active rendering viewport dimensions and aspect ratio used during
+ * scene update, culling, environment, and sun-shadow synchronization.
+ */
+internal data class ActiveViewportContext(
+    val width: Int,
+    val height: Int,
+    val aspect: Double,
+)
+
+/**
+ * Resolves the active viewport context for a frame without mutating primary screen dimensions.
+ * In external-display-only mode with valid positive external dimensions, resolves the external
+ * viewport; otherwise preserves the primary viewport.
+ */
+internal fun resolveActiveViewportContext(
+    externalDisplayOnlyMode: Boolean,
+    primaryWidth: Int,
+    primaryHeight: Int,
+    primaryAspect: Double,
+    externalWidth: Int,
+    externalHeight: Int,
+): ActiveViewportContext {
+    if (externalDisplayOnlyMode && externalWidth > 0 && externalHeight > 0) {
+        return ActiveViewportContext(
+            width = externalWidth,
+            height = externalHeight,
+            aspect = externalWidth.toDouble() / externalHeight.coerceAtLeast(1),
+        )
+    }
+    return ActiveViewportContext(
+        width = primaryWidth,
+        height = primaryHeight,
+        aspect = primaryAspect,
+    )
+}
+
+/** Clamps an active viewport aspect ratio to the safe minimum used by frustum and occlusion math. */
+internal fun resolveSafeViewportAspect(activeAspect: Double): Float = activeAspect.toFloat().coerceAtLeast(0.2f)
+
+/** Computes the per-eye stereo aspect ratio from active viewport dimensions. */
+internal fun resolveActiveStereoAspect(activeWidth: Int, activeHeight: Int): Float = (activeWidth / 2).toFloat() / activeHeight.coerceAtLeast(1)
+
+/** Computes the vertical sky/water pixel angle (radians per pixel) for the active viewport height. */
+internal fun resolveSkyPixelAngleRadians(activeHeight: Int): Float = (Math.toRadians(60.0) / activeHeight.coerceAtLeast(1)).toFloat()
+
+/** Returns true when a viewport resize changes width or height and should invalidate sun shadows and environment sync throttling. */
+internal fun shouldInvalidateViewportEnvironmentAndShadows(
+    previousWidth: Int,
+    previousHeight: Int,
+    nextWidth: Int,
+    nextHeight: Int,
+): Boolean = previousWidth != nextWidth || previousHeight != nextHeight
 
 /**
  * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is

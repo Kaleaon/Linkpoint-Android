@@ -394,11 +394,8 @@ internal fun OrbitalHudShell(
     )
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
-    val mergedBannerActive = if (floatOverWorld && compactPolicy.mergeHeaderIntoRail) {
-        rememberErrorRecoveryBannerActive(state.host)
-    } else {
-        false
-    }
+    val errorBannerActive = rememberErrorRecoveryBannerActive(state.host)
+    val mergedBannerActive = floatOverWorld && compactPolicy.mergeHeaderIntoRail && errorBannerActive
     var canopyHeightPx by remember { mutableIntStateOf(0) }
     var canopyWidthPx by remember { mutableIntStateOf(0) }
     var mergedBannerHeightPx by remember(mergedBannerActive) { mutableIntStateOf(0) }
@@ -435,7 +432,8 @@ internal fun OrbitalHudShell(
         useStartRail &&
         !compactPolicy.mergeHeaderIntoRail &&
         !isHorizontalSplit &&
-        bookLeadingPaneWidthDp == null
+        bookLeadingPaneWidthDp == null &&
+        !errorBannerActive
     val topLeadingClearance = if (useTopLeadingCanopyClearance && topOverlayInsetDp > 0.dp) {
         val measuredCanopySpanWidthDp = if (canopyWidthPx > 0) {
             with(density) { canopyWidthPx.toDp() }
@@ -479,7 +477,6 @@ internal fun OrbitalHudShell(
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
     )
-
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         Box(
             modifier = railModifier
@@ -515,6 +512,7 @@ internal fun OrbitalHudShell(
                 extraFixedHeight = railBudget.extraFixedHeight,
                 labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
+                fillMaxHeight = !floatOverWorld,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {

@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,16 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
-import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
-import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
@@ -56,7 +51,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
@@ -78,7 +72,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
-import kotlin.math.roundToInt
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
@@ -154,236 +147,6 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
         },
         worldInput = host.worldInput,
     )
-}
-
-@Composable
-internal fun ParcelAdminScreenState.GeneralTabContent(
-    p: ParcelInfo,
-    activeDraft: ParcelEditDraft,
-    canManage: Boolean,
-    isConnected: Boolean,
-    knownNames: Map<UUID, String>,
-    groups: List<GroupInfo>,
-    landResourcesController: ParcelLandResourcesUiController,
-) {
-    // Visual prim usage meter card (collapsed by default per parcelEstateAdmin contract)
-    val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
-    val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
-    val cs = MaterialTheme.colorScheme
-    var primCapacityExpanded by rememberSaveable {
-        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_PRIM_CAPACITY))
-    }
-    ThemedAccordionSection(
-        title = stringResource(R.string.parcel_prim_usage_meter_cd),
-        expanded = primCapacityExpanded,
-        onToggle = { primCapacityExpanded = !primCapacityExpanded },
-        count = p.totalPrims,
-        hasActiveOverride = remainingPrims == 0,
-        modifier = Modifier.testTag("parcel_prim_capacity_accordion"),
-        containerModifier = Modifier
-            .fillMaxWidth()
-            .testTag("parcel_prim_usage_card"),
-    ) {
-        ThemedAccordionBodyContainer(
-            containerColor = cs.surfaceContainerLow,
-            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
-            modifier = Modifier.fillMaxWidth(),
-        ) { contentPadding ->
-            val contentCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedFlowActionRow(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.parcel_prim_usage_label,
-                            p.totalPrims?.toString() ?: "—",
-                            p.maxPrims?.toString() ?: "—",
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
-                val hasPrimCounts = p.totalPrims != null && p.maxPrims != null && (p.maxPrims ?: 0) > 0
-                CapacitySegmentedMeter(
-                    ratio = if (hasPrimCounts) primFraction else null,
-                    segments = 24,
-                    isLive = hasPrimCounts,
-                    height = 10.dp,
-                    contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("parcel_prim_usage_meter"),
-                )
-                ThemedFlowActionRow(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.parcel_prim_remaining_label,
-                            remainingPrims?.toString() ?: "—",
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (remainingPrims == 0) contentCs.error else contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("parcel_prim_remaining"),
-                    )
-                    val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
-                    Text(
-                        text = if (validDwell != null) {
-                            stringResource(
-                                R.string.parcel_traffic_label,
-                                LocaleFormatters.formatInteger(validDwell.roundToInt()),
-                            )
-                        } else {
-                            stringResource(R.string.parcel_traffic_loading)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (validDwell != null) contentCs.onSurface else contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("parcel_traffic_value"),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("parcel_prim_breakdown_grid"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ParcelPrimBreakdownTile(
-                            label = stringResource(R.string.parcel_prim_breakdown_owner),
-                            count = p.ownerPrims,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("parcel_prim_breakdown_owner"),
-                        )
-                        ParcelPrimBreakdownTile(
-                            label = stringResource(R.string.parcel_prim_breakdown_group),
-                            count = p.groupPrims,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("parcel_prim_breakdown_group"),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ParcelPrimBreakdownTile(
-                            label = stringResource(R.string.parcel_prim_breakdown_others),
-                            count = p.otherPrims,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("parcel_prim_breakdown_others"),
-                        )
-                        ParcelPrimBreakdownTile(
-                            label = stringResource(R.string.parcel_prim_breakdown_temp),
-                            count = p.tempPrims,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("parcel_prim_breakdown_temp"),
-                        )
-                    }
-                }
-                if (canManage) {
-                    ThemedButton(
-                        onClick = { pendingReturnType = 8L },
-                        enabled = canManage,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = contentCs.error,
-                        ),
-                        border = LocalLinkpointLook.current.borderStroke(
-                            color = contentCs.error,
-                            width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("parcel_return_others"),
-                    ) {
-                        Text(stringResource(R.string.parcel_action_return_others_prims))
-                    }
-                }
-            }
-        }
-    }
-
-    ParcelOwnershipAccessCard(
-        parcel = p,
-        knownNames = knownNames,
-        groups = groups,
-        selfId = host.session.selfId,
-    )
-
-    ParcelFlagsSummaryCard(
-        parcelFlags = p.parcelFlags,
-    )
-
-    ThemedButton(
-        onClick = landResourcesController::toggleScriptInfo,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_general_script_info_toggle"),
-    ) {
-        Text(
-            stringResource(
-                if (landResourcesController.showScriptInfo) {
-                    R.string.settings_parcel_script_info_toggle_hide
-                } else {
-                    R.string.settings_parcel_script_info_toggle_show
-                },
-            ),
-        )
-    }
-
-    ParcelGeneralLandWatchdogAction(host = host)
-    if (landResourcesController.showScriptInfo) {
-        ParcelScriptInfoSection(
-            state = landResourcesController.state,
-            onRefresh = landResourcesController.refresh,
-        )
-    }
-
-    if (canManage) {
-        ParcelEditDetailsCard(
-            host = host,
-            activeDraft = activeDraft,
-            showEditDetails = showEditDetails,
-            saving = saving,
-            isSavingGeneral = savingAction == ParcelSaveAction.GENERAL,
-            onToggleExpand = { showEditDetails = !showEditDetails },
-            onDraftChange = { draft = it },
-            onSaveGeneral = {
-                saveParcelProperties(
-                    action = ParcelSaveAction.GENERAL,
-                    updateFlags = ParcelUpdateFlags.GENERAL,
-                    confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
-                )
-            },
-        )
-    }
 }
 
 @Composable
@@ -1044,163 +807,6 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
         }
         Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
     }
-}
-
-@Composable
-internal fun ParcelAdminScreenState.ObjectsTabContent(
-    p: ParcelInfo,
-    activeDraft: ParcelEditDraft,
-    canManage: Boolean,
-    isConnected: Boolean,
-    objectOwners: List<ParcelObjectOwner>,
-    knownNames: Map<UUID, String>,
-    landResourcesController: ParcelLandResourcesUiController,
-) {
-    val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
-    val ownerHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_owner_label)
-    val othersHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_others_label)
-    val groupHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_group_label)
-    val highlightSelectedOwners: (Set<UUID>) -> Unit = { ownerIds ->
-        if (canManage && ownerIds.isNotEmpty()) {
-            val selectedList = ownerIds.toList()
-            val matchingOwners = objectOwners.filter { it.ownerId in ownerIds }
-            val primTotal = matchingOwners.sumOf { it.count }.takeIf { it > 0 }
-            val countLabel = ctx.resources.getQuantityString(
-                R.plurals.settings_parcel_admin_highlight_selected_label,
-                selectedList.size,
-                selectedList.size,
-            )
-            val label = if (selectedList.size == 1) {
-                val onlyOwner = matchingOwners.firstOrNull()
-                if (onlyOwner != null) {
-                    resolveResidentDisplayName(
-                        onlyOwner.name,
-                        if (!onlyOwner.isGroupOwned) knownNames[onlyOwner.ownerId] else null,
-                    )
-                } else {
-                    countLabel
-                }
-            } else {
-                countLabel
-            }
-            highlightParcelObjects(
-                returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
-                ownerIds = selectedList,
-                label = label,
-                primCount = primTotal,
-            )
-        }
-    }
-    ParcelObjectsSection(
-        parcel = p,
-        host = host,
-        canManage = canManage,
-        saving = saving,
-        savingAutoReturn = savingAction == ParcelSaveAction.AUTO_RETURN,
-        autoReturnText = activeDraft.autoReturnText,
-        autoReturnError = autoReturnError,
-        onAutoReturnTextChange = {
-            if (canManage) {
-                draft = activeDraft.withAutoReturnText(it)
-                autoReturnError = null
-            }
-        },
-        onApplyAutoReturn = { applyAutoReturnTimer() },
-        objectOwners = objectOwners,
-        knownNames = knownNames,
-        selectedOwnerIds = selectedOwnerIds,
-        onToggleOwner = { ownerId, checked ->
-            if (canManage) {
-                val nextSelected =
-                    if (checked) {
-                        selectedOwnerIds + ownerId
-                    } else {
-                        selectedOwnerIds - ownerId
-                    }
-                selectedOwnerIds = nextSelected
-                if (isConnected) {
-                    if (nextSelected.isNotEmpty()) {
-                        highlightSelectedOwners(nextSelected)
-                    } else if (activeHighlight?.returnType == app.linkpoint.core.model.ParcelReturnType.LIST) {
-                        host.session.clearParcelObjectHighlight()
-                    }
-                }
-            }
-        },
-        onRefreshOwners = {
-            requestParcelRefresh { host.session.requestParcelObjectOwners() }
-        },
-        onRequestReturnSelected = {
-            if (canManage && selectedOwnerIds.isNotEmpty()) {
-                highlightSelectedOwners(selectedOwnerIds)
-                pendingReturnSelectedIds = selectedOwnerIds.toList()
-            }
-        },
-        onRequestReturnOthers = {
-            if (canManage) {
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
-                    label = othersHighlightLabel,
-                )
-            }
-            pendingReturnType = 8L
-        },
-        onRequestReturnGroup = {
-            if (canManage) {
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
-                    label = groupHighlightLabel,
-                )
-            }
-            pendingReturnType = 4L
-        },
-        showScriptInfo = landResourcesController.showScriptInfo,
-        onToggleScriptInfo = landResourcesController::toggleScriptInfo,
-        landResourcesState = landResourcesController.state,
-        onRefreshScriptInfo = landResourcesController.refresh,
-        onOpenBudgetInspector = { showBudgetInspector = true },
-        activeHighlight = activeHighlight,
-        onToggleHighlightOwner = { owner ->
-            if (canManage) {
-                val label = resolveResidentDisplayName(
-                    owner.name,
-                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
-                )
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
-                    ownerIds = listOf(owner.ownerId),
-                    label = label,
-                    primCount = owner.count,
-                )
-            }
-        },
-        onHighlightSelected = { highlightSelectedOwners(selectedOwnerIds) },
-        onShowOwner = {
-            if (canManage) {
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.OWNER,
-                    label = ownerHighlightLabel,
-                )
-            }
-        },
-        onShowOthers = {
-            if (canManage) {
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
-                    label = othersHighlightLabel,
-                )
-            }
-        },
-        onShowGroup = {
-            if (canManage) {
-                highlightParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
-                    label = groupHighlightLabel,
-                )
-            }
-        },
-        onClearHighlight = { host.session.clearParcelObjectHighlight() },
-    )
 }
 
 @Composable

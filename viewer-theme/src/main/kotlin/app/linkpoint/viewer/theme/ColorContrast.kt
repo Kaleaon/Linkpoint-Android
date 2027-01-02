@@ -216,8 +216,8 @@ object ColorContrast {
 
     /**
      * Picks the best legible foreground on a Frutiger Aero glossed container, ensuring [minRatio]
-     * against BOTH the unglossed [base] and the worst-case peak-glossed surface
-     * ([aeroGlossCompositedSurface]).
+     * against every surface in [aeroGlossCompositeEnvelope] (opaque base, AGSL sRGB peak, Oklab
+     * peak, and translucent black/white viewport compositing when `base.alpha < 1f`).
      */
     fun bestOnGlossedColor(
         base: Color,
@@ -226,19 +226,22 @@ object ColorContrast {
         alternate: Color? = null,
         minRatio: Double = WCAG_AA_TEXT,
     ): Color {
-        val opaqueBase = base.copy(alpha = 1f)
-        val glossed = aeroGlossCompositedSurface(opaqueBase, highlight)
+        val envelope = aeroGlossCompositeEnvelope(
+            base = base,
+            highlight = highlight,
+            alpha = base.alpha,
+        )
         val pref = preferred.copy(alpha = 1f)
-        if (contrastRatio(pref, opaqueBase) >= minRatio && contrastRatio(pref, glossed) >= minRatio) {
+        if (envelope.all { contrastRatio(pref, it) >= minRatio }) {
             return pref
         }
         if (alternate != null) {
             val alt = alternate.copy(alpha = 1f)
-            if (contrastRatio(alt, opaqueBase) >= minRatio && contrastRatio(alt, glossed) >= minRatio) {
+            if (envelope.all { contrastRatio(alt, it) >= minRatio }) {
                 return alt
             }
         }
-        return ensureMinContrastAgainstBoth(pref, opaqueBase, glossed, minRatio)
+        return ensureMinContrastAgainstAll(pref, envelope, minRatio)
     }
 
     /** Mac OS X Aqua porcelain upper crown highlight alpha on light backdrops (`macAquaPorcelainSurface`). */
@@ -340,6 +343,93 @@ object ColorContrast {
             }
         }
         return ensureMinContrastAgainstAll(pref, envelope, minRatio)
+    }
+
+    /**
+     * Builds the treatment-aware list of opaque contrast backdrop stops for [baseSurface] under
+     * [surfaceTreatment].
+     *
+     * Handles every [SurfaceTreatment] exhaustively (no wildcard `else` branch) so new surface
+     * treatments cannot silently skip contrast calibration:
+     * - [SurfaceTreatment.GLOSS]: appends [aeroGlossCompositedSurface] using [specularHighlight]
+     *   plus any non-transparent [extraGlossBackdrops].
+     * - [SurfaceTreatment.FROSTED]: appends opaque entries from [frostedBackdrops].
+     * - [SurfaceTreatment.AQUA_PORCELAIN]: appends [aquaPorcelainCompositeEnvelope] using
+     *   [aquaPorcelainHighlightFor] and [ColorScheme.scrim] for [baseSurface], plus any
+     *   non-transparent [extraAquaPorcelainBackdrops].
+     * - [SurfaceTreatment.STANDARD] and [SurfaceTreatment.BEVEL]: returns the opaque base surface.
+     *
+     * When [highContrast] is `true`, decorative sheen/gloss/frosted envelopes are suppressed and
+     * only the opaque base surface is returned.
+     */
+    fun surfaceContrastBackdrops(
+        baseSurface: Color,
+        surfaceTreatment: SurfaceTreatment,
+        colorScheme: ColorScheme,
+        highContrast: Boolean = false,
+        specularHighlight: Color = specularHighlightFor(colorScheme),
+        frostedBackdrops: List<Color> = emptyList(),
+        extraGlossBackdrops: List<Color> = emptyList(),
+        extraAquaPorcelainBackdrops: List<Color> = emptyList(),
+    ): List<Color> {
+        val opaqueBase = when {
+            baseSurface == Color.Transparent || baseSurface == Color.Unspecified || baseSurface.alpha <= 0f ->
+                colorScheme.surface.copy(alpha = 1f)
+
+            baseSurface.alpha < 1f ->
+                compositeOver(baseSurface, colorScheme.surface)
+
+            else ->
+                baseSurface.copy(alpha = 1f)
+        }
+        return buildList {
+            add(opaqueBase)
+            if (highContrast) return@buildList
+            when (surfaceTreatment) {
+                SurfaceTreatment.GLOSS -> {
+                    add(aeroGlossCompositedSurface(opaqueBase, specularHighlight))
+                    extraGlossBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.FROSTED -> {
+                    frostedBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.AQUA_PORCELAIN -> {
+                    val isLightBackdrop = isLightSurface(opaqueBase)
+                    val highlight = aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = specularHighlight,
+                    )
+                    addAll(
+                        aquaPorcelainCompositeEnvelope(
+                            base = opaqueBase,
+                            highlight = highlight,
+                            shadow = colorScheme.scrim,
+                            isLightBackdrop = isLightBackdrop,
+                        ),
+                    )
+                    extraAquaPorcelainBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.STANDARD,
+                SurfaceTreatment.BEVEL,
+                -> Unit
+            }
+        }.distinct()
     }
 
     /**
@@ -1171,6 +1261,80 @@ object ColorContrast {
 
         return ensureMinContrastAgainstAll(baseColor, bgs, minRatio)
     }
+
+    /**
+     * Resolves an opaque, contrast-verified non-text accent color from [candidate] against one or
+     * more opaque [backdrops] so the rendered color meets [chromeFloor]([highContrast]) (`3.0:1`
+     * in standard mode, `4.5:1` in High Contrast mode) against every supplied backdrop.
+     *
+     * When [preferredTintWeight] is provided (or [candidate] has `alpha < 1f`), the candidate is
+     * first composited over the primary backdrop (`backdrops.first()`) via sRGB src-over so
+     * palettes with contrast headroom keep the intended softer wash. If the composited color falls
+     * below the floor against any backdrop in [backdrops], its weight is raised minimally toward
+     * the opaque [candidate] via binary search, and if even opaque [candidate] falls below the
+     * floor, lightness is clamped via [ensureMinContrastAgainstAll].
+     */
+    fun resolveNonTextAccent(
+        candidate: Color,
+        backdrops: List<Color>,
+        preferredTintWeight: Float? = null,
+        highContrast: Boolean = false,
+    ): Color {
+        if (candidate == Color.Transparent || candidate == Color.Unspecified) {
+            return candidate
+        }
+        val opaqueCandidate = candidate.copy(alpha = 1f)
+        val opaqueBgs = backdrops
+            .filter { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+            .map { it.copy(alpha = 1f) }
+        if (opaqueBgs.isEmpty()) {
+            return opaqueCandidate
+        }
+        val primaryBg = opaqueBgs.first()
+        val minRatio = chromeFloor(highContrast)
+        val requestedWeight = (preferredTintWeight ?: candidate.alpha).coerceIn(0f, 1f)
+
+        fun compositedAt(weight: Float): Color = if (weight >= 1f) {
+            opaqueCandidate
+        } else {
+            srcOverSrgb(opaqueCandidate.copy(alpha = weight), primaryBg)
+        }
+
+        fun passes(color: Color): Boolean = opaqueBgs.all { bg -> contrastRatio(color, bg) >= minRatio }
+
+        val initial = compositedAt(requestedWeight)
+        if (passes(initial)) {
+            return initial
+        }
+
+        if (passes(opaqueCandidate)) {
+            var lo = requestedWeight
+            var hi = 1f
+            repeat(18) {
+                val mid = (lo + hi) * 0.5f
+                if (passes(compositedAt(mid))) hi = mid else lo = mid
+            }
+            return compositedAt(hi)
+        }
+
+        return ensureMinContrastAgainstAll(opaqueCandidate, opaqueBgs, minRatio)
+    }
+
+    /**
+     * Single-backdrop overload of [resolveNonTextAccent] ensuring the resolved opaque accent meets
+     * [chromeFloor]([highContrast]) against [backdrop].
+     */
+    fun resolveNonTextAccent(
+        candidate: Color,
+        backdrop: Color,
+        preferredTintWeight: Float? = null,
+        highContrast: Boolean = false,
+    ): Color = resolveNonTextAccent(
+        candidate = candidate,
+        backdrops = listOf(backdrop),
+        preferredTintWeight = preferredTintWeight,
+        highContrast = highContrast,
+    )
 
     /**
      * Computes contrast-clamped ribbon fill and top-crest colors for `XmbSilkWaveBackdrop`

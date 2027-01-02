@@ -54,7 +54,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -687,10 +686,8 @@ fun InspectAvatarAttachmentsSheetContent(
         colorScheme = cs,
         lpColors = lp,
         severity = severity,
+        look = look,
         containerSurface = cs.surfaceContainerLow,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
     )
     val severityLabel = when (severity) {
         AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit"))

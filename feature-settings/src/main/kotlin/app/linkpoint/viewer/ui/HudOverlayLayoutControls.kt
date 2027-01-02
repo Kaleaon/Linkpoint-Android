@@ -42,18 +42,20 @@ import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -125,6 +127,7 @@ fun HudOverlayLayoutControls(
     val windowClass = currentLinkpointWindowClass()
     val normalized = settings.normalized()
     val activePreset = normalized.matchingPreset()
+    val disclosure = rememberSettingsSubSectionDisclosureState()
 
     Column(
         modifier = modifier
@@ -191,102 +194,6 @@ fun HudOverlayLayoutControls(
             }
         }
 
-        ThemedLabeledSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_global_scale_label),
-            summary = stringResource(FeatureSettingsR.string.hud_layout_global_scale_summary),
-            value = normalized.globalScale,
-            onValueChange = { raw ->
-                val snapped = ((raw / SCALE_STEP).roundToInt() * SCALE_STEP)
-                    .coerceIn(HudOverlayLayoutSettings.MIN_GLOBAL_SCALE, HudOverlayLayoutSettings.MAX_GLOBAL_SCALE)
-                onGlobalScaleChange(snapped)
-            },
-            valueRange = HudOverlayLayoutSettings.MIN_GLOBAL_SCALE..HudOverlayLayoutSettings.MAX_GLOBAL_SCALE,
-            steps = SCALE_SLIDER_STEPS,
-            unit = SliderValueUnit.PERCENT,
-            valueFormatter = { "${(it * 100f).roundToInt()}%" },
-            sliderModifier = Modifier.testTag("${tagPrefix}_global_scale_slider"),
-        )
-
-        Text(
-            text = stringResource(FeatureSettingsR.string.hud_layout_cluster_scales_label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = cs.onSurface,
-        )
-
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_top_essentials_label),
-            value = normalized.topEssentialsScale,
-            onValueChange = onTopEssentialsScaleChange,
-            testTag = "${tagPrefix}_top_essentials_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_movement_pad_label),
-            value = normalized.movementPadScale,
-            onValueChange = onMovementPadScaleChange,
-            testTag = "${tagPrefix}_movement_pad_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_action_cluster_label),
-            value = normalized.actionClusterScale,
-            onValueChange = onActionClusterScaleChange,
-            testTag = "${tagPrefix}_action_cluster_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_chat_bar_label),
-            value = normalized.chatBarScale,
-            onValueChange = onChatBarScaleChange,
-            testTag = "${tagPrefix}_chat_bar_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_minimap_label),
-            value = normalized.minimapScale,
-            onValueChange = onMinimapScaleChange,
-            testTag = "${tagPrefix}_minimap_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_perf_overlay_label),
-            value = normalized.perfOverlayScale,
-            onValueChange = onPerfOverlayScaleChange,
-            testTag = "${tagPrefix}_perf_overlay_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_desktop_camera_hud_label),
-            value = normalized.desktopCameraHudScale,
-            onValueChange = onDesktopCameraHudScaleChange,
-            testTag = "${tagPrefix}_desktop_camera_hud_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_macro_strip_label),
-            value = normalized.macroStripScale,
-            onValueChange = onMacroStripScaleChange,
-            testTag = "${tagPrefix}_macro_strip_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_voice_captions_label),
-            value = normalized.voiceCaptionsScale,
-            onValueChange = onVoiceCaptionsScaleChange,
-            testTag = "${tagPrefix}_voice_captions_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_hop_itinerary_label),
-            value = normalized.hopItineraryScale,
-            onValueChange = onHopItineraryScaleChange,
-            testTag = "${tagPrefix}_hop_itinerary_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_sound_radar_label),
-            value = normalized.soundRadarScale,
-            onValueChange = onSoundRadarScaleChange,
-            testTag = "${tagPrefix}_sound_radar_scale_slider",
-        )
-        ClusterScaleSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_side_toolbar_label),
-            value = normalized.sideToolbarScale,
-            onValueChange = onSideToolbarScaleChange,
-            testTag = "${tagPrefix}_side_toolbar_scale_slider",
-        )
-
         AdaptiveCompactEntityHeader(
             title = {
                 Text(
@@ -333,50 +240,175 @@ fun HudOverlayLayoutControls(
             }
         }
 
-        ThemedLabeledSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_padding_horizontal_label),
-            value = normalized.horizontalPadding,
-            onValueChange = { raw ->
-                val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
-                    .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
-                onHorizontalPaddingChange(snapped)
-            },
-            valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
-            steps = PADDING_SLIDER_STEPS,
-            unit = SliderValueUnit.PERCENT,
-            valueFormatter = { "${(it * 100f).roundToInt()}%" },
-            sliderModifier = Modifier.testTag("${tagPrefix}_padding_horizontal_slider"),
-        )
+        val scaleAndPaddingOverrides = (if (normalized.globalScalePercent != 100) 1 else 0) +
+            (if (normalized.horizontalPaddingPercent != 0) 1 else 0) +
+            (if (normalized.topPaddingPercent != 0) 1 else 0) +
+            (if (normalized.bottomPaddingPercent != 0) 1 else 0)
+        ThemedAccordionSection(
+            title = stringResource(FeatureSettingsR.string.hud_layout_global_scale_label),
+            expanded = disclosure.isExpanded(SettingsSubSectionIds.HUD_SCALE_AND_PADDING),
+            onToggle = { disclosure.toggle(SettingsSubSectionIds.HUD_SCALE_AND_PADDING) },
+            activeCount = scaleAndPaddingOverrides,
+            hasActiveOverride = scaleAndPaddingOverrides > 0,
+            modifier = Modifier.testTag("${tagPrefix}_accordion_scale_padding"),
+        ) {
+            ThemedLabeledSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_global_scale_label),
+                summary = stringResource(FeatureSettingsR.string.hud_layout_global_scale_summary),
+                value = normalized.globalScale,
+                onValueChange = { raw ->
+                    val snapped = ((raw / SCALE_STEP).roundToInt() * SCALE_STEP)
+                        .coerceIn(HudOverlayLayoutSettings.MIN_GLOBAL_SCALE, HudOverlayLayoutSettings.MAX_GLOBAL_SCALE)
+                    onGlobalScaleChange(snapped)
+                },
+                valueRange = HudOverlayLayoutSettings.MIN_GLOBAL_SCALE..HudOverlayLayoutSettings.MAX_GLOBAL_SCALE,
+                steps = SCALE_SLIDER_STEPS,
+                unit = SliderValueUnit.PERCENT,
+                valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                sliderModifier = Modifier.testTag("${tagPrefix}_global_scale_slider"),
+            )
 
-        ThemedLabeledSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_padding_top_label),
-            value = normalized.topPadding,
-            onValueChange = { raw ->
-                val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
-                    .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
-                onTopPaddingChange(snapped)
-            },
-            valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
-            steps = PADDING_SLIDER_STEPS,
-            unit = SliderValueUnit.PERCENT,
-            valueFormatter = { "${(it * 100f).roundToInt()}%" },
-            sliderModifier = Modifier.testTag("${tagPrefix}_padding_top_slider"),
-        )
+            ThemedLabeledSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_padding_horizontal_label),
+                value = normalized.horizontalPadding,
+                onValueChange = { raw ->
+                    val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
+                        .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
+                    onHorizontalPaddingChange(snapped)
+                },
+                valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
+                steps = PADDING_SLIDER_STEPS,
+                unit = SliderValueUnit.PERCENT,
+                valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                sliderModifier = Modifier.testTag("${tagPrefix}_padding_horizontal_slider"),
+            )
 
-        ThemedLabeledSlider(
-            label = stringResource(FeatureSettingsR.string.hud_layout_padding_bottom_label),
-            value = normalized.bottomPadding,
-            onValueChange = { raw ->
-                val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
-                    .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
-                onBottomPaddingChange(snapped)
-            },
-            valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
-            steps = PADDING_SLIDER_STEPS,
-            unit = SliderValueUnit.PERCENT,
-            valueFormatter = { "${(it * 100f).roundToInt()}%" },
-            sliderModifier = Modifier.testTag("${tagPrefix}_padding_bottom_slider"),
-        )
+            ThemedLabeledSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_padding_top_label),
+                value = normalized.topPadding,
+                onValueChange = { raw ->
+                    val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
+                        .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
+                    onTopPaddingChange(snapped)
+                },
+                valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
+                steps = PADDING_SLIDER_STEPS,
+                unit = SliderValueUnit.PERCENT,
+                valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                sliderModifier = Modifier.testTag("${tagPrefix}_padding_top_slider"),
+            )
+
+            ThemedLabeledSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_padding_bottom_label),
+                value = normalized.bottomPadding,
+                onValueChange = { raw ->
+                    val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
+                        .coerceIn(0f, HudOverlayLayoutSettings.MAX_PADDING)
+                    onBottomPaddingChange(snapped)
+                },
+                valueRange = 0f..HudOverlayLayoutSettings.MAX_PADDING,
+                steps = PADDING_SLIDER_STEPS,
+                unit = SliderValueUnit.PERCENT,
+                valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                sliderModifier = Modifier.testTag("${tagPrefix}_padding_bottom_slider"),
+            )
+        }
+
+        val clusterScaleOverrides = listOf(
+            normalized.topEssentialsScale,
+            normalized.movementPadScale,
+            normalized.actionClusterScale,
+            normalized.chatBarScale,
+            normalized.minimapScale,
+            normalized.perfOverlayScale,
+            normalized.desktopCameraHudScale,
+            normalized.macroStripScale,
+            normalized.voiceCaptionsScale,
+            normalized.hopItineraryScale,
+            normalized.soundRadarScale,
+            normalized.sideToolbarScale,
+        ).count { (it * 100f).roundToInt() != 100 }
+        ThemedAccordionSection(
+            title = stringResource(FeatureSettingsR.string.hud_layout_cluster_scales_label),
+            expanded = disclosure.isExpanded(SettingsSubSectionIds.HUD_CLUSTER_SCALES),
+            onToggle = { disclosure.toggle(SettingsSubSectionIds.HUD_CLUSTER_SCALES) },
+            activeCount = clusterScaleOverrides,
+            hasActiveOverride = clusterScaleOverrides > 0,
+            modifier = Modifier.testTag("${tagPrefix}_accordion_cluster_scales"),
+        ) {
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_top_essentials_label),
+                value = normalized.topEssentialsScale,
+                onValueChange = onTopEssentialsScaleChange,
+                testTag = "${tagPrefix}_top_essentials_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_movement_pad_label),
+                value = normalized.movementPadScale,
+                onValueChange = onMovementPadScaleChange,
+                testTag = "${tagPrefix}_movement_pad_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_action_cluster_label),
+                value = normalized.actionClusterScale,
+                onValueChange = onActionClusterScaleChange,
+                testTag = "${tagPrefix}_action_cluster_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_chat_bar_label),
+                value = normalized.chatBarScale,
+                onValueChange = onChatBarScaleChange,
+                testTag = "${tagPrefix}_chat_bar_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_minimap_label),
+                value = normalized.minimapScale,
+                onValueChange = onMinimapScaleChange,
+                testTag = "${tagPrefix}_minimap_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_perf_overlay_label),
+                value = normalized.perfOverlayScale,
+                onValueChange = onPerfOverlayScaleChange,
+                testTag = "${tagPrefix}_perf_overlay_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_desktop_camera_hud_label),
+                value = normalized.desktopCameraHudScale,
+                onValueChange = onDesktopCameraHudScaleChange,
+                testTag = "${tagPrefix}_desktop_camera_hud_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_macro_strip_label),
+                value = normalized.macroStripScale,
+                onValueChange = onMacroStripScaleChange,
+                testTag = "${tagPrefix}_macro_strip_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_voice_captions_label),
+                value = normalized.voiceCaptionsScale,
+                onValueChange = onVoiceCaptionsScaleChange,
+                testTag = "${tagPrefix}_voice_captions_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_hop_itinerary_label),
+                value = normalized.hopItineraryScale,
+                onValueChange = onHopItineraryScaleChange,
+                testTag = "${tagPrefix}_hop_itinerary_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_sound_radar_label),
+                value = normalized.soundRadarScale,
+                onValueChange = onSoundRadarScaleChange,
+                testTag = "${tagPrefix}_sound_radar_scale_slider",
+            )
+            ClusterScaleSlider(
+                label = stringResource(FeatureSettingsR.string.hud_layout_cluster_side_toolbar_label),
+                value = normalized.sideToolbarScale,
+                onValueChange = onSideToolbarScaleChange,
+                testTag = "${tagPrefix}_side_toolbar_scale_slider",
+            )
+        }
 
         ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
@@ -433,6 +465,7 @@ fun HudOverlayLayoutControls(
             ThemedHorizontalDivider()
             HudClusterVisibilityControls(
                 visibility = visibility,
+                disclosure = disclosure,
                 onTopEssentialsBarVisibleChange = onTopEssentialsBarVisibleChange,
                 onMovementPadVisibleChange = onMovementPadVisibleChange,
                 onActionClusterVisibleChange = onActionClusterVisibleChange,
@@ -455,6 +488,7 @@ fun HudOverlayLayoutControls(
 @Composable
 private fun HudClusterVisibilityControls(
     visibility: HudClusterVisibilitySettings,
+    disclosure: SettingsSubSectionDisclosureState,
     onTopEssentialsBarVisibleChange: (Boolean) -> Unit,
     onMovementPadVisibleChange: (Boolean) -> Unit,
     onActionClusterVisibleChange: (Boolean) -> Unit,
@@ -470,13 +504,28 @@ private fun HudClusterVisibilityControls(
     onHopItineraryVisibleChange: ((Boolean) -> Unit)? = null,
     onSoundRadarVisibleChange: ((Boolean) -> Unit)? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("${tagPrefix}_visibility_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    val defaultVisibility = HudClusterVisibilitySettings()
+    val visibilityOverrideCount = (if (visibility.showTopEssentialsBar != defaultVisibility.showTopEssentialsBar) 1 else 0) +
+        (if (visibility.showMovementPad != defaultVisibility.showMovementPad) 1 else 0) +
+        (if (visibility.showActionCluster != defaultVisibility.showActionCluster) 1 else 0) +
+        (if (visibility.showBottomChatBar != defaultVisibility.showBottomChatBar) 1 else 0) +
+        (if (visibility.showMiniMap != defaultVisibility.showMiniMap) 1 else 0) +
+        (if (visibility.showPerformanceOverlays != defaultVisibility.showPerformanceOverlays) 1 else 0) +
+        (if (onInlineCamGfxOverlayVisibleChange != null && visibility.showInlineCamGfxOverlay != defaultVisibility.showInlineCamGfxOverlay) 1 else 0) +
+        (if (onDesktopCameraHudVisibleChange != null && visibility.showDesktopCameraHud != defaultVisibility.showDesktopCameraHud) 1 else 0) +
+        (if (onMacroStripVisibleChange != null && visibility.showMacroStrip != defaultVisibility.showMacroStrip) 1 else 0) +
+        (if (onVoiceCaptionsVisibleChange != null && visibility.showVoiceCaptions != defaultVisibility.showVoiceCaptions) 1 else 0) +
+        (if (onHopItineraryVisibleChange != null && visibility.showHopItinerary != defaultVisibility.showHopItinerary) 1 else 0) +
+        (if (onSoundRadarVisibleChange != null && visibility.showSoundRadar != defaultVisibility.showSoundRadar) 1 else 0)
+
+    ThemedAccordionSection(
+        title = stringResource(FeatureSettingsR.string.hud_visibility_section_title),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.HUD_CLUSTER_VISIBILITY),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.HUD_CLUSTER_VISIBILITY) },
+        activeCount = visibilityOverrideCount,
+        hasActiveOverride = visibilityOverrideCount > 0,
+        modifier = Modifier.testTag("${tagPrefix}_visibility_section"),
     ) {
-        ThemedSectionTitle(stringResource(FeatureSettingsR.string.hud_visibility_section_title))
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.hud_visibility_top_bar_title),
             summary = stringResource(FeatureSettingsR.string.hud_visibility_top_bar_summary),
@@ -1304,6 +1353,20 @@ private fun HudOverlayLayoutPreview(
             .semantics(mergeDescendants = true) { contentDescription = previewCd },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val highContrast = LocalHighContrastEnabled.current || look.highContrast
+        val previewBackdrop = previewStyle.frameFillColor
+        val soundRadarColor = ColorContrast.resolveNonTextAccent(
+            candidate = contentCs.secondary,
+            backdrop = previewBackdrop,
+            preferredTintWeight = 0.55f,
+            highContrast = highContrast,
+        )
+        val perfLagBlockColor = ColorContrast.resolveNonTextAccent(
+            candidate = contentCs.outline,
+            backdrop = previewBackdrop,
+            preferredTintWeight = 0.72f,
+            highContrast = highContrast,
+        )
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1370,7 +1433,7 @@ private fun HudOverlayLayoutPreview(
                 when (indicator.kind) {
                     HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
                         drawOval(
-                            color = contentCs.secondary.copy(alpha = 0.55f),
+                            color = soundRadarColor,
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             style = indicatorStroke,
@@ -1419,7 +1482,7 @@ private fun HudOverlayLayoutPreview(
                 val blockColor = when (block.clusterId) {
                     Hud2dClusterId.TOP_ESSENTIALS -> contentCs.primary.copy(alpha = 0.88f)
 
-                    Hud2dClusterId.PERF_LAG -> contentCs.outline.copy(alpha = 0.72f)
+                    Hud2dClusterId.PERF_LAG -> perfLagBlockColor
 
                     Hud2dClusterId.MINIMAP -> contentCs.tertiary.copy(alpha = 0.85f)
 

@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">워치 소리 켜짐</string>
     <string name="wear_audio_tap_to_mute">탭하여 워치 음소거</string>
     <string name="wear_audio_tap_to_unmute">탭하여 워치 음소거 해제</string>
+    <string name="wear_camera_active_preset">프리셋: %1$s</string>
     <string name="wear_camera_capturing">촬영 중…</string>
     <string name="wear_camera_countdown">%1$d초 후 촬영…</string>
+    <string name="wear_camera_cycle_preset">프리셋 전환</string>
+    <string name="wear_camera_cycle_preset_with_value">프리셋 전환 · %1$s</string>
     <string name="wear_camera_error_viewport">먼저 휴대폰에서 3D 뷰를 여세요</string>
+    <string name="wear_camera_preset_behind">뒤쪽</string>
+    <string name="wear_camera_preset_front">정면</string>
+    <string name="wear_camera_preset_left">왼쪽</string>
+    <string name="wear_camera_preset_overhead">위쪽</string>
+    <string name="wear_camera_preset_right">오른쪽</string>
+    <string name="wear_camera_preset_shoulder">어깨</string>
     <string name="wear_camera_ready_hint">휴대폰의 활성 3D 뷰를 촬영합니다</string>
     <string name="wear_camera_saved">저장됨: %1$s</string>
     <string name="wear_camera_take_snapshot">스냅샷 찍기</string>
@@ -70,6 +79,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">음성 입력을 사용할 수 없음</string>
     <string name="wear_im_empty">읽지 않은 IM 없음</string>
+    <string name="wear_im_mark_read">읽음으로 표시</string>
+    <string name="wear_im_no_unread_preview">읽지 않은 메시지 없음</string>
     <string name="wear_im_quick_reply_brb">금방 돌아올게요</string>
     <string name="wear_im_quick_reply_busy">지금 대화할 수 없어요</string>
     <string name="wear_im_quick_reply_omw">가는 중이에요</string>
@@ -122,6 +133,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">탭하여 끄기</string>
     <string name="wear_off_wrist_away_tap_to_enable">워치를 벗으면 자동 자리 비움</string>
     <string name="wear_off_wrist_away_unavailable">자동 자리 비움 사용 불가</string>
+    <string name="wear_off_wrist_notification_action_stop">끄기</string>
+    <string name="wear_off_wrist_notification_channel_description">휴대전화에 연결된 동안 워치 탈착 시 자동 자리 비움을 유지합니다</string>
+    <string name="wear_off_wrist_notification_channel_name">자동 자리 비움</string>
+    <string name="wear_off_wrist_notification_text">워치를 벗으면 자리 비움으로 전환합니다</string>
+    <string name="wear_off_wrist_notification_title">자동 자리 비움 활성</string>
     <string name="wear_offer_accept_cd">%2$s의 %1$s 수락</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$d로 %1$s에 가입하시겠습니까?</string>
     <string name="wear_offer_confirm_group_fee_title">유료 그룹에 가입할까요?</string>
@@ -149,6 +165,8 @@
     <string name="wear_presence_online">온라인</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">주변 아바타 없음</string>
+    <string name="wear_radar_offer_teleport">텔레포트 제안</string>
+    <string name="wear_radar_send_im">IM 보내기</string>
     <string name="wear_radar_title">주변 레이더</string>
     <string name="wear_routines_cancelled">취소됨</string>
     <string name="wear_routines_completed">완료됨</string>

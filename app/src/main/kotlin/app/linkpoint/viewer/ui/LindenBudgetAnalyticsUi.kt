@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -378,33 +379,40 @@ internal fun SpendByCategoryCard(
                             ),
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) contentCs.primary else contentCs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.transactions_spend_by_category_row_amount,
-                                    formattedAmount,
-                                    percentInt,
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = look.monoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = if (isSelected) contentCs.primary else contentCs.onSurface,
-                            )
-                        }
+                        ThemedAdaptiveKeyValueRow(
+                            labelWeight = 0.55f,
+                            valueWeight = 0.45f,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            verticalSpacing = look.densityTokens.microSpacing,
+                            rowVerticalAlignment = Alignment.CenterVertically,
+                            stackWidthThreshold = 260.dp,
+                            label = { labelModifier ->
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = labelModifier,
+                                )
+                            },
+                            value = { valueModifier ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.transactions_spend_by_category_row_amount,
+                                        formattedAmount,
+                                        percentInt,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = look.monoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
+                                    modifier = valueModifier,
+                                )
+                            },
+                        )
                         ThemedLinearTrack(
                             progress = entry.shareFraction,
                             fillColor = if (isSelected) contentCs.primary else contentCs.secondary,
@@ -452,8 +460,7 @@ internal fun ReceiptCategoryOverrideSection(
             verticalSpacing = 6.dp,
         ) {
             if (notice.categoryOverride != null) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     onClick = { onSelectCategory(null) },
                     label = { Text(stringResource(R.string.transactions_receipt_category_auto)) },
                     modifier = Modifier

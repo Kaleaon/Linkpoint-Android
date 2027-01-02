@@ -239,7 +239,17 @@ interface BackgroundNotificationPoster {
         revision: Int,
         expectedToneUri: String?,
     ): Boolean = true
+    fun currentAccountChannelSoundMatches(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = true
     fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
+    fun canChannelBypassDnd(
+        channel: BackgroundNotificationChannel,
+        accountScope: String?,
+    ): Boolean = canChannelBypassDnd(channel)
     fun postConversation(
         snapshot: UnreadConversationSnapshot,
         onlyAlertOnce: Boolean = false,
@@ -406,6 +416,7 @@ class BackgroundNotificationManager constructor(
             onDndOverrideLost = onDndOverrideLost,
             isPrivacyShieldActive = isPrivacyShieldActive,
             canSendIm = canSendIm,
+            activeAccountScopeProvider = activeAccountScopeProvider,
         ),
         stringsProvider = { BackgroundNotificationStrings.fromContext(LocalizedContextProvider.wrap(context.applicationContext)) },
         notifyInventoryOffers = notifyInventoryOffers,
@@ -601,12 +612,35 @@ class BackgroundNotificationManager constructor(
     )
 
     /**
-     * Returns `true` when Android's live `NotificationChannel` for [channel] currently has
-     * Do Not Disturb override enabled (`NotificationChannel.canBypassDnd()`).
+     * Returns `true` when the active account-scoped Android `NotificationChannel` for [channel]
+     * under [accountScope] at [revision] already matches the expected sound for [expectedToneUri]
+     * (or when OS channel inspection is unavailable).
+     */
+    fun currentAccountChannelSoundMatches(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean = poster.currentAccountChannelSoundMatches(
+        accountScope = accountScope,
+        channel = channel,
+        revision = revision,
+        expectedToneUri = expectedToneUri,
+    )
+
+    /**
+     * Returns `true` when Android's live `NotificationChannel` for [channel] (resolved to the
+     * active account delivery channel when [accountScope] has a distinct notification group)
+     * currently has Do Not Disturb override enabled (`NotificationChannel.canBypassDnd()`).
      */
     fun canChannelBypassDnd(
         channel: BackgroundNotificationChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
-    ): Boolean = poster.canChannelBypassDnd(channel)
+        accountScope: String? = activeAccountScopeProvider(),
+    ): Boolean = if (accountScope != null) {
+        poster.canChannelBypassDnd(channel, accountScope)
+    } else {
+        poster.canChannelBypassDnd(channel)
+    }
 
     fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
 
@@ -982,6 +1016,7 @@ class BackgroundNotificationManager constructor(
             bucket.entries.toList()
         }
         if (drained.isEmpty()) return false
+        val resolvedAccountScope = accountScope?.let(companionNotificationScopeResolver) ?: activeAccountScopeProvider()
         var latestSnapshot: UnreadConversationSnapshot? = null
         var anyOpenInBubble = currentlyOpenInBubble
         for (item in drained) {
@@ -997,6 +1032,7 @@ class BackgroundNotificationManager constructor(
                 entryKey = item.entryKey,
                 senderName = item.senderName,
                 countAsUnread = !(item.isOpenInBubble || currentlyOpenInBubble),
+                accountScope = resolvedAccountScope,
             )
             if (snapshot != null) {
                 latestSnapshot = snapshot
@@ -1007,7 +1043,6 @@ class BackgroundNotificationManager constructor(
         val postSnapshot = finalSnapshot.copy(
             suppressBubbleNotification = anyOpenInBubble || finalSnapshot.suppressBubbleNotification,
             allowReply = if (accountScope != null) false else lastItem.allowReply,
-            accountScope = accountScope?.let(companionNotificationScopeResolver),
         )
         postIncomingConversation(
             snapshot = postSnapshot,
@@ -1562,14 +1597,27 @@ class BackgroundNotificationManager constructor(
             return "${LocaleFormatters.isolateBidi(obj, locale)} ${LocaleFormatters.directionalArrow(locale)} ${LocaleFormatters.isolateBidi(sim, locale)} (${request.x}, ${request.y}, ${request.z})"
         }
 
-        /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */
+        /**
+         * Builds an Android intent that opens system notification settings for [channel] at
+         * [revision], targeting the account-scoped channel ID when [accountScope] is non-blank
+         * and [channel] is account-scoped.
+         */
         fun buildChannelSettingsIntent(
             packageName: String,
             channel: BackgroundNotificationChannel,
             revision: Int = 1,
-        ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            putExtra(Settings.EXTRA_CHANNEL_ID, channel.versionedChannelId(revision))
+            accountScope: String? = null,
+        ): Intent {
+            val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+            val targetChannelId = if (cleanScope != null && channel.isAccountScopedHighSignal) {
+                channel.accountScopedChannelId(cleanScope, revision)
+            } else {
+                channel.versionedChannelId(revision)
+            }
+            return Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, targetChannelId)
+            }
         }
     }
 }

@@ -433,8 +433,9 @@ class CustomThemeCodecTest {
 
         val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
         val voidScheme = buildLinkpointColorScheme(lightOnDark, voidLayout)
-        assertEquals(Color(0xFF000000), voidScheme.background)
-        assertEquals(Color(0xFF0E0E14), voidScheme.surface)
+        assertEquals(OledVoidTokens.BG, voidScheme.background)
+        assertEquals(OledVoidTokens.SURF_LOW, voidScheme.surfaceContainerLow)
+        assertEquals(OledVoidTokens.SURF, voidScheme.surface)
     }
 
     @Test
@@ -794,6 +795,7 @@ class CustomThemeCodecTest {
             assertEquals(OledVoidTokens.SURF, scheme.surface)
             assertEquals(OledVoidTokens.SURF2, scheme.surfaceContainerHigh)
             assertEquals(OledVoidTokens.SURF_LOW, scheme.surfaceContainerLow)
+            assertEquals(OledVoidTokens.SURF_LOW_HEX, CustomThemeCodec.colorToHex(OledVoidTokens.SURF_LOW))
             assertEquals(OledVoidTokens.LIGHT_INK, scheme.onSurface)
             assertEquals(OledVoidTokens.LIGHT_INK2, scheme.onSurfaceVariant)
         }

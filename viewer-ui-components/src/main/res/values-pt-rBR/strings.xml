@@ -1060,6 +1060,15 @@
     <string name="core_notice_group_join_failed">Não foi possível entrar no grupo</string>
     <string name="core_notice_group_land_contribution_negative">A contribuição de terreno não pode ser negativa.</string>
     <string name="core_notice_group_leave_failed">Não foi possível sair do grupo</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">A edição de objetos e a construção ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">O chat de conferência de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">O chat de grupo de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">As mensagens instantâneas de saída ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">As alterações de inventário ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">O chat de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">Os pagamentos em L$ ficam bloqueados enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">As alterações sociais e de grupo ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Os teleportes ficam bloqueados enquanto o Modo de Entrega a Convidado estiver ativo.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Saldo insuficiente: L$%1$d necessário, L$%2$d disponíveis.</item>
         <item quantity="many">Saldo insuficiente: L$%1$d necessários, L$%2$d disponíveis.</item>
@@ -2621,10 +2630,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA pararam enquanto Battery Saver está ativa.</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES oferece suporte a FXAA e 4x MSAA (ES 2.0 oferece suporte a 4x MSAA); TAA exige Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA e MSAA pausados enquanto o regulador de quadros estiver no modo Econômico</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA pausados enquanto a proteção térmica estiver ativa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausado enquanto a Economia de bateria está ativa para proteger a bateria</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Desativado em dispositivos limitados enquanto efeitos posteriores opcionais estão bloqueados</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Pausado enquanto o regulador de quadros estiver no modo Econômico para proteger o ritmo de quadros</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Desativado — mantém a exposição da câmera fixa no ambiente atual</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapta suavemente a exposição da câmera entre exteriores claros e interiores sombreados</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausado enquanto a proteção térmica está ativa para reduzir o calor da GPU</string>
@@ -2638,6 +2649,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controla materiais glTF 2.0 PBR em anexos de avatar independentemente de prims e terreno do mundo. Cor base ignora mapas normal, ORM e emissivo.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">A classe do dispositivo, a proteção térmica ou a economia de bateria está desativando mapas PBR secundários em avatares.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Desativado em dispositivos com recursos limitados — os anexos do avatar usam materiais Blinn-Phong legados.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">A escala dinâmica de resolução requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">A iluminação dinâmica do céu baseada em imagem (IBL) requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatares com rig e Animesh processados na GPU pelos materiais principais do Filament</string>
@@ -2661,6 +2673,7 @@
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>
     <string name="settings_graphics_badge_hardware_limit">Limite de hardware</string>
     <string name="settings_graphics_badge_high_end_tier">Nível avançado</string>
+    <string name="settings_graphics_badge_low_battery">Bateria baixa</string>
     <string name="settings_graphics_badge_thermal_limit">Limite térmico</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gerenciado pelo Modo de Jogo do Android (Bateria)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gerenciado pela economia de energia do sistema</string>
@@ -2670,14 +2683,39 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desativado — sempre renderiza na resolução nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automaticamente a escala de renderização da GPU em cenas pesadas para manter FPS fluidos</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gerenciado pela proteção térmica — escala de renderização 3D reduzida para manter seguras as temperaturas do dispositivo</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Limitado a %1$s (%2$d luzes locais) enquanto a Economia de bateria estiver ativa. A preferência salva é preservada.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Limitado a %1$s (%2$d luzes locais) em dispositivos limitados. A preferência salva é preservada.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">O OpenGL ES limita os efeitos %1$s a %2$d luzes locais. A preferência salva é preservada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Equilibrado. A preferência salva é preservada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Econômico. A preferência salva é preservada.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Limitado a %1$s (%2$d luzes locais) enquanto a proteção térmica estiver ativa. A preferência salva é preservada.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) enquanto a Economia de bateria estiver ativa. A preferência salva é preservada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luzes locais) enquanto a Economia de bateria estiver ativa. A preferência salva é preservada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luzes locais) enquanto a Economia de bateria estiver ativa. A preferência salva é preservada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) em dispositivos limitados. A preferência salva é preservada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luzes locais) em dispositivos limitados. A preferência salva é preservada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luzes locais) em dispositivos limitados. A preferência salva é preservada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">O OpenGL ES limita os efeitos %1$s a %2$d luz local. A preferência salva é preservada.</item>
+        <item quantity="many">O OpenGL ES limita os efeitos %1$s a %2$d luzes locais. A preferência salva é preservada.</item>
+        <item quantity="other">O OpenGL ES limita os efeitos %1$s a %2$d luzes locais. A preferência salva é preservada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) enquanto o regulador de quadros estiver no modo Equilibrado. A preferência salva é preservada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Equilibrado. A preferência salva é preservada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Equilibrado. A preferência salva é preservada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) enquanto o regulador de quadros estiver no modo Econômico. A preferência salva é preservada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Econômico. A preferência salva é preservada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luzes locais) enquanto o regulador de quadros estiver no modo Econômico. A preferência salva é preservada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) enquanto a proteção térmica estiver ativa. A preferência salva é preservada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luzes locais) enquanto a proteção térmica estiver ativa. A preferência salva é preservada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luzes locais) enquanto a proteção térmica estiver ativa. A preferência salva é preservada.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Pausado durante a Economia de bateria para preservar a autonomia</string>
     <string name="settings_graphics_glow_summary_constrained">Desativado em dispositivos limitados para manter a taxa de preenchimento da GPU dentro do orçamento</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Pausado enquanto o regulador de quadros estiver no modo Econômico para proteger o ritmo de quadros</string>
     <string name="settings_graphics_glow_summary_off">Desativado — desliga a etapa de pós-processamento bloom</string>
     <string name="settings_graphics_glow_summary_on">Superfícies luminosas brilham — emissivos fortes se suavizam na cena</string>
     <string name="settings_graphics_glow_summary_thermal">Pausado enquanto a proteção térmica estiver ativa para reduzir o calor da GPU</string>
@@ -2712,6 +2750,7 @@
     <string name="settings_graphics_max_texture_res_summary">Limita o tamanho decodificado de texturas do mundo e avatares (ajustado aos limites da GPU) para equilibrar nitidez e memória</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Limitado a %1$dpx em dispositivos limitados para proteger a memória de texturas. A preferência salva é preservada.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Limitado a %1$dpx pelos limites de hardware da GPU. A preferência salva é preservada.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Desativado em dispositivos com recursos limitados — usando materiais e terreno padrão sem PBR</string>
     <string name="settings_graphics_pbr_materials_summary_off">Desativado — usa materiais difusos e terreno legados padrão</string>
     <string name="settings_graphics_pbr_materials_summary_on">Ativo — renderiza materiais glTF 2.0 PBR e camadas de terreno PBR</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Desativado automaticamente em %1$s (requer Vulkan 1.2+) — usando materiais e terreno padrão sem PBR</string>
@@ -2727,6 +2766,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Pausa enquanto Battery Saver está ativa para proteger o ritmo das molduras.</string>
     <string name="settings_graphics_ssao_summary_constrained">Desativado em dispositivos limitados para manter o tempo de quadro da GPU dentro do limite</string>
     <string name="settings_graphics_ssao_summary_gles">A oclusão de ambiente em espaço de tela exige OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Pausado enquanto o regulador de quadros estiver no modo Econômico para proteger o ritmo de quadros</string>
     <string name="settings_graphics_ssao_summary_thermal">Pausado enquanto a proteção térmica estiver ativa para manter seguras as temperaturas do dispositivo</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar iluminação atmosférica/dinâmica do céu acima para activar a RCE.</string>
     <string name="settings_graphics_ssr_summary_off">Desativado — usa apenas reflexos IBL do céu (mais rápido em GPUs móveis)</string>

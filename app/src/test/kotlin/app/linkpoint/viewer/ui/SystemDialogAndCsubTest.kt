@@ -905,6 +905,7 @@ class SystemDialogAndCsubTest {
             "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "app/linkpoint/viewer/ui/LcarsSplitFrameSections.kt",
         ).joinToString("\n", transform = ::readAppSource)
@@ -1020,6 +1021,7 @@ class SystemDialogAndCsubTest {
             "SOUND",
             "ASSET_BLACKLIST",
             "DESTINATIONS",
+            "GESTURES",
         )
         val mappedKeys = buildSet {
             for (dest in NavDestination.entries) {
@@ -1040,7 +1042,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CONTACTS,
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
         )
-        assertEquals(23, mappedKeys.size)
+        assertEquals(24, mappedKeys.size)
         assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -1070,6 +1072,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES to "app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             ScreenSubViewRegistry.SCREEN_SOUND to "app/linkpoint/viewer/ui/SoundScreen.kt",
             ScreenSubViewRegistry.SCREEN_DESTINATIONS to "app/linkpoint/viewer/ui/PlacesDestinationsTab.kt",
+            ScreenSubViewRegistry.SCREEN_GESTURES to "app/linkpoint/viewer/ui/GesturesScreen.kt",
         )
 
         val sourceCache = mutableMapOf<String, String>()
@@ -1107,7 +1110,10 @@ class SystemDialogAndCsubTest {
         assertFalse("SoundScreen must not render duplicate inline SoundScreenTabStrip", soundScreen.contains("SoundScreenTabStrip("))
 
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
-        val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
+        val root = listOf(
+            "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
         assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
         assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
@@ -1187,6 +1193,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
             ScreenSubViewRegistry.SCREEN_SOUND,
             ScreenSubViewRegistry.SCREEN_DESTINATIONS,
+            ScreenSubViewRegistry.SCREEN_GESTURES,
         )
         assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
 
@@ -2301,6 +2308,7 @@ class SystemDialogAndCsubTest {
             "McpHudOverlays.kt",
             "ViewportGizmoOverlay.kt",
             "WorldCamFlyActionCluster.kt",
+            "WorldHudTopEssentialsChips.kt",
             "WorldHudTopOverlay.kt",
             "WorldHudWayfindingChips.kt",
             "WorldInlineSubViewOverlay.kt",
@@ -2373,7 +2381,6 @@ class SystemDialogAndCsubTest {
             "ControllerMappingDiagram.kt",
             "ControlsSettingsScreen.kt",
             "DeveloperSettingsScreen.kt",
-            "EepEditorDialog.kt",
             "EstateAdminTabs.kt",
             "EstatePathfindingTab.kt",
             "ExperiencesScreen.kt",

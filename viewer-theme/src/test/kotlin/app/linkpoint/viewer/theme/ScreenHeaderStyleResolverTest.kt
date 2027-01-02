@@ -2,6 +2,7 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
@@ -103,6 +104,40 @@ class ScreenHeaderStyleResolverTest {
         val skeuomorph = LookResolver.resolveScreenHeaderStyle(LayoutPacks.SKEUOMORPH, cs, defaultTypography)
         assertFalse(skeuomorph.useRaisedBevel)
         assertEquals(ScreenHeaderSubtitlePresentation.INLINE, skeuomorph.subtitlePresentation)
+        assertFalse(skeuomorph.useFrostedBackdrop)
+        assertFalse(skeuomorph.showLeadingDotIndicator)
+        assertFalse(skeuomorph.useRoundedBorderedBackButton)
+
+        val pspXmb = LookResolver.resolveScreenHeaderStyle(LayoutPacks.PSP_XMB, cs, defaultTypography)
+        assertEquals(HeadStyle.PIVOT, pspXmb.headStyle)
+        assertEquals(ScreenHeaderDividerStyle.SINGLE, pspXmb.dividerStyle)
+        assertEquals(1.dp, pspXmb.dividerThickness)
+        assertEquals(ScreenHeaderCasing.NONE, pspXmb.titleCasing)
+        assertEquals("Group Details", pspXmb.formatTitle("Group Details"))
+        assertEquals(FontWeight.SemiBold, pspXmb.titleStyle.fontWeight)
+        assertEquals(defaultTypography.titleSmall.fontSize, pspXmb.titleStyle.fontSize)
+        assertEquals(LayoutPacks.PSP_XMB.headerLetterSpacing.sp, pspXmb.titleStyle.letterSpacing)
+        assertEquals(pspXmb.titleStyle, pspXmb.compactTitleStyle)
+        assertTrue(pspXmb.useFrostedBackdrop)
+        assertEquals(12f, pspXmb.frostedBackdropBlurRadiusDp, 0.001f)
+        assertTrue(pspXmb.showLeadingDotIndicator)
+        assertTrue(pspXmb.useRoundedBorderedBackButton)
+        assertEquals(8.dp, pspXmb.backButtonCornerRadius)
+        assertFalse(pspXmb.showTopRule)
+        assertFalse(pspXmb.showSweepEndcaps)
+
+        val pspXmbHc = LookResolver.resolveScreenHeaderStyle(
+            LayoutPacks.PSP_XMB,
+            cs,
+            defaultTypography,
+            highContrast = true,
+        )
+        assertFalse(pspXmbHc.useFrostedBackdrop)
+        assertEquals(0f, pspXmbHc.frostedBackdropBlurRadiusDp, 0.001f)
+        assertEquals(2.dp, pspXmbHc.dividerThickness)
+        assertEquals(cs.surfaceContainerLow, pspXmbHc.containerColor)
+        assertTrue(pspXmbHc.showLeadingDotIndicator)
+        assertTrue(pspXmbHc.useRoundedBorderedBackButton)
     }
 
     @Test
@@ -111,6 +146,7 @@ class ScreenHeaderStyleResolverTest {
             LayoutPacks.DEFAULT,
             LayoutPacks.LCARS,
             LayoutPacks.METRO,
+            LayoutPacks.PSP_XMB,
             LayoutPacks.RULE_RAIL,
             LayoutPacks.PRESS,
             LayoutPacks.WIN95,
@@ -158,10 +194,164 @@ class ScreenHeaderStyleResolverTest {
     }
 
     @Test
+    fun pspXmbFrostedCompositeEnvelopeMeetsContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, layout = LayoutPacks.PSP_XMB, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout = LayoutPacks.PSP_XMB)
+                val style = LookResolver.resolveScreenHeaderStyle(
+                    layout = LayoutPacks.PSP_XMB,
+                    colorScheme = cs,
+                    typography = defaultTypography,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val minText = ColorContrast.textFloor(highContrast)
+                val minChrome = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+                val backgrounds = if (highContrast) {
+                    listOf(style.opaqueReferenceBackground)
+                } else {
+                    pspXmbFrostedHeaderCompositeEnvelope(
+                        colorScheme = cs,
+                        extra = extra,
+                        minTextContrast = minText,
+                    )
+                }
+                for (bg in backgrounds) {
+                    val fgRatio = ColorContrast.contrastRatio(style.contentColor, bg)
+                    assertTrue(
+                        "PSP_XMB fg contrast failed for ${palette.key} hc=$highContrast: $fgRatio < $minText",
+                        fgRatio >= minText - 0.05,
+                    )
+                    val subRatio = ColorContrast.contrastRatio(style.subtitleColor, bg)
+                    assertTrue(
+                        "PSP_XMB subtitle contrast failed for ${palette.key} hc=$highContrast: $subRatio < $minText",
+                        subRatio >= minText - 0.05,
+                    )
+                    val divRatio = ColorContrast.contrastRatio(style.dividerColor, bg)
+                    assertTrue(
+                        "PSP_XMB divider contrast failed for ${palette.key} hc=$highContrast: $divRatio < $minChrome",
+                        divRatio >= minChrome - 0.05,
+                    )
+                    val dotRatio = ColorContrast.contrastRatio(style.leadingDotColor, bg)
+                    assertTrue(
+                        "PSP_XMB dot contrast failed for ${palette.key} hc=$highContrast: $dotRatio < $minChrome",
+                        dotRatio >= minChrome - 0.05,
+                    )
+                    val backBorderRatio = ColorContrast.contrastRatio(style.backButtonBorderColor, bg)
+                    assertTrue(
+                        "PSP_XMB back border contrast failed for ${palette.key} hc=$highContrast: $backBorderRatio < $minChrome",
+                        backBorderRatio >= minChrome - 0.05,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun terminalCasingBracketsUppercaseTitle() {
         val cs = buildLinkpointColorScheme(Palettes.ALL.first(), layout = LayoutPacks.TERMINAL)
         val terminal = LookResolver.resolveScreenHeaderStyle(LayoutPacks.TERMINAL, cs, defaultTypography)
         assertEquals(ScreenHeaderCasing.TERMINAL_BRACKET, terminal.titleCasing)
         assertEquals("[ SETTINGS ]", terminal.formatTitle("Settings"))
+    }
+
+    @Test
+    fun resolveHeadStyleSubtitleTypographyMatchesScreenHeaderAndPanelRules() {
+        val ruleStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.RULE_RAIL,
+            typography = defaultTypography,
+        )
+        assertEquals(0.16.em, ruleStyle.letterSpacing)
+        assertEquals(defaultTypography.labelSmall.fontSize, ruleStyle.fontSize)
+
+        val rulePanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.RULE_RAIL,
+            typography = defaultTypography,
+            useEditorialMastheadStyle = true,
+            lcarsSubtitleLetterSpacing = 1.4.sp,
+        )
+        assertEquals(0.16.em, rulePanelStyle.letterSpacing)
+
+        val editorialHeaderStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.PRESS,
+            typography = defaultTypography,
+        )
+        assertEquals(
+            defaultTypography.bodySmall.copy(fontFamily = LayoutPacks.PRESS.bodyFontFamily),
+            editorialHeaderStyle,
+        )
+
+        val pressTypography = LayoutPacks.typographyFor(LayoutPacks.PRESS)
+        val editorialPanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.PRESS,
+            typography = pressTypography,
+            useEditorialMastheadStyle = true,
+        )
+        assertEquals(
+            LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressTypography),
+            editorialPanelStyle,
+        )
+
+        val lcarsHeaderStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.LCARS,
+            typography = defaultTypography,
+        )
+        assertEquals(defaultTypography.labelSmall, lcarsHeaderStyle)
+
+        val lcarsTokens = LookResolver.lcarsTokensFor(LayoutPacks.LCARS)
+        val lcarsPanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.LCARS,
+            typography = defaultTypography,
+            lcarsSubtitleLetterSpacing = lcarsTokens.headerTitleLetterSpacing,
+        )
+        assertEquals(lcarsTokens.headerTitleLetterSpacing, lcarsPanelStyle.letterSpacing)
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.POLISHED, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)) {
+            assertEquals(
+                "Expected default labelSmall subtitle typography for ${pack.key}",
+                defaultTypography.labelSmall,
+                LookResolver.resolveHeadStyleSubtitleTypography(pack, defaultTypography),
+            )
+        }
+    }
+
+    @Test
+    fun resolvedLookChipLabelLetterSpacingMatchesSharedTrackingPolicy() {
+        val palette = Palettes.ALL.first()
+        fun resolveFor(pack: LayoutPack): ResolvedLook {
+            val cs = buildLinkpointColorScheme(palette, layout = pack)
+            val extra = buildLinkpointExtraColors(palette, layout = pack)
+            return LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+        }
+
+        val artDeco = resolveFor(LayoutPacks.RULE_RAIL)
+        assertEquals(0.9.sp, artDeco.chipLabelLetterSpacing)
+        assertEquals(artDeco.hudChipLabelLetterSpacing, artDeco.chipLabelLetterSpacing)
+
+        val lcars = resolveFor(LayoutPacks.LCARS)
+        assertEquals(0.9.sp, lcars.chipLabelLetterSpacing)
+        assertEquals(lcars.hudChipLabelLetterSpacing, lcars.chipLabelLetterSpacing)
+
+        val brutalist = resolveFor(LayoutPacks.BRUTALIST)
+        assertEquals(LayoutPacks.BRUTALIST.headerLetterSpacing.em, brutalist.chipLabelLetterSpacing)
+        assertEquals(brutalist.hudChipLabelLetterSpacing, brutalist.chipLabelLetterSpacing)
+
+        for (mixedCasePack in listOf(LayoutPacks.PRESS, LayoutPacks.POLISHED, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)) {
+            val resolved = resolveFor(mixedCasePack)
+            assertEquals(
+                "Expected 0.sp chipLabelLetterSpacing for mixed-case pack ${mixedCasePack.key}",
+                0.sp,
+                resolved.chipLabelLetterSpacing,
+            )
+            assertEquals(resolved.hudChipLabelLetterSpacing, resolved.chipLabelLetterSpacing)
+        }
     }
 }

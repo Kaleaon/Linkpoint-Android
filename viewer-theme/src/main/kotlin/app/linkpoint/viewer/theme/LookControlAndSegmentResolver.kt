@@ -46,6 +46,11 @@ fun resolveControlAndSegmentTokens(
     headerBg: Color,
     isFrosted: Boolean,
     isGloss: Boolean,
+    surfaceTreatment: SurfaceTreatment = when {
+        isFrosted -> SurfaceTreatment.FROSTED
+        isGloss -> SurfaceTreatment.GLOSS
+        else -> SurfaceTreatment.STANDARD
+    },
     glossHighlight: Color,
     frostedCardEnvelope: List<Color>,
     paletteOverlayEnabled: Boolean,
@@ -106,24 +111,25 @@ fun resolveControlAndSegmentTokens(
     } else {
         emptyList()
     }
-    val chipInactiveFg = when {
-        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurface,
-            frostedChipInactiveEnvelope,
-            textFloor,
-        )
-
-        isGloss -> ColorContrast.bestOnGlossedColor(
+    val chipInactiveBackdrops = ColorContrast.surfaceContrastBackdrops(
+        baseSurface = chipInactiveBg,
+        surfaceTreatment = surfaceTreatment,
+        colorScheme = colorScheme,
+        specularHighlight = if (isGloss) glossHighlight else extra.specularHighlight,
+        frostedBackdrops = frostedChipInactiveEnvelope,
+    )
+    val chipInactiveFg = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
             base = chipInactiveBg,
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
             minRatio = textFloor,
         )
-
-        else -> ColorContrast.ensureMinContrast(
+    } else {
+        ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
-            chipInactiveBg,
+            chipInactiveBackdrops,
             textFloor,
         )
     }
@@ -136,26 +142,11 @@ fun resolveControlAndSegmentTokens(
     } else {
         colorScheme.outlineVariant
     }
-    val chipBorderColor = when {
-        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-            rawChipBorder,
-            frostedChipInactiveEnvelope,
-            chromeFloor,
-        )
-
-        isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
-            rawChipBorder,
-            chipInactiveBg,
-            ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
-            chromeFloor,
-        )
-
-        else -> ColorContrast.ensureMinContrast(
-            rawChipBorder,
-            chipInactiveBg,
-            chromeFloor,
-        )
-    }
+    val chipBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        rawChipBorder,
+        chipInactiveBackdrops,
+        chromeFloor,
+    )
 
     val segActiveBg = when (look.seg) {
         SegStyle.FILL -> colorScheme.primary
@@ -451,14 +442,19 @@ fun resolveControlAndSegmentTokens(
     )
 }
 
+private const val FOCUS_RING_PAIR_MIN_CONTRAST = 9.0
+
 /**
  * Resolves a WCAG 2.2 Technique G195 / C40 two-color focus indicator pair
  * (`focusRingColor`, `focusRingHaloColor`) such that:
- * 1. `focusRingColor` meets `>= 3.0:1` ([ColorContrast.WCAG_AA_CHROME]) against [cardSurface]
- *    (and against [panelSurface] and [headerBackground] whenever a single color can satisfy all three).
- * 2. `focusRingHaloColor` meets `>= 3.0:1` against `focusRingColor`.
+ * 1. `focusRingColor` meets `>= minRatio` (3.0:1 in standard mode, 4.5:1 in high-contrast mode)
+ *    against [cardSurface] (and against [panelSurface] and [headerBackground] whenever a single
+ *    color can satisfy all three).
+ * 2. `focusRingHaloColor` meets `>= 9.0:1` ([FOCUS_RING_PAIR_MIN_CONTRAST]) against
+ *    `focusRingColor` so `max(contrast(ring, bg), contrast(halo, bg)) >= sqrt(9.0) = 3.0:1`
+ *    holds against any opaque background color, including colored LCARS navigation rail blocks.
  * 3. For every surface in `[cardSurface, panelSurface, headerBackground]`, the two-color
- *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= 3.0:1`.
+ *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= minRatio`.
  */
 private fun resolveFocusRingPair(
     preferred: Color,
@@ -480,21 +476,28 @@ private fun resolveFocusRingPair(
     var halo = ColorContrast.ensureMinContrast(
         cardSurface,
         ring,
-        9.0,
+        FOCUS_RING_PAIR_MIN_CONTRAST,
     )
-    if (minRatio > ColorContrast.WCAG_AA_CHROME &&
-        (
-            ColorContrast.contrastRatio(halo, ring) < minRatio ||
-                surfaces.any {
-                    maxOf(
-                        ColorContrast.contrastRatio(ring, it),
-                        ColorContrast.contrastRatio(halo, it),
-                    ) < minRatio
-                }
-            )
-    ) {
+    val needsPairFallback = ColorContrast.contrastRatio(halo, ring) < FOCUS_RING_PAIR_MIN_CONTRAST ||
+        surfaces.any {
+            maxOf(
+                ColorContrast.contrastRatio(ring, it),
+                ColorContrast.contrastRatio(halo, it),
+            ) < minRatio
+        }
+    if (needsPairFallback) {
         ring = ColorContrast.ensureMinContrast(preferred, cardSurface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
-        halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
+        halo = if (
+            ColorContrast.contrastRatio(ColorContrast.BLACK, ring) >=
+            ColorContrast.contrastRatio(ColorContrast.WHITE, ring)
+        ) {
+            ColorContrast.BLACK
+        } else {
+            ColorContrast.WHITE
+        }
+        if (ColorContrast.contrastRatio(halo, ring) < FOCUS_RING_PAIR_MIN_CONTRAST) {
+            ring = ColorContrast.ensureMinContrast(ring, halo, FOCUS_RING_PAIR_MIN_CONTRAST)
+        }
     }
     return ring to halo
 }
@@ -1175,7 +1178,7 @@ fun resolveToolPanelChrome(navChrome: NavChrome): ToolPanelChromeTokens = when (
 /** Exhaustively resolves [OverlayHeaderPaddingTokens] for a [NavChrome] pack. */
 fun resolveOverlayHeaderPadding(
     navChrome: NavChrome,
-    lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    lcars: LcarsChromeTokens = LookResolver.standardLcarsTokens(),
 ): OverlayHeaderPaddingTokens = when (navChrome) {
     NavChrome.WIN95_CLASSIC -> OverlayHeaderPaddingTokens(
         start = 8.dp,
@@ -1347,9 +1350,13 @@ fun resolveHudChipChrome(navChrome: NavChrome): HudChipChromeTokens = when (navC
         borderColorRole = HudChipBorderColorRole.ACCENT_WHEN_ACTIVE,
     )
 
-    NavChrome.LEFT_RAIL,
-    NavChrome.BOTTOM_EDITORIAL,
-    -> HudChipChromeTokens(
+    NavChrome.LEFT_RAIL -> HudChipChromeTokens(
+        inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+        activeCueThickness = 1.dp,
+        borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,
+    )
+
+    NavChrome.BOTTOM_EDITORIAL -> HudChipChromeTokens(
         inactiveColorRole = HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
         activeCueThickness = 2.dp,
         borderColorRole = HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS,

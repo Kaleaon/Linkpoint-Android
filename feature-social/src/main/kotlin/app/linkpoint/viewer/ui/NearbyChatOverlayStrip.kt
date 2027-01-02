@@ -41,7 +41,6 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -363,7 +362,7 @@ fun NearbyChatOverlayStrip(
                 ageFromNewest = ageFromNewest,
                 highContrast = effectiveHighContrast,
             )
-            val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || basePillContainerAlpha >= 1f
+            val forceOpaqueContainer = look.usesWireframeChromePolicy || basePillContainerAlpha >= 1f
             val rawPillContainerColor = if (forceOpaqueContainer) {
                 look.panelSurface.copy(alpha = 1f)
             } else {
@@ -375,7 +374,7 @@ fun NearbyChatOverlayStrip(
                     colorScheme = cs,
                     extra = lp,
                     highContrast = highContrast,
-                    brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                    brutalist = look.usesWireframeChromePolicy,
                 )
             } else {
                 rawPillContainerColor
@@ -451,7 +450,7 @@ fun NearbyChatOverlayStrip(
                             color = resolvePipBoyTacticalAccentColor(
                                 accentColor = cs.primary,
                                 surfaceBackground = pillContainerColor,
-                                highContrast = highContrast,
+                                highContrast = effectiveHighContrast,
                             ),
                             armLength = 6.dp,
                             strokeWidth = 1.5.dp,

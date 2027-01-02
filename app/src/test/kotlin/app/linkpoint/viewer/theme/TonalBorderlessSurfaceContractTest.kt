@@ -22,6 +22,7 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveAccountRoleBadgeBorderSpec
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorder
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
+import app.linkpoint.viewer.ui.resolveBulkQueueItemThumbnailBorder
 import app.linkpoint.viewer.ui.resolveCommandPaletteSearchBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopBarBorder
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudBorder
@@ -80,8 +82,10 @@ import app.linkpoint.viewer.ui.resolvePresetGroupCardBorder
 import app.linkpoint.viewer.ui.resolveRadialPieButtonBorder
 import app.linkpoint.viewer.ui.resolveSettingsAccentBadgeColors
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
+import app.linkpoint.viewer.ui.resolveSplitCockpitToolsTriggerBorder
 import app.linkpoint.viewer.ui.resolveTextureConsoleControlBorder
 import app.linkpoint.viewer.ui.resolveViewportHoverTooltipFrameStyle
+import app.linkpoint.viewer.ui.resolveVoicePttHoldButtonBorder
 import app.linkpoint.viewer.ui.resolveWorldActionTileBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarBorder
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
@@ -775,8 +779,8 @@ class TonalBorderlessSurfaceContractTest {
         )
         assertFalse("pipboy must not suppress tonal elevation", pipBoyStyle.suppressTonalElevation)
         assertEquals(
-            "pipboy uses ShadowPolicy.NONE so dialog chrome elevation must resolve flat 0.dp",
-            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            "pipboy uses ShadowPolicy.ELEVATED so dialog chrome elevation must resolve tonal 6.dp and shadow 12.dp",
+            ChromeElevation(tonal = 6.dp, shadow = 12.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 12.dp,
@@ -3017,6 +3021,129 @@ class TonalBorderlessSurfaceContractTest {
                 stdScheme.errorContainer,
                 resolveHeaderSoundContainerColor(HeaderSoundState.MASTER_MUTED, stdLook, stdScheme),
             )
+        }
+    }
+
+    @Test
+    fun accountRoleBadgeBulkThumbnailSplitCockpitTriggerAndVoicePttSuppressBordersOnNormalContrastTonalOnly() {
+        val palette = Palettes.byKey("material_design")
+        for (highContrast in listOf(false, true)) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val tag = "${pack.key}(hc=$highContrast)"
+                val expectTonalSuppression = pack.look.card == CardStyle.TONAL && !highContrast
+
+                // 1. AccountRoleBadgePill
+                val badgeSpec = resolveAccountRoleBadgeBorderSpec(
+                    look = look,
+                    accentColor = cs.primary,
+                )
+                if (expectTonalSuppression || look.usesRetroBevelChrome()) {
+                    assertEquals(
+                        "$tag AccountRoleBadgePill must suppress border width",
+                        0.dp,
+                        badgeSpec.width,
+                    )
+                } else {
+                    assertTrue(
+                        "$tag AccountRoleBadgePill must preserve border width >= controlBorderWidth",
+                        badgeSpec.width >= look.controlBorderWidth && badgeSpec.width > 0.dp,
+                    )
+                }
+
+                // 2. BulkQueueItemThumbnail across all four status tones
+                val thumbnailColors = listOf(
+                    "default" to cs.outlineVariant,
+                    "skipped" to cs.tertiary,
+                    "failed" to cs.error,
+                    "uploaded" to extra.ok,
+                )
+                for ((toneName, borderColor) in thumbnailColors) {
+                    val thumbBorder = resolveBulkQueueItemThumbnailBorder(
+                        look = look,
+                        borderColor = borderColor,
+                    )
+                    val thumbSurface = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerHigh,
+                        border = thumbBorder,
+                        useDefaultBorder = false,
+                    )
+                    if (expectTonalSuppression) {
+                        assertNull("$tag BulkQueueItemThumbnail[$toneName] must suppress border", thumbBorder)
+                        assertNull("$tag BulkQueueItemThumbnail[$toneName] surface border must be null", thumbSurface.border)
+                    } else {
+                        assertNotNull("$tag BulkQueueItemThumbnail[$toneName] must preserve border", thumbBorder)
+                        assertTrue(
+                            "$tag BulkQueueItemThumbnail[$toneName] border width must meet controlBorderWidth",
+                            thumbBorder!!.width >= look.controlBorderWidth,
+                        )
+                        assertNotNull("$tag BulkQueueItemThumbnail[$toneName] surface border must be non-null", thumbSurface.border)
+                    }
+                }
+
+                // 3. split_cockpit_tools_menu_trigger
+                val triggerBorder = resolveSplitCockpitToolsTriggerBorder(
+                    look = look,
+                    borderColor = cs.onSurface,
+                )
+                val triggerSurface = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerHigh,
+                    border = triggerBorder,
+                    useDefaultBorder = false,
+                )
+                if (expectTonalSuppression) {
+                    assertNull("$tag split_cockpit_tools_menu_trigger must suppress border", triggerBorder)
+                    assertNull("$tag split_cockpit_tools_menu_trigger surface border must be null", triggerSurface.border)
+                } else {
+                    assertNotNull("$tag split_cockpit_tools_menu_trigger must preserve border", triggerBorder)
+                    assertTrue(
+                        "$tag split_cockpit_tools_menu_trigger border width must meet controlBorderWidth",
+                        triggerBorder!!.width >= look.controlBorderWidth,
+                    )
+                    assertNotNull("$tag split_cockpit_tools_menu_trigger surface border must be non-null", triggerSurface.border)
+                }
+
+                // 4. VoiceControlsSheet hold-to-talk button (idle vs active)
+                val idlePttBorder = resolveVoicePttHoldButtonBorder(
+                    look = look,
+                    borderColor = cs.onPrimary,
+                    pttActive = false,
+                )
+                assertNull("$tag idle PTT button must remain borderless", idlePttBorder)
+
+                val activePttBorder = resolveVoicePttHoldButtonBorder(
+                    look = look,
+                    borderColor = cs.onPrimary,
+                    pttActive = true,
+                )
+                val activePttSurface = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.primary,
+                    contentColor = cs.onPrimary,
+                    border = activePttBorder,
+                    useDefaultBorder = false,
+                )
+                if (expectTonalSuppression) {
+                    assertNull("$tag active PTT button must suppress border in normal-contrast tonal", activePttBorder)
+                    assertNull("$tag active PTT ThemedSurface border must be null", activePttSurface.border)
+                } else {
+                    assertNotNull("$tag active PTT button must preserve border", activePttBorder)
+                    assertTrue(
+                        "$tag active PTT border width must meet emphasisBorderWidth",
+                        activePttBorder!!.width >= look.emphasisBorderWidth(),
+                    )
+                    assertNotNull("$tag active PTT ThemedSurface border must be non-null", activePttSurface.border)
+                }
+            }
         }
     }
 }

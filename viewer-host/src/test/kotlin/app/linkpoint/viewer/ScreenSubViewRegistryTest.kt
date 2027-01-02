@@ -162,4 +162,21 @@ class ScreenSubViewRegistryTest {
         registry.reset()
         assertEquals("mixer", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
     }
+
+    @Test
+    fun gesturesScreenRegistersListAndEditorAsLiveShellConsumer() {
+        val registry = ScreenSubViewRegistry()
+
+        val entries = registry.entriesFor(ScreenSubViewRegistry.SCREEN_GESTURES)
+        assertEquals(listOf("list", "editor"), entries.map { it.id })
+        assertEquals(listOf("01", "02"), entries.map { it.code })
+        assertEquals("list", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        assertEquals(true, ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_GESTURES))
+
+        registry.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
+        assertEquals("editor", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+
+        registry.reset()
+        assertEquals("list", registry.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+    }
 }

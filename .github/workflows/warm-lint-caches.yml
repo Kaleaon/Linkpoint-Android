@@ -1,21 +1,24 @@
 name: Warm Lint Caches
 
-# Lightweight scheduled and manual refresh for the dedicated main-branch Android
-# debug lint Gradle build caches (app-lint-debug and lib-lint-debug).
+# Lightweight scheduled and manual refresh for the canonical main-branch Gradle
+# caches: gradle-home-v2 (writable setup-gradle on main), core/app debug build
+# cache (app-debug), and Android debug lint build caches (app-lint-debug and
+# lib-lint-debug).
 #
 # When the exact HEAD cache entry already exists on main, restoring it updates
 # GitHub Actions' last_accessed_at timestamp (preventing 7-day eviction) and
 # skips Gradle execution. When the cache is missing or stale (for example after
-# cancelled or failing main runs), this non-cancelling workflow warms and saves
-# the dedicated lint build cache without touching PR cache scopes.
+# rapid merge bursts or failing main runs), this non-cancelling workflow warms
+# and saves canonical main caches without touching PR cache scopes.
 
 on:
   schedule:
-    - cron: '0 3 */3 * *'
+    # Run every 4 hours, staggered from ci.yml (30 */2 * * *) and publish.yml (0 */6 * * *).
+    - cron: '45 1-23/4 * * *'
   workflow_dispatch:
     inputs:
       force_refresh:
-        description: 'Run lint even if the exact HEAD cache entry is already warm'
+        description: 'Run cache warm-up even if the exact HEAD cache entry is already warm'
         type: boolean
         default: false
 
@@ -27,9 +30,118 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  warm-app-debug:
+    name: Warm Gradle Home & App Debug Cache
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Restore shared Gradle build cache (app-debug)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Check out repository
+        if: steps.restore-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        if: steps.restore-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        if: steps.restore-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        if: steps.restore-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
+          cache-cleanup: never
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Warm Core & Android App Debug Build Cache
+        id: warm-app-debug-gradle
+        if: steps.restore-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BEFORE_FILE"
+          fi
+          GRADLE_RC=0
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :core:compileKotlin \
+            :viewer-contracts:compileDebugKotlin \
+            :world:compileDebugKotlin \
+            :viewer-data:compileDebugKotlin \
+            :media-audio:compileDebugKotlin \
+            :viewer-host:compileDebugKotlin \
+            :viewer-theme:compileDebugKotlin \
+            :viewer-ui-state:compileDebugKotlin \
+            :viewer-ui-components:compileDebugKotlin \
+            :viewer-host-ui:compileDebugKotlin \
+            :feature-build-studio:compileDebugKotlin \
+            :feature-settings:compileDebugKotlin \
+            :feature-inventory:compileDebugKotlin \
+            :feature-social:compileDebugKotlin \
+            :feature-world-tools:compileDebugKotlin \
+            :app:compileDebugKotlin \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.maxConcurrentKotlinCompileModules=2 \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          : > "$AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BEFORE_FILE" "$AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (warm-app-debug)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Prune local Gradle build cache (warm-app-debug)
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.warm-app-debug-gradle.outputs.save_build_cache == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 750
+
+      - name: Save shared Gradle build cache (warm-app-debug)
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.warm-app-debug-gradle.outputs.save_build_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+
   warm-app-lint-debug:
     name: Warm App Debug Lint Cache
-    if: github.ref == 'refs/heads/main'
+    needs: [warm-app-debug]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -113,7 +225,7 @@ jobs:
 
       - name: Package dedicated Gradle lint build-cache delta (warm-app-lint-debug)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.warm-app-lint-debug-gradle.outcome != 'skipped'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.warm-app-lint-debug-gradle.outcome != 'skipped'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
@@ -142,20 +254,21 @@ jobs:
           fi
 
       - name: Prune dedicated Gradle lint build-cache delta (warm-app-lint-debug)
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (warm-app-lint-debug)
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lint-build-cache
-          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-debug-${{ github.sha }}-${{ github.run_attempt }}${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}
 
   warm-lib-lint-debug:
     name: Warm Library Debug Lint Cache
-    if: github.ref == 'refs/heads/main'
+    needs: [warm-app-debug]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -252,7 +365,7 @@ jobs:
 
       - name: Package dedicated Gradle lint build-cache delta (warm-lib-lint-debug)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.warm-lib-lint-debug-gradle.outcome != 'skipped'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.warm-lib-lint-debug-gradle.outcome != 'skipped'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
@@ -281,13 +394,13 @@ jobs:
           fi
 
       - name: Prune dedicated Gradle lint build-cache delta (warm-lib-lint-debug)
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (warm-lib-lint-debug)
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && (steps.restore-lint-build-cache.outputs.cache-hit != 'true' || inputs.force_refresh == true) && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lint-build-cache
-          key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-debug-${{ github.sha }}-${{ github.run_attempt }}${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}

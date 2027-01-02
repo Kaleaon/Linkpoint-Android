@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">Sons do relógio ativados</string>
     <string name="wear_audio_tap_to_mute">Toque para silenciar</string>
     <string name="wear_audio_tap_to_unmute">Toque para reativar</string>
+    <string name="wear_camera_active_preset">Predefinição: %1$s</string>
     <string name="wear_camera_capturing">Capturando…</string>
     <string name="wear_camera_countdown">Capturando em %1$d…</string>
+    <string name="wear_camera_cycle_preset">Alternar predefinição</string>
+    <string name="wear_camera_cycle_preset_with_value">Alternar predefinição · %1$s</string>
     <string name="wear_camera_error_viewport">Abra primeiro a visualização 3D no celular</string>
+    <string name="wear_camera_preset_behind">Atrás</string>
+    <string name="wear_camera_preset_front">Frente</string>
+    <string name="wear_camera_preset_left">Esquerda</string>
+    <string name="wear_camera_preset_overhead">De cima</string>
+    <string name="wear_camera_preset_right">Direita</string>
+    <string name="wear_camera_preset_shoulder">Ombro</string>
     <string name="wear_camera_ready_hint">Captura a visualização 3D ativa no celular</string>
     <string name="wear_camera_saved">Salvo: %1$s</string>
     <string name="wear_camera_take_snapshot">Tirar foto</string>
@@ -82,6 +91,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">Entrada de voz indisponível</string>
     <string name="wear_im_empty">Sem IMs não lidas</string>
+    <string name="wear_im_mark_read">Marcar como lida</string>
+    <string name="wear_im_no_unread_preview">Nenhuma mensagem não lida</string>
     <string name="wear_im_quick_reply_brb">Volto já</string>
     <string name="wear_im_quick_reply_busy">Não posso falar agora</string>
     <string name="wear_im_quick_reply_omw">A caminho</string>
@@ -148,6 +159,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Toque para desativar</string>
     <string name="wear_off_wrist_away_tap_to_enable">Ausente ao tirar o relógio</string>
     <string name="wear_off_wrist_away_unavailable">Ausente auto indisponível</string>
+    <string name="wear_off_wrist_notification_action_stop">Desativar</string>
+    <string name="wear_off_wrist_notification_channel_description">Mantém o modo Ausente auto ativo ao tirar o relógio enquanto conectado ao telefone</string>
+    <string name="wear_off_wrist_notification_channel_name">Ausente automático</string>
+    <string name="wear_off_wrist_notification_text">Define como Ausente ao tirar o relógio</string>
+    <string name="wear_off_wrist_notification_title">Ausente auto ativo</string>
     <string name="wear_offer_accept_cd">Aceitar %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Entrar em %1$s por L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Entrar no grupo pago?</string>
@@ -175,6 +191,8 @@
     <string name="wear_presence_online">Conectado</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">Nenhum avatar por perto</string>
+    <string name="wear_radar_offer_teleport">Oferecer teleporte</string>
+    <string name="wear_radar_send_im">Enviar IM</string>
     <string name="wear_radar_title">Radar próximo</string>
     <string name="wear_routines_cancelled">Cancelada</string>
     <string name="wear_routines_completed">Concluída</string>

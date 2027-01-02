@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -102,7 +103,7 @@ internal fun InventoryGiftBundleComposerSheet(
     mutationGate: InventoryMutationGateState,
     onDismiss: () -> Unit,
     onDeliverySuccess: (folderName: String, result: GiftBundleDeliveryResult) -> Unit,
-    runMutation: ((label: String, block: suspend () -> Unit) -> Unit)? = null,
+    runMutation: ((label: String, block: suspend () -> Unit) -> Job?)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -328,7 +329,7 @@ internal fun InventoryGiftBundleComposerSheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { targetValue ->
-            !isDelivering || targetValue != SheetValue.Hidden
+            deliveryJob == null || targetValue != SheetValue.Hidden
         },
     )
 
@@ -358,7 +359,7 @@ internal fun InventoryGiftBundleComposerSheet(
             onSelectTab = { selectedTab = it },
             searchQuery = searchQuery,
             onSearchQueryChange = { searchQuery = it },
-            searchInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            modifier = Modifier.worldTextInputFocus(host.worldInput),
             textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
             isVerifyingSubtrees = subtreeLoadInProgress || (preflight.hasUnloadedSubtree && subtreeLoadError == null),
             subtreeLoadError = subtreeLoadError,
@@ -382,14 +383,9 @@ internal fun InventoryGiftBundleComposerSheet(
             },
             onSendBundle = { request ->
                 if (isDelivering || !mutationGate.canMutate) return@InventoryGiftBundleComposerContent
-                deliveryResult = null
-                deliveryCancelledNotice = null
-                deliveryProgress = GiftBundleDeliveryProgress(
-                    phase = GiftBundleDeliveryPhase.ASSEMBLING,
-                    completedRecipients = 0,
-                    totalRecipients = request.recipients.size,
-                )
                 val executeDelivery: suspend () -> Unit = {
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
                     try {
                         val result = host.session.deliverGiftBundleAsync(
                             request = request,
@@ -418,7 +414,7 @@ internal fun InventoryGiftBundleComposerSheet(
                         )
                     }
                 }
-                if (runMutation != null) {
+                val launched = if (runMutation != null) {
                     val label = when {
                         targets.size == 1 && targets.first() is InventoryTarget.Item -> "share item"
                         targets.size == 1 && targets.first() is InventoryTarget.Folder -> "share folder"
@@ -428,8 +424,20 @@ internal fun InventoryGiftBundleComposerSheet(
                         executeDelivery()
                     }
                 } else {
-                    deliveryJob = scope.launch {
+                    scope.launch {
                         executeDelivery()
+                    }
+                }
+                if (launched != null && launched.isActive) {
+                    deliveryJob = launched
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
+                    if (deliveryProgress == null) {
+                        deliveryProgress = GiftBundleDeliveryProgress(
+                            phase = GiftBundleDeliveryPhase.ASSEMBLING,
+                            completedRecipients = 0,
+                            totalRecipients = request.recipients.size,
+                        )
                     }
                 }
             },
@@ -450,7 +458,7 @@ internal fun InventoryGiftBundleComposerContent(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    searchInputModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
     isVerifyingSubtrees: Boolean = false,
     subtreeLoadError: String? = null,
@@ -727,8 +735,9 @@ internal fun InventoryGiftBundleComposerContent(
 
             if (deliveryResult != null && deliveryResult.hasFailures) {
                 val summary = if (deliveryResult.succeededCount > 0) {
-                    stringResource(
-                        R.string.inventory_gift_bundle_result_partial,
+                    pluralStringResource(
+                        R.plurals.inventory_gift_bundle_result_partial,
+                        deliveryResult.totalRecipients,
                         deliveryResult.succeededCount,
                         deliveryResult.totalRecipients,
                     )
@@ -784,7 +793,7 @@ internal fun InventoryGiftBundleComposerContent(
                 keepLocalCopy = keepLocalCopy,
                 onKeepLocalCopyChange = { keepLocalCopy = it },
                 isDelivering = isDelivering,
-                textInputModifier = textInputModifier,
+                modifier = textInputModifier,
                 sectionShape = sectionShape,
                 sectionContainerColor = sectionContainerColor,
                 sectionBorderColor = sectionBorderColor,
@@ -800,7 +809,7 @@ internal fun InventoryGiftBundleComposerContent(
                 onSelectTab = onSelectTab,
                 searchQuery = searchQuery,
                 onSearchQueryChange = onSearchQueryChange,
-                searchInputModifier = searchInputModifier,
+                modifier = modifier,
                 fallbackUuidOption = fallbackUuidOption,
                 activeList = activeList,
                 isDelivering = isDelivering,
@@ -866,7 +875,7 @@ internal fun InventoryGiftBundleComposerContent(
 }
 
 @Composable
-private fun GiftBundleItemsSection(
+internal fun GiftBundleItemsSection(
     visibleEntries: List<GiftBundlePreflightEntry>,
     visibleBlockedEntries: List<GiftBundlePreflightEntry>,
     includedIds: Set<UUID>,
@@ -889,35 +898,41 @@ private fun GiftBundleItemsSection(
             .testTag("gift_bundle_items_section"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            if (visibleBlockedEntries.isNotEmpty()) {
+                AdaptiveContentActionRow(
+                    content = {
+                        Text(
+                            text = stringResource(R.string.inventory_gift_bundle_section_items),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = onExcludeBlocked,
+                            enabled = !isDelivering,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gift_bundle_exclude_blocked"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.inventory_gift_bundle_exclude_blocked,
+                                    visibleBlockedEntries.size,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                )
+            } else {
                 Text(
                     text = stringResource(R.string.inventory_gift_bundle_section_items),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                if (visibleBlockedEntries.isNotEmpty()) {
-                    ThemedButton(
-                        onClick = onExcludeBlocked,
-                        enabled = !isDelivering,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gift_bundle_exclude_blocked"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.inventory_gift_bundle_exclude_blocked,
-                                visibleBlockedEntries.size,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
             }
 
             visibleEntries.forEachIndexed { index, entry ->
@@ -1019,7 +1034,7 @@ private fun GiftBundlePackageSection(
     keepLocalCopy: Boolean,
     onKeepLocalCopyChange: (Boolean) -> Unit,
     isDelivering: Boolean,
-    textInputModifier: Modifier,
+    modifier: Modifier,
     sectionShape: Shape,
     sectionContainerColor: Color,
     sectionBorderColor: Color,
@@ -1049,7 +1064,7 @@ private fun GiftBundlePackageSection(
                 label = { Text(stringResource(R.string.inventory_gift_bundle_folder_name_label)) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(textInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_folder_name"),
             )
             ThemedSwitchRow(
@@ -1068,7 +1083,7 @@ private fun GiftBundlePackageSection(
                     label = { Text(stringResource(R.string.inventory_gift_bundle_notecard_title_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_title"),
                 )
                 ThemedTextField(
@@ -1080,7 +1095,7 @@ private fun GiftBundlePackageSection(
                     placeholder = { Text(stringResource(R.string.inventory_gift_bundle_notecard_body_placeholder)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_body"),
                 )
             }
@@ -1105,7 +1120,7 @@ private fun GiftBundleRecipientsSection(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    searchInputModifier: Modifier,
+    modifier: Modifier,
     fallbackUuidOption: GiftBundleRecipientOption?,
     activeList: List<GiftBundleRecipientOption>,
     isDelivering: Boolean,
@@ -1247,7 +1262,7 @@ private fun GiftBundleRecipientsSection(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(searchInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_recipient_search"),
             )
 

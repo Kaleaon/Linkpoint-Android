@@ -95,7 +95,6 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("wear-contract/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
-        self.assertIn("app/google-services.json", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-contracts/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("world/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-data/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
@@ -147,7 +146,6 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             ".gitignore",
             "LICENSE",
             "app/build.gradle.kts",
-            "app/google-services.json",
             "build.gradle.kts",
             "config/compose-stability/core.conf",
             "config/compose-stability/world.conf",

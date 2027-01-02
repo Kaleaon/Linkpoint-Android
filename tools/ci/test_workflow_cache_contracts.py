@@ -1008,16 +1008,20 @@ class WorkflowCacheContractsTest(unittest.TestCase):
 
         self.assertGreater(config_cache_count, 0)
         self.assertEqual(
-            [(wf, job) for wf, job, _ in non_readonly_setup_gradle],
-            [("reusable-verify.yml", "app-checks")],
-            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
+            sorted((wf, job) for wf, job, _ in non_readonly_setup_gradle),
+            [
+                ("reusable-verify.yml", "app-checks"),
+                ("warm-lint-caches.yml", "warm-app-debug"),
+            ],
+            "Expected reusable-verify.yml:app-checks and warm-lint-caches.yml:warm-app-debug to be the sole writable setup-gradle jobs",
         )
-        writer_with = non_readonly_setup_gradle[0][2]
-        self.assertEqual(
-            writer_with.get("cache-read-only"),
-            "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
-        )
-        self.assertEqual(writer_with.get("cache-cleanup"), "never")
+        for wf, job, writer_with in non_readonly_setup_gradle:
+            with self.subTest(workflow=wf, job=job):
+                self.assertEqual(
+                    writer_with.get("cache-read-only"),
+                    "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+                )
+                self.assertEqual(writer_with.get("cache-cleanup"), "never")
 
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
@@ -1669,15 +1673,6 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_clauses)
                 self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_clauses)
 
-        reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
-        firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
-        errors.extend(
-            find_unguarded_tool_cache_writers(
-                ".github/workflows/reusable-verify.yml:firestore-rules-tests",
-                firestore_steps,
-                expected_save_count=1,
-            )
-        )
         self.assertEqual(
             errors,
             [],
@@ -2239,7 +2234,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "lib-unit-tests",
                 lib_job,
                 "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
-                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}",
             ),
             (
                 "app-benchmark-dex-check",

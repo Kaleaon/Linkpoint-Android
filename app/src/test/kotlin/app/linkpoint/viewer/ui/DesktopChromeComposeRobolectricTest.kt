@@ -6138,6 +6138,105 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun artDecoTaskbarDockButtons_applyUppercaseTransformTrackingAndCleanOverflowAt1000And1024Dp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val decoPalette = Palettes.byKey("deco")
+        val defaultPalette = Palettes.byKey("ink")
+        var useArtDeco by mutableStateOf(true)
+        var viewportWidthDp by mutableStateOf(1000.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = if (useArtDeco) decoPalette else defaultPalette,
+                layout = if (useArtDeco) LayoutPacks.RULE_RAIL else LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters().map { floater ->
+                                    if (floater.id == "chat") floater.copy(isOpen = true, isFocused = true) else floater
+                                },
+                                dockButtons = defaultDesktopDockButtons(
+                                    activeIds = setOf(DesktopDockButtonId.FLY, DesktopDockButtonId.INV),
+                                ),
+                                camHudActive = true,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+
+        for (width in listOf(1000.dp, 1024.dp)) {
+            composeRule.runOnIdle { viewportWidthDp = width }
+            composeRule.waitForIdle()
+
+            val stripNode = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").assertIsDisplayed()
+            val stripBounds = stripNode.getBoundsInRoot()
+
+            for (dockId in DesktopDockButtonId.DEFAULT_DOCK_IDS) {
+                val tag = "desktop_dock_btn_${dockId.id}"
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists()
+                val _ = node.performScrollTo()
+                composeRule.waitForIdle()
+                val _ = node.assertIsDisplayed()
+
+                val rawLabel = context.getString(dockId.labelRes)
+                val expectedLabel = LookResolver.applyDesktopTextTransform(rawLabel, DesktopTextTransform.UPPERCASE)
+                val _ = node.assertTextEquals(expectedLabel)
+                val _ = node.assertContentDescriptionEquals(context.getString(dockId.contentDescriptionRes))
+
+                val layoutResults = mutableListOf<TextLayoutResult>()
+                val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+                assertTrue("Expected GetTextLayoutResult action on $tag at $width", action?.invoke(layoutResults) == true)
+                assertTrue("Expected TextLayoutResult on $tag at $width", layoutResults.isNotEmpty())
+                val layoutResult = layoutResults.first()
+                assertEquals(
+                    "Art Deco dock button $tag must apply 0.18.em letterSpacing at $width",
+                    0.18.em,
+                    layoutResult.layoutInput.style.letterSpacing,
+                )
+                assertEquals(
+                    "Art Deco dock button $tag must remain single-line at $width",
+                    1,
+                    layoutResult.lineCount,
+                )
+                assertFalse(
+                    "Art Deco dock button $tag must not ellipsize label at $width",
+                    layoutResult.isLineEllipsized(0),
+                )
+
+                val bounds = node.getBoundsInRoot()
+                assertTrue("Art Deco dock button $tag width must be positive at $width", bounds.width > 0.dp)
+                assertTrue(
+                    "Art Deco dock button $tag height (${bounds.height}) must be >= 48.dp at $width",
+                    bounds.height >= 48.dp,
+                )
+                assertTrue(
+                    "Art Deco dock button $tag must not clip vertically inside dock strip at $width",
+                    bounds.top >= stripBounds.top - 1.dp && bounds.bottom <= stripBounds.bottom + 1.dp,
+                )
+            }
+        }
+
+        // Non-Art-Deco pack keeps default dock button label styling without Art Deco tracking override.
+        composeRule.runOnIdle { useArtDeco = false }
+        composeRule.waitForIdle()
+
+        val defaultFly = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed()
+        val _ = defaultFly.assertTextEquals(context.getString(DesktopDockButtonId.FLY.labelRes))
+        val defaultFlyStyle = readTextStyle(defaultFly, "Default pack Fly dock button")
+        assertNotEquals(
+            "Default pack dock button must not inherit Art Deco 0.18.em letterSpacing",
+            0.18.em,
+            defaultFlyStyle.letterSpacing,
+        )
+    }
+
+    @Test
     fun desktopMenuBar_appliesNoneAndLowercaseMenuBarTokensByPalette() {
         val paperPalette = Palettes.byKey("paper")
         val metroPalette = Palettes.byKey("metro")
@@ -11430,6 +11529,139 @@ class DesktopChromeComposeRobolectricTest {
         val _ = defaultCamHudLabel.assertIsDisplayed()
         val defaultCamHudStyle = readTextStyle(defaultCamHudLabel, "Default CAM HUD toggle")
         assertNotEquals(0.18.em, defaultCamHudStyle.letterSpacing)
+    }
+
+    @Test
+    fun metroTaskbarRendersLowercaseSansSerifLabelsAndBoldLightWeightsAcrossPillsCamHudAndDock() {
+        var currentLayout by mutableStateOf(LayoutPacks.METRO)
+        var currentPalette by mutableStateOf(Palettes.byKey("metro_cyan"))
+        var camHudActive by mutableStateOf(true)
+        var capturedLook: ResolvedLook? = null
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isFocused = true, isMinimized = false, unreadCount = 2)
+                "friends" -> floater.copy(isOpen = true, isFocused = false, isMinimized = false)
+                "radar" -> floater.copy(isOpen = true, isFocused = false, isMinimized = true)
+                else -> floater.copy(isOpen = false, isFocused = false, isMinimized = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            when (btn.id) {
+                DesktopDockButtonId.FLY -> btn.copy(active = true, enabled = true)
+                DesktopDockButtonId.SIT -> btn.copy(active = false, enabled = true)
+                else -> btn
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = currentLayout) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 120.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                dockButtons = dockButtons,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val metroLook = requireNotNull(capturedLook)
+
+        // Window pills: lowercase, Bold active vs Light inactive, 48.dp min height
+        val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val activePillLabel = composeRule.onNode(
+            hasText("inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Bold, readTextStyle(activePillLabel, "Metro active window pill").fontWeight)
+        assertTrue(activePill.fetchSemanticsNode().boundsInRoot.width > 0f)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val inactivePillLabel = composeRule.onNode(
+            hasText("friends") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(inactivePillLabel, "Metro inactive window pill").fontWeight)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val minimizedPillLabel = composeRule.onNode(
+            hasText("radar") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(minimizedPillLabel, "Metro minimized window pill").fontWeight)
+
+        // CAM HUD toggle: lowercase, Bold when active -> Light when inactive
+        val camHudActiveLabel = composeRule.onNode(
+            hasText("cam hud") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Bold, readTextStyle(camHudActiveLabel, "Metro active CAM HUD toggle").fontWeight)
+
+        // Dock buttons: lowercase sans-serif (bodyFontFamily), Bold active vs Light inactive
+        val activeDockLabel = composeRule.onNode(
+            hasText("fly") and hasAnyAncestor(hasTestTag("desktop_dock_btn_fly")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val activeDockStyle = readTextStyle(activeDockLabel, "Metro active dock button")
+        assertEquals(metroLook.bodyFontFamily, activeDockStyle.fontFamily)
+        assertEquals(FontWeight.Bold, activeDockStyle.fontWeight)
+
+        val inactiveDockLabel = composeRule.onNode(
+            hasText("sit") and hasAnyAncestor(hasTestTag("desktop_dock_btn_sit")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val inactiveDockStyle = readTextStyle(inactiveDockLabel, "Metro inactive dock button")
+        assertEquals(metroLook.bodyFontFamily, inactiveDockStyle.fontFamily)
+        assertEquals(FontWeight.Light, inactiveDockStyle.fontWeight)
+
+        // Toggle CAM HUD inactive -> Light weight
+        composeRule.runOnIdle { camHudActive = false }
+        composeRule.waitForIdle()
+        val camHudInactiveLabel = composeRule.onNode(
+            hasText("cam hud") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(camHudInactiveLabel, "Metro inactive CAM HUD toggle").fontWeight)
+
+        // Switch to Brutalist -> restores Title Case pills, SemiBold/Normal pill weights, and monospace dock labels
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.BRUTALIST
+            currentPalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+        val brutalistLook = requireNotNull(capturedLook)
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val brutalistPillLabel = composeRule.onNode(
+            hasText("Inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.SemiBold, readTextStyle(brutalistPillLabel, "Brutalist active window pill").fontWeight)
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val brutalistDockLabel = composeRule.onNode(
+            hasText("FLY") and hasAnyAncestor(hasTestTag("desktop_dock_btn_fly")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val brutalistDockStyle = readTextStyle(brutalistDockLabel, "Brutalist dock button")
+        assertEquals(brutalistLook.monoFontFamily, brutalistDockStyle.fontFamily)
+        assertEquals(FontWeight.Bold, brutalistDockStyle.fontWeight)
     }
 
     @Test

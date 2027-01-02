@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">ウォッチの音声オン</string>
     <string name="wear_audio_tap_to_mute">タップしてミュート</string>
     <string name="wear_audio_tap_to_unmute">タップしてミュート解除</string>
+    <string name="wear_camera_active_preset">プリセット: %1$s</string>
     <string name="wear_camera_capturing">撮影中…</string>
     <string name="wear_camera_countdown">%1$d秒後に撮影…</string>
+    <string name="wear_camera_cycle_preset">プリセット切替</string>
+    <string name="wear_camera_cycle_preset_with_value">プリセット切替 · %1$s</string>
     <string name="wear_camera_error_viewport">先にスマートフォンで3Dビューを開いてください</string>
+    <string name="wear_camera_preset_behind">後方</string>
+    <string name="wear_camera_preset_front">正面</string>
+    <string name="wear_camera_preset_left">左</string>
+    <string name="wear_camera_preset_overhead">俯瞰</string>
+    <string name="wear_camera_preset_right">右</string>
+    <string name="wear_camera_preset_shoulder">肩越し</string>
     <string name="wear_camera_ready_hint">スマートフォンの3Dビューを撮影します</string>
     <string name="wear_camera_saved">保存済み: %1$s</string>
     <string name="wear_camera_take_snapshot">スナップショット撮影</string>
@@ -70,6 +79,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">音声入力を利用できません</string>
     <string name="wear_im_empty">未読IMはありません</string>
+    <string name="wear_im_mark_read">既読にする</string>
+    <string name="wear_im_no_unread_preview">未読メッセージはありません</string>
     <string name="wear_im_quick_reply_brb">すぐ戻ります</string>
     <string name="wear_im_quick_reply_busy">今は話せません</string>
     <string name="wear_im_quick_reply_omw">向かっています</string>
@@ -122,6 +133,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">タップしてオフにする</string>
     <string name="wear_off_wrist_away_tap_to_enable">時計を外すと自動で離席</string>
     <string name="wear_off_wrist_away_unavailable">自動離席は利用不可</string>
+    <string name="wear_off_wrist_notification_action_stop">オフにする</string>
+    <string name="wear_off_wrist_notification_channel_description">スマートフォン接続中に時計を外した時の自動離席を維持します</string>
+    <string name="wear_off_wrist_notification_channel_name">自動離席</string>
+    <string name="wear_off_wrist_notification_text">時計を外すと自動で離席にします</string>
+    <string name="wear_off_wrist_notification_title">自動離席が有効</string>
     <string name="wear_offer_accept_cd">%2$sからの%1$sを承認</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$dで%1$sに参加しますか？</string>
     <string name="wear_offer_confirm_group_fee_title">有料グループに参加しますか？</string>
@@ -149,6 +165,8 @@
     <string name="wear_presence_online">オンライン</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">近くにアバターはいません</string>
+    <string name="wear_radar_offer_teleport">テレポートを提案</string>
+    <string name="wear_radar_send_im">IMを送信</string>
     <string name="wear_radar_title">周辺レーダー</string>
     <string name="wear_routines_cancelled">キャンセル済み</string>
     <string name="wear_routines_completed">完了</string>

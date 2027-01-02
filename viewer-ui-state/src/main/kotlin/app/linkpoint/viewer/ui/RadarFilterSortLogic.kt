@@ -16,6 +16,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
@@ -419,6 +420,42 @@ fun resolveStargatePeopleRadarColors(
 }
 
 @Immutable
+data class StandardPeopleRadarColors(
+    val whisperRing: Color,
+    val chatRing: Color,
+    val shoutRing: Color,
+    val standardOutlineCrosshair: Color,
+    val topPivotCrosshair: Color,
+)
+
+fun resolveStandardPeopleRadarColors(
+    primary: Color,
+    okColor: Color,
+    tertiary: Color,
+    outline: Color,
+    radarSurfaceColor: Color,
+    highContrast: Boolean = false,
+): StandardPeopleRadarColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
+    fun resolveStroke(tint: Color, preferredAlpha: Float): Color {
+        val effectiveAlpha = if (highContrast) 1f else preferredAlpha
+        return ColorContrast.ensureMinContrast(
+            fg = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueSurface),
+            bg = opaqueSurface,
+            minRatio = chromeFloor,
+        )
+    }
+    return StandardPeopleRadarColors(
+        whisperRing = resolveStroke(primary, 0.65f),
+        chatRing = resolveStroke(okColor, 0.55f),
+        shoutRing = resolveStroke(tertiary, 0.45f),
+        standardOutlineCrosshair = resolveStroke(outline, 0.40f),
+        topPivotCrosshair = resolveStroke(primary, 0.45f),
+    )
+}
+
+@Immutable
 data class CyberpunkRadarColors(
     val crosshair: Color,
     val perimeter: Color,
@@ -539,6 +576,7 @@ fun DrawScope.drawRadarTacticalPerimeter(
     artDecoRadarColors: ArtDecoRadarColors? = null,
     stargateTickColors: StargateRadarTickColors? = null,
     orbitalDualRingColors: OrbitalDualRingColors? = null,
+    highContrast: Boolean = false,
 ) {
     when (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle) {
         RadarPerimeterStyle.PIP_BOY_SCOPE -> {
@@ -673,6 +711,7 @@ fun DrawScope.drawRadarTacticalPerimeter(
                 okColor = primary,
                 radarSurfaceColor = radarSurfaceColor,
             ),
+            highContrast = highContrast,
         )
 
         RadarPerimeterStyle.TOP_PIVOT_TICKS -> drawTopPivotRadarTicks(
@@ -699,16 +738,18 @@ fun DrawScope.drawRadarTacticalPerimeter(
     }
 }
 
-private const val CYBERPUNK_PERIMETER_STROKE_PX = 1.6f
-private const val CYBERPUNK_CARDINAL_TICK_STROKE_PX = 2.2f
-private const val CYBERPUNK_DIAGONAL_TICK_STROKE_PX = 1.4f
 private const val CYBERPUNK_HALO_PAD_DP = 2f
 
 private fun DrawScope.drawCyberpunkRadarPerimeter(
     scopeCenter: Offset,
     shoutRadius: Float,
     colors: CyberpunkRadarColors,
+    highContrast: Boolean = false,
 ) {
+    val strokeTokens = resolveTacticalStrokeTokens(highContrast)
+    val perimeterStrokePx = strokeTokens.radarPerimeter.toPx()
+    val cardinalTickStrokePx = strokeTokens.radarCardinalTick.toPx()
+    val diagonalTickStrokePx = strokeTokens.radarDiagonalTick.toPx()
     val halo = colors.halo
     if (halo != null) {
         val haloPadPx = CYBERPUNK_HALO_PAD_DP.dp.toPx()
@@ -718,7 +759,7 @@ private fun DrawScope.drawCyberpunkRadarPerimeter(
             radius = shoutRadius,
             strokeColor = colors.perimeter,
             haloColor = halo,
-            strokeWidthPx = CYBERPUNK_PERIMETER_STROKE_PX,
+            strokeWidthPx = perimeterStrokePx,
             haloPadPx = haloPadPx,
         )
         // Radial neon sweep ticks at cardinal and diagonal angles
@@ -734,7 +775,7 @@ private fun DrawScope.drawCyberpunkRadarPerimeter(
                 end = Offset(scopeCenter.x + cosA * outerR, scopeCenter.y + sinA * outerR),
                 strokeColor = if (isCardinal) colors.cardinalTick else colors.diagonalTick,
                 haloColor = halo,
-                strokeWidthPx = if (isCardinal) CYBERPUNK_CARDINAL_TICK_STROKE_PX else CYBERPUNK_DIAGONAL_TICK_STROKE_PX,
+                strokeWidthPx = if (isCardinal) cardinalTickStrokePx else diagonalTickStrokePx,
                 haloPadPx = haloPadPx,
             )
         }
@@ -754,7 +795,7 @@ private fun DrawScope.drawCyberpunkRadarPerimeter(
                 scopeCenter.x + cos(a1).toFloat() * shoutRadius,
                 scopeCenter.y + sin(a1).toFloat() * shoutRadius,
             ),
-            strokeWidth = CYBERPUNK_PERIMETER_STROKE_PX,
+            strokeWidth = perimeterStrokePx,
         )
     }
     // Radial neon sweep ticks at cardinal and diagonal angles
@@ -769,7 +810,7 @@ private fun DrawScope.drawCyberpunkRadarPerimeter(
             color = if (isCardinal) colors.cardinalTick else colors.diagonalTick,
             start = Offset(scopeCenter.x + cosA * innerR, scopeCenter.y + sinA * innerR),
             end = Offset(scopeCenter.x + cosA * outerR, scopeCenter.y + sinA * outerR),
-            strokeWidth = if (isCardinal) CYBERPUNK_CARDINAL_TICK_STROKE_PX else CYBERPUNK_DIAGONAL_TICK_STROKE_PX,
+            strokeWidth = if (isCardinal) cardinalTickStrokePx else diagonalTickStrokePx,
         )
     }
 }

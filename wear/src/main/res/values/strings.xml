@@ -19,9 +19,18 @@
     <string name="wear_audio_sounds_on">Watch sounds on</string>
     <string name="wear_audio_tap_to_mute">Tap to mute watch</string>
     <string name="wear_audio_tap_to_unmute">Tap to unmute watch</string>
+    <string name="wear_camera_active_preset">Preset: %1$s</string>
     <string name="wear_camera_capturing">Capturing…</string>
     <string name="wear_camera_countdown">Capturing in %1$d…</string>
+    <string name="wear_camera_cycle_preset">Cycle Preset</string>
+    <string name="wear_camera_cycle_preset_with_value">Cycle Preset · %1$s</string>
     <string name="wear_camera_error_viewport">Open the 3D view on your phone first</string>
+    <string name="wear_camera_preset_behind">Behind</string>
+    <string name="wear_camera_preset_front">Front</string>
+    <string name="wear_camera_preset_left">Left</string>
+    <string name="wear_camera_preset_overhead">Overhead</string>
+    <string name="wear_camera_preset_right">Right</string>
+    <string name="wear_camera_preset_shoulder">Shoulder</string>
     <string name="wear_camera_ready_hint">Captures the active 3D view on your phone</string>
     <string name="wear_camera_saved">Saved: %1$s</string>
     <string name="wear_camera_take_snapshot">Take Snapshot</string>
@@ -77,6 +86,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">Voice input unavailable</string>
     <string name="wear_im_empty">No unread IMs</string>
+    <string name="wear_im_mark_read">Mark as read</string>
+    <string name="wear_im_no_unread_preview">No unread messages</string>
     <string name="wear_im_quick_reply_brb">Be right back</string>
     <string name="wear_im_quick_reply_busy">Can\'t talk now</string>
     <string name="wear_im_quick_reply_omw">On my way</string>
@@ -136,6 +147,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Tap to turn off</string>
     <string name="wear_off_wrist_away_tap_to_enable">Auto-Away when removed</string>
     <string name="wear_off_wrist_away_unavailable">Auto Away unavailable</string>
+    <string name="wear_off_wrist_notification_action_stop">Turn off</string>
+    <string name="wear_off_wrist_notification_channel_description">Keeps off-wrist Auto Away active while connected to your phone</string>
+    <string name="wear_off_wrist_notification_channel_name">Auto Away</string>
+    <string name="wear_off_wrist_notification_text">Sets you Away when watch is removed</string>
+    <string name="wear_off_wrist_notification_title">Auto Away active</string>
     <string name="wear_offer_accept_cd">Accept %1$s from %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Join %1$s for L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Join Paid Group?</string>
@@ -163,6 +179,8 @@
     <string name="wear_presence_online">Online</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">No avatars nearby</string>
+    <string name="wear_radar_offer_teleport">Offer Teleport</string>
+    <string name="wear_radar_send_im">Send IM</string>
     <string name="wear_radar_title">Nearby Radar</string>
     <string name="wear_region_unknown" translatable="false">—</string>
     <string name="wear_routines_cancelled">Cancelled</string>

@@ -435,6 +435,56 @@ class UnifiedVisualPresetCodecTest {
         assertFalse(throttled.quality.glowOn)
         assertFalse(throttled.quality.dynamicSkyIbl)
 
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3ConstrainedFromDetail2 = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.CONSTRAINED,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = gles3Status,
+        )
+        assertEquals(UnifiedPresetClampReason.CONSTRAINED_TIER, gles3ConstrainedFromDetail2.clampReason)
+        assertEquals(1, gles3ConstrainedFromDetail2.quality.shadowDetail)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.shadowResolutionScale,
+            gles3ConstrainedFromDetail2.quality.shadowResolutionScale,
+            0.001f,
+        )
+
+        val gles3ConstrainedFromDetail1 = resolveEffectiveUnifiedQuality(
+            requested = highQuality.copy(
+                shadowDetail = 1,
+                shadowResolutionScale = DeviceTierDefaults.CONSTRAINED.shadowResolutionScale,
+                lodFactor = DeviceTierDefaults.CONSTRAINED.lodFactor,
+                antiAliasingMode = AntiAliasingMode.NONE,
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = false,
+                glowOn = false,
+                dynamicSkyIbl = false,
+            ),
+            deviceTier = DeviceTier.CONSTRAINED,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = gles3Status,
+        )
+        assertEquals(1, gles3ConstrainedFromDetail1.quality.shadowDetail)
+        assertNull(gles3ConstrainedFromDetail1.clampReason)
+
+        val gles3ConstrainedBattery = resolveEffectiveUnifiedQuality(
+            requested = highQuality.copy(shadowDetail = 1),
+            deviceTier = DeviceTier.CONSTRAINED,
+            effectiveBatterySaver = true,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = gles3Status,
+        )
+        assertEquals(UnifiedPresetClampReason.BATTERY_SAVER, gles3ConstrainedBattery.clampReason)
+        assertEquals(0, gles3ConstrainedBattery.quality.shadowDetail)
+
         val gles2 = resolveEffectiveUnifiedQuality(
             requested = highQuality,
             deviceTier = DeviceTier.STANDARD,

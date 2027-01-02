@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
@@ -30,6 +31,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private data class VisibleStudioPrimFaceEntry(
+    val sourceIndex: Int,
+    val meshFace: MeshFace,
+    val faceApp: FaceAppearance,
+    val pbr: ResolvedPbr?,
+    val resolvedMaterial: BuildStudioFaceMaterialResolution,
+    val decision: BuildStudioFaceDecision,
+)
 
 internal fun OfflineBuildStudioRenderer.clearPrimScene() {
     val sc = scene
@@ -162,15 +172,20 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
     val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, obj.scale, obj.textures)
     val uploadedFaces = ArrayList<UploadedStudioPrimFace<GpuFace>>(faces.size)
     val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
+    val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
+        deviceTier = deviceTier,
+        allowLit = litMaterialSupported,
+    )
+    val allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
+        mats.primLitRefract != null &&
+        mats.primLitRefractThin != null
+    val visibleEntries = ArrayList<VisibleStudioPrimFaceEntry>(faces.size)
     faces.forEachIndexed { idx, meshFace ->
+        if (meshFace.vertexCount <= 0 || meshFace.indices.isEmpty()) return@forEachIndexed
         val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
         val faceApp = resolveOfflineStudioFaceAppearance(obj, faceIdx)
         val pbr = resolveOfflinePbr(obj, faceIdx)
         val legacyMat = legacyMaterials?.get(faceIdx)
-        val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
-            deviceTier = deviceTier,
-            allowLit = litMaterialSupported,
-        )
         val resolvedMaterial = resolveBuildStudioFaceMaterial(
             faceApp = faceApp,
             pbr = pbr,
@@ -188,9 +203,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
             pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
             transmissionFactor = pbr?.transmissionFactor ?: 0f,
-            allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
-                mats.primLitRefract != null &&
-                mats.primLitRefractThin != null,
+            allowLitRefraction = allowLitRefraction,
             isUnlit = pbr?.unlit == true,
             legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
             legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
@@ -198,8 +211,40 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(obj.pcode, faceIdx),
         )
         if (decision.isHidden) return@forEachIndexed
+        val _ = visibleEntries.add(
+            VisibleStudioPrimFaceEntry(
+                sourceIndex = idx,
+                meshFace = meshFace,
+                faceApp = faceApp,
+                pbr = pbr,
+                resolvedMaterial = resolvedMaterial,
+                decision = decision,
+            ),
+        )
+    }
+    if (visibleEntries.isEmpty()) return
 
-        val gpuFace = Geometry.upload(engine, meshFace)
+    val gpuFaces = uploadStudioPrimFaces(
+        meshFaces = visibleEntries.map { it.meshFace },
+        isFlexible = obj.flexible != null,
+        uploadConsolidated = { meshFaces -> Geometry.uploadConsolidatedStatic(engine, meshFaces) },
+        uploadPerFace = { meshFace -> Geometry.upload(engine, meshFace) },
+    )
+    if (gpuFaces.size != visibleEntries.size) {
+        for (gpuFace in gpuFaces) {
+            gpuFace.destroy(engine)
+        }
+        return
+    }
+    val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
+    visibleEntries.forEachIndexed { entryIdx, entry ->
+        val idx = entry.sourceIndex
+        val faceApp = entry.faceApp
+        val pbr = entry.pbr
+        val resolvedMaterial = entry.resolvedMaterial
+        val decision = entry.decision
+        val baseTexId = resolvedMaterial.baseTextureId
+        val gpuFace = gpuFaces[entryIdx]
         val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
         val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.normalTexture(it) }
         val normalMapIsRg8 = normalTex != null &&
@@ -217,7 +262,6 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             textureBudgetController.colorTextureRequiresShaderSrgbDecode(baseTexId)
         val emissiveNeedsSrgbDecode = emissiveTex != null &&
             textureBudgetController.colorTextureRequiresShaderSrgbDecode(resolvedMaterial.emissiveTextureId)
-        val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
         val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
             plan = resolvedMaterial.extendedPbr,
             shader = decision.shader,
@@ -419,7 +463,8 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
             }
         },
         updateFaceVertices = { gpuFace, projectedFace ->
-            Geometry.updateVertices(engine, gpuFace, projectedFace) != null
+            canUpdateStudioFaceVerticesInPlace(gpuFace.sharedBufferHandle != null) &&
+                Geometry.updateVertices(engine, gpuFace, projectedFace) != null
         },
         rebuildSinglePrim = { localId, obj, worldPos, worldRot ->
             if (sc != null && mats != null && lighting != null) {
@@ -716,6 +761,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
         deviceTier = deviceTier,
         allowLit = litMaterialSupported,
         allowLitRefraction = allowLitRefraction,
+        particlePreviewOverride = particlePreviewOverride,
     )
     activeRequiredUsages = requiredUsages
     activeRequiredColorSpaces = LinkedHashMap<UUID, Set<TextureColorSpace>>(requiredUsages.size).apply {
@@ -739,6 +785,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
             )
         },
         onBeforeDestroyTexture = { tex ->
+            particleDelegate.onBeforeDestroyTexture(tex)
             materials?.onBeforeDestroyTexture(tex, null)
         },
         destroyTexture = { tex ->
@@ -767,6 +814,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
             )
         },
         onBeforeDestroyTexture = { tex ->
+            particleDelegate.onBeforeDestroyTexture(tex)
             materials?.onBeforeDestroyTexture(tex, null)
         },
         destroyTexture = { tex ->
@@ -795,103 +843,117 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     scheduleSplitExtendedPbrPacks(allowLitRefraction = allowLitRefraction)
 }
 
-internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRefraction: Boolean) {
+internal fun OfflineBuildStudioRenderer.isLitRefractionAllowed(): Boolean = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
+    materials?.primLitRefract != null &&
+    materials?.primLitRefractThin != null
+
+internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRefraction: Boolean = isLitRefractionAllowed()) {
     val cache = assetCacheManager
     val localStore = localAssetStore
     if ((cache == null && localStore == null) || destroyed) return
-    val currentTier = deviceTier
-    val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
-    val targetMax = budget.maxTextureDim.coerceAtLeast(64)
-    val activeSplitKeys = collectActiveBuildStudioSplitExtendedPbrKeys(
-        objects = prioritizedDrawnPrims(),
-        targetMaxDimension = targetMax,
-        overridesForObject = session.scene::overridesFor,
-        baseMaterialLookup = ::lookupCachedBaseMaterial,
-        deviceTier = currentTier,
-        allowLit = litMaterialSupported,
-        allowLitRefraction = allowLitRefraction,
-    )
-    val _ = attemptedSplitClearcoatKeys.retainAll(activeSplitKeys.clearcoatKeys)
-    val _ = attemptedSplitSheenKeys.retainAll(activeSplitKeys.sheenKeys)
-    if (activeSplitKeys.isEmpty) return
-    val missingClearcoat = activeSplitKeys.clearcoatKeys.filter { key ->
-        key !in attemptedSplitClearcoatKeys && splitClearcoatGpuCache.peek(key) == null
-    }
-    val missingSheen = activeSplitKeys.sheenKeys.filter { key ->
-        key !in attemptedSplitSheenKeys && splitSheenGpuCache.peek(key) == null
-    }
-    if (missingClearcoat.isEmpty() && missingSheen.isEmpty()) return
-    if (splitExtendedPackJob?.isActive == true) return
-    val effectiveGrid = effectiveGridKey()
-    val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
-    splitExtendedPackJob = loadScope.launch {
-        val decodedCache = HashMap<UUID, TextureData?>()
-        fun decodeOnce(id: UUID): TextureData? = decodedCache.getOrPut(id) {
-            decodeBuildStudioTexture(
-                id = id,
-                targetMax = targetMax,
-                maxSourcePixels = maxSourcePixels,
-                localAssetStore = localStore,
-                assetCacheManager = cache,
-                effectiveGrid = effectiveGrid,
+    var initialAllowLitRefraction: Boolean? = allowLitRefraction
+    splitExtendedPackScheduler.schedule(
+        scope = loadScope,
+        gridKey = ::effectiveGridKey,
+        isDestroyed = { destroyed },
+        isExtendedPbrEnabled = {
+            isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = litMaterialSupported)
+        },
+        collectActiveKeys = {
+            val currentTier = deviceTier
+            val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
+            val targetMax = budget.maxTextureDim.coerceAtLeast(64)
+            val useLitRefraction = initialAllowLitRefraction ?: isLitRefractionAllowed()
+            initialAllowLitRefraction = null
+            val activeSplitKeys = collectActiveBuildStudioSplitExtendedPbrKeys(
+                objects = prioritizedDrawnPrims(),
+                targetMaxDimension = targetMax,
+                overridesForObject = session.scene::overridesFor,
+                baseMaterialLookup = ::lookupCachedBaseMaterial,
+                deviceTier = currentTier,
+                allowLit = litMaterialSupported,
+                allowLitRefraction = useLitRefraction,
             )
-        }
-        val packedClearcoat = LinkedHashMap<SplitClearcoatKey, PackedClearcoatResult>(missingClearcoat.size)
-        for (key in missingClearcoat) {
-            val ccTex = decodeOnce(key.clearcoatTextureId) ?: continue
-            val roughTex = if (key.clearcoatRoughnessTextureId == key.clearcoatTextureId) {
-                ccTex
-            } else {
-                decodeOnce(key.clearcoatRoughnessTextureId) ?: continue
+            val _ = attemptedSplitClearcoatKeys.retainAll(activeSplitKeys.clearcoatKeys)
+            val _ = attemptedSplitSheenKeys.retainAll(activeSplitKeys.sheenKeys)
+            activeSplitKeys
+        },
+        isClearcoatMissing = { key ->
+            key !in attemptedSplitClearcoatKeys && splitClearcoatGpuCache.peek(key) == null
+        },
+        isSheenMissing = { key ->
+            key !in attemptedSplitSheenKeys && splitSheenGpuCache.peek(key) == null
+        },
+        packWork = { missingClearcoat, missingSheen, effectiveGrid ->
+            val budget = DressingRoomTextureBudget.forDeviceTier(deviceTier)
+            val targetMax = budget.maxTextureDim.coerceAtLeast(64)
+            val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
+            val decodedCache = HashMap<UUID, TextureData?>()
+            fun decodeOnce(id: UUID): TextureData? = decodedCache.getOrPut(id) {
+                decodeBuildStudioTexture(
+                    id = id,
+                    targetMax = targetMax,
+                    maxSourcePixels = maxSourcePixels,
+                    localAssetStore = localStore,
+                    assetCacheManager = cache,
+                    effectiveGrid = effectiveGrid,
+                )
             }
-            packSplitClearcoatRg(
-                clearcoatData = ccTex,
-                clearcoatRoughnessData = roughTex,
-                clearcoatTransform = key.clearcoatTransform,
-                clearcoatRoughnessTransform = key.clearcoatRoughnessTransform,
-                maxDimension = key.targetMaxDimension,
-            )?.let { packedClearcoat[key] = it }
-        }
-        val packedSheen = LinkedHashMap<SplitSheenKey, PackedSheenResult>(missingSheen.size)
-        for (key in missingSheen) {
-            val colorTex = decodeOnce(key.sheenColorTextureId) ?: continue
-            val roughTex = if (key.sheenRoughnessTextureId == key.sheenColorTextureId) {
-                colorTex
-            } else {
-                decodeOnce(key.sheenRoughnessTextureId) ?: continue
-            }
-            packSplitSheenRgba(
-                sheenColorData = colorTex,
-                sheenRoughnessData = roughTex,
-                sheenColorTransform = key.sheenColorTransform,
-                sheenRoughnessTransform = key.sheenRoughnessTransform,
-                maxDimension = key.targetMaxDimension,
-            )?.let { packedSheen[key] = it }
-        }
-        withContext(Dispatchers.Main) {
-            if (destroyed) return@withContext
-            splitExtendedPackJob = null
-            var uploadedAny = false
+            val packedClearcoat = LinkedHashMap<SplitClearcoatKey, PackedClearcoatResult>(missingClearcoat.size)
             for (key in missingClearcoat) {
-                val _ = attemptedSplitClearcoatKeys.add(key)
-                val packed = packedClearcoat[key] ?: continue
-                if (splitClearcoatGpuCache.getOrUpload(key, packed) != null) {
-                    uploadedAny = true
+                val ccTex = decodeOnce(key.clearcoatTextureId) ?: continue
+                val roughTex = if (key.clearcoatRoughnessTextureId == key.clearcoatTextureId) {
+                    ccTex
+                } else {
+                    decodeOnce(key.clearcoatRoughnessTextureId) ?: continue
                 }
+                packSplitClearcoatRg(
+                    clearcoatData = ccTex,
+                    clearcoatRoughnessData = roughTex,
+                    clearcoatTransform = key.clearcoatTransform,
+                    clearcoatRoughnessTransform = key.clearcoatRoughnessTransform,
+                    maxDimension = key.targetMaxDimension,
+                )?.let { packedClearcoat[key] = it }
             }
+            val packedSheen = LinkedHashMap<SplitSheenKey, PackedSheenResult>(missingSheen.size)
             for (key in missingSheen) {
-                val _ = attemptedSplitSheenKeys.add(key)
-                val packed = packedSheen[key] ?: continue
-                if (splitSheenGpuCache.getOrUpload(key, packed) != null) {
-                    uploadedAny = true
+                val colorTex = decodeOnce(key.sheenColorTextureId) ?: continue
+                val roughTex = if (key.sheenRoughnessTextureId == key.sheenColorTextureId) {
+                    colorTex
+                } else {
+                    decodeOnce(key.sheenRoughnessTextureId) ?: continue
                 }
+                packSplitSheenRgba(
+                    sheenColorData = colorTex,
+                    sheenRoughnessData = roughTex,
+                    sheenColorTransform = key.sheenColorTransform,
+                    sheenRoughnessTransform = key.sheenRoughnessTransform,
+                    maxDimension = key.targetMaxDimension,
+                )?.let { packedSheen[key] = it }
             }
-            if (uploadedAny) {
-                sceneGeometryDirty = true
-                framePacer.markDirty(started = started, destroyed = destroyed)
-            }
-        }
-    }
+            BuildStudioSplitExtendedPbrPackBatch(
+                packedClearcoat = packedClearcoat,
+                packedSheen = packedSheen,
+            )
+        },
+        onClearcoatAttempted = { key ->
+            val _ = attemptedSplitClearcoatKeys.add(key)
+        },
+        onSheenAttempted = { key ->
+            val _ = attemptedSplitSheenKeys.add(key)
+        },
+        uploadClearcoat = { key, packed ->
+            splitClearcoatGpuCache.getOrUpload(key, packed) != null
+        },
+        uploadSheen = { key, packed ->
+            splitSheenGpuCache.getOrUpload(key, packed) != null
+        },
+        onUploadedAny = {
+            reclaimUnusedRetiredMaterials()
+            sceneGeometryDirty = true
+            framePacer.markDirty(started = started, destroyed = destroyed)
+        },
+    )
 }
 
 internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch() {

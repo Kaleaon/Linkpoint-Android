@@ -61,6 +61,35 @@ internal data class FrutigerAeroStartOrbColors(
     val iconTint: Color,
 )
 
+private fun calibrateOrbCoreForGlossEnvelope(
+    fill: Color,
+    highlight: Color,
+    minRatio: Double,
+): Color {
+    val alpha = fill.alpha
+    fun minEndpointRatio(endpoint: Color, candidate: Color): Double = ColorContrast.aeroGlossCompositeEnvelope(
+        base = candidate,
+        highlight = highlight,
+        alpha = alpha,
+    ).minOf { ColorContrast.contrastRatio(endpoint, it) }
+
+    val whiteRatio = minEndpointRatio(ColorContrast.WHITE, fill)
+    val blackRatio = minEndpointRatio(ColorContrast.BLACK, fill)
+    if (maxOf(whiteRatio, blackRatio) >= minRatio) return fill
+
+    val opaque = fill.copy(alpha = 1f)
+    val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid).copy(alpha = alpha)
+        if (minEndpointRatio(endpoint, candidate) >= minRatio) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi).copy(alpha = alpha)
+}
+
 /**
  * Resolves the Frutiger Aero Start orb core color, luminance-clamped gloss weights, and
  * WCAG 2.2 AA icon tint against both the unglossed base and worst-case peak-glossed surface.
@@ -75,11 +104,20 @@ internal fun resolveFrutigerAeroStartOrbColors(
     highContrast: Boolean = false,
 ): FrutigerAeroStartOrbColors {
     val effectiveGlassEnabled = glassEnabled && !highContrast
-    val orbCoreColor = resolveFrutigerAeroChromeBase(
+    val rawOrbCoreColor = resolveFrutigerAeroChromeBase(
         color = if (selected) colorScheme.primary else colorScheme.primaryContainer,
         glassAlpha = if (selected) 0.96f else 0.90f,
         glassEnabled = effectiveGlassEnabled,
     )
+    val orbCoreColor = if (highContrast) {
+        rawOrbCoreColor
+    } else {
+        calibrateOrbCoreForGlossEnvelope(
+            fill = rawOrbCoreColor,
+            highlight = specularHighlight,
+            minRatio = minRatio,
+        )
+    }
     val orbGlowColor = if (selected) colorScheme.primary else colorScheme.tertiary
     val glossWeights = resolveFrutigerAeroGlossWeights(
         base = orbCoreColor,
@@ -87,6 +125,7 @@ internal fun resolveFrutigerAeroStartOrbColors(
         glassEnabled = effectiveGlassEnabled,
         minRimRatio = minRimRatio,
         highContrast = highContrast,
+        highlight = specularHighlight,
     )
     val iconTint = ColorContrast.bestOnGlossedColor(
         base = glossWeights.effectiveBase,
@@ -188,6 +227,7 @@ internal fun FrutigerAeroStartOrb(
                     accent = orbColors.orbGlowColor,
                     highlight = orbColors.orbHighlight,
                     glassEnabled = effectiveGlassEnabled,
+                    borderColor = orbColors.glossWeights.outerRimColor,
                     borderWidthPx = rimWidth.toPx(),
                     minRimRatio = minRimRatio,
                     highContrast = highContrast,
@@ -450,8 +490,13 @@ internal fun FrutigerAeroShell(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
                 val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+                val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+                    outerHorizontalMarginDp = panelGap,
+                    bookDockWidthDp = bookDockWidthDp,
+                    viewportWidthDp = state.viewportWidthDp,
+                )
                 val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-                    windowWidthDp = bookDockWidthDp,
+                    windowWidthDp = dockAvailableWidthDp,
                     fontScale = currentEffectiveFontScale(),
                 )
                 val aeroDockContent: @Composable () -> Unit = {
@@ -499,7 +544,7 @@ internal fun FrutigerAeroShell(
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                             forceScroll = forceScrollBookDock,
-                            availableWidthDp = bookDockWidthDp,
+                            availableWidthDp = dockAvailableWidthDp,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             leadingReservedWidthDp = 48.dp,
                             leadingContent = {

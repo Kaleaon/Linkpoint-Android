@@ -624,12 +624,6 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             )
         }
         uploadKhrUniform(
-            GlesDrawShadowState.KHR_SLOT_BASE,
-            prog.uKhrBaseXformLoc,
-            prog.uKhrBaseRotLoc,
-            item.baseKhr,
-        )
-        uploadKhrUniform(
             GlesDrawShadowState.KHR_SLOT_NORMAL,
             prog.uKhrNormalXformLoc,
             prog.uKhrNormalRotLoc,
@@ -723,6 +717,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             }
         }
     }
+    uploadKhrUniform(
+        GlesDrawShadowState.KHR_SLOT_BASE,
+        prog.uKhrBaseXformLoc,
+        prog.uKhrBaseRotLoc,
+        item.baseKhr,
+    )
     val itemUsesEs3Shader = isEs3 && prog.isEs3Shader
     val emissiveLoc = prog.uEmissiveFactorLoc
     if (emissiveLoc >= 0) {

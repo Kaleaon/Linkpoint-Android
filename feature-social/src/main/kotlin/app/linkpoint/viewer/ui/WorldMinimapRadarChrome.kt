@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -15,7 +14,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
-import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -98,6 +98,33 @@ data class MinimapRadarChromeTokens(
     val artDecoRadarColors: ArtDecoRadarColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
     val orbitalDualRingColors: OrbitalDualRingColors?,
+    val highContrast: Boolean = false,
+)
+
+/**
+ * [ResolvedLook]-aware overload of [resolveMinimapRadarChromeTokens] deriving
+ * `navChrome = look.navChrome`, `highContrast = look.highContrast`, and
+ * `brutalist = look.usesWireframeChromePolicy`.
+ */
+fun resolveMinimapRadarChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = look.highContrast,
+    radarSurfaceColor: Color = if (LookResolver.radarChromeProfileFor(look.navChrome).perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE) {
+        colorScheme.background
+    } else {
+        colorScheme.surfaceContainerLow
+    },
+): MinimapRadarChromeTokens = resolveMinimapRadarChromeTokens(
+    navChrome = look.navChrome,
+    colorScheme = colorScheme,
+    extra = extra,
+    reducedMotion = reducedMotion,
+    highContrast = highContrast,
+    brutalist = look.usesWireframeChromePolicy,
+    radarSurfaceColor = radarSurfaceColor,
 )
 
 /**
@@ -206,10 +233,11 @@ fun resolveMinimapRadarChromeTokens(
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,
         cyberpunkRadarColors = cyberpunkRadarColors,
-        cyberpunkCrosshairStrokeWidth = resolveHighContrastHairlineWidth(highContrast, 1.dp),
+        cyberpunkCrosshairStrokeWidth = resolveTacticalStrokeTokens(highContrast).radarCrosshair,
         artDecoRadarColors = artDecoRadarColors,
         pipBoyTokens = pipBoyTokens,
         orbitalDualRingColors = orbitalDualRingColors,
+        highContrast = highContrast,
     )
 }
 
@@ -325,6 +353,7 @@ fun DrawScope.drawMinimapRadarChrome(
             artDecoRadarColors = tokens.artDecoRadarColors,
             stargateTickColors = tokens.stargateTickColors,
             orbitalDualRingColors = tokens.orbitalDualRingColors,
+            highContrast = tokens.highContrast,
         )
     }
 }

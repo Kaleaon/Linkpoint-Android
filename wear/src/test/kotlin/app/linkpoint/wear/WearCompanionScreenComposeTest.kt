@@ -1300,6 +1300,65 @@ class WearCompanionScreenComposeTest {
         )
     }
 
+    @Test
+    fun `rule_rail layoutPackKey renders tracked uppercase section headers and 1dp hairline dividers`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "deco",
+            layoutPackKey = "rule_rail",
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("PRESENCE & VOICE").assertIsDisplayed()
+    }
+
+    @Test
+    fun `blank layoutPackKey retains default Material 3 section headers without rule_rail hairlines`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            presenceStatus = PresenceStatus.ONLINE,
+            paletteKey = "deco",
+            layoutPackKey = "",
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.SECTION_PRESENCE_VOICE)
+        composeRule.onNodeWithTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE).assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}presence_voice",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNodeWithText("Presence & Voice").assertIsDisplayed()
+    }
+
     private fun assertWearBoundsWithinViewportWidth(
         bounds: DpRect,
         maxViewportWidthDp: Float,

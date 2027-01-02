@@ -30,6 +30,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.AccountNotificationGroupSpec
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationChannelConfig
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.FriendDetailSheetContent
@@ -184,6 +186,98 @@ class VipFriendDirectReplyAndDndUiRobolectricTest {
         )
         poster.postDirectReplySent(regularRequest, senderName = "You", timestampMs = 2_000L)
         assertEquals(expectedPrivateChannelId, shadowOf(notificationManager).getNotification(7106)?.channelId)
+    }
+
+    @Test
+    fun androidPosterPreservesAccountScopedVipChannelAcrossAllDirectReplyPaths() {
+        val prefs = Prefs(app)
+        val scopeMain = prefs.canonicalAccountScope("agni", "Maya Linden")
+        val vipId = UUID.randomUUID()
+        val poster = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = { BackgroundNotificationChannelConfig(revision = 1) },
+            isChatBubblesEnabled = { false },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+        )
+        poster.ensureChannelsRegistered()
+        poster.syncAccountNotificationGroups(
+            listOf(
+                AccountNotificationGroupSpec(
+                    accountScope = scopeMain,
+                    displayName = "Maya Linden (Main)",
+                    toneUri = null,
+                    useDistinctGroup = true,
+                    channelRevisions = mapOf(BackgroundNotificationChannel.VIP_FRIEND_IM to 2),
+                ),
+            ),
+        )
+
+        val expectedScopedVipId = BackgroundNotificationChannel.VIP_FRIEND_IM.accountScopedChannelId(scopeMain, revision = 2)
+        val scopedVipRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = vipId, sessionId = null, peerName = "Partner VIP"),
+            replyText = "Heading over!",
+            notificationId = 7201,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.accountScopedChannelId(
+                scopeMain,
+                prefs.accountNotificationChannelRevision(scopeMain, BackgroundNotificationChannel.VIP_FRIEND_IM.channelId),
+            ),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            accountScope = scopeMain,
+        )
+        val scopedVipSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(vipId),
+            notificationId = 7202,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            title = "Partner VIP",
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = vipId,
+                displayName = "Partner VIP",
+            ),
+            totalUnreadCount = 0,
+            inboxLines = listOf("Hey!", "You: Queued"),
+            latestLine = "You: Queued",
+            latestTimestampMs = 2_000L,
+            messages = listOf(
+                UnreadLine(text = "Hey!", timestampMs = 1_000L, senderName = "Partner VIP", outgoing = false),
+                UnreadLine(text = "Queued", timestampMs = 2_000L, senderName = "You", outgoing = true, queued = true),
+            ),
+            replyPeerId = vipId,
+            accountScope = scopeMain,
+        )
+
+        poster.postDirectReplySent(scopedVipRequest, senderName = "You", timestampMs = 2_000L)
+        val sentNotif = shadowOf(notificationManager).getNotification(7201)
+        assertEquals(expectedScopedVipId, sentNotif?.channelId)
+        for (action in sentNotif!!.actions) {
+            val savedIntent = shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedScopedVipId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        poster.postDirectReplyQueued(
+            request = scopedVipRequest.copy(notificationId = 7202),
+            senderName = "You",
+            timestampMs = 2_000L,
+            snapshot = scopedVipSnapshot,
+        )
+        val queuedNotif = shadowOf(notificationManager).getNotification(7202)
+        assertEquals(expectedScopedVipId, queuedNotif?.channelId)
+        for (action in queuedNotif!!.actions) {
+            val savedIntent = shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedScopedVipId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        poster.postDirectReplyDisconnected(scopedVipRequest.copy(notificationId = 7203))
+        assertEquals(expectedScopedVipId, shadowOf(notificationManager).getNotification(7203)?.channelId)
+
+        poster.postDirectReplyStaleSession(scopedVipRequest.copy(notificationId = 7204))
+        assertEquals(expectedScopedVipId, shadowOf(notificationManager).getNotification(7204)?.channelId)
+
+        poster.postDirectReplyBlocked(scopedVipRequest.copy(notificationId = 7205))
+        assertEquals(expectedScopedVipId, shadowOf(notificationManager).getNotification(7205)?.channelId)
     }
 
     @Test

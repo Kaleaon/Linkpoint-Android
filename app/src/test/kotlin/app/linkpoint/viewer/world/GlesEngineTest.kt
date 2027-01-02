@@ -713,8 +713,12 @@ class GlesEngineTest {
             val es2Fs = GlesShaderCatalog.shaderPair(program, useEs3 = false).fragmentSource
 
             assertTrue(
-                "${program.name} ES3 must compute derivative cotangent frame",
-                es3Fs.contains("cotangentFrame(") && es3Fs.contains("dFdx(") && es3Fs.contains("dFdy("),
+                "${program.name} ES3 must construct TBN from interpolated vertex tangents without cotangentFrame derivatives",
+                es3Fs.contains("in vec4 vTangent;") &&
+                    es3Fs.contains("tangentFrame(") &&
+                    !es3Fs.contains("cotangentFrame(") &&
+                    !es3Fs.contains("dFdx(") &&
+                    !es3Fs.contains("dFdy("),
             )
             assertTrue("${program.name} ES3 must support KHR_texture_transform", es3Fs.contains("khrUv("))
             assertTrue(
@@ -1072,13 +1076,13 @@ class GlesEngineTest {
                     es3Fs.contains("highp vec4 uLightPosRange[${GlesShaderCatalog.MAX_POINT_LIGHTS_ES3}];"),
             )
             assertTrue(
-                "${program.name} ES3 cotangentFrame must evaluate inputs and derivatives in highp",
-                es3Fs.contains("mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv)") &&
-                    es3Fs.contains("highp vec3 dp1 = dFdx(p);") &&
-                    es3Fs.contains("highp vec3 dp2 = dFdy(p);") &&
-                    es3Fs.contains("highp vec2 duv1 = dFdx(uv);") &&
-                    es3Fs.contains("highp vec2 duv2 = dFdy(uv);") &&
-                    es3Fs.contains("highp float invmax = inversesqrt("),
+                "${program.name} ES3 tangentFrame must orthonormalize vertex tangents with handedness, fallback, and UV rotation",
+                es3Fs.contains("mat3 tangentFrame(vec3 N, vec4 tangent, vec2 uvRot)") &&
+                    es3Fs.contains("float handedness = (tangent.w < 0.0) ? -1.0 : 1.0;") &&
+                    es3Fs.contains("vec3 B = cross(N, T) * handedness;") &&
+                    es3Fs.contains("vec3 rotT = T * uvRot.x + B * uvRot.y;") &&
+                    es3Fs.contains("vec3 rotB = -T * uvRot.y + B * uvRot.x;") &&
+                    !es3Fs.contains("cotangentFrame("),
             )
             assertTrue(
                 "${program.name} ES3 shadows must qualify uniforms and sampleShadowPcf in highp",
@@ -1411,7 +1415,7 @@ class GlesEngineTest {
 
         // STANDARD and HIGH_END follow Filament's detail-scaled ceilings.
         assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = DeviceTier.STANDARD))
-        assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
         assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
         assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.HIGH_END))
     }
