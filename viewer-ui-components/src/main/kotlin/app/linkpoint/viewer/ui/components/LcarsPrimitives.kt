@@ -367,7 +367,7 @@ private const val LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP = 16f
 fun resolveLcarsCodeBadgeHeight(
     effectiveFontScale: Float = 1f,
     labelSmallLineHeightSp: Float = LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP,
-    verticalPadding: Dp = 2.dp,
+    verticalPadding: Dp = LookResolver.standardLcarsTokens().codeBadgeDefaultVerticalPadding,
     maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
 ): Dp {
     val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
@@ -557,8 +557,6 @@ fun LcarsCodeBadge(
     }
 }
 
-const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60
-
 /**
  * Pure helper computing the leading header width reserved for a compact World-mode
  * [LcarsCodeBadge] and its trailing [panelGap] spacer.
@@ -573,7 +571,7 @@ fun resolveLcarsWorldBadgeReservedWidth(
     panelGap: Dp,
     effectiveFontScale: Float = 1f,
     measuredLabelWidth: Dp = 0.dp,
-    baseTextWidth: Dp = LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp,
+    baseTextWidth: Dp = LookResolver.standardLcarsTokens().worldBadgeBaseTextWidth,
     maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
 ): Dp {
     val safePadding = badgeHorizontalPadding.coerceAtLeast(0.dp)
@@ -646,6 +644,7 @@ fun rememberLcarsWorldBadgeReservedWidth(
         panelGap = panelGap,
         effectiveFontScale = cappedFontScale,
         measuredLabelWidth = measuredLabelWidthDp,
+        baseTextWidth = tokens.worldBadgeBaseTextWidth,
     )
 }
 
@@ -658,7 +657,6 @@ fun resolveLcarsElbowOverhang(
     elbowOverhang: Dp,
 ): Dp = if (showSweepBar) elbowOverhang.coerceAtLeast(0.dp) else 0.dp
 
-const val LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP = 6
 const val LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION = 0.32f
 const val LCARS_ELBOW_LABEL_MAX_FONT_SCALE = 1.35f
 const val LCARS_ELBOW_LABEL_MIN_EFFECTIVE_FONT_SIZE_SP = 9f
@@ -752,7 +750,7 @@ fun resolveLcarsElbowSpineWidth(
     elbowLabel: String?,
     measuredLabelWidth: Dp,
     maxContainerWidth: Dp,
-    horizontalPadding: Dp = (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp,
+    horizontalPadding: Dp = LookResolver.standardLcarsTokens().elbowLabelHorizontalPadding * 2,
     maxSpineFraction: Float = LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION,
     lockSpineWidth: Boolean = false,
 ): Dp {
@@ -818,12 +816,13 @@ fun LcarsElbowHeader(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     headerContent: (@Composable (Dp) -> Unit)? = null,
 ) {
+    val lcars = LocalLinkpointLook.current.lcars
     val density = LocalDensity.current
     val effectiveFontScale = currentEffectiveFontScale()
     val fallbackContainerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val boundedLabelStyle = resolveLcarsElbowLabelStyle(
         baseStyle = MaterialTheme.typography.labelSmall,
-        baseLetterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
+        baseLetterSpacing = lcars.labelLetterSpacing,
         fontScale = effectiveFontScale,
     )
     val textMeasurer = rememberTextMeasurer()
@@ -834,7 +833,7 @@ fun LcarsElbowHeader(
             maxLines = 1,
             softWrap = false,
         ).size.width
-        ceil(measuredPx / density.density).dp + 2.dp
+        ceil(measuredPx / density.density).dp + lcars.elbowLabelMeasurementBuffer
     } else {
         0.dp
     }
@@ -845,10 +844,11 @@ fun LcarsElbowHeader(
             elbowLabel = elbowLabel,
             measuredLabelWidth = measuredLabelWidthDp,
             maxContainerWidth = containerWidthDp,
+            horizontalPadding = lcars.elbowLabelHorizontalPadding * 2,
             lockSpineWidth = lockSpineWidth,
         )
         val elbowLabelStyle = if (!elbowLabel.isNullOrBlank()) {
-            val availableLabelWidthDp = (effectiveSpineWidth - (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp)
+            val availableLabelWidthDp = (effectiveSpineWidth - (lcars.elbowLabelHorizontalPadding * 2))
                 .coerceAtLeast(0.dp)
             val fitted = fitLcarsElbowLabelStyle(
                 style = boundedLabelStyle,
@@ -863,7 +863,7 @@ fun LcarsElbowHeader(
                     maxLines = 1,
                     softWrap = false,
                 ).size.width
-                val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
+                val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + lcars.elbowLabelMeasurementBuffer
                 if (remeasuredWidthDp > availableLabelWidthDp) {
                     fitLcarsElbowLabelStyle(
                         style = fitted,
@@ -931,7 +931,7 @@ fun LcarsElbowHeader(
                                 .align(Alignment.BottomStart)
                                 .width(effectiveSpineWidth)
                                 .padding(
-                                    horizontal = LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp,
+                                    horizontal = lcars.elbowLabelHorizontalPadding,
                                     vertical = LocalLinkpointDensity.current.microSpacing,
                                 ),
                         )

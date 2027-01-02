@@ -1166,7 +1166,7 @@ fun resolveToolPanelChrome(navChrome: NavChrome): ToolPanelChromeTokens = when (
 /** Exhaustively resolves [OverlayHeaderPaddingTokens] for a [NavChrome] pack. */
 fun resolveOverlayHeaderPadding(
     navChrome: NavChrome,
-    lcars: LcarsChromeTokens = LcarsChromeTokens(),
+    lcars: LcarsChromeTokens = LookResolver.standardLcarsTokens(),
 ): OverlayHeaderPaddingTokens = when (navChrome) {
     NavChrome.WIN95_CLASSIC -> OverlayHeaderPaddingTokens(
         start = 8.dp,
