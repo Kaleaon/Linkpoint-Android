@@ -2439,6 +2439,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES는 FXAA 및 4x MSAA를 지원합니다(ES 2.0은 4x MSAA 지원). TAA는 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0에서는 SSAO, SSR 또는 피사계 심도가 활성화된 동안 4x MSAA 대신 FXAA를 사용합니다</string>
     <string name="settings_graphics_aa_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 TAA 및 MSAA가 일시 중지됨</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>
@@ -2448,6 +2449,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">꺼짐 — 카메라 노출을 현재 환경에 고정합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">밝은 야외와 그늘진 실내 사이에서 카메라 노출을 부드럽게 조절합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">배터리 절약 모드가 활성화된 동안 GPU 대역폭을 줄이기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">제한된 기기에서는 GPU 메모리 대역폭을 유지하기 위해 비활성화됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">발열 단계적 완화 중 GPU 온도를 안정적으로 유지하기 위해 4x로 제한됩니다.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">월드 설정과 동일</string>
     <string name="settings_graphics_avatar_draw_distance_summary">월드 가시거리를 줄이지 않고 원격 아바타와 부착물의 표시 거리를 제한합니다. 내 아바타는 항상 표시됩니다.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">월드 렌더링 거리, 프레임 거버너 또는 RLVa가 현재 원격 아바타의 활성 표시 거리를 제한하고 있습니다.</string>
@@ -2484,6 +2490,7 @@
     <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
     <string name="settings_graphics_badge_low_battery">배터리 부족</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">발열 단계적 완화</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES 및 Filament 전반의 블룸 강도를 조절합니다</string>
@@ -2492,6 +2499,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">꺼짐 — 항상 기본 뷰포트 해상도로 렌더링합니다</string>
     <string name="settings_graphics_dynamic_res_summary_on">무거운 장면에서 GPU 렌더 스케일을 자동 조절해 부드러운 FPS를 유지합니다</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">발열 단계적 완화 중 온도를 안정적으로 유지하기 위해 자동 활성화됩니다(최대 %1$d%% 스케일)</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
     </plurals>
