@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -229,7 +230,6 @@ internal fun SnapshotPreviewFlickrSection(
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val spacing = look.densityTokens.listSpacing
     val scope = rememberCoroutineScope()
@@ -404,422 +404,54 @@ internal fun SnapshotPreviewFlickrSection(
                 },
             )
         } else {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                enabled = controlsEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("snapshot_preview_flickr_unlinked_card"),
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                val focusManager = LocalFocusManager.current
-                val keyboardController = LocalSoftwareKeyboardController.current
-                val apiSecretFocusRequester = remember { FocusRequester() }
-                fun triggerConnect() {
-                    if (customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
-                        FlickrAccountStore.saveCustomConsumerCredentials(
-                            host.prefs,
-                            FlickrConsumerCredentials(
-                                consumerKey = customConsumerKey.trim(),
-                                consumerSecret = customConsumerSecret.trim(),
-                            ),
-                        )
-                    }
-                    val consumer = resolveConsumerCredentials()
-                    if (!consumer.isConfigured) {
-                        showApiCredentialsFields = true
-                        val msg = ctx.getString(R.string.snapshot_preview_flickr_credentials_missing)
-                        performHaptic(HapticEffect.REJECT)
-                        onInlineStatus(msg, true)
-                        return
-                    }
-                    connecting = true
-                    onInlineStatus(null, false)
-                    val job = scope.launch {
-                        try {
-                            val reqToken = bridge.requestToken(
-                                consumer = consumer,
-                                callbackUri = FlickrSnapshotClient.DEFAULT_CALLBACK_URI,
-                            )
-                            FlickrAccountStore.savePendingRequestToken(host.prefs, reqToken)
-                            pendingRequestToken = reqToken
-                            val launched = bridge.launchBrowser(reqToken.authorizeUrl)
-                            val msg = if (launched) {
-                                ctx.getString(R.string.snapshot_preview_flickr_browser_opened)
-                            } else {
-                                ctx.getString(R.string.snapshot_preview_flickr_browser_fallback)
-                            }
-                            onInlineStatus(msg, !launched)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            val reason = e.toUserFacingError(
-                                context = ctx,
-                                fallbackResId = R.string.phototools_error_unknown,
-                                logTag = "SnapshotPreviewFlickr",
-                            )
-                            val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
-                            performHaptic(HapticEffect.REJECT)
-                            onInlineStatus(msg, true)
-                            onStatusMessage(msg)
-                        } finally {
-                            connecting = false
-                        }
-                    }
-                    onActiveJobChange(job)
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = density.screenPadding, vertical = density.menuItemVerticalPadding),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.snapshot_preview_flickr_connect_summary),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = frostedCs.onSurfaceVariant,
-                    )
-
-                    if (showApiCredentialsFields) {
-                        ThemedTextField(
-                            value = customConsumerKey,
-                            onValueChange = { customConsumerKey = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("snapshot_preview_flickr_api_key"),
-                            enabled = controlsEnabled,
-                            label = { Text(stringResource(R.string.snapshot_preview_flickr_api_key_label)) },
-                            keyboardOptions = KeyboardOptions(
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Next,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { val _ = apiSecretFocusRequester.requestFocusSafely() },
-                            ),
-                            singleLine = true,
-                        )
-                        ThemedTextField(
-                            value = customConsumerSecret,
-                            onValueChange = { customConsumerSecret = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(apiSecretFocusRequester)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("snapshot_preview_flickr_api_secret"),
-                            enabled = controlsEnabled,
-                            label = { Text(stringResource(R.string.snapshot_preview_flickr_api_secret_label)) },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                    if (controlsEnabled && customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
-                                        triggerConnect()
-                                    }
-                                },
-                            ),
-                            singleLine = true,
-                        )
-                    }
-
-                    val connectActionLabel = stringResource(
-                        if (connecting) {
-                            R.string.snapshot_preview_flickr_connecting
-                        } else {
-                            R.string.snapshot_preview_flickr_connect_action
-                        },
-                    )
-                    val connectAction = AdaptiveCardButtonAction(
-                        label = connectActionLabel,
-                        onClick = { triggerConnect() },
-                        enabled = controlsEnabled,
-                        variant = ThemedButtonVariant.TONAL,
-                        testTag = "snapshot_preview_flickr_connect",
-                    )
-                    val connectActions = buildList {
-                        add(connectAction)
-                        if (!showApiCredentialsFields) {
-                            add(
-                                AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.snapshot_preview_flickr_api_keys_action),
-                                    onClick = { showApiCredentialsFields = true },
-                                    enabled = controlsEnabled,
-                                    variant = ThemedButtonVariant.TEXT,
-                                    testTag = "snapshot_preview_flickr_configure_keys",
-                                ),
-                            )
-                        }
-                    }
-                    AdaptiveCardActionBar(
-                        actions = connectActions,
-                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                        horizontalSpacing = spacing,
-                        verticalSpacing = spacing,
-                    )
-
-                    // Optional manual 9-digit verifier fallback when browser callback does not fire
-                    if (pendingRequestToken != null) {
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        Text(
-                            text = stringResource(R.string.snapshot_preview_flickr_verifier_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                        ThemedTextField(
-                            value = manualVerifier,
-                            onValueChange = { manualVerifier = it.take(32) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("snapshot_preview_flickr_verifier_input"),
-                            enabled = controlsEnabled,
-                            label = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_label)) },
-                            placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_placeholder)) },
-                            keyboardOptions = KeyboardOptions(
-                                autoCorrectEnabled = false,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                    if (controlsEnabled && manualVerifier.isNotBlank()) {
-                                        completeAuthorization(manualVerifier)
-                                    }
-                                },
-                            ),
-                            singleLine = true,
-                        )
-                        AdaptiveCardActionBar(
-                            actions = listOf(
-                                AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.snapshot_preview_flickr_verify_action),
-                                    onClick = { completeAuthorization(manualVerifier) },
-                                    enabled = controlsEnabled && manualVerifier.isNotBlank(),
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    testTag = "snapshot_preview_flickr_verify_button",
-                                ),
-                                AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.action_cancel),
-                                    onClick = {
-                                        FlickrAccountStore.clearPendingRequestToken(host.prefs)
-                                        pendingRequestToken = null
-                                        manualVerifier = ""
-                                        onInlineStatus(null, false)
-                                    },
-                                    enabled = controlsEnabled,
-                                    variant = ThemedButtonVariant.TEXT,
-                                    testTag = "snapshot_preview_flickr_cancel_auth",
-                                ),
-                            ),
-                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                            horizontalSpacing = spacing,
-                            verticalSpacing = spacing,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Title Field
-        val metadataFocusManager = LocalFocusManager.current
-        val metadataKeyboardController = LocalSoftwareKeyboardController.current
-        val descriptionFocusRequester = remember { FocusRequester() }
-        ThemedTextField(
-            value = title,
-            onValueChange = { title = it.take(FlickrSnapshotClient.MAX_TITLE_LENGTH) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("snapshot_preview_flickr_title"),
-            enabled = controlsEnabled,
-            label = { Text(stringResource(R.string.snapshot_preview_flickr_title_label)) },
-            placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_title_placeholder)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(
-                onNext = { val _ = descriptionFocusRequester.requestFocusSafely() },
-            ),
-            singleLine = true,
-        )
-
-        // 3. Description Field
-        ThemedTextField(
-            value = description,
-            onValueChange = { description = it.take(FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(descriptionFocusRequester)
-                .worldTextInputFocus(host.worldInput)
-                .testTag("snapshot_preview_flickr_description"),
-            enabled = controlsEnabled,
-            label = { Text(stringResource(R.string.snapshot_preview_description_label)) },
-            placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_description_placeholder)) },
-            minLines = 2,
-            maxLines = 4,
-        )
-
-        // 4. Tags Field
-        ThemedTextField(
-            value = tags,
-            onValueChange = { tags = it.take(FlickrSnapshotClient.MAX_TAGS_LENGTH) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("snapshot_preview_flickr_tags"),
-            enabled = controlsEnabled,
-            label = { Text(stringResource(R.string.snapshot_preview_flickr_tags_label)) },
-            placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_tags_placeholder)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    metadataKeyboardController?.hide()
-                    metadataFocusManager.clearFocus()
-                },
-            ),
-            singleLine = true,
-        )
-
-        // 5. Safety Rating Segmented Control (Safe / Moderate / Restricted)
-        val safeLabel = stringResource(R.string.snapshot_preview_flickr_safety_safe)
-        val moderateLabel = stringResource(R.string.snapshot_preview_flickr_safety_moderate)
-        val restrictedLabel = stringResource(R.string.snapshot_preview_flickr_safety_restricted)
-        val safetyOptions = remember(safeLabel, moderateLabel, restrictedLabel) {
-            listOf(
-                ThemedSegmentedOption(
-                    value = FlickrSafetyLevel.SAFE,
-                    label = safeLabel,
-                    testTag = "snapshot_preview_flickr_safety_safe",
-                ),
-                ThemedSegmentedOption(
-                    value = FlickrSafetyLevel.MODERATE,
-                    label = moderateLabel,
-                    testTag = "snapshot_preview_flickr_safety_moderate",
-                ),
-                ThemedSegmentedOption(
-                    value = FlickrSafetyLevel.RESTRICTED,
-                    label = restrictedLabel,
-                    testTag = "snapshot_preview_flickr_safety_restricted",
-                ),
-            )
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Text(
-                text = stringResource(R.string.snapshot_preview_flickr_safety_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedSegmentedSelector(
-                options = safetyOptions,
-                selectedValue = safetyLevel,
-                onSelect = { selected ->
-                    if (controlsEnabled) {
-                        safetyLevel = selected
-                        FlickrAccountStore.saveDefaultSafetyLevel(host.prefs, selected)
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("snapshot_preview_flickr_safety_selector"),
-                role = Role.RadioButton,
-                fillMaxWidth = true,
-                scrollable = false,
-                minTouchTargetHeight = 48.dp,
+            SnapshotPreviewFlickrUnlinkedCard(
+                host = host,
+                bridge = bridge,
+                controlsEnabled = controlsEnabled,
+                connecting = connecting,
+                spacing = spacing,
+                showApiCredentialsFields = showApiCredentialsFields,
+                onShowApiCredentialsFieldsChange = { showApiCredentialsFields = it },
+                customConsumerKey = customConsumerKey,
+                onCustomConsumerKeyChange = { customConsumerKey = it },
+                customConsumerSecret = customConsumerSecret,
+                onCustomConsumerSecretChange = { customConsumerSecret = it },
+                pendingRequestToken = pendingRequestToken,
+                onPendingRequestTokenChange = { pendingRequestToken = it },
+                manualVerifier = manualVerifier,
+                onManualVerifierChange = { manualVerifier = it },
+                onConnectingChange = { connecting = it },
+                resolveConsumerCredentials = ::resolveConsumerCredentials,
+                onCompleteAuthorization = ::completeAuthorization,
+                onActiveJobChange = onActiveJobChange,
+                onInlineStatus = onInlineStatus,
+                onStatusMessage = onStatusMessage,
             )
         }
 
-        // 6. Include location & SLURL Switch Row
-        ThemedSwitchRow(
-            title = stringResource(R.string.snapshot_preview_include_location_label),
-            checked = includeLocation,
-            onCheckedChange = { checked ->
-                onIncludeLocationChange(checked)
-                FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
-            },
-            modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
-            summary = stringResource(R.string.snapshot_preview_flickr_include_location_summary),
-            enabled = controlsEnabled,
+        SnapshotPreviewFlickrMetadataFields(
+            host = host,
+            controlsEnabled = controlsEnabled,
+            spacing = spacing,
+            title = title,
+            onTitleChange = { title = it },
+            description = description,
+            onDescriptionChange = { description = it },
+            tags = tags,
+            onTagsChange = { tags = it },
+            safetyLevel = safetyLevel,
+            onSafetyLevelChange = { safetyLevel = it },
+            includeLocation = includeLocation,
+            onIncludeLocationChange = onIncludeLocationChange,
+            includeOutfitCredits = includeOutfitCredits,
+            onIncludeOutfitCreditsChange = onIncludeOutfitCreditsChange,
+            includeCreatorTags = includeCreatorTags,
+            onIncludeCreatorTagsChange = { includeCreatorTags = it },
+            availableStyleCard = availableStyleCard,
+            availableCreatorTags = availableCreatorTags,
+            onInlineStatus = onInlineStatus,
+            onStatusMessage = onStatusMessage,
         )
-
-        // 6b. Outfit Credits & Creator Tags
-        ThemedSwitchRow(
-            title = stringResource(R.string.snapshot_preview_include_outfit_credits_label),
-            checked = includeOutfitCredits,
-            onCheckedChange = onIncludeOutfitCreditsChange,
-            modifier = Modifier.testTag("snapshot_preview_flickr_include_outfit_credits"),
-            summary = stringResource(R.string.snapshot_preview_flickr_include_outfit_credits_summary),
-            enabled = controlsEnabled,
-        )
-
-        if (availableStyleCard != null) {
-            val creditActions = buildList {
-                add(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.snapshot_preview_flickr_insert_style_card_action),
-                        onClick = {
-                            description = SnapshotOutfitCreditsFormatter.appendStyleCardToDescription(
-                                existingDescription = description,
-                                styleCard = availableStyleCard,
-                                maxLength = FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH,
-                            )
-                            val msg = ctx.getString(R.string.snapshot_preview_flickr_style_card_inserted)
-                            performHaptic(HapticEffect.CONFIRM)
-                            onInlineStatus(msg, false)
-                            onStatusMessage(msg)
-                        },
-                        enabled = controlsEnabled,
-                        variant = ThemedButtonVariant.TONAL,
-                        testTag = "snapshot_preview_flickr_insert_style_card",
-                    ),
-                )
-                if (availableCreatorTags.isNotEmpty()) {
-                    add(
-                        AdaptiveCardButtonAction(
-                            label = stringResource(R.string.snapshot_preview_flickr_add_creator_tags_action),
-                            onClick = {
-                                tags = SnapshotOutfitCreditsFormatter.appendTags(
-                                    existingTags = tags,
-                                    newTags = availableCreatorTags,
-                                    maxLength = FlickrSnapshotClient.MAX_TAGS_LENGTH,
-                                )
-                                val msg = ctx.getString(R.string.snapshot_preview_flickr_creator_tags_added)
-                                performHaptic(HapticEffect.CONFIRM)
-                                onInlineStatus(msg, false)
-                                onStatusMessage(msg)
-                            },
-                            enabled = controlsEnabled,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            testTag = "snapshot_preview_flickr_add_creator_tags",
-                        ),
-                    )
-                }
-            }
-            AdaptiveCardActionBar(
-                actions = creditActions,
-                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                horizontalSpacing = spacing,
-                verticalSpacing = spacing,
-            )
-        }
-
-        if (includeOutfitCredits && availableCreatorTags.isNotEmpty()) {
-            ThemedSwitchRow(
-                title = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_label),
-                checked = includeCreatorTags,
-                onCheckedChange = { includeCreatorTags = it },
-                modifier = Modifier.testTag("snapshot_preview_flickr_include_creator_tags"),
-                summary = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_summary),
-                enabled = controlsEnabled,
-            )
-        }
 
         // 7. Divider + Destination / Fee Row
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -1002,6 +634,484 @@ internal fun SnapshotPreviewFlickrSection(
                 ),
             )
         }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewFlickrUnlinkedCard(
+    host: ViewerHost,
+    bridge: SnapshotFlickrBridge,
+    controlsEnabled: Boolean,
+    connecting: Boolean,
+    spacing: Dp,
+    showApiCredentialsFields: Boolean,
+    onShowApiCredentialsFieldsChange: (Boolean) -> Unit,
+    customConsumerKey: String,
+    onCustomConsumerKeyChange: (String) -> Unit,
+    customConsumerSecret: String,
+    onCustomConsumerSecretChange: (String) -> Unit,
+    pendingRequestToken: FlickrRequestToken?,
+    onPendingRequestTokenChange: (FlickrRequestToken?) -> Unit,
+    manualVerifier: String,
+    onManualVerifierChange: (String) -> Unit,
+    onConnectingChange: (Boolean) -> Unit,
+    resolveConsumerCredentials: () -> FlickrConsumerCredentials,
+    onCompleteAuthorization: (String) -> Unit,
+    onActiveJobChange: (Job?) -> Unit,
+    onInlineStatus: (String?, Boolean) -> Unit,
+    onStatusMessage: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val density = LocalLinkpointDensity.current
+    val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        enabled = controlsEnabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("snapshot_preview_flickr_unlinked_card"),
+    ) {
+        val frostedCs = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val apiSecretFocusRequester = remember { FocusRequester() }
+        fun triggerConnect() {
+            if (customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
+                FlickrAccountStore.saveCustomConsumerCredentials(
+                    host.prefs,
+                    FlickrConsumerCredentials(
+                        consumerKey = customConsumerKey.trim(),
+                        consumerSecret = customConsumerSecret.trim(),
+                    ),
+                )
+            }
+            val consumer = resolveConsumerCredentials()
+            if (!consumer.isConfigured) {
+                onShowApiCredentialsFieldsChange(true)
+                val msg = ctx.getString(R.string.snapshot_preview_flickr_credentials_missing)
+                performHaptic(HapticEffect.REJECT)
+                onInlineStatus(msg, true)
+                return
+            }
+            onConnectingChange(true)
+            onInlineStatus(null, false)
+            val job = scope.launch {
+                try {
+                    val reqToken = bridge.requestToken(
+                        consumer = consumer,
+                        callbackUri = FlickrSnapshotClient.DEFAULT_CALLBACK_URI,
+                    )
+                    FlickrAccountStore.savePendingRequestToken(host.prefs, reqToken)
+                    onPendingRequestTokenChange(reqToken)
+                    val launched = bridge.launchBrowser(reqToken.authorizeUrl)
+                    val msg = if (launched) {
+                        ctx.getString(R.string.snapshot_preview_flickr_browser_opened)
+                    } else {
+                        ctx.getString(R.string.snapshot_preview_flickr_browser_fallback)
+                    }
+                    onInlineStatus(msg, !launched)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val reason = e.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.phototools_error_unknown,
+                        logTag = "SnapshotPreviewFlickr",
+                    )
+                    val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
+                    performHaptic(HapticEffect.REJECT)
+                    onInlineStatus(msg, true)
+                    onStatusMessage(msg)
+                } finally {
+                    onConnectingChange(false)
+                }
+            }
+            onActiveJobChange(job)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.menuItemVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            Text(
+                text = stringResource(R.string.snapshot_preview_flickr_connect_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = frostedCs.onSurfaceVariant,
+            )
+
+            if (showApiCredentialsFields) {
+                ThemedTextField(
+                    value = customConsumerKey,
+                    onValueChange = onCustomConsumerKeyChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("snapshot_preview_flickr_api_key"),
+                    enabled = controlsEnabled,
+                    label = { Text(stringResource(R.string.snapshot_preview_flickr_api_key_label)) },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { val _ = apiSecretFocusRequester.requestFocusSafely() },
+                    ),
+                    singleLine = true,
+                )
+                ThemedTextField(
+                    value = customConsumerSecret,
+                    onValueChange = onCustomConsumerSecretChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(apiSecretFocusRequester)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("snapshot_preview_flickr_api_secret"),
+                    enabled = controlsEnabled,
+                    label = { Text(stringResource(R.string.snapshot_preview_flickr_api_secret_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            if (controlsEnabled && customConsumerKey.isNotBlank() && customConsumerSecret.isNotBlank()) {
+                                triggerConnect()
+                            }
+                        },
+                    ),
+                    singleLine = true,
+                )
+            }
+
+            val connectActionLabel = stringResource(
+                if (connecting) {
+                    R.string.snapshot_preview_flickr_connecting
+                } else {
+                    R.string.snapshot_preview_flickr_connect_action
+                },
+            )
+            val connectAction = AdaptiveCardButtonAction(
+                label = connectActionLabel,
+                onClick = { triggerConnect() },
+                enabled = controlsEnabled,
+                variant = ThemedButtonVariant.TONAL,
+                testTag = "snapshot_preview_flickr_connect",
+            )
+            val connectActions = buildList {
+                add(connectAction)
+                if (!showApiCredentialsFields) {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.snapshot_preview_flickr_api_keys_action),
+                            onClick = { onShowApiCredentialsFieldsChange(true) },
+                            enabled = controlsEnabled,
+                            variant = ThemedButtonVariant.TEXT,
+                            testTag = "snapshot_preview_flickr_configure_keys",
+                        ),
+                    )
+                }
+            }
+            AdaptiveCardActionBar(
+                actions = connectActions,
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = spacing,
+                verticalSpacing = spacing,
+            )
+
+            // Optional manual 9-digit verifier fallback when browser callback does not fire
+            if (pendingRequestToken != null) {
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Text(
+                    text = stringResource(R.string.snapshot_preview_flickr_verifier_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = frostedCs.onSurfaceVariant,
+                )
+                ThemedTextField(
+                    value = manualVerifier,
+                    onValueChange = { onManualVerifierChange(it.take(32)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("snapshot_preview_flickr_verifier_input"),
+                    enabled = controlsEnabled,
+                    label = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_label)) },
+                    placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_verifier_placeholder)) },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            if (controlsEnabled && manualVerifier.isNotBlank()) {
+                                onCompleteAuthorization(manualVerifier)
+                            }
+                        },
+                    ),
+                    singleLine = true,
+                )
+                AdaptiveCardActionBar(
+                    actions = listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.snapshot_preview_flickr_verify_action),
+                            onClick = { onCompleteAuthorization(manualVerifier) },
+                            enabled = controlsEnabled && manualVerifier.isNotBlank(),
+                            variant = ThemedButtonVariant.PRIMARY,
+                            testTag = "snapshot_preview_flickr_verify_button",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.action_cancel),
+                            onClick = {
+                                FlickrAccountStore.clearPendingRequestToken(host.prefs)
+                                onPendingRequestTokenChange(null)
+                                onManualVerifierChange("")
+                                onInlineStatus(null, false)
+                            },
+                            enabled = controlsEnabled,
+                            variant = ThemedButtonVariant.TEXT,
+                            testTag = "snapshot_preview_flickr_cancel_auth",
+                        ),
+                    ),
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = spacing,
+                    verticalSpacing = spacing,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewFlickrMetadataFields(
+    host: ViewerHost,
+    controlsEnabled: Boolean,
+    spacing: Dp,
+    title: String,
+    onTitleChange: (String) -> Unit,
+    description: String,
+    onDescriptionChange: (String) -> Unit,
+    tags: String,
+    onTagsChange: (String) -> Unit,
+    safetyLevel: FlickrSafetyLevel,
+    onSafetyLevelChange: (FlickrSafetyLevel) -> Unit,
+    includeLocation: Boolean,
+    onIncludeLocationChange: (Boolean) -> Unit,
+    includeOutfitCredits: Boolean,
+    onIncludeOutfitCreditsChange: (Boolean) -> Unit,
+    includeCreatorTags: Boolean,
+    onIncludeCreatorTagsChange: (Boolean) -> Unit,
+    availableStyleCard: String?,
+    availableCreatorTags: List<String>,
+    onInlineStatus: (String?, Boolean) -> Unit,
+    onStatusMessage: (String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+
+    // 2. Title Field
+    val metadataFocusManager = LocalFocusManager.current
+    val metadataKeyboardController = LocalSoftwareKeyboardController.current
+    val descriptionFocusRequester = remember { FocusRequester() }
+    ThemedTextField(
+        value = title,
+        onValueChange = { onTitleChange(it.take(FlickrSnapshotClient.MAX_TITLE_LENGTH)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("snapshot_preview_flickr_title"),
+        enabled = controlsEnabled,
+        label = { Text(stringResource(R.string.snapshot_preview_flickr_title_label)) },
+        placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_title_placeholder)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(
+            onNext = { val _ = descriptionFocusRequester.requestFocusSafely() },
+        ),
+        singleLine = true,
+    )
+
+    // 3. Description Field
+    ThemedTextField(
+        value = description,
+        onValueChange = { onDescriptionChange(it.take(FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(descriptionFocusRequester)
+            .worldTextInputFocus(host.worldInput)
+            .testTag("snapshot_preview_flickr_description"),
+        enabled = controlsEnabled,
+        label = { Text(stringResource(R.string.snapshot_preview_description_label)) },
+        placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_description_placeholder)) },
+        minLines = 2,
+        maxLines = 4,
+    )
+
+    // 4. Tags Field
+    ThemedTextField(
+        value = tags,
+        onValueChange = { onTagsChange(it.take(FlickrSnapshotClient.MAX_TAGS_LENGTH)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("snapshot_preview_flickr_tags"),
+        enabled = controlsEnabled,
+        label = { Text(stringResource(R.string.snapshot_preview_flickr_tags_label)) },
+        placeholder = { Text(stringResource(R.string.snapshot_preview_flickr_tags_placeholder)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                metadataKeyboardController?.hide()
+                metadataFocusManager.clearFocus()
+            },
+        ),
+        singleLine = true,
+    )
+
+    // 5. Safety Rating Segmented Control (Safe / Moderate / Restricted)
+    val safeLabel = stringResource(R.string.snapshot_preview_flickr_safety_safe)
+    val moderateLabel = stringResource(R.string.snapshot_preview_flickr_safety_moderate)
+    val restrictedLabel = stringResource(R.string.snapshot_preview_flickr_safety_restricted)
+    val safetyOptions = remember(safeLabel, moderateLabel, restrictedLabel) {
+        listOf(
+            ThemedSegmentedOption(
+                value = FlickrSafetyLevel.SAFE,
+                label = safeLabel,
+                testTag = "snapshot_preview_flickr_safety_safe",
+            ),
+            ThemedSegmentedOption(
+                value = FlickrSafetyLevel.MODERATE,
+                label = moderateLabel,
+                testTag = "snapshot_preview_flickr_safety_moderate",
+            ),
+            ThemedSegmentedOption(
+                value = FlickrSafetyLevel.RESTRICTED,
+                label = restrictedLabel,
+                testTag = "snapshot_preview_flickr_safety_restricted",
+            ),
+        )
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        Text(
+            text = stringResource(R.string.snapshot_preview_flickr_safety_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedSegmentedSelector(
+            options = safetyOptions,
+            selectedValue = safetyLevel,
+            onSelect = { selected ->
+                if (controlsEnabled) {
+                    onSafetyLevelChange(selected)
+                    FlickrAccountStore.saveDefaultSafetyLevel(host.prefs, selected)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("snapshot_preview_flickr_safety_selector"),
+            role = Role.RadioButton,
+            fillMaxWidth = true,
+            scrollable = false,
+            minTouchTargetHeight = 48.dp,
+        )
+    }
+
+    // 6. Include location & SLURL Switch Row
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_location_label),
+        checked = includeLocation,
+        onCheckedChange = { checked ->
+            onIncludeLocationChange(checked)
+            FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
+        },
+        modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
+        summary = stringResource(R.string.snapshot_preview_flickr_include_location_summary),
+        enabled = controlsEnabled,
+    )
+
+    // 6b. Outfit Credits & Creator Tags
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_outfit_credits_label),
+        checked = includeOutfitCredits,
+        onCheckedChange = onIncludeOutfitCreditsChange,
+        modifier = Modifier.testTag("snapshot_preview_flickr_include_outfit_credits"),
+        summary = stringResource(R.string.snapshot_preview_flickr_include_outfit_credits_summary),
+        enabled = controlsEnabled,
+    )
+
+    if (availableStyleCard != null) {
+        val creditActions = buildList {
+            add(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.snapshot_preview_flickr_insert_style_card_action),
+                    onClick = {
+                        onDescriptionChange(
+                            SnapshotOutfitCreditsFormatter.appendStyleCardToDescription(
+                                existingDescription = description,
+                                styleCard = availableStyleCard,
+                                maxLength = FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH,
+                            ),
+                        )
+                        val msg = ctx.getString(R.string.snapshot_preview_flickr_style_card_inserted)
+                        performHaptic(HapticEffect.CONFIRM)
+                        onInlineStatus(msg, false)
+                        onStatusMessage(msg)
+                    },
+                    enabled = controlsEnabled,
+                    variant = ThemedButtonVariant.TONAL,
+                    testTag = "snapshot_preview_flickr_insert_style_card",
+                ),
+            )
+            if (availableCreatorTags.isNotEmpty()) {
+                add(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.snapshot_preview_flickr_add_creator_tags_action),
+                        onClick = {
+                            onTagsChange(
+                                SnapshotOutfitCreditsFormatter.appendTags(
+                                    existingTags = tags,
+                                    newTags = availableCreatorTags,
+                                    maxLength = FlickrSnapshotClient.MAX_TAGS_LENGTH,
+                                ),
+                            )
+                            val msg = ctx.getString(R.string.snapshot_preview_flickr_creator_tags_added)
+                            performHaptic(HapticEffect.CONFIRM)
+                            onInlineStatus(msg, false)
+                            onStatusMessage(msg)
+                        },
+                        enabled = controlsEnabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "snapshot_preview_flickr_add_creator_tags",
+                    ),
+                )
+            }
+        }
+        AdaptiveCardActionBar(
+            actions = creditActions,
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = spacing,
+            verticalSpacing = spacing,
+        )
+    }
+
+    if (includeOutfitCredits && availableCreatorTags.isNotEmpty()) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_label),
+            checked = includeCreatorTags,
+            onCheckedChange = onIncludeCreatorTagsChange,
+            modifier = Modifier.testTag("snapshot_preview_flickr_include_creator_tags"),
+            summary = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_summary),
+            enabled = controlsEnabled,
+        )
     }
 }
 
