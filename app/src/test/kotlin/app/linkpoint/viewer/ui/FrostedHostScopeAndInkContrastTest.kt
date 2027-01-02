@@ -128,9 +128,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FrostedHostScopeAndInkContrastTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -151,14 +153,12 @@ class FrostedHostScopeAndInkContrastTest {
         for (pack in frostedPacks) {
             assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(pack))
         }
-
         for (palette in Palettes.ALL) {
             for (pack in frostedPacks) {
                 val scheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, scheme, extra)
                 val tag = "${palette.key}/${pack.key}"
-
                 val primaryInk = resolveFrostedPrimaryInk(
                     isFrosted = true,
                     look = look,
