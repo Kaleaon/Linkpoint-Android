@@ -135,9 +135,8 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
-        val sysToggle = "more_section_toggle_system_and_account"
+        val sysToggle = "more_section_toggle_system_and_account" // World and Assets starts expanded; System and Account starts collapsed.
 
-        // World and Assets starts expanded; System and Account starts collapsed.
         val _ = composeRule
             .onNodeWithTag("more_section_toggle_world_and_assets")
             .assertIsDisplayed()
