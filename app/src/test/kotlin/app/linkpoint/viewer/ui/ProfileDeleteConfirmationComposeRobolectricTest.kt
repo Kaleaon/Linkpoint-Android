@@ -46,6 +46,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileDeleteConfirmationComposeRobolectricTest {
@@ -236,9 +237,9 @@ class ProfileDeleteConfirmationComposeRobolectricTest {
             "Tapping inline pick delete must not queue PickDelete before confirmation",
             drainQueuedPackets().any { it.messageId == Msg.PickDelete },
         )
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_profile_delete_pick_title))
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_profile_delete_pick_title))
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_profile_delete_pick_message, "Sunset Cove"))
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_profile_delete_pick_message, "Sunset Cove"))
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_pick_delete_confirm")
             .assertIsDisplayed()
@@ -308,8 +309,8 @@ class ProfileDeleteConfirmationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_pick_delete_$blankPickId").performClick()
         composeRule.waitForIdle()
 
-        val fallback = app.getString(R.string.social_profile_untitled_pick)
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_profile_delete_pick_message, fallback))
+        val fallback = app.getString(FeatureSocialR.string.social_profile_untitled_pick)
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_profile_delete_pick_message, fallback))
             .assertIsDisplayed()
         assertFalse(
             "Opening confirmation for untitled pick must not queue PickDelete",
@@ -386,7 +387,7 @@ class ProfileDeleteConfirmationComposeRobolectricTest {
             "Tapping inline classified delete must not queue ClassifiedDelete before confirmation",
             drainQueuedPackets().any { it.messageId == Msg.ClassifiedDelete },
         )
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_profile_delete_classified_title))
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_profile_delete_classified_title))
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.social_profile_delete_classified_message_with_fee, "Starlight Boutique", 150),
