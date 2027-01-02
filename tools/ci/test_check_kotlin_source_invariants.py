@@ -8218,6 +8218,47 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             [],
         )
 
+    def test_raw_brutalist_wireframe_gating_guardrail(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_brutalist_wireframe_gating_violations,
+            find_unguarded_brutalist_ui_wash_violations,
+        )
+
+        synthetic_bad = (
+            "val c = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "    brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,\n"
+            ")\n"
+            "val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast\n"
+            "val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "val allowHalo = look.chromeProfile != ChromeProfile.BRUTALIST\n"
+        )
+        hits = find_raw_brutalist_wireframe_gating_violations(synthetic_bad, "Synthetic.kt")
+        self.assertEqual(len(hits), 4, hits)
+
+        synthetic_clean = (
+            "// brutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "val doc = \"brutalist = look.chromeProfile == ChromeProfile.BRUTALIST\"\n"
+            "val transform = if (chromeProfile == ChromeProfile.BRUTALIST) { s -> s } else { s -> s.uppercase() }\n"
+            "val c = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "    tone = StatusBadgeTone.WARNING,\n"
+            "    surface = parentSurface,\n"
+            "    colorScheme = cs,\n"
+            "    linkpointColors = lp,\n"
+            "    look = look,\n"
+            ")\n"
+            "if (isListening && !look.usesWireframeChromePolicy) {\n"
+            "    Box(modifier = Modifier.alpha(0.4f))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_brutalist_wireframe_gating_violations(synthetic_clean, "Clean.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(synthetic_clean, "Clean.kt"),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

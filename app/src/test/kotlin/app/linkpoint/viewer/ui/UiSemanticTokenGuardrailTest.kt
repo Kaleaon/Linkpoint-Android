@@ -152,6 +152,7 @@ class UiSemanticTokenGuardrailTest {
         val nonSpacingInlineExemptionAllowlists: Map<String, Set<String>>,
         val win95ChromeBevelGuardedFiles: List<String>,
         val legacyUnthemedAudioInteractiveFiles: Set<String>,
+        val brutalistWireframeChromeIdentityExemptFiles: Set<String>,
     )
 
     private fun Map<String, Any>.requireStringList(key: String): List<String> {
@@ -214,6 +215,7 @@ class UiSemanticTokenGuardrailTest {
             nonSpacingInlineExemptionAllowlists = root.requireStringSetMap("non_spacing_inline_exemption_allowlists"),
             win95ChromeBevelGuardedFiles = root.requireStringList("win95_chrome_bevel_guarded_files"),
             legacyUnthemedAudioInteractiveFiles = root.requireStringSet("legacy_unthemed_audio_interactive_files"),
+            brutalistWireframeChromeIdentityExemptFiles = root.requireStringSet("brutalist_wireframe_chrome_identity_exempt_files"),
         )
     }
 
@@ -276,6 +278,7 @@ class UiSemanticTokenGuardrailTest {
             "window_container_size_breakpoint_exempt_files",
             "circle_shape_exempt_files",
             "legacy_unthemed_audio_interactive_files",
+            "brutalist_wireframe_chrome_identity_exempt_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -6212,6 +6215,151 @@ class UiSemanticTokenGuardrailTest {
             "All 6 HeadStyle variants must be represented across the 21 canonical layout packs",
             app.linkpoint.viewer.theme.HeadStyle.entries.toSet(),
             coveredHeadStyles,
+        )
+    }
+
+    private val rawBrutalistWireframeGatingRegex = Regex(
+        """\b(?:brutalist|forceOpaqueContainer|isBrutalist)\s*=\s*(?:\n\s*)?[^\n;)]*?\bChromeProfile\.BRUTALIST\b|!=\s*ChromeProfile\.BRUTALIST\b|\bChromeProfile\.BRUTALIST\s*!=""",
+    )
+
+    private fun findRawBrutalistWireframeGatingViolations(
+        source: String,
+        displayPath: String,
+    ): List<String> {
+        if ("ChromeProfile.BRUTALIST" !in source) return emptyList()
+        val stripped = stripCommentsAndStringsForGuardrail(source)
+        return rawBrutalistWireframeGatingRegex.findAll(stripped).map { match ->
+            val lineNo = stripped.substring(0, match.range.first).count { it == '\n' } + 1
+            val snippet = match.value.replace(Regex("""\s+"""), " ").trim()
+            "$displayPath:$lineNo: raw ChromeProfile.BRUTALIST wireframe gating ($snippet); " +
+                "use look.usesWireframeChromePolicy or a ResolvedLook-aware resolver overload"
+        }.toList()
+    }
+
+    private fun stripCommentsAndStringsForGuardrail(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            val ch = source[i]
+            val next = if (i + 1 < n) source[i + 1] else '\u0000'
+            when {
+                ch == '/' && next == '/' -> {
+                    out.append("  ")
+                    i += 2
+                    while (i < n && source[i] != '\n') {
+                        out.append(' ')
+                        i++
+                    }
+                }
+
+                ch == '/' && next == '*' -> {
+                    out.append("  ")
+                    i += 2
+                    var depth = 1
+                    while (i < n && depth > 0) {
+                        val c = source[i]
+                        val nx = if (i + 1 < n) source[i + 1] else '\u0000'
+                        if (c == '/' && nx == '*') {
+                            depth++
+                            out.append("  ")
+                            i += 2
+                        } else if (c == '*' && nx == '/') {
+                            depth--
+                            out.append("  ")
+                            i += 2
+                        } else {
+                            out.append(if (c == '\n') '\n' else ' ')
+                            i++
+                        }
+                    }
+                }
+
+                ch == '"' -> {
+                    out.append(' ')
+                    i++
+                    while (i < n) {
+                        val c = source[i]
+                        if (c == '\\' && i + 1 < n) {
+                            out.append("  ")
+                            i += 2
+                        } else if (c == '"') {
+                            out.append(' ')
+                            i++
+                            break
+                        } else {
+                            out.append(if (c == '\n') '\n' else ' ')
+                            i++
+                        }
+                    }
+                }
+
+                else -> {
+                    out.append(ch)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    @Test
+    fun noRawBrutalistWireframeGatingInUiSources() {
+        // Verify synthetic violations are detected.
+        val syntheticViolation = """
+            val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+            )
+            val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast
+            val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+            val allowHalo = look.chromeProfile != ChromeProfile.BRUTALIST
+        """.trimIndent()
+        val syntheticHits = findRawBrutalistWireframeGatingViolations(syntheticViolation, "Synthetic.kt")
+        assertEquals(
+            "Expected all 4 synthetic raw ChromeProfile.BRUTALIST wireframe gating forms to be flagged, got: $syntheticHits",
+            4,
+            syntheticHits.size,
+        )
+
+        // Verify legitimate non-wireframe checks and comments do not trigger false positives.
+        val cleanSnippet = """
+            // brutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+            val label = "brutalist = look.chromeProfile == ChromeProfile.BRUTALIST"
+            val titleTransform = if (chromeProfile == ChromeProfile.BRUTALIST) { s -> s } else { s -> s.uppercase() }
+            val useWireframe = look.usesWireframeChromePolicy
+        """.trimIndent()
+        assertTrue(
+            "Clean snippet should produce zero violations, got: ${findRawBrutalistWireframeGatingViolations(cleanSnippet, "Clean.kt")}",
+            findRawBrutalistWireframeGatingViolations(cleanSnippet, "Clean.kt").isEmpty(),
+        )
+
+        val uiDir = resolveUiDir()
+        val repoRootPath = resolveRepoRoot().canonicalFile.toPath()
+        val exemptFiles = sharedManifest.brutalistWireframeChromeIdentityExemptFiles
+        val matchedExempt = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val repoRelPath = repoRootPath.relativize(file.canonicalFile.toPath()).toString().replace('\\', '/')
+            val source = file.inputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val hits = findRawBrutalistWireframeGatingViolations(source, repoRelPath)
+            if (relPath in exemptFiles) {
+                if (hits.isNotEmpty()) {
+                    matchedExempt += relPath
+                }
+            } else {
+                violations += hits
+            }
+        }
+
+        val staleExempt = (exemptFiles - matchedExempt).sorted()
+        assertTrue(
+            "Stale brutalist_wireframe_chrome_identity_exempt_files entries with zero remaining hits: $staleExempt",
+            staleExempt.isEmpty(),
+        )
+        assertTrue(
+            "Raw ChromeProfile.BRUTALIST wireframe gating found in UI sources:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
         )
     }
 }
