@@ -347,8 +347,10 @@ class TerrainMaterialTest {
             prop?.let { File(it) },
             File("build/generated/assets/materials"),
             File("app/build/generated/assets/materials"),
+            File("../app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
+            File("../app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("generated assets/materials dir not found")
 

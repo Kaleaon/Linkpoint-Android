@@ -58,6 +58,8 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
@@ -67,6 +69,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
@@ -794,7 +797,7 @@ internal fun TranscriptList(
                     if (headerContent != null) item(key = "transcript_header") { headerContent() }
                     if (isEmptyTranscript) {
                         item(key = "transcript_empty_state") {
-                            movableEmptyState()
+                            TranscriptEmptyStateSlot(emptyMessage, headerContent != null, availableHeight, movableEmptyState)
                         }
                     }
                     itemsIndexed(
@@ -973,4 +976,58 @@ private fun buildTranscriptScrollItems(
     }
     queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
     lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
+}
+
+private val COMPACT_EMPTY_STATE_HEIGHT_THRESHOLD = 200.dp
+
+@Composable
+private fun TranscriptEmptyStateSlot(
+    message: String,
+    hasHeaderContent: Boolean,
+    availableHeight: Dp,
+    fallbackContent: @Composable () -> Unit,
+) {
+    if (hasHeaderContent && availableHeight < COMPACT_EMPTY_STATE_HEIGHT_THRESHOLD) {
+        CompactTranscriptEmptyState(message = message)
+    } else {
+        fallbackContent()
+    }
+}
+
+@Composable
+private fun CompactTranscriptEmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("chat_transcript_compact_empty_state")
+            .padding(
+                horizontal = look.densityTokens.compactSpacing,
+                vertical = look.densityTokens.microSpacing,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(
+            look.densityTokens.compactSpacing,
+            Alignment.CenterHorizontally,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = StatePrimitivesDefaults.defaultIcon(StateBlockKind.EMPTY),
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .linkpointPoliteStatus(),
+        )
+    }
 }
