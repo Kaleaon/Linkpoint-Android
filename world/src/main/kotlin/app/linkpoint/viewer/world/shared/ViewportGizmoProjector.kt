@@ -265,6 +265,20 @@ data class ProjectedHiddenSelectionOutline(
 )
 
 /**
+ * Screen-space projection of a prim's `llSetSoundRadius` world-axis-aligned cube bounds (`±radius`)
+ * and inner 10% outer-fade boundary (`±radius * 0.9`), matching `SpatialAudio.spatialize`.
+ */
+data class ProjectedSoundRadiusBounds(
+    val localId: Long,
+    val centerWorld: Vec3,
+    val radiusMeters: Float,
+    val outerCubeEdges: List<ProjectedWireframeEdge>,
+    val innerFadeCubeEdges: List<ProjectedWireframeEdge>,
+    val labelScreenX: Float? = null,
+    val labelScreenY: Float? = null,
+)
+
+/**
  * Immutable snapshot of the active screen-projected gizmo published by [ViewportGizmoController]
  * and rendered by `ViewportGizmoOverlay` on both Filament (`WorldRenderer`) and OpenGL ES
  * (`GlesWorldRenderer`).
@@ -292,6 +306,7 @@ data class ProjectedGizmoState(
     val measureState: ProjectedMeasureState? = null,
     val terrainBrush: ProjectedTerrainBrushRing? = null,
     val lightRadiusSpheres: List<ProjectedLightRadiusSphere> = emptyList(),
+    val soundRadiusBounds: List<ProjectedSoundRadiusBounds> = emptyList(),
     val hiddenSelectionOutlines: List<ProjectedHiddenSelectionOutline> = emptyList(),
 ) {
     companion object {
@@ -345,6 +360,18 @@ object ViewportGizmoProjector {
 
     /** Minimum positive light radius (meters) required to project a wireframe sphere. */
     const val MIN_LIGHT_RADIUS_METERS: Float = 0.01f
+
+    /** Upper bound on projected sound radius cubes per frame. */
+    const val MAX_PROJECTED_SOUND_BOUNDS: Int = 16
+
+    /** Minimum positive sound radius (meters) required to project an `llSetSoundRadius` cube. */
+    const val MIN_SOUND_RADIUS_METERS: Float = 0.01f
+
+    /** Maximum sound radius (meters) projected for an `llSetSoundRadius` cube. */
+    const val MAX_SOUND_RADIUS_METERS: Float = 256f
+
+    /** Inner fade-start ratio matching `SpatialAudio.spatialize` (10% outer fade zone). */
+    const val SOUND_FADE_INNER_RATIO: Float = 0.9f
 
     /** Small vertical lift (metres) so the projected brush ring sits cleanly above terrain triangles. */
     const val TERRAIN_RING_SURFACE_LIFT_METERS: Float = 0.06f
@@ -1790,6 +1817,110 @@ object ViewportGizmoProjector {
         }
         if (edges.isEmpty()) return null
         return ProjectedHiddenSelectionOutline(localId = localId, edges = edges)
+    }
+
+    /**
+     * Projects the 12 world-axis-aligned wireframe edges of an `llSetSoundRadius` outer cube
+     * (`±radiusMeters`) and inner 90% fade-start cube (`±radiusMeters * 0.9`) around [centerWorld]
+     * with camera near-plane clipping. Matches `SpatialAudio.spatialize` cube half-width rolloff.
+     */
+    fun projectSoundRadiusBounds(
+        localId: Long,
+        centerWorld: Vec3,
+        radiusMeters: Float,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+    ): ProjectedSoundRadiusBounds? {
+        if (width <= 0 || height <= 0 || viewportWidth <= 0) return null
+        if (!centerWorld.x.isFinite() || !centerWorld.y.isFinite() || !centerWorld.z.isFinite()) return null
+        if (!radiusMeters.isFinite() || radiusMeters < MIN_SOUND_RADIUS_METERS) return null
+        val radius = radiusMeters.coerceAtMost(MAX_SOUND_RADIUS_METERS)
+        val innerRadius = radius * SOUND_FADE_INNER_RATIO
+
+        fun projectCubeEdges(halfWidth: Float): List<ProjectedWireframeEdge> {
+            val corners = arrayOf(
+                Vec3(centerWorld.x - halfWidth, centerWorld.y - halfWidth, centerWorld.z - halfWidth),
+                Vec3(centerWorld.x + halfWidth, centerWorld.y - halfWidth, centerWorld.z - halfWidth),
+                Vec3(centerWorld.x - halfWidth, centerWorld.y + halfWidth, centerWorld.z - halfWidth),
+                Vec3(centerWorld.x + halfWidth, centerWorld.y + halfWidth, centerWorld.z - halfWidth),
+                Vec3(centerWorld.x - halfWidth, centerWorld.y - halfWidth, centerWorld.z + halfWidth),
+                Vec3(centerWorld.x + halfWidth, centerWorld.y - halfWidth, centerWorld.z + halfWidth),
+                Vec3(centerWorld.x - halfWidth, centerWorld.y + halfWidth, centerWorld.z + halfWidth),
+                Vec3(centerWorld.x + halfWidth, centerWorld.y + halfWidth, centerWorld.z + halfWidth),
+            )
+            val result = ArrayList<ProjectedWireframeEdge>(12)
+            for (pair in OBB_EDGE_INDICES) {
+                val clipped = clipWorldSegmentToNearPlane(
+                    a = corners[pair[0]],
+                    b = corners[pair[1]],
+                    pose = pose,
+                    nearPlane = nearPlane,
+                ) ?: continue
+                val p0 = WorldLabelProjector.projectWorldPoint(
+                    worldPoint = clipped.start,
+                    pose = pose,
+                    fovDegrees = fovDegrees,
+                    nearPlane = nearPlane,
+                    farPlane = farPlane,
+                    width = width,
+                    height = height,
+                    viewportOffsetX = viewportOffsetX,
+                    viewportWidth = viewportWidth,
+                ) ?: continue
+                val p1 = WorldLabelProjector.projectWorldPoint(
+                    worldPoint = clipped.end,
+                    pose = pose,
+                    fovDegrees = fovDegrees,
+                    nearPlane = nearPlane,
+                    farPlane = farPlane,
+                    width = width,
+                    height = height,
+                    viewportOffsetX = viewportOffsetX,
+                    viewportWidth = viewportWidth,
+                ) ?: continue
+                result += ProjectedWireframeEdge(p0.x, p0.y, p1.x, p1.y)
+            }
+            return result
+        }
+
+        val outerEdges = projectCubeEdges(radius)
+        if (outerEdges.isEmpty()) return null
+        val innerEdges = projectCubeEdges(innerRadius)
+
+        val minVpX = viewportOffsetX.toFloat()
+        val maxVpX = (viewportOffsetX + viewportWidth).toFloat()
+        val maxVpY = height.toFloat()
+        var bestLabelX: Float? = null
+        var bestLabelY: Float? = null
+        var bestLabelScore = Float.POSITIVE_INFINITY
+        for (edge in outerEdges) {
+            for ((px, py) in arrayOf(edge.startX to edge.startY, edge.endX to edge.endY)) {
+                if (px in minVpX..maxVpX && py in 0f..maxVpY) {
+                    val score = py - 0.35f * px
+                    if (score < bestLabelScore) {
+                        bestLabelScore = score
+                        bestLabelX = px
+                        bestLabelY = py
+                    }
+                }
+            }
+        }
+        val fallbackEdge = outerEdges.first()
+        return ProjectedSoundRadiusBounds(
+            localId = localId,
+            centerWorld = centerWorld,
+            radiusMeters = radius,
+            outerCubeEdges = outerEdges,
+            innerFadeCubeEdges = innerEdges,
+            labelScreenX = bestLabelX ?: fallbackEdge.startX,
+            labelScreenY = bestLabelY ?: fallbackEdge.startY,
+        )
     }
 
     private fun distanceToPolylinePx(

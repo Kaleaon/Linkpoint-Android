@@ -1585,4 +1585,118 @@ class InventoryUndoCoordinatorTest {
         assertTrue(batchRedoCancelled)
         assertTrue(batchCoordinator.state.value.canRedo)
     }
+
+    @Test
+    fun concurrentUndoAndRedoCallsAreSerializedWithoutDoubleExecutionOrDuplicateStackEntries() = runTest {
+        val baseExecutor = FakeInventoryUndoExecutor(sampleInventory())
+        val undoEntered = CompletableDeferred<Unit>()
+        val undoResume = CompletableDeferred<Unit>()
+        val redoEntered = CompletableDeferred<Unit>()
+        val redoResume = CompletableDeferred<Unit>()
+        val gatedExecutor = object : InventoryUndoExecutor by baseExecutor {
+            override suspend fun renameItem(itemId: UUID, newName: String) {
+                if (newName == "Old Jacket") {
+                    val _ = undoEntered.complete(Unit)
+                    undoResume.await()
+                } else if (newName == "New Jacket") {
+                    val _ = redoEntered.complete(Unit)
+                    redoResume.await()
+                }
+                baseExecutor.renameItem(itemId, newName)
+            }
+        }
+        val coordinator = InventoryUndoCoordinator()
+        val command = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+        coordinator.record(command)
+
+        val firstUndo = async { coordinator.undo(gatedExecutor) }
+        undoEntered.await()
+
+        // While first undo is suspended, concurrent undo and redo both return NothingToApply immediately.
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(gatedExecutor))
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.redo(gatedExecutor))
+
+        val _ = undoResume.complete(Unit)
+        assertTrue(firstUndo.await() is InventoryUndoOutcome.Applied)
+        assertEquals(listOf("renameItem:$item1Id:Old Jacket"), baseExecutor.calls)
+        assertTrue(coordinator.state.value.undoStack.isEmpty())
+        assertEquals(listOf(command), coordinator.state.value.redoStack)
+
+        val firstRedo = async { coordinator.redo(gatedExecutor) }
+        redoEntered.await()
+
+        // While first redo is suspended, concurrent redo and undo both return NothingToApply immediately.
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.redo(gatedExecutor))
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(gatedExecutor))
+
+        val _ = redoResume.complete(Unit)
+        assertTrue(firstRedo.await() is InventoryUndoOutcome.Applied)
+        assertEquals(
+            listOf("renameItem:$item1Id:Old Jacket", "renameItem:$item1Id:New Jacket"),
+            baseExecutor.calls,
+        )
+        assertEquals(listOf(command), coordinator.state.value.undoStack)
+        assertTrue(coordinator.state.value.redoStack.isEmpty())
+    }
+
+    @Test
+    fun cancelledInFlightUndoAndRedoReleaseMutexForSubsequentCalls() = runTest {
+        val baseExecutor = FakeInventoryUndoExecutor(sampleInventory())
+        val undoEntered = CompletableDeferred<Unit>()
+        val undoGate = CompletableDeferred<Unit>()
+        val redoEntered = CompletableDeferred<Unit>()
+        val redoGate = CompletableDeferred<Unit>()
+        var blockUndo = true
+        var blockRedo = true
+        val gatedExecutor = object : InventoryUndoExecutor by baseExecutor {
+            override suspend fun renameItem(itemId: UUID, newName: String) {
+                if (newName == "Old Jacket" && blockUndo) {
+                    val _ = undoEntered.complete(Unit)
+                    undoGate.await()
+                } else if (newName == "New Jacket" && blockRedo) {
+                    val _ = redoEntered.complete(Unit)
+                    redoGate.await()
+                }
+                baseExecutor.renameItem(itemId, newName)
+            }
+        }
+        val coordinator = InventoryUndoCoordinator()
+        coordinator.record(InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket"))
+
+        val cancelledUndo = async { coordinator.undo(gatedExecutor) }
+        undoEntered.await()
+        cancelledUndo.cancel()
+        var undoCancelled = false
+        try {
+            val _ = cancelledUndo.await()
+        } catch (_: CancellationException) {
+            undoCancelled = true
+        }
+        assertTrue(undoCancelled)
+        assertTrue(coordinator.state.value.canUndo)
+
+        // Mutex must be released after cancellation so a follow-up undo succeeds.
+        blockUndo = false
+        assertTrue(coordinator.undo(gatedExecutor) is InventoryUndoOutcome.Applied)
+        assertFalse(coordinator.state.value.canUndo)
+        assertTrue(coordinator.state.value.canRedo)
+
+        val cancelledRedo = async { coordinator.redo(gatedExecutor) }
+        redoEntered.await()
+        cancelledRedo.cancel()
+        var redoCancelled = false
+        try {
+            val _ = cancelledRedo.await()
+        } catch (_: CancellationException) {
+            redoCancelled = true
+        }
+        assertTrue(redoCancelled)
+        assertTrue(coordinator.state.value.canRedo)
+
+        // Mutex must be released after cancellation so a follow-up redo succeeds.
+        blockRedo = false
+        assertTrue(coordinator.redo(gatedExecutor) is InventoryUndoOutcome.Applied)
+        assertTrue(coordinator.state.value.canUndo)
+        assertFalse(coordinator.state.value.canRedo)
+    }
 }

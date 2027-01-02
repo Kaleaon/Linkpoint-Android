@@ -288,6 +288,7 @@ internal class WorldScreenState(
     var buildFaceDropperStatus by mutableStateOf<Pair<Int, BuildStudioStatus>?>(null)
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
     var buildReferenceLocalId by mutableStateOf<Long?>(null)
+    var buildSoundRadiusPreview by mutableStateOf<app.linkpoint.core.scene.SoundRadiusPreviewOverride?>(null)
     var measurePointA by mutableStateOf<Vec3?>(null)
     var measurePointB by mutableStateOf<Vec3?>(null)
     var measureShowAvatarSilhouette by mutableStateOf(false)

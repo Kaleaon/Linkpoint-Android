@@ -14,6 +14,7 @@ import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.EnclosureEstimate
 import app.linkpoint.core.audio.Listener
+import app.linkpoint.core.audio.LocalSoundAudition
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundHistoryEntry
@@ -111,6 +112,16 @@ class SoundController(
 
     fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
         scene.griefGuard = coordinator
+    }
+
+    /** Installs or updates a temporary Build Studio spatial sound audition preview. */
+    fun setBuildSoundAudition(audition: LocalSoundAudition?) {
+        scene.setLocalAudition(audition)
+    }
+
+    /** Stops and clears any active Build Studio spatial sound audition preview. */
+    fun clearBuildSoundAudition() {
+        scene.clearLocalAudition()
     }
     private val _playing = MutableStateFlow(0)
 

@@ -739,8 +739,16 @@ object DesktopMenuNavigationReducer {
         canRedo: Boolean = true,
         isConnected: Boolean = true,
         isRtl: Boolean = false,
+        isCtrlPressed: Boolean = false,
+        isAltPressed: Boolean = false,
+        isMetaPressed: Boolean = false,
+        isShiftPressed: Boolean = false,
     ): DesktopMenuKeyResult {
         val openMenu = state.openMenu
+        val allowShift = openMenu != null && key == Key.Tab
+        if (isCtrlPressed || isAltPressed || isMetaPressed || (isShiftPressed && !allowShift)) {
+            return DesktopMenuKeyResult(state = state, consumed = false)
+        }
         return if (openMenu == null) {
             handleHeaderKeyDown(
                 state,

@@ -773,22 +773,28 @@ class ScreenSubViewRegistry(
                     code = "08",
                 ),
                 SubViewEntry(
+                    id = "sound",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SOUND),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SOUND_SHORT),
+                    code = "09",
+                ),
+                SubViewEntry(
                     id = "align",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT),
-                    code = "09",
+                    code = "10",
                 ),
                 SubViewEntry(
                     id = "array",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT),
-                    code = "10",
+                    code = "11",
                 ),
                 SubViewEntry(
                     id = "sit_target",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SIT_TARGET),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SIT_TARGET_SHORT),
-                    code = "11",
+                    code = "12",
                 ),
             ),
             SCREEN_CALENDAR to listOf(
