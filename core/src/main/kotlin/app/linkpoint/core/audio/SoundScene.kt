@@ -369,26 +369,6 @@ class SoundScene(
         }
     }
 
-    /** Sets or clears local session mute for [sourceKey] without modifying simulator mute lists. */
-    fun setSessionMuted(sourceKey: UUID, muted: Boolean) {
-        synchronized(lock) {
-            if (muted) {
-                val _ = sessionMutedSources.remove(sourceKey)
-                val _ = sessionMutedSources.add(sourceKey)
-                while (sessionMutedSources.size > MAX_METADATA_ENTRIES) {
-                    val it = sessionMutedSources.iterator()
-                    if (it.hasNext()) {
-                        val _ = it.next()
-                        it.remove()
-                    }
-                }
-            } else {
-                val _ = sessionMutedSources.remove(sourceKey)
-            }
-            publishSourceOverridesLocked()
-        }
-    }
-
     /** Toggles local session mute for [sourceKey] and returns the new muted state. */
     fun toggleSessionMute(sourceKey: UUID): Boolean = synchronized(lock) {
         val nextMuted = sourceKey !in sessionMutedSources

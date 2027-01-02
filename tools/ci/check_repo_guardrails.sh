@@ -740,6 +740,7 @@ THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
 PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
+OPENSIM_WORKLOAD_LATENCY_STRICT="${OPENSIM_WORKLOAD_LATENCY_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
@@ -751,6 +752,7 @@ PHYSICAL_PSS_SOAK_STRICT="$PHYSICAL_PSS_SOAK_STRICT" \
 THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
 PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
+OPENSIM_WORKLOAD_LATENCY_STRICT="$OPENSIM_WORKLOAD_LATENCY_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
 APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
@@ -1138,6 +1140,19 @@ opensim_latency_args = [
 if os.environ.get("OPENSIM_LIVE_LATENCY_STRICT") != "1":
     opensim_latency_args.append("--allow-pending-calibration")
 run_tool("report_junit.py", opensim_latency_args)
+
+opensim_workload_latency_args = [
+    "--validate-latency-baseline", "tools/ci/opensim_workload_latency_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/opensim-workload-baseline-refresh.yml",
+    "--check-instrumentation-root", repo_root_str,
+]
+if os.environ.get("OPENSIM_WORKLOAD_LATENCY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/opensim_workload_latency_baseline.json", "commit_provenance"
+):
+    opensim_workload_latency_args.append("--require-run-provenance")
+else:
+    opensim_workload_latency_args.append("--allow-pending-calibration")
+run_tool("report_junit.py", opensim_workload_latency_args)
 
 if _FAILED_TOOLS:
     summary_items = ", ".join(f"{name} (exit {rc})" for name, rc in _FAILED_TOOLS)
