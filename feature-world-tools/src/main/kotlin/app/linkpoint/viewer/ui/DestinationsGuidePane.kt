@@ -61,6 +61,8 @@ fun ColumnScope.DestinationsGuidePane(
     backButtonTestTag: String = "destinations_guide_back",
     reloadButtonTestTag: String = "destinations_guide_reload",
     webViewTestTag: String = "destinations_guide_webview",
+    reloadContentDescription: String? = null,
+    webViewContentDescription: String? = null,
     headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -144,7 +146,8 @@ fun ColumnScope.DestinationsGuidePane(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_places_destinations_reload_cd", "Reload destination guide")),
+                        contentDescription = reloadContentDescription
+                            ?: stringResource(ViewerResourceBridge.stringResByName("world_places_destinations_reload_cd", "Reload destination guide")),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -158,7 +161,7 @@ fun ColumnScope.DestinationsGuidePane(
                 webViewStorage = host.webViewStorage,
                 audioFocusCoordinator = host.audioFocusCoordinator,
                 controller = controller,
-                contentDescription = stringResource(
+                contentDescription = webViewContentDescription ?: stringResource(
                     ViewerResourceBridge.stringResByName("shell_grid_destinations_webview_cd", "%1\$s destinations guide"),
                     activeGrid.label,
                 ),

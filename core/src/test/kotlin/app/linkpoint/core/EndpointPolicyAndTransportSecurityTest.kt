@@ -290,6 +290,7 @@ class EndpointPolicyAndTransportSecurityTest {
                 "loginUrl" to grid.loginUrl,
                 "splashUrl" to grid.splashUrl,
                 "destinationsUrl" to grid.destinationsUrl,
+                "searchUrl" to grid.searchUrl,
                 "gridInfoUrl" to grid.gridInfoUrl,
                 "statusApiUrl" to grid.statusApiUrl,
             )
