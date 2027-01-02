@@ -80,8 +80,8 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.world.ViewportTouchController
 import kotlin.math.abs
 
@@ -139,10 +139,10 @@ internal fun CameraTrackpadPane(
     val performHaptic = rememberHapticPerformer()
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val pipBoyTrackpadAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.surfaceContainerLow,
-            highContrast = look.highContrast,
+            look = look,
         )
     } else {
         cs.primary

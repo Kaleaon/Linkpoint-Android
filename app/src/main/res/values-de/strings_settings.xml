@@ -1364,6 +1364,7 @@
     <string name="sound_ui_copy_uuid_cd">Klang-UUID kopieren</string>
     <string name="sound_ui_event_alert">Welt-Hinweis</string>
     <string name="sound_ui_event_chat_message">Chat-Nachricht</string>
+    <string name="sound_ui_event_chat_typing">Tippen im Chat in der Nähe</string>
     <string name="sound_ui_event_conference_chat_message">Konferenzchat</string>
     <string name="sound_ui_event_friend_offline">Freund offline</string>
     <string name="sound_ui_event_friend_online">Freund online</string>

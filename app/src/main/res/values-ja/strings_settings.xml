@@ -1304,6 +1304,7 @@
     <string name="sound_ui_copy_uuid_cd">サウンドUUIDをコピー</string>
     <string name="sound_ui_event_alert">ワールドアラート</string>
     <string name="sound_ui_event_chat_message">チャットメッセージ</string>
+    <string name="sound_ui_event_chat_typing">近くのチャットの入力</string>
     <string name="sound_ui_event_conference_chat_message">カンファレンスチャット</string>
     <string name="sound_ui_event_friend_offline">フレンドがオフライン</string>
     <string name="sound_ui_event_friend_online">フレンドがオンライン</string>

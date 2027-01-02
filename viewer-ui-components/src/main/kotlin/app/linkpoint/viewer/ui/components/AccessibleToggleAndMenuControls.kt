@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,6 +68,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -631,8 +631,10 @@ fun ThemedFlowActionRow(
  * - A single horizontal row on wide viewports (`maxWidth >= singleRowMinWidth` at standard font
  *   scale) with the summary on the start (`weight(1f)`) and a bounded wrapping action strip on the
  *   end (`fillMaxWidth = false`) so actions never starve the summary column.
- * - A stacked two-tier layout on compact viewports or high font scales (`>= 1.5x`) with full-width
- *   [summary] above a wrapping [ThemedFlowActionRow] so controls never collapse to zero width.
+ * - A stacked two-tier layout on compact viewports or high effective font scales
+ *   (`>= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD`, `1.3x`, including in-app Large
+ *   Type) with full-width [summary] above a wrapping [ThemedFlowActionRow] so controls never
+ *   collapse to zero width.
  */
 @Composable
 fun ThemedSelectionActionBar(
@@ -654,7 +656,7 @@ fun ThemedSelectionActionBar(
     )
     val resolvedHorizontalSpacing = horizontalSpacing ?: densityTokens.listSpacing
     val resolvedVerticalSpacing = verticalSpacing ?: densityTokens.listSpacing
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
 
     ThemedSurface(
         role = role,
@@ -665,7 +667,8 @@ fun ThemedSelectionActionBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val availableWidth = maxWidth
-            val useSingleRow = availableWidth >= singleRowMinWidth && fontScale < 1.5f
+            val useSingleRow = availableWidth >= singleRowMinWidth &&
+                fontScale < AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
             if (useSingleRow) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
