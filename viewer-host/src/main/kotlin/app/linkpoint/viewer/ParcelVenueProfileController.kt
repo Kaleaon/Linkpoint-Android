@@ -530,8 +530,15 @@ class ParcelVenueProfileController(
         synchronized(lock) {
             val cleanScope = location.gridScope.trim()
             val gridChanged = lastGridScope != null && lastGridScope != cleanScope
-            if (gridChanged && activeBaseline != null) {
-                revertActiveBaselineLocked(emitRevertBanner = false)
+            if (gridChanged) {
+                if (activeBaseline != null) {
+                    revertActiveBaselineLocked(emitRevertBanner = false)
+                }
+                activeAppliedProfile = null
+                lastLocationKey = null
+                skippedKeyForCurrentVisit = null
+                pendingBannerAction = null
+                emitBanner(null)
             }
             lastGridScope = cleanScope
 
@@ -539,8 +546,11 @@ class ParcelVenueProfileController(
                 if (activeBaseline != null) {
                     revertActiveBaselineLocked(emitRevertBanner = false)
                 }
+                activeAppliedProfile = null
                 lastLocationKey = null
                 skippedKeyForCurrentVisit = null
+                pendingBannerAction = null
+                emitBanner(null)
                 publishStateLocked(
                     location = location,
                     currentKey = null,
@@ -797,6 +807,14 @@ class ParcelVenueProfileController(
         synchronized(lock) {
             val action = pendingBannerAction ?: return false
             pendingBannerAction = null
+            val actionGridScope = when (action) {
+                is PendingVenueBannerAction.UndoApply -> action.appliedProfileKey.gridScope
+                is PendingVenueBannerAction.KeepReverted -> action.exitedProfile.key.gridScope
+            }.trim()
+            if (lastGridScope != null && lastGridScope != actionGridScope) {
+                emitBanner(null)
+                return false
+            }
             when (action) {
                 is PendingVenueBannerAction.UndoApply -> {
                     val caps = captureRuntimeCaps()
@@ -845,7 +863,28 @@ class ParcelVenueProfileController(
         synchronized(lock) {
             val cleanScope = gridScope.trim()
             val location = _uiState.value.currentLocation
-            val matched = if (location != null && location.parcel != null && location.gridScope == cleanScope) {
+            val gridMismatch = (location != null && location.gridScope.trim() != cleanScope) ||
+                (lastGridScope != null && lastGridScope != cleanScope)
+            if (gridMismatch) {
+                if (activeBaseline != null) {
+                    revertActiveBaselineLocked(emitRevertBanner = false)
+                }
+                activeAppliedProfile = null
+                lastLocationKey = null
+                lastGridScope = cleanScope
+                skippedKeyForCurrentVisit = null
+                pendingBannerAction = null
+                emitBanner(null)
+                publishStateLocked(
+                    location = null,
+                    currentKey = null,
+                    savedProfile = null,
+                    clamped = false,
+                    gridScope = cleanScope,
+                )
+                return
+            }
+            val matched = if (location != null && location.parcel != null && location.gridScope.trim() == cleanScope) {
                 store.findMatch(
                     gridScope = cleanScope,
                     parcelId = location.parcel.parcelId,
@@ -861,6 +900,27 @@ class ParcelVenueProfileController(
                 savedProfile = matched,
                 clamped = _uiState.value.clampedByDeviceLimits,
                 gridScope = cleanScope,
+            )
+        }
+    }
+
+    fun resetTransientState() {
+        synchronized(lock) {
+            if (activeBaseline != null) {
+                revertActiveBaselineLocked(emitRevertBanner = false)
+            }
+            activeAppliedProfile = null
+            lastLocationKey = null
+            lastGridScope = null
+            skippedKeyForCurrentVisit = null
+            pendingBannerAction = null
+            emitBanner(null)
+            publishStateLocked(
+                location = null,
+                currentKey = null,
+                savedProfile = null,
+                clamped = false,
+                gridScope = "",
             )
         }
     }

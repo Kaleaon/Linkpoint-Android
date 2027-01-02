@@ -97,6 +97,25 @@ object KotlinPackageSourceLookup {
         sourceSet: String = "main",
         repoRoot: File = findRepoRoot(),
     ): List<File> {
+        if (moduleDir == "app" && sourceSet == "main" && packageName.startsWith("app.linkpoint.viewer.")) {
+            val crossModule = listPackageFilesAcrossModules(
+                packageName = packageName,
+                includeSubpackages = includeSubpackages,
+                sourceSet = sourceSet,
+                repoRoot = repoRoot,
+            )
+            if (crossModule.isNotEmpty()) return crossModule
+        }
+        return listSingleModulePackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+    }
+
+    private fun listSingleModulePackageFiles(
+        moduleDir: String,
+        packageName: String,
+        includeSubpackages: Boolean = false,
+        sourceSet: String = "main",
+        repoRoot: File = findRepoRoot(),
+    ): List<File> {
         val dir = resolvePackageDir(moduleDir, packageName, sourceSet, repoRoot)
         val key = PackageCacheKey(dir.canonicalPath, includeSubpackages)
         return packageFilesCache.computeIfAbsent(key) {
@@ -121,10 +140,19 @@ object KotlinPackageSourceLookup {
         repoRoot: File = findRepoRoot(),
         symbolName: String? = null,
     ): String {
+        if (moduleDir == "app" && sourceSet == "main" && packageName.startsWith("app.linkpoint.viewer.")) {
+            return readPackageSourceAcrossModules(
+                packageName = packageName,
+                includeSubpackages = includeSubpackages,
+                sourceSet = sourceSet,
+                repoRoot = repoRoot,
+                symbolName = symbolName,
+            )
+        }
         if (symbolName != null) {
             return readSymbolSource(moduleDir, packageName, symbolName, includeSubpackages, sourceSet, repoRoot)
         }
-        val files = listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+        val files = listSingleModulePackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
         check(files.isNotEmpty()) {
             "No Kotlin source files found in $moduleDir ($packageName)"
         }
@@ -237,7 +265,7 @@ object KotlinPackageSourceLookup {
                 File(repoRoot, "$moduleDir/src/$sourceSet/kotlin/$packageRel").isDirectory
             }
             .flatMap { moduleDir ->
-                listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot).asSequence()
+                listSingleModulePackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot).asSequence()
             }
             .sortedBy { it.relativeTo(repoRoot).invariantSeparatorsPath }
             .toList()

@@ -1131,16 +1131,25 @@ class VoiceControllerBehaviorTest {
             val p1 = UUID(201, 1)
             val p2 = UUID(202, 2)
             val speakerCountEmissions = CopyOnWriteArrayList<Int>()
+            // Awaiting the StateFlow value does not imply the collector coroutine has
+            // appended it yet; await the emission list itself (same strength).
+            suspend fun awaitEmissions(expected: List<Int>) {
+                repeat(200) {
+                    if (speakerCountEmissions.toList() == expected) return
+                    delay(10L)
+                }
+                assertEquals(expected, speakerCountEmissions.toList())
+            }
             val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
                 controller.activeSpeakerCount.collect { speakerCountEmissions += it }
             }
             try {
-                assertEquals(listOf(0), speakerCountEmissions.toList())
+                awaitEmissions(listOf(0))
 
                 // Peer 1 starts speaking -> activeSpeakerCount becomes 1.
                 channel.incoming("""{"$p1":{"p":40.0,"V":true},"$p2":{"p":0.0,"V":false}}""")
                 val _ = controller.activeSpeakerCount.awaitState(what = "1 active speaker") { it == 1 }
-                assertEquals(listOf(0, 1), speakerCountEmissions.toList())
+                awaitEmissions(listOf(0, 1))
 
                 // Continuous float level ticks with unchanged speaking booleans must NOT emit on activeSpeakerCount.
                 channel.incoming("""{"$p1":{"p":50.0,"V":true},"$p2":{"p":0.0,"V":false}}""")
@@ -1151,22 +1160,25 @@ class VoiceControllerBehaviorTest {
                 val _ = controller.participants.awaitState(what = "p1 level updated tick 2") {
                     (it[p1]?.level ?: 0f) > firstTickLevel
                 }
+                // Settle so a spurious tick emission would have landed, then assert quiet;
+                // the [0, 1, 2] await below also proves no intermediate emission.
+                delay(150L)
                 assertEquals(listOf(0, 1), speakerCountEmissions.toList())
 
                 // Peer 2 starts speaking -> activeSpeakerCount becomes 2.
                 channel.incoming("""{"$p1":{"p":52.0,"V":true},"$p2":{"p":45.0,"V":true}}""")
                 val _ = controller.activeSpeakerCount.awaitState(what = "2 active speakers") { it == 2 }
-                assertEquals(listOf(0, 1, 2), speakerCountEmissions.toList())
+                awaitEmissions(listOf(0, 1, 2))
 
                 // Peer 1 stops speaking -> activeSpeakerCount becomes 1.
                 channel.incoming("""{"$p1":{"p":0.0,"V":false},"$p2":{"p":48.0,"V":true}}""")
                 val _ = controller.activeSpeakerCount.awaitState(what = "1 active speaker after p1 stops") { it == 1 }
-                assertEquals(listOf(0, 1, 2, 1), speakerCountEmissions.toList())
+                awaitEmissions(listOf(0, 1, 2, 1))
 
                 // Leaving resets activeSpeakerCount to 0.
                 controller.leave()
                 val _ = controller.activeSpeakerCount.awaitState(what = "0 active speakers after leave") { it == 0 }
-                assertEquals(listOf(0, 1, 2, 1, 0), speakerCountEmissions.toList())
+                awaitEmissions(listOf(0, 1, 2, 1, 0))
             } finally {
                 collector.cancel()
             }

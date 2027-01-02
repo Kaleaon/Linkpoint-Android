@@ -3056,7 +3056,12 @@
     <string name="world_render_metadata_range_label">Дальность метаданных</string>
     <string name="world_render_metadata_section_title">Метаданные рендера</string>
     <string name="world_render_metadata_texture_density">%1$d пикс/м</string>
-    <string name="world_render_metadata_tris">%1$d треуг.</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d треугольник</item>
+        <item quantity="few">%1$d треугольника</item>
+        <item quantity="many">%1$d треугольников</item>
+        <item quantity="other">%1$d треугольника</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$s тыс. треуг.</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>

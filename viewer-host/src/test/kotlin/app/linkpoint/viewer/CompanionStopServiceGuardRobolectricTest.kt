@@ -8,14 +8,17 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -87,6 +90,16 @@ class CompanionStopServiceGuardRobolectricTest {
             keepWifiOn = true
         }
         val host = ViewerHost(app, prefs).also { createdHosts += it }
+        // Keep companion login coroutines deterministically suspended in CONNECTING state
+        // so offline sandbox environments cannot fail the background login and auto-teardown
+        // the companion session mid-assertion.
+        val stubLoginAction: suspend (Grid, SavedAccountProfile, String, String, EndpointPolicy) -> LoginResult = { _, _, _, _, _ ->
+            awaitCancellation()
+        }
+        CompanionSessionManager::class.java.getDeclaredField("loginAction").apply {
+            isAccessible = true
+            set(host.companionSessionManager, stubLoginAction)
+        }
         return app to host
     }
 
@@ -105,7 +118,7 @@ class CompanionStopServiceGuardRobolectricTest {
         )
         assertTrue("Expected companion session to start", started is CompanionStartResult.Started)
         assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
-        return host.companionSessionManager.companionAlts.value.single().accountScope
+        return (started as CompanionStartResult.Started).accountScope
     }
 
     private fun drainStoppedServices(app: Application): List<Intent> {
@@ -139,8 +152,9 @@ class CompanionStopServiceGuardRobolectricTest {
     @Test
     fun primaryTeardownPathsRetainServiceAndSharedResourcesWhileCompanionIsActive() {
         val (app, host) = createHost("active_companion")
-        ViewerService.isRunning = true
         val _ = startActiveCompanion(host)
+        ViewerService.isRunning = true
+        ViewerService.clearStopPending()
         host.connectivityObserver?.start()
         host.syncPowerWifiLock()
         host.syncBackgroundKeepalive()
@@ -190,6 +204,9 @@ class CompanionStopServiceGuardRobolectricTest {
         @Suppress("UNCHECKED_CAST")
         val companions = companionsField.get(host.companionSessionManager) as Map<String, Any>
         val managed = checkNotNull(companions[scopeKey]) { "Expected ManagedCompanion for $scopeKey" }
+        val connectJobField = managed::class.java.getDeclaredField("connectJob")
+        connectJobField.isAccessible = true
+        (connectJobField.get(managed) as? kotlinx.coroutines.Job)?.cancel()
         val stateField = managed::class.java.getDeclaredField("connectionState")
         stateField.isAccessible = true
         stateField.set(managed, ConnectionState.DISCONNECTED)
@@ -211,6 +228,7 @@ class CompanionStopServiceGuardRobolectricTest {
         }
         assertTrue(host.companionSessionManager.hasActiveAutoReconnect())
 
+        ViewerService.clearStopPending()
         val _ = drainStoppedServices(app)
 
         // Primary teardown paths must retain ViewerService while companion auto-reconnect is active.
@@ -315,8 +333,9 @@ class CompanionStopServiceGuardRobolectricTest {
     @Test
     fun primaryLogoutAndHandoffRetainActiveCompanionsWhileDisconnectAllSessionsStopsService(): Unit = runBlocking {
         val (app, host) = createHost("disconnect_all_vs_primary_logout")
-        ViewerService.isRunning = true
         val _ = startActiveCompanion(host)
+        ViewerService.isRunning = true
+        ViewerService.clearStopPending()
         host.connectivityObserver?.start()
         host.syncPowerWifiLock()
         assertTrue(host.powerAndWifiLocks.isWifiLockHeld)

@@ -32,6 +32,7 @@ data class DesktopMenuTelemetryLayout(
     val showClock: Boolean,
     val stargate: DesktopMenuStargateTelemetryLayout,
     val showUnreadTrigger: Boolean = false,
+    val showPipBoyCrtStatus: Boolean = showFps,
 )
 
 /**
