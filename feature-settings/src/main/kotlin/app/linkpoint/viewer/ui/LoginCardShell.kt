@@ -223,6 +223,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (glassEnabled) null else look.cardBorder,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -243,6 +244,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (isSharp) null else look.cardBorder,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -344,6 +346,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (retroBevel.enabled) null else resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
                 applySurfaceTreatment = !retroBevel.enabled,
             ) {
