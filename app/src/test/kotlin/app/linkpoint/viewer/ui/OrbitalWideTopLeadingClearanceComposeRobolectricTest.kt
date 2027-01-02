@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,11 +33,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofTapFocusTarget
 import app.linkpoint.core.scene.RackFocusPullState
@@ -49,6 +53,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -691,5 +696,249 @@ class OrbitalWideTopLeadingClearanceComposeRobolectricTest {
                 }
             },
         )
+    }
+
+    @Test
+    fun orbitalLandscapePhone844x390SynthesizesTopLeadingClearanceForParcelAudioBarWithoutRaisingFullWidthInset() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        app.host.onActivityStarted()
+        try {
+            app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-phone.mp3")
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var measuredStartOverlayInsetDp by mutableStateOf(0.dp)
+            var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+            var reportedTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    val shellState = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        viewportWidthDp = 844.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    )
+                    val compactPolicy = rememberShellCompactHeightPolicy(shellState)
+                    Box(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(
+                            LocalShellCompactHeightPolicy provides compactPolicy,
+                            LocalShellTopLeadingClearanceReporter provides { reportedTopLeadingClearance = it },
+                        ) {
+                            OrbitalHudShell(state = shellState) {
+                                ShellBodyWithOverlayInsets(
+                                    host = app.host,
+                                    destination = NavDestination.WORLD,
+                                    shellHeight = 390.dp,
+                                ) {
+                                    val overlayInsets = LocalShellOverlayInsets.current
+                                    val layoutDirection = LocalLayoutDirection.current
+                                    val clearance = LocalShellTopLeadingClearance.current
+                                    val density = LocalDensity.current
+                                    val topSafeAreaDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+                                    val unconsumedTopStartDp = clearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp)
+                                    measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                                    measuredStartOverlayInsetDp = overlayInsets.calculateStartPadding(layoutDirection)
+                                    measuredTopLeadingClearance = clearance
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .worldHudOverlayInsetPadding(overlayInsets),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(top = unconsumedTopStartDp)
+                                                .size(48.dp)
+                                                .testTag("orbital_phone_top_start_hud"),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(48.dp)
+                                                .testTag("orbital_phone_top_end_hud"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        TopOverlayStack(
+                            host = app.host,
+                            privacyShield = PrivacyShieldState(),
+                            topLeadingClearance = reportedTopLeadingClearance,
+                            regionRestartStateOverride = RegionRestartState(
+                                regionName = "Ahern",
+                                restartAtMs = System.currentTimeMillis() + 120_000L,
+                                rawMessage = "Region restarting soon",
+                                notificationId = "restart-orbital-phone",
+                                updatedAtMs = System.currentTimeMillis(),
+                            ),
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+
+            val statusTopDp = 24f
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = statusTopDp, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val audioBounds = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val topStartHud = composeRule.onNodeWithTag("orbital_phone_top_start_hud").getUnclippedBoundsInRoot()
+            val topEndHud = composeRule.onNodeWithTag("orbital_phone_top_end_hud").getUnclippedBoundsInRoot()
+            val restartBanner = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+
+            assertEquals(0f, measuredTopOverlayInsetDp.value, 0.5f)
+            assertTrue(
+                "844x390 Orbital parcel_audio_bar width (${audioBounds.width}) must be <= $ORBITAL_WIDE_CANOPY_MAX_WIDTH",
+                audioBounds.width.value <= ORBITAL_WIDE_CANOPY_MAX_WIDTH.value + 1f,
+            )
+            assertEquals(statusTopDp, topEndHud.top.value, 2f)
+            assertTrue(!intersects(topEndHud, audioBounds))
+            assertTrue(
+                "Top-start HUD ($topStartHud) must clear parcel_audio_bar ($audioBounds)",
+                !intersects(topStartHud, audioBounds) && topStartHud.top.value >= audioBounds.bottom.value - 1f,
+            )
+            assertTrue(
+                "TopOverlayStack ($restartBanner) must clear parcel_audio_bar ($audioBounds)",
+                !intersects(restartBanner, audioBounds) && restartBanner.top.value >= audioBounds.bottom.value - 1f,
+            )
+            assertTrue(measuredTopLeadingClearance.isActive)
+            assertTrue(reportedTopLeadingClearance.isActive)
+            assertEquals(measuredTopLeadingClearance, reportedTopLeadingClearance)
+            assertTrue(reportedTopLeadingClearance.includesTopSafeArea)
+            assertEquals(
+                measuredStartOverlayInsetDp.value,
+                reportedTopLeadingClearance.contentStartOffsetDp.value,
+                0.5f,
+            )
+            assertTrue(
+                "Reported clearance occupiedWidthDp (${reportedTopLeadingClearance.occupiedWidthDp}) must cover rail + parcel_audio_bar (${audioBounds.right})",
+                reportedTopLeadingClearance.occupiedWidthDp.value >= audioBounds.right.value - 1f,
+            )
+
+            app.host.parcelAudio.setCustomMusicUrl("")
+            composeRule.waitForIdle()
+            assertEquals(ShellTopLeadingClearance.Zero, reportedTopLeadingClearance)
+        } finally {
+            app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
+        }
+    }
+
+    @Test
+    fun orbitalLandscapePhone844x390OfflineBannerPreservesFullWidthTopInsetWithParcelAudioBar() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        app.host.onActivityStarted()
+        try {
+            app.host.parcelAudio.setCustomMusicUrl("https://stream.example.test/orbital-phone-offline.mp3")
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+            var reportedTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    val shellState = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        viewportWidthDp = 844.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    )
+                    val compactPolicy = rememberShellCompactHeightPolicy(shellState)
+                    CompositionLocalProvider(
+                        LocalShellCompactHeightPolicy provides compactPolicy,
+                        LocalShellTopLeadingClearanceReporter provides { reportedTopLeadingClearance = it },
+                    ) {
+                        OrbitalHudShell(state = shellState) {
+                            ShellBodyWithOverlayInsets(
+                                host = app.host,
+                                destination = NavDestination.WORLD,
+                                shellHeight = 390.dp,
+                            ) {
+                                val overlayInsets = LocalShellOverlayInsets.current
+                                measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                                measuredTopLeadingClearance = LocalShellTopLeadingClearance.current
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .worldHudOverlayInsetPadding(overlayInsets),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(48.dp)
+                                            .testTag("orbital_phone_offline_top_end_hud"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val audioBounds = composeRule.onNodeWithTag("parcel_audio_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val topEndHud = composeRule.onNodeWithTag("orbital_phone_offline_top_end_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Offline Orbital HUD must preserve non-zero full-width top inset ($measuredTopOverlayInsetDp)",
+                measuredTopOverlayInsetDp > 0.dp && measuredTopOverlayInsetDp.value >= audioBounds.bottom.value - 1f,
+            )
+            assertTrue(
+                "parcel_audio_bar ($audioBounds) must stack below error_recovery_banner ($bannerBounds)",
+                !intersects(audioBounds, bannerBounds) && audioBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+            assertTrue(
+                "Top-end HUD ($topEndHud) must clear parcel_audio_bar ($audioBounds) when offline banner raises full-width inset",
+                !intersects(topEndHud, audioBounds) && topEndHud.top.value >= audioBounds.bottom.value - 1f,
+            )
+            assertEquals(ShellTopLeadingClearance.Zero, measuredTopLeadingClearance)
+            assertEquals(ShellTopLeadingClearance.Zero, reportedTopLeadingClearance)
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
+        }
     }
 }
