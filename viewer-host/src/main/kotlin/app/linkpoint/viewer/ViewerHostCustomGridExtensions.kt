@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.net.URI
 import java.util.Locale
 
 internal suspend fun ViewerHost.fetchGridLiveInfoImpl(grid: Grid): GridLiveInfo {
@@ -147,6 +148,11 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
     }
 }
 
+private fun isTrustedLindenLoginUrl(normalizedLoginUrl: String): Boolean {
+    val host = runCatching { URI(normalizedLoginUrl).host }.getOrNull()
+    return EndpointPolicy.isTrustedGridHost(host)
+}
+
 internal suspend fun ViewerHost.probeCustomGridInfoImpl(
     rawUri: String,
     allowCleartextCaps: Boolean = false,
@@ -154,6 +160,10 @@ internal suspend fun ViewerHost.probeCustomGridInfoImpl(
     tlsFingerprintSha256: String? = null,
 ): ProbedGridInfo = withContext(Dispatchers.IO) {
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
     require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
@@ -164,7 +174,7 @@ internal suspend fun ViewerHost.probeCustomGridInfoImpl(
             ),
     ) { "Pinned grids require a local HTTPS endpoint and verified transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = normalizedTlsFp,
@@ -189,6 +199,10 @@ internal suspend fun ViewerHost.addCustomGridImpl(
     tlsFingerprintSha256: String? = null,
 ): Grid = withContext(Dispatchers.IO) {
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
     require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
@@ -205,7 +219,7 @@ internal suspend fun ViewerHost.addCustomGridImpl(
         "Saved grid TLS fingerprint differs. Remove the grid and pair again using a trusted QR code."
     }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = normalizedTlsFp,
@@ -244,6 +258,10 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
     } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
 
     val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!allowCleartextCaps && !allowInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
     val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
         normalized.equals(existingGrid.loginUrl, ignoreCase = true)
@@ -254,7 +272,7 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
             ),
     ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps),
         allowCleartextCaps = allowCleartextCaps,
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
@@ -323,9 +341,13 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
         } else {
             ""
         },
-        allowCleartextCaps = allowCleartextCaps,
-        allowInsecureTls = allowInsecureTls,
-        tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
+        allowCleartextCaps = resolved.allowCleartextCaps,
+        allowInsecureTls = resolved.allowInsecureTls,
+        tlsFingerprintSha256 = if (sameLoginUrl && !isTrustedLindenLoginUrl(resolved.loginUrl)) {
+            existingGrid.tlsFingerprintSha256
+        } else {
+            null
+        },
     )
     requireCustomGridUrlChangeAllowed(existingGrid, updatedGrid)
     val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
@@ -356,6 +378,10 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
     val effectiveInsecureTls = allowInsecureTls ?: existingGrid.allowInsecureTls
 
     val normalized = LoginClient.normalizeLoginUri(effectiveUri)
+    val isTrustedHost = isTrustedLindenLoginUrl(normalized)
+    require(!isTrustedHost || (!effectiveCleartext && !effectiveInsecureTls)) {
+        "Second Life / Linden Lab grids require verified HTTPS."
+    }
     val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = effectiveCleartext)
     val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
         normalized.equals(existingGrid.loginUrl, ignoreCase = true)
@@ -366,7 +392,7 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
             ),
     ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
     val probePolicy = EndpointPolicy.forGrid(
-        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
+        allowsLocal = !isTrustedHost && (EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext),
         allowCleartextCaps = effectiveCleartext,
         allowInsecureTls = effectiveInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
@@ -394,9 +420,12 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
         registerUrl = resolved.registerUrl,
         passwordUrl = resolved.passwordUrl,
         helpUrl = resolved.helpUrl,
-        allowCleartextCaps = effectiveCleartext,
-        allowInsecureTls = effectiveInsecureTls,
-        tlsFingerprintSha256 = if (resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)) {
+        allowCleartextCaps = resolved.allowCleartextCaps,
+        allowInsecureTls = resolved.allowInsecureTls,
+        tlsFingerprintSha256 = if (
+            resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true) &&
+            !isTrustedLindenLoginUrl(resolved.loginUrl)
+        ) {
             existingGrid.tlsFingerprintSha256
         } else {
             null
