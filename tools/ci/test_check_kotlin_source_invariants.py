@@ -2055,7 +2055,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         )
 
         area_search = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
+            repo_root / "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
         ).read_text(encoding="utf-8")
         self.assertIn(
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
@@ -2063,17 +2063,17 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         )
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
         area_search_dialogs_host = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+            repo_root / "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search_dialogs_host)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search_dialogs_host)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
@@ -5438,7 +5438,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             {
                 "Hud2dSnapGridOverlay.kt",
                 "HudOverlayLayoutControls.kt",
-                "HudPrecisionLoupeOverlay.kt",
                 "ProjectedWorldLabelOverlaySupport.kt",
                 "ParcelBoundsSelector.kt",
                 "WorldMinimapOverlay.kt",
@@ -7921,7 +7920,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             find_frosted_host_reset_missing_aero_gloss_reset_violations,
         )
 
-        missing_src = """
+        missing_aero_src = """
             @Composable
             fun Example() {
                 CompositionLocalProvider(
@@ -7933,13 +7932,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             }
         """
         violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
-            missing_src,
+            missing_aero_src,
             "viewer-ui-components/src/main/kotlin/Example.kt",
         )
         self.assertEqual(len(violations), 1)
         self.assertIn("LocalAeroGlossHost provides false", violations[0])
 
-        parity_src = """
+        missing_envelope_src = """
             @Composable
             fun Example() {
                 CompositionLocalProvider(
@@ -7950,22 +7949,140 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 }
             }
         """
+        envelope_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            missing_envelope_src,
+            "viewer-ui-components/src/main/kotlin/Example.kt",
+        )
+        self.assertEqual(len(envelope_violations), 1)
+        self.assertIn("LocalFrostedCompositeEnvelope provides emptyList()", envelope_violations[0])
+
+        full_parity_src = """
+            @Composable
+            fun Example() {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides false,
+                    LocalAeroGlossHost provides false,
+                    LocalFrostedCompositeEnvelope provides emptyList(),
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
         self.assertEqual(
             find_frosted_host_reset_missing_aero_gloss_reset_violations(
-                parity_src,
+                full_parity_src,
                 "viewer-ui-components/src/main/kotlin/Example.kt",
+            ),
+            [],
+        )
+
+        modal_missing_reset_src = """
+            @Composable
+            fun ModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        modal_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            modal_missing_reset_src,
+            "viewer-ui-components/src/main/kotlin/ModalExample.kt",
+        )
+        self.assertEqual(len(modal_violations), 1)
+        self.assertIn("ProvideStandaloneModalSurfaceScope", modal_violations[0])
+
+        spread_modal_missing_reset_src = """
+            @Composable
+            fun SpreadModalExample() {
+                val providedLocals = listOfNotNull(
+                    LocalInsideModalWindow provides true,
+                ).toTypedArray()
+                CompositionLocalProvider(*providedLocals) {
+                    Text("Hello")
+                }
+            }
+        """
+        spread_modal_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            spread_modal_missing_reset_src,
+            "viewer-ui-components/src/main/kotlin/SpreadModalExample.kt",
+        )
+        self.assertEqual(len(spread_modal_violations), 1)
+        self.assertIn("ProvideStandaloneModalSurfaceScope", spread_modal_violations[0])
+
+        modal_with_scope_src = """
+            @Composable
+            fun CompliantModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                ) {
+                    ProvideStandaloneModalSurfaceScope {
+                        Text("Hello")
+                    }
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                modal_with_scope_src,
+                "viewer-ui-components/src/main/kotlin/CompliantModalExample.kt",
+            ),
+            [],
+        )
+
+        spread_modal_with_scope_src = """
+            @Composable
+            fun CompliantSpreadModalExample() {
+                val providedLocals = listOfNotNull(
+                    LocalInsideModalWindow provides true,
+                ).toTypedArray()
+                CompositionLocalProvider(*providedLocals) {
+                    ProvideStandaloneModalSurfaceScope {
+                        Text("Hello")
+                    }
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                spread_modal_with_scope_src,
+                "viewer-ui-components/src/main/kotlin/CompliantSpreadModalExample.kt",
+            ),
+            [],
+        )
+
+        modal_with_explicit_resets_src = """
+            @Composable
+            fun ExplicitModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                    LocalFrostedBackdropHost provides false,
+                    LocalAeroGlossHost provides false,
+                    LocalFrostedCompositeEnvelope provides emptyList(),
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                modal_with_explicit_resets_src,
+                "viewer-ui-components/src/main/kotlin/ExplicitModalExample.kt",
             ),
             [],
         )
 
         non_reset_and_comment_src = """
             // CompositionLocalProvider(LocalFrostedBackdropHost provides false)
+            // CompositionLocalProvider(LocalInsideModalWindow provides true)
             @Composable
             fun Example() {
                 CompositionLocalProvider(
                     LocalFrostedBackdropHost provides true,
                 ) {
                     Text("CompositionLocalProvider(LocalFrostedBackdropHost provides false)")
+                    Text("CompositionLocalProvider(LocalInsideModalWindow provides true)")
                 }
             }
         """
@@ -8409,6 +8526,72 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             any(scene_sync_rel in v and "resolveFilamentSunShadowFar" in v for v in violations)
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
+
+    def test_rigid_adaptive_row_violations_flags_unwrapped_rows_and_allows_adaptive_primitives(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_rigid_adaptive_row_violations
+
+        bad_source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun BadRows() {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedTextField(value = "a", onValueChange = {}, modifier = Modifier.weight(1f))
+        ThemedTextField(value = "b", onValueChange = {}, modifier = Modifier.weight(1f))
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedTextField(value = "a", onValueChange = {}, modifier = Modifier.weight(1f))
+        ThemedButton(onClick = {}) { Text("Save") }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        ThemedChip(label = "One", onClick = {}, modifier = Modifier.weight(1f))
+        ThemedChip(label = "Two", onClick = {}, modifier = Modifier.weight(1f))
+    }
+}
+"""
+        violations = find_rigid_adaptive_row_violations(bad_source, "BadRows.kt")
+        self.assertEqual(len(violations), 3, violations)
+        self.assertTrue(any("AdaptiveTwoColumnFormRow" in v for v in violations))
+        self.assertTrue(any("AdaptiveInputActionRow" in v for v in violations))
+        self.assertTrue(any("AdaptiveActionButtonGroup" in v for v in violations))
+
+        clean_source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun CleanRows(mode: Int) {
+    AdaptiveTwoColumnFormRow(
+        firstField = { mod -> ThemedTextField(value = "a", onValueChange = {}, modifier = mod) },
+        secondField = { mod -> ThemedTextField(value = "b", onValueChange = {}, modifier = mod) },
+    )
+    AdaptiveInputActionRow(
+        input = { mod -> ThemedTextField(value = "a", onValueChange = {}, modifier = mod) },
+        action = { mod -> ThemedButton(onClick = {}, modifier = mod) { Text("Save") } },
+    )
+    AdaptiveActionButtonGroup { itemModifier ->
+        ThemedChip(label = "One", onClick = {}, modifier = itemModifier)
+        ThemedChip(label = "Two", onClick = {}, modifier = itemModifier)
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        when (mode) {
+            0 -> ThemedChip(label = "Add", onClick = {}, modifier = Modifier.weight(1f))
+            else -> ThemedChip(label = "Remove", onClick = {}, modifier = Modifier.weight(1f))
+        }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            ThemedTextField(value = "a", onValueChange = {})
+            ThemedTextField(value = "b", onValueChange = {})
+        }
+    }
+}
+"""
+        self.assertEqual(
+            find_rigid_adaptive_row_violations(clean_source, "CleanRows.kt"),
+            [],
+        )
 
     def test_lcars_resolver_dp_scaling_coverage_rejects_omitted_and_unscaled_dp_tokens(self) -> None:
         from ui_semantic_token_invariants import (

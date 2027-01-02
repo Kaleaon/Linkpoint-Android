@@ -741,26 +741,6 @@ class LovenseEngine(
         }
     }
 
-    /** Called when an in-world object is killed/detached; stops output if it was controlling toys. */
-    fun onObjectRemoved(objectId: UUID) {
-        val cfg: LovenseConfig
-        val wasControlling: Boolean
-        synchronized(stateLock) {
-            cfg = _config
-            pendingPrompts.remove(objectId)
-            wasControlling = activeSessions.remove(objectId) != null
-            if (wasControlling) {
-                cancelAllPendingCoalescedLocked()
-            }
-        }
-        if (wasControlling) {
-            publishStatus()
-            if (cfg.enabled) {
-                dispatchImmediateStop(cfg, toyId = null)
-            }
-        }
-    }
-
     /** Called on logout or session teardown: stops toys and clears session-scoped approvals. */
     fun onSessionDisconnected() {
         val cfg: LovenseConfig
