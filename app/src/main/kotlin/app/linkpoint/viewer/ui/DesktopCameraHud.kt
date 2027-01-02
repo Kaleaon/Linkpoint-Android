@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
@@ -177,6 +180,21 @@ internal fun DesktopCameraHud(
     val isStargateCommand = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
     val isSwissGrid = layout.navChrome == NavChrome.SWISS_GRID
+    val isOrbitalHud = layout.navChrome == NavChrome.ORBITAL_HUD
+    val orbitalAccentBorderColor = if (isOrbitalHud) {
+        resolveOrbitalCapsuleBorderColor(MaterialTheme.colorScheme, highContrast = look.highContrast)
+    } else {
+        null
+    }
+    val orbitalBorder = orbitalAccentBorderColor?.let { color ->
+        look.borderStroke(
+            color = color,
+            width = resolveHighContrastShellRuleWidth(
+                layoutBorderWidth = layout.borderWidth,
+                controlBorderWidth = look.controlBorderWidth,
+            ),
+        )
+    }
     val showLcarsSweep = hudChrome.showElbowBar
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -280,6 +298,7 @@ internal fun DesktopCameraHud(
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
+        borderOverride = orbitalBorder,
         shadowElevationOverride = 0.dp,
     ) {
         Column(
@@ -368,6 +387,17 @@ internal fun DesktopCameraHud(
                             modifier = Modifier.clearAndSetSemantics {
                                 testTag = "desktop_camera_hud_lcars_pill_cap"
                             },
+                        )
+                    }
+                    if (orbitalAccentBorderColor != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(look.badgeShape)
+                                .background(orbitalAccentBorderColor)
+                                .clearAndSetSemantics {
+                                    testTag = "desktop_camera_hud_orbital_beacon"
+                                },
                         )
                     }
                     val cs = MaterialTheme.colorScheme
