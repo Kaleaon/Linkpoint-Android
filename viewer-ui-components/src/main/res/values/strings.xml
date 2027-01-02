@@ -394,6 +394,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">Pick a pinned HUD macro or enter a macro name to add this step.</string>
     <string name="automation_hint_pick_or_enter_landmark">Pick Home, a landmark, or enter a region name or SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Pick a saved outfit or enter an outfit folder name.</string>
+    <string name="automation_hint_pick_outbound_broadcast">Enter an event name for the external broadcast.</string>
+    <string name="automation_hint_pick_outbound_webhook">Select a saved webhook endpoint and enter an event name.</string>
     <string name="automation_icon_club">Club</string>
     <string name="automation_icon_custom">Custom</string>
     <string name="automation_icon_safety">Safety</string>
@@ -411,6 +413,25 @@
     <string name="automation_new_button">New</string>
     <string name="automation_nfc_write_button">Write NFC</string>
     <string name="automation_nfc_write_dialog_summary">Tap a writable NDEF tag to program %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">All allowlisted packages</string>
+    <string name="automation_outbound_broadcast_card_title">External Broadcast</string>
+    <string name="automation_outbound_event_name_label">Event name</string>
+    <string name="automation_outbound_event_name_placeholder" translatable="false">region_enter_club</string>
+    <string name="automation_outbound_include_context_label">Include region &amp; crowd context</string>
+    <string name="automation_outbound_no_packages_hint">Add an allowlisted Android package in MCP Control Center first.</string>
+    <string name="automation_outbound_no_webhooks_hint">Add a saved webhook endpoint in MCP Control Center first.</string>
+    <string name="automation_outbound_saved_endpoint_label">Saved endpoint</string>
+    <string name="automation_outbound_saved_package_label">Target package</string>
+    <string name="automation_outbound_scope_explicit_pkg">Explicit Package</string>
+    <string name="automation_outbound_scope_https" translatable="false">HTTPS</string>
+    <string name="automation_outbound_scope_local_lan">Local LAN</string>
+    <string name="automation_outbound_send_test_button">Send Test Event</string>
+    <string name="automation_outbound_sending_test">Sending test…</string>
+    <string name="automation_outbound_sign_hmac_label">Sign with Keystore HMAC</string>
+    <string name="automation_outbound_test_delivered_broadcast">Test broadcast sent (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">Test delivered · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">Test failed: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">Smart-Home Webhook</string>
     <string name="automation_param_ao_set_label">AO set name</string>
     <string name="automation_param_hud_macro_label">HUD macro name</string>
     <string name="automation_param_landmark_label">Region name or SLURL</string>
@@ -423,6 +444,9 @@
     <string name="automation_rule_editor_edit_title">Edit Auto Rule</string>
     <string name="automation_rule_editor_new_title">New Auto Rule</string>
     <string name="automation_rule_enabled_label">Rule enabled</string>
+    <string name="automation_rule_mirror_outbound_badge">Outbound Bridge</string>
+    <string name="automation_rule_mirror_outbound_label">Mirror to Outbound Event Bridge</string>
+    <string name="automation_rule_mirror_outbound_summary">Also send a signed event to allowlisted apps and webhooks when this rule fires.</string>
     <string name="automation_rule_missing_routine">Linked routine unavailable</string>
     <string name="automation_rule_name_label">Rule name</string>
     <string name="automation_rules_empty_body">Tap New to bind a routine to a region, parcel, battery/thermal state, or app backgrounding.</string>
@@ -444,8 +468,10 @@
     <string name="automation_step_ao_set">AO Set</string>
     <string name="automation_step_camera">Camera</string>
     <string name="automation_step_eep">EEP Sky</string>
+    <string name="automation_step_external_broadcast">External Broadcast</string>
     <string name="automation_step_hud_tap">HUD Tap</string>
     <string name="automation_step_landmark">Landmark</string>
+    <string name="automation_step_local_webhook">Smart-Home Webhook</string>
     <string name="automation_step_look">Cinematic Look</string>
     <string name="automation_step_outfit">Outfit</string>
     <string name="automation_step_pose">Avatar Pose</string>

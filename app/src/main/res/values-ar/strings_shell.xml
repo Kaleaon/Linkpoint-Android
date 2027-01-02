@@ -21,6 +21,12 @@
     <string name="calendar_tab_events">الفعاليات</string>
     <string name="calendar_tab_land_watchdog">مراقب الأراضي</string>
     <string name="calendar_tab_land_watchdog_short">المراقب</string>
+    <string name="companion_window_close_cd">إغلاق نافذة %1$s</string>
+    <string name="companion_window_disconnected">تم قطع اتصال الجلسة.</string>
+    <string name="companion_window_dock_back_cd">إعادة إرساء %1$s في النافذة الرئيسية</string>
+    <string name="companion_window_open_in_app">فتح Linkpoint</string>
+    <string name="companion_window_pop_out_cd">فصل %1$s في نافذة مستقلة</string>
+    <string name="companion_window_unavailable">اتصل في Linkpoint لاستخدام هذه النافذة المرافقة.</string>
     <string name="custom_grid_accounts_intact_note">تبقى الحسابات المحفوظة وذاكرة التخزين المؤقت سليمة.</string>
     <string name="custom_grid_allow_cleartext_detail">غالبًا ما تقدّم شبكات OpenSim عناوين تسجيل الدخول والقدرات عبر http:// عادي. فعّل هذا فقط لشبكة تثق بها؛ تبقى Second Life دائمًا على HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">السماح بـ http:// غير المشفر لهذه الشبكة</string>

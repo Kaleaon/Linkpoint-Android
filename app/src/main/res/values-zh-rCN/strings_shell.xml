@@ -16,6 +16,12 @@
     <string name="calendar_tab_events">活动</string>
     <string name="calendar_tab_land_watchdog">土地监控</string>
     <string name="calendar_tab_land_watchdog_short">监控</string>
+    <string name="companion_window_close_cd">关闭%1$s窗口</string>
+    <string name="companion_window_disconnected">会话已断开。</string>
+    <string name="companion_window_dock_back_cd">将%1$s停靠回主窗口</string>
+    <string name="companion_window_open_in_app">打开 Linkpoint</string>
+    <string name="companion_window_pop_out_cd">将%1$s弹出为独立窗口</string>
+    <string name="companion_window_unavailable">请在 Linkpoint 中连接后再使用此辅助窗口。</string>
     <string name="custom_grid_accounts_intact_note">已保存的账号和缓存将保持不变。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim 网格通常通过明文 http:// 提供登录和功能 URL。仅为你信任的网格启用；Second Life 始终保持 HTTPS。</string>
     <string name="custom_grid_allow_cleartext_title">允许此网格使用明文 http://</string>

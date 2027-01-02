@@ -240,6 +240,7 @@ sealed class AutomationRuleEvent {
         val reason: String,
         val triggerPayload: AutomationTriggerPayload,
         val triggeredAtMs: Long,
+        val snapshot: AutomationContextSnapshot? = null,
     ) : AutomationRuleEvent()
 
     data class Blocked(
@@ -480,7 +481,20 @@ class AutomationRuleEngine(
 
         val diagnosticSummary = triggerPayload.toDiagnosticSummary()
         onBeforeExecute?.invoke(rule, routine, triggerPayload)
-        val started = runner.start(routine = routine, scope = scope, triggerSource = diagnosticSummary)
+        val outboundContext = OutboundStepExecutionContext(
+            ruleId = rule.id,
+            ruleName = rule.name,
+            triggerType = rule.triggerType.name,
+            routineId = routine.id,
+            routineName = routine.name,
+            snapshot = snapshot,
+        )
+        val started = runner.start(
+            routine = routine,
+            scope = scope,
+            triggerSource = diagnosticSummary,
+            outboundContext = outboundContext,
+        )
         if (started) {
             lastFiredAtMs[rule.id] = nowMs
             if (rule.triggerType == AutomationTriggerType.CROWD_COUNT_HIGH ||
@@ -500,6 +514,7 @@ class AutomationRuleEngine(
                     reason = diagnosticSummary,
                     triggerPayload = triggerPayload,
                     triggeredAtMs = nowMs,
+                    snapshot = snapshot,
                 ),
             )
         }

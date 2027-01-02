@@ -18,6 +18,12 @@
     <string name="calendar_tab_events">Eventos</string>
     <string name="calendar_tab_land_watchdog">Monitor de tierras</string>
     <string name="calendar_tab_land_watchdog_short">Monitor</string>
+    <string name="companion_window_close_cd">Cerrar ventana de %1$s</string>
+    <string name="companion_window_disconnected">Sesión desconectada.</string>
+    <string name="companion_window_dock_back_cd">Volver a acoplar %1$s en la ventana principal</string>
+    <string name="companion_window_open_in_app">Abrir Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Abrir %1$s en una ventana independiente</string>
+    <string name="companion_window_unavailable">Conéctate en Linkpoint para usar esta ventana auxiliar.</string>
     <string name="custom_grid_accounts_intact_note">Las cuentas guardadas y las cachés permanecen intactas.</string>
     <string name="custom_grid_allow_cleartext_detail">Las redes OpenSim suelen servir las URL de inicio de sesión y capacidades por http:// simple. Actívalo solo para una red de confianza; Second Life siempre usa HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Permitir http:// sin cifrar para esta red</string>
