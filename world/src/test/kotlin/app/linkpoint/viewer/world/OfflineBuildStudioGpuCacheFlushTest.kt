@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
@@ -9,10 +10,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class OfflineBuildStudioGpuCacheFlushTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun drainGpuCacheFlushClearsUploadedTexturesPreviouslyMissedAttemptsAndSplitExtendedPbrCaches() {
