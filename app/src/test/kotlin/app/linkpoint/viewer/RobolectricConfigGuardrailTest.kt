@@ -1,12 +1,15 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.RobolectricViewportScanner
+import app.linkpoint.core.UiSourceRootManifest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.file.Files
 import java.util.Properties
 
 /**
@@ -236,6 +239,226 @@ class RobolectricConfigGuardrailTest {
             canonicalQualifiers = CANONICAL_QUALIFIERS,
         )
         assertTrue("Expected no violations, got: $violations", violations.isEmpty())
+    }
+
+    @Test
+    fun viewportScannerDetectsMultiLineModifierSizeCallsWithStartLineAndMethod() {
+        val defaultBounds = RobolectricViewportScanner.parseQualifierBounds(DEFAULT_PHONE_QUALIFIERS)!!
+        val multiLineSample =
+            """
+            package app.linkpoint.viewer.ui
+            class SampleMultiLineTest {
+                @Test
+                fun positionalMultiLineClamped() {
+                    Box(
+                        modifier = Modifier.size(
+                            1280.dp,
+                            800.dp,
+                        ),
+                    ) {}
+                }
+
+                @Test
+                fun namedWidthHeightMultiLineClamped() {
+                    Box(
+                        modifier = Modifier.size(
+                            width = 840.dp,
+                            height = 640.dp,
+                        ),
+                    ) {}
+                }
+
+                @Test
+                fun namedHeightWidthMultiLineClamped() {
+                    Box(
+                        modifier = Modifier.size(
+                            height = 900.dp,
+                            width = 1440.dp,
+                        ),
+                    ) {}
+                }
+
+                @Test
+                fun commentedMultiLineIgnored() {
+                    /*
+                    Box(
+                        modifier = Modifier.size(
+                            width = 1440.dp,
+                            height = 900.dp,
+                        ),
+                    ) {}
+                    */
+                }
+            }
+            """.trimIndent()
+
+        val violations = RobolectricViewportScanner.scanSource(
+            filePath = "app/src/test/kotlin/app/linkpoint/viewer/ui/SampleMultiLineTest.kt",
+            source = multiLineSample,
+            defaultBounds = defaultBounds,
+            canonicalQualifiers = CANONICAL_QUALIFIERS,
+        )
+        assertEquals("Expected 3 multi-line violations, got: $violations", 3, violations.size)
+
+        assertEquals("positionalMultiLineClamped", violations[0].methodName)
+        assertEquals(6, violations[0].lineNumber)
+        assertEquals(1280, violations[0].requestedWidthDp)
+        assertEquals(800, violations[0].requestedHeightDp)
+        assertEquals("w1280dp-h800dp-land", violations[0].recommendedQualifier)
+
+        assertEquals("namedWidthHeightMultiLineClamped", violations[1].methodName)
+        assertEquals(16, violations[1].lineNumber)
+        assertEquals(840, violations[1].requestedWidthDp)
+        assertEquals(640, violations[1].requestedHeightDp)
+        assertEquals("w840dp-h768dp-land", violations[1].recommendedQualifier)
+
+        assertEquals("namedHeightWidthMultiLineClamped", violations[2].methodName)
+        assertEquals(26, violations[2].lineNumber)
+        assertEquals(1440, violations[2].requestedWidthDp)
+        assertEquals(900, violations[2].requestedHeightDp)
+        assertEquals("w1440dp-h900dp-land", violations[2].recommendedQualifier)
+    }
+
+    @Test
+    fun viewportScannerSelectsByRobolectricRunnerAndResolvesPerModuleDefaultBounds() {
+        val tempRepo = Files.createTempDirectory("robolectric-viewport-scanner-test").toFile()
+        fun ensureParent(file: File) {
+            val parent = requireNotNull(file.parentFile)
+            check(parent.mkdirs() || parent.isDirectory)
+        }
+        try {
+            val manifestFile = File(tempRepo, UiSourceRootManifest.MANIFEST_REL_PATH)
+            ensureParent(manifestFile)
+            manifestFile.writeText(
+                """
+                {
+                  "schema_version": 1,
+                  "ui_kotlin_source_roots": [
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "feature-no-props/src/main/kotlin/app/linkpoint/viewer/ui"
+                  ]
+                }
+                """.trimIndent(),
+            )
+
+            // :app with explicit robolectric.properties (w411dp-h891dp)
+            val appProps = File(tempRepo, "app/src/test/resources/robolectric.properties")
+            ensureParent(appProps)
+            appProps.writeText("qualifiers=w411dp-h891dp\n")
+
+            // :viewer-ui-components with explicit robolectric.properties (w411dp-h891dp)
+            val componentsProps = File(tempRepo, "viewer-ui-components/src/test/resources/robolectric.properties")
+            ensureParent(componentsProps)
+            componentsProps.writeText("qualifiers=w411dp-h891dp\n")
+
+            // :feature-no-props intentionally has NO robolectric.properties -> 320dp x 470dp fallback
+            assertEquals(
+                RobolectricViewportScanner.ViewportBounds(411, 891),
+                RobolectricViewportScanner.readModuleDefaultBounds(File(tempRepo, "app")),
+            )
+            assertEquals(
+                RobolectricViewportScanner.ROBOLECTRIC_FALLBACK_BOUNDS,
+                RobolectricViewportScanner.readModuleDefaultBounds(File(tempRepo, "feature-no-props")),
+            )
+
+            // Non-RobolectricTest.kt suffix files that declare @RunWith(RobolectricTestRunner::class) must be scanned.
+            val snapshotTest = File(
+                tempRepo,
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopVisualSnapshotTest.kt",
+            )
+            ensureParent(snapshotTest)
+            snapshotTest.writeText(
+                """
+                package app.linkpoint.viewer.ui
+                @RunWith(RobolectricTestRunner::class)
+                class DesktopVisualSnapshotTest {
+                    @Test
+                    fun clampedSnapshot() {
+                        Box(Modifier.size(1280.dp, 800.dp)) {}
+                    }
+                }
+                """.trimIndent(),
+            )
+
+            // Plain JUnit test without @RunWith(RobolectricTestRunner::class) must be skipped.
+            val plainUnitSource =
+                """
+                package app.linkpoint.viewer.ui
+                // @RunWith(RobolectricTestRunner::class)
+                class PlainUnitTest {
+                    @Test
+                    fun notRobolectric() {
+                        Box(Modifier.size(1280.dp, 800.dp)) {}
+                    }
+                }
+                """.trimIndent()
+            val plainUnitTest = File(
+                tempRepo,
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/PlainUnitTest.kt",
+            )
+            plainUnitTest.writeText(plainUnitSource)
+            assertFalse(RobolectricViewportScanner.isRobolectricTestSource(plainUnitSource))
+
+            // Same package-relative path in two different modules must produce distinct repo-relative keys.
+            val componentsTest = File(
+                tempRepo,
+                "viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/SharedNameHostTest.kt",
+            )
+            ensureParent(componentsTest)
+            componentsTest.writeText(
+                """
+                package app.linkpoint.viewer.ui
+                @RunWith(RobolectricTestRunner::class)
+                class SharedNameHostTest {
+                    @Test
+                    fun fits411x891() {
+                        Box(Modifier.size(360.dp, 500.dp)) {}
+                    }
+                }
+                """.trimIndent(),
+            )
+
+            val noPropsTest = File(
+                tempRepo,
+                "feature-no-props/src/test/kotlin/app/linkpoint/viewer/ui/SharedNameHostTest.kt",
+            )
+            ensureParent(noPropsTest)
+            noPropsTest.writeText(
+                """
+                package app.linkpoint.viewer.ui
+                @RunWith(RobolectricTestRunner::class)
+                class SharedNameHostTest {
+                    @Test
+                    fun exceedsFallback320x470() {
+                        Box(Modifier.size(360.dp, 500.dp)) {}
+                    }
+                }
+                """.trimIndent(),
+            )
+
+            val errors = RobolectricViewportScanner.verifyAppRobolectricViewports(
+                canonicalQualifiers = CANONICAL_QUALIFIERS,
+                repoRoot = tempRepo,
+                legacyBaseline = emptyMap(),
+            )
+            assertEquals("Expected 2 violations across temp modules, got: $errors", 2, errors.size)
+            assertTrue(
+                "Expected repo-relative path for *VisualSnapshotTest.kt, got: $errors",
+                errors.any {
+                    it.startsWith("app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopVisualSnapshotTest.kt:")
+                },
+            )
+            assertTrue(
+                "Expected repo-relative path and 320dp x 470dp fallback for module without properties, got: $errors",
+                errors.any {
+                    it.startsWith("feature-no-props/src/test/kotlin/app/linkpoint/viewer/ui/SharedNameHostTest.kt:") &&
+                        it.contains("320dp x 470dp")
+                },
+            )
+        } finally {
+            val _ = tempRepo.deleteRecursively()
+        }
     }
 
     private fun resolveCompiledTestClassesRoot(): File {
