@@ -508,13 +508,19 @@
     <string name="hop_itinerary_cross_grid_body">%1$s の対象グリッド (%2$s) は現在のグリッド (%3$s) と異なります。このままテレポートしますか？</string>
     <string name="hop_itinerary_cross_grid_confirm">このままテレポート</string>
     <string name="hop_itinerary_cross_grid_title">別グリッドの警告</string>
+    <string name="hop_itinerary_hud_claim_prize">賞品を獲得</string>
+    <string name="hop_itinerary_hud_clue_label">ヒント: %1$s</string>
     <string name="hop_itinerary_hud_collapse_cd">ホップツアーHUDを折りたたむ</string>
     <string name="hop_itinerary_hud_completed">ツアー完了</string>
     <string name="hop_itinerary_hud_deferred_summary">再試行待ち: %1$d</string>
     <string name="hop_itinerary_hud_empty">スポットがありません</string>
+    <string name="hop_itinerary_hud_ends_in">終了まで %1$s</string>
+    <string name="hop_itinerary_hud_event_ended">終了済み</string>
     <string name="hop_itinerary_hud_expand_cd">ホップツアーHUDを展開</string>
+    <string name="hop_itinerary_hud_hunt_prim">プリム検索</string>
     <string name="hop_itinerary_hud_next_stop">次のスポット</string>
     <string name="hop_itinerary_hud_paused_badge">一時停止中</string>
+    <string name="hop_itinerary_hud_prize_claimed">獲得済み</string>
     <string name="hop_itinerary_hud_resume">再開</string>
     <string name="hop_itinerary_hud_retry_action">再試行</string>
     <string name="hop_itinerary_hud_retry_deferred">再試行: %1$s</string>
@@ -2428,6 +2434,12 @@
     <string name="world_area_search_filters_title">エリア検索フィルター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
+    <string name="world_area_search_hunt_apply_action">ハント条件を適用</string>
+    <string name="world_area_search_hunt_armed_title">ハント検索を適用中: %1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">上限 %1$s</string>
+    <string name="world_area_search_hunt_pending_title">ハント地点に到着: %1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">%1$s のハント賞品を獲得済みにしました</string>
+    <string name="world_area_search_hunt_reset_action">リセット</string>
     <plurals name="world_area_search_hydrating_creator">
         <item quantity="other">作成者メタデータを読み込み中（残り %1$d 件）…</item>
     </plurals>

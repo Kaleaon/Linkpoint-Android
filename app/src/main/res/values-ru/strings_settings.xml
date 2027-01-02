@@ -250,7 +250,7 @@
     <string name="outbound_bridge_deliveries_clear">Очистить</string>
     <string name="outbound_bridge_deliveries_title">Недавние доставки</string>
     <string name="outbound_bridge_delivery_test_tag">ТЕСТ</string>
-    <string name="outbound_bridge_hmac_secret_label">Секрет подписи Keystore HMAC</string>
+    <string name="outbound_bridge_hmac_secret_label">Секрет подписи HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">Аварийный выключатель активен. Исходящие рассылки и вебхуки заблокированы до сброса.</string>
     <string name="outbound_bridge_package_label_input">Отображаемое имя (необязательно)</string>
     <string name="outbound_bridge_package_name_label">Имя пакета Android</string>
@@ -265,7 +265,7 @@
     <string name="outbound_bridge_webhook_auth_label">Аутентификация</string>
     <string name="outbound_bridge_webhook_auth_none">Нет</string>
     <string name="outbound_bridge_webhook_label_input">Название конечной точки</string>
-    <string name="outbound_bridge_webhook_secret_input">Секрет Keystore / токен Bearer (необязательно)</string>
+    <string name="outbound_bridge_webhook_secret_input">Секрет подписи / токен Bearer (необязательно)</string>
     <string name="outbound_bridge_webhook_url_input">URL вебхука (HTTPS или локальная сеть)</string>
     <string name="outbound_bridge_webhooks_empty">Пока нет сохранённых конечных точек вебхуков.</string>
     <string name="outbound_bridge_webhooks_title">Сохранённые конечные точки вебхуков</string>
@@ -426,6 +426,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Списки покупок</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Буфер Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
     <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>

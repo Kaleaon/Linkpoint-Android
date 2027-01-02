@@ -19,6 +19,7 @@ object UiSourceRootManifest {
     const val WEAR_UI_SOURCE_ROOT_REL_PATH: String = "wear/src/main/kotlin/app/linkpoint/wear/ui"
     private const val UI_KOTLIN_SOURCE_ROOTS_KEY: String = "ui_kotlin_source_roots"
     private const val MAIN_KOTLIN_MARKER: String = "/src/main/kotlin"
+    private const val TEST_KOTLIN_MARKER: String = "/src/test/kotlin"
 
     /** Locate the repository root by walking upward from [startDir] for `settings.gradle.kts`. */
     fun resolveRepoRoot(startDir: File = File(".").absoluteFile): File = KotlinPackageSourceLookup.findRepoRoot(startDir)
@@ -112,6 +113,27 @@ object UiSourceRootManifest {
                 "Parent main Kotlin root '$mainRelRoot' derived from '$relRoot' does not exist under ${repoRoot.absolutePath}"
             }
             if (seen.add(dir.canonicalPath)) {
+                roots += dir
+            }
+        }
+        return roots
+    }
+
+    /**
+     * Resolve existing `<module>/src/test/kotlin` directories for every module listed in
+     * `ui_kotlin_source_roots`, deduplicated in deterministic manifest order.
+     */
+    fun resolveTestKotlinRoots(repoRoot: File = resolveRepoRoot()): List<File> {
+        val seen = LinkedHashSet<String>()
+        val roots = mutableListOf<File>()
+        for (relRoot in loadUiKotlinSourceRootRelPaths(repoRoot)) {
+            val markerIdx = relRoot.indexOf(MAIN_KOTLIN_MARKER)
+            check(markerIdx > 0) {
+                "UI Kotlin source root '$relRoot' in $MANIFEST_REL_PATH does not contain '$MAIN_KOTLIN_MARKER'"
+            }
+            val testRelRoot = relRoot.substring(0, markerIdx) + TEST_KOTLIN_MARKER
+            val dir = File(repoRoot, testRelRoot)
+            if (dir.isDirectory && seen.add(dir.canonicalPath)) {
                 roots += dir
             }
         }

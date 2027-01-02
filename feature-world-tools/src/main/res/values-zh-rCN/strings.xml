@@ -508,13 +508,19 @@
     <string name="hop_itinerary_cross_grid_body">%1$s 的目标网格为 %2$s，与当前网格 (%3$s) 不同。仍要传送吗？</string>
     <string name="hop_itinerary_cross_grid_confirm">仍要传送</string>
     <string name="hop_itinerary_cross_grid_title">跨网格站点警告</string>
+    <string name="hop_itinerary_hud_claim_prize">领取奖品</string>
+    <string name="hop_itinerary_hud_clue_label">线索：%1$s</string>
     <string name="hop_itinerary_hud_collapse_cd">折叠巡游 HUD</string>
     <string name="hop_itinerary_hud_completed">行程已完成</string>
     <string name="hop_itinerary_hud_deferred_summary">待重试延后站点: %1$d</string>
     <string name="hop_itinerary_hud_empty">暂无站点</string>
+    <string name="hop_itinerary_hud_ends_in">%1$s后结束</string>
+    <string name="hop_itinerary_hud_event_ended">已结束</string>
     <string name="hop_itinerary_hud_expand_cd">展开巡游 HUD</string>
+    <string name="hop_itinerary_hud_hunt_prim">搜索奖品</string>
     <string name="hop_itinerary_hud_next_stop">下一站</string>
     <string name="hop_itinerary_hud_paused_badge">已暂停</string>
+    <string name="hop_itinerary_hud_prize_claimed">已领奖品</string>
     <string name="hop_itinerary_hud_resume">继续</string>
     <string name="hop_itinerary_hud_retry_action">重试</string>
     <string name="hop_itinerary_hud_retry_deferred">重试: %1$s</string>
@@ -2428,6 +2434,12 @@
     <string name="world_area_search_filters_title">区域搜索筛选</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
+    <string name="world_area_search_hunt_apply_action">应用寻宝筛选</string>
+    <string name="world_area_search_hunt_armed_title">已启用寻宝筛选：%1$s</string>
+    <string name="world_area_search_hunt_max_price_chip">最高 %1$s</string>
+    <string name="world_area_search_hunt_pending_title">寻宝站点就绪：%1$s</string>
+    <string name="world_area_search_hunt_prize_claimed_feedback">已将 %1$s 标记为已领奖品</string>
+    <string name="world_area_search_hunt_reset_action">重置</string>
     <plurals name="world_area_search_hydrating_creator">
         <item quantity="other">正在加载创建者元数据（剩余 %1$d 个）…</item>
     </plurals>

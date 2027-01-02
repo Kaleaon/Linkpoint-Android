@@ -116,9 +116,18 @@ class MoreHubTaxonomyContractTest {
             "More" to NavDestination.MORE,
         )
 
-        /** Deduplicated from More hub sections when Inventory is visible in the active primary nav (e.g. wide rail). */
-        private val DEDUPLICATED_MORE_SCREENS: Set<MoreScreen> = setOf(
-            MoreScreen.INVENTORY,
+        /**
+         * Promotable [MoreScreen] entries deduplicated from More hub sections whenever their
+         * corresponding [NavDestination] is visible in the active primary navigation chrome.
+         */
+        private val DEDUPLICATED_MORE_SCREENS: Map<MoreScreen, NavDestination> = linkedMapOf(
+            MoreScreen.INVENTORY to NavDestination.INVENTORY,
+            MoreScreen.GROUPS to NavDestination.GROUPS,
+            MoreScreen.OUTFITS to NavDestination.OUTFITS,
+            MoreScreen.AREA_SEARCH to NavDestination.OBJECTS,
+            MoreScreen.PARCEL to NavDestination.PARCEL,
+            MoreScreen.TRANSACTIONS to NavDestination.TRANSACTIONS,
+            MoreScreen.BLOCKED to NavDestination.MUTE_LIST,
         )
 
         /** Android-only internal sub-routes launched from another More screen rather than the top-level canonical taxonomy. */
@@ -295,7 +304,6 @@ class MoreHubTaxonomyContractTest {
             violations += "MoreSection order mismatch: expected $mappedSections from taxonomy, actual ${MoreSection.entries}"
         }
 
-        val inventoryVisibleInPrimaryNav = NavDestination.INVENTORY in visibleNavDestinations
         val destinations = root.getValue("moreHubDestinations").jsonArray
         val seenAndroidScreens = mutableSetOf<MoreScreen>()
         for (destElem in destinations) {
@@ -343,13 +351,15 @@ class MoreHubTaxonomyContractTest {
                 visibleNavDestinations = visibleNavDestinations,
                 developerModeEnabled = false,
             )
+            val promotedDestination = DEDUPLICATED_MORE_SCREENS[screen]
             when {
-                screen in DEDUPLICATED_MORE_SCREENS && inventoryVisibleInPrimaryNav -> {
+                promotedDestination != null && promotedDestination in visibleNavDestinations -> {
                     if (screen.section != expectedSection) {
                         violations += "Deduplicated screen ${screen.name} ('$id') must declare static section=$expectedSection, actual=${screen.section}"
                     }
                     if (resolvedWithDevMode != null || resolvedWithoutDevMode != null) {
-                        violations += "Deduplicated screen ${screen.name} ('$id') must resolve to null when visible in primary nav"
+                        violations +=
+                            "Deduplicated screen ${screen.name} ('$id') must resolve to null when $promotedDestination is visible in primary nav"
                     }
                 }
 
@@ -519,6 +529,66 @@ class MoreHubTaxonomyContractTest {
         assertFalse(
             "MoreScreen.INVENTORY must remain deduplicated when promoted into primary nav",
             MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, withPromotedInventory),
+        )
+    }
+
+    @Test
+    fun bundledNavigationTaxonomyDeduplicatesAllSevenPromotableDestinationsWhenVisibleInPrimaryNav() {
+        val rawJson = loadBundledTaxonomyJson()
+
+        for ((screen, promotedDest) in DEDUPLICATED_MORE_SCREENS) {
+            val expectedSection = requireNotNull(screen.section) { "Expected static section for $screen" }
+            assertEquals(
+                "resolvePromotableNavDestination($screen) must map to $promotedDest",
+                promotedDest,
+                resolvePromotableNavDestination(screen),
+            )
+            assertEquals(
+                "$screen must surface under $expectedSection in default 5-slot navigation",
+                expectedSection,
+                resolveMoreScreenSection(screen, NavDestination.COMPACT_ITEMS),
+            )
+            assertTrue(
+                "$screen must appear in $expectedSection when not promoted",
+                screen in resolveMoreSectionScreens(expectedSection, NavDestination.COMPACT_ITEMS),
+            )
+
+            val visibleWithPromoted = NavDestination.COMPACT_ITEMS + promotedDest
+            val violations = validateTaxonomyParity(
+                taxonomyJson = rawJson,
+                visibleNavDestinations = visibleWithPromoted,
+            )
+            assertTrue(
+                "Taxonomy parity violations with promoted $promotedDest:\n${violations.joinToString("\n")}",
+                violations.isEmpty(),
+            )
+            assertEquals(
+                "$screen must resolve to null when $promotedDest is visible in primary nav",
+                null,
+                resolveMoreScreenSection(screen, visibleWithPromoted),
+            )
+            assertFalse(
+                "$screen must be omitted from $expectedSection when $promotedDest is visible in primary nav",
+                screen in resolveMoreSectionScreens(expectedSection, visibleWithPromoted),
+            )
+        }
+
+        val allPromotedVisible = NavDestination.COMPACT_ITEMS + DEDUPLICATED_MORE_SCREENS.values
+        val allPromotedViolations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = allPromotedVisible,
+        )
+        assertTrue(
+            "Taxonomy parity violations with all seven promotable destinations visible:\n${allPromotedViolations.joinToString("\n")}",
+            allPromotedViolations.isEmpty(),
+        )
+        val desktopEmptyViolations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = emptyList(),
+        )
+        assertTrue(
+            "Taxonomy parity violations with empty desktop visibleNavDestinations:\n${desktopEmptyViolations.joinToString("\n")}",
+            desktopEmptyViolations.isEmpty(),
         )
     }
 

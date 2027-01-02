@@ -33,7 +33,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -43,8 +42,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.drawArtDecoDiamondReticle
 import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
+import app.linkpoint.viewer.ui.components.drawStargatePeripheralChevronTicks
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import kotlin.math.roundToInt
 
 /** Live stylus hover cursor state rendered above `ProjectedWorldLabelOverlay` on `WorldScreen`. */
@@ -104,9 +105,16 @@ fun StylusHoverReticleOverlay(
     val strokeWidthPx = with(density) { tacticalStrokes.stylusHoverReticle.toPx() }
     val haloPadPx = with(density) { 2.dp.toPx() }
     val haloStrokeWidthPx = strokeWidthPx + haloPadPx
-    val isCyberpunk = look.radialHudChrome.useOctagonGeometry
-    val isPipBoy = look.navChrome == NavChrome.PIP_BOY
-    val isArtDeco = look.radialHudChrome.centerReticleStyle == RadialHudCenterReticleStyle.ART_DECO_DIAMOND
+    val ringHaloStroke = remember(haloStrokeWidthPx) { Stroke(width = haloStrokeWidthPx) }
+    val ringStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx) }
+    val stargateTickInnerOffsetPx = with(density) { 2.5.dp.toPx() }
+        .coerceIn(0f, (ringRadiusPx - innerDotRadiusPx - dotHaloPadPx).coerceAtLeast(0f))
+    val stargateTickOuterOffsetPx = with(density) { 4.dp.toPx() }
+        .coerceIn(0f, (tickOuterPx - ringRadiusPx).coerceAtLeast(0f))
+    val stargateSecondaryStrokePx = (strokeWidthPx * 0.8f).coerceAtLeast(with(density) { 1.dp.toPx() })
+    val centerReticleStyle = look.radialHudChrome.centerReticleStyle
+    val isArtDeco = centerReticleStyle == RadialHudCenterReticleStyle.ART_DECO_DIAMOND
+    val isStargate = centerReticleStyle == RadialHudCenterReticleStyle.STARGATE_TACTICAL
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val artDecoColors = remember(isArtDeco, cs, lp, hoverState.isHudTarget, reducedMotion, look.highContrast) {
         if (isArtDeco) {
@@ -119,6 +127,20 @@ fun StylusHoverReticleOverlay(
                 alternateHalo = cs.onSurface,
                 accentOverride = if (hoverState.isHudTarget) cs.tertiary else null,
                 reducedMotion = reducedMotion,
+                highContrast = look.highContrast,
+            )
+        } else {
+            null
+        }
+    }
+    val stargateChevronColors = remember(isStargate, cs, lp, hoverState.isHudTarget, look.highContrast) {
+        if (isStargate) {
+            resolveStargateRadialChevronColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                reticleHalo = lp.reticleHalo,
+                isRunDetent = hoverState.isHudTarget,
                 highContrast = look.highContrast,
             )
         } else {
@@ -139,8 +161,8 @@ fun StylusHoverReticleOverlay(
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(cx, cy)
-            when {
-                isCyberpunk -> {
+            when (centerReticleStyle) {
+                RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON -> {
                     populateCyberpunkOctagonPath(
                         center = center,
                         radius = ringRadiusPx,
@@ -204,7 +226,7 @@ fun StylusHoverReticleOverlay(
                     )
                 }
 
-                isPipBoy -> {
+                RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR -> {
                     drawRect(
                         color = reticleColor.copy(alpha = 0.18f),
                         topLeft = Offset(cx - ringRadiusPx, cy - ringRadiusPx),
@@ -225,11 +247,65 @@ fun StylusHoverReticleOverlay(
                     )
                 }
 
-                isArtDeco && artDecoColors != null -> {
+                RadialHudCenterReticleStyle.STARGATE_TACTICAL -> {
+                    val chevronColors = stargateChevronColors ?: return@Canvas
+                    val activeAccent = if (hoverState.isHudTarget) {
+                        chevronColors.lockAccent
+                    } else {
+                        chevronColors.primaryChevron
+                    }
+                    val activeHalo = if (hoverState.isHudTarget) {
+                        chevronColors.lockHalo
+                    } else {
+                        chevronColors.chevronHalo
+                    }
+                    drawCircle(
+                        color = activeAccent.copy(alpha = 0.24f),
+                        radius = ringRadiusPx,
+                        center = center,
+                    )
+                    drawCircle(
+                        color = chevronColors.chevronHalo,
+                        radius = ringRadiusPx,
+                        center = center,
+                        style = ringHaloStroke,
+                    )
+                    drawCircle(
+                        color = chevronColors.secondaryChevron,
+                        radius = ringRadiusPx,
+                        center = center,
+                        style = ringStroke,
+                    )
+                    drawStargatePeripheralChevronTicks(
+                        center = center,
+                        radius = ringRadiusPx,
+                        innerOffsetPx = stargateTickInnerOffsetPx,
+                        outerOffsetPx = stargateTickOuterOffsetPx,
+                        primaryChevronColor = activeAccent,
+                        secondaryChevronColor = chevronColors.secondaryChevron,
+                        haloColor = activeHalo,
+                        primaryStrokePx = strokeWidthPx,
+                        secondaryStrokePx = stargateSecondaryStrokePx,
+                        haloPadPx = haloPadPx,
+                    )
+                    drawCircle(
+                        color = activeHalo,
+                        radius = innerDotRadiusPx + dotHaloPadPx,
+                        center = center,
+                    )
+                    drawCircle(
+                        color = activeAccent,
+                        radius = innerDotRadiusPx,
+                        center = center,
+                    )
+                }
+
+                RadialHudCenterReticleStyle.ART_DECO_DIAMOND -> {
+                    val resolvedArtDecoColors = artDecoColors ?: return@Canvas
                     drawArtDecoDiamondReticle(
                         center = center,
                         outerRadiusPx = ringRadiusPx,
-                        colors = artDecoColors,
+                        colors = resolvedArtDecoColors,
                         strokeWidthPx = strokeWidthPx,
                         haloPadPx = haloPadPx,
                         tickInnerPx = tickInnerPx,
@@ -251,13 +327,13 @@ fun StylusHoverReticleOverlay(
                         color = haloColor,
                         radius = ringRadiusPx,
                         center = center,
-                        style = Stroke(width = haloStrokeWidthPx),
+                        style = ringHaloStroke,
                     )
                     drawCircle(
                         color = reticleColor,
                         radius = ringRadiusPx,
                         center = center,
-                        style = Stroke(width = strokeWidthPx),
+                        style = ringStroke,
                     )
                     drawCircle(
                         color = haloColor,

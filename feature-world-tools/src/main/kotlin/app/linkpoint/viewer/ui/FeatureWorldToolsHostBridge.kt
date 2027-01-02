@@ -78,6 +78,7 @@ object FeatureWorldToolsHostBridge {
         fun BuildStudioSheet(
             host: ViewerHost,
             selectedObject: SimObject?,
+            modifier: Modifier = Modifier,
             initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
             multiSelectEnabled: Boolean = false,
             selectedLocalIds: List<Long> = emptyList(),
@@ -86,7 +87,6 @@ object FeatureWorldToolsHostBridge {
             onClose: () -> Unit,
             embeddedInSheet: Boolean = false,
             includePanelChrome: Boolean = true,
-            modifier: Modifier = Modifier,
         ) {
         }
 

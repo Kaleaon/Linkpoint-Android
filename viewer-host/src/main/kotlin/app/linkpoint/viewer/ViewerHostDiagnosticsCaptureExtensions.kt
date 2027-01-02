@@ -35,6 +35,7 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
@@ -572,6 +573,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
             cacheDir = app.cacheDir,
             keepDirPath = activeBulkUploadSpoolDirPath,
         )
+        val _ = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         val _ = OfflineColladaExportHelper.cleanupStaleFiles(
             cacheDir = app.cacheDir,
