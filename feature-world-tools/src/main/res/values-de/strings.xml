@@ -840,6 +840,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">Aktualisierungen an vorhandenen Live-Prims erfordern eine Freigabe. Öffnen Sie „Bearbeiten“, um sie zuzulassen, und versuchen Sie es erneut.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Bau-Synchronisierung unterbrochen. Erneut versuchen, um ohne Duplikate fortzusetzen.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">Ein Linkset in diesem Bau überschreitet die maximale Spannweite von 54 m. Teile das Linkset im Bau-Studio auf und reihe es erneut ein.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">Ein Linkset in diesem Bau überschreitet das Limit von 255 Prims. Teile das Linkset im Bau-Studio auf und reihe es erneut ein.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
@@ -1712,6 +1714,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parzelle geteilt (vom Simulator bestätigt).</string>
     <string name="settings_parcel_bounds_subdividing">Anfrage zum Teilen wird gesendet…</string>
     <string name="settings_parcel_bounds_subtitle">Ziehe auf der 256-m-Regionskarte ein am 4-m-Raster ausgerichtetes Rechteck zum Teilen oder Zusammenführen auf.</string>
+    <string name="settings_parcel_bounds_terrain_applied">%1$s auf den ausgewählten Bereich (%2$s m²) angewendet.</string>
+    <string name="settings_parcel_bounds_terrain_apply">%1$s auf Auswahl anwenden</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">%1$s auf den ausgewählten Bereich von %2$s m² (W %3$dm, S %4$dm, O %5$dm, N %6$dm) anwenden?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">%1$s auf Auswahl anwenden?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Gelände im ausgewählten Bereich von %1$s m² (W %2$dm, S %3$dm, O %4$dm, N %5$dm) auf die ursprüngliche Höhenkarte der Region zurücksetzen?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Ausgewähltes Gelände zurücksetzen?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Stärke</string>
+    <string name="settings_parcel_bounds_terrain_title">Gelände auf Auswahl</string>
     <string name="settings_parcel_bounds_timeout">Grenzanfrage gesendet, aber noch keine Antwort vom Simulator erhalten.</string>
     <string name="settings_parcel_bounds_title">Parzellengrenzen-Auswahl (4-m-Raster)</string>
     <string name="settings_parcel_bounds_unauthorized">Nur der Parzelleneigentümer, der Estate-Eigentümer oder ein Gruppenoffizier mit Land-Recht zum Teilen/Zusammenführen kann Parzellen teilen oder zusammenführen.</string>

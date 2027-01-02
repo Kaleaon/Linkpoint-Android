@@ -858,6 +858,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">Não foi possível ler o arquivo .pfs na fila.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">Atualizações no local em prims ativos exigem aprovação. Abra Editar para permitir atualizações no local e tente novamente.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronização interrompida. Tente novamente para retomar sem duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">Um linkset nesta construção excede a extensão máxima de 54 m. Divida o linkset no Estúdio de Construção e coloque-o na fila novamente.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">Um linkset nesta construção excede o limite de 255 prims. Divida o linkset no Estúdio de Construção e coloque-o na fila novamente.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permissões do terreno, impacto no terreno ou RLVa bloquearam esta construção.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Você não está na região de destino desta construção.</string>
     <string name="offline_outbox_sync_error_generic">Falha na sincronização. Tente novamente quando sua conexão estabilizar.</string>
@@ -1734,6 +1736,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Lote subdividido (confirmado pelo simulador).</string>
     <string name="settings_parcel_bounds_subdividing">Enviando solicitação de subdivisão…</string>
     <string name="settings_parcel_bounds_subtitle">Arraste no mapa da região de 256 m para selecionar um retângulo alinhado a 4 m para subdividir ou unir.</string>
+    <string name="settings_parcel_bounds_terrain_applied">%1$s aplicado à área selecionada de %2$s m².</string>
+    <string name="settings_parcel_bounds_terrain_apply">Aplicar %1$s à seleção</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">Aplicar %1$s na área selecionada de %2$s m² (O %3$dm, S %4$dm, L %5$dm, N %6$dm)?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">Aplicar %1$s à seleção?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Reverter o terreno na área selecionada de %1$s m² (O %2$dm, S %3$dm, L %4$dm, N %5$dm) para o mapa de altura original da região?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Reverter terreno selecionado?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Intensidade</string>
+    <string name="settings_parcel_bounds_terrain_title">Terreno na seleção</string>
     <string name="settings_parcel_bounds_timeout">Solicitação de limites enviada, mas nenhuma resposta do simulador chegou ainda.</string>
     <string name="settings_parcel_bounds_title">Seletor de limites de lote (grade de 4 m)</string>
     <string name="settings_parcel_bounds_unauthorized">Apenas o proprietário do lote, o proprietário do estate ou um oficial do grupo com permissão para dividir/unir terrenos pode subdividir ou unir lotes.</string>

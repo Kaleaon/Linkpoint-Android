@@ -912,6 +912,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">تتطلب التحديثات الموضعية للعناصر الحية موافقة. افتح تحرير للسماح بالتحديثات الموضعية ثم أعد المحاولة.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">تتجاوز مجموعة مرتبطة في هذا البناء الحد الأقصى للامتداد البالغ 54 م. قسّم المجموعة المرتبطة في استوديو البناء وأعد إضافتها إلى القائمة.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">تتجاوز مجموعة مرتبطة في هذا البناء حد 255 كائنًا. قسّم المجموعة المرتبطة في استوديو البناء وأعد إضافتها إلى القائمة.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
     <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
@@ -1800,6 +1802,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">تم تقسيم قطعة الأرض (بتأكيد المحاكي).</string>
     <string name="settings_parcel_bounds_subdividing">جارٍ إرسال طلب التقسيم…</string>
     <string name="settings_parcel_bounds_subtitle">اسحب على خريطة المنطقة 256م لتحديد مستطيل بمحاذاة 4م للتقسيم أو الدمج.</string>
+    <string name="settings_parcel_bounds_terrain_applied">تم تطبيق %1$s على المساحة المحددة (%2$s م²).</string>
+    <string name="settings_parcel_bounds_terrain_apply">تطبيق %1$s على التحديد</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">هل تريد تطبيق %1$s على المساحة المحددة %2$s م² (غرب %3$dم، جنوب %4$dم، شرق %5$dم، شمال %6$dم)؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">تطبيق %1$s على التحديد؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">هل تريد إعادة التضاريس في المساحة المحددة %1$s م² (غرب %2$dم، جنوب %3$dم، شرق %4$dم، شمال %5$dم) إلى خريطة الارتفاع الأصلية للمنطقة؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">إعادة التضاريس المحددة؟</string>
+    <string name="settings_parcel_bounds_terrain_strength">القوة</string>
+    <string name="settings_parcel_bounds_terrain_title">التضاريس على التحديد</string>
     <string name="settings_parcel_bounds_timeout">تم إرسال طلب الحدود، لكن لم يصل رد من المحاكي بعد.</string>
     <string name="settings_parcel_bounds_title">محدد حدود قطعة الأرض (شبكة 4م)</string>
     <string name="settings_parcel_bounds_unauthorized">يمكن فقط لمالك القطعة أو مالك العقار أو مسؤول المجموعة الذي يملك صلاحية تقسيم/دمج الأراضي تقسيم قطع الأرض أو دمجها.</string>

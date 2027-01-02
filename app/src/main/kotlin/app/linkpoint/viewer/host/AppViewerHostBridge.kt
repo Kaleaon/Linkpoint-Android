@@ -20,7 +20,9 @@ import app.linkpoint.viewer.ui.formatSaveOutfitResultMessage
 import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.ui.labelRes
 import app.linkpoint.viewer.ui.toUserFacingError
+import app.linkpoint.viewer.widgets.EconomyGlanceWidget
 import app.linkpoint.viewer.widgets.PresenceGlanceWidget
+import app.linkpoint.viewer.widgets.QuickActionsGlanceWidget
 
 /**
  * `:app`-side implementation of [ViewerHostBridge], binding `:viewer-host` resource keys and
@@ -73,6 +75,12 @@ object AppViewerHostBridge {
                 },
                 pushPresenceWidgetUpdate = { context: Context ->
                     PresenceGlanceWidget.pushUpdate(context)
+                },
+                pushQuickActionsWidgetUpdate = { context: Context ->
+                    QuickActionsGlanceWidget.pushUpdate(context)
+                },
+                pushEconomyWidgetUpdate = { context: Context ->
+                    EconomyGlanceWidget.pushUpdate(context)
                 },
                 processDueScheduledGroupNotices = { context: Context ->
                     val _ = ScheduledGroupNoticeCoordinator.processDueNotices(context)

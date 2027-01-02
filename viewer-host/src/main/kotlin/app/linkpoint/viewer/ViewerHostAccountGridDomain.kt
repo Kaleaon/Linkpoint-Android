@@ -392,6 +392,24 @@ internal class ViewerHostAccountGridDomainImpl(
                 )
             }
         },
+        onEconomyChanged = { accountKey, entries, guardrails ->
+            with(host) {
+                val activeScope = activeAccountKey()
+                val liveBalance = if (accountKey == activeScope) session.balance.value else null
+                val residentLabel = savedAccounts.value
+                    .firstOrNull { prefs.canonicalAccountScope(it.gridKey, it.residentName) == accountKey }
+                    ?.residentName
+                    ?: if (accountKey == activeScope) activeGridAndResident().second else ""
+                val snapshot = buildEconomyWidgetSnapshot(
+                    accountKey = accountKey,
+                    accountLabel = residentLabel,
+                    balanceLinden = liveBalance,
+                    notices = entries,
+                    guardrails = guardrails,
+                )
+                val _ = EconomyWidgetStore.publish(app, snapshot)
+            }
+        },
     )
 
     internal var recentPeopleBoundAccountScope: String? = null

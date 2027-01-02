@@ -62,7 +62,9 @@ import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
+import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.evaluateStructuralLinksetBlockers
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.BuildTransformClipboard
@@ -442,6 +444,7 @@ fun OfflineBuildStudioScreen(
         state.subObjectEditMode,
         state.selectedSubObjectIds,
         state.editedMeshRevision,
+        screenState.soundRadiusPreviewOverride,
     ) {
         val subObjectActive = state.isSubObjectEditActive
         val resolvedReferenceLocalId = state.referenceLocalId?.takeIf { it in state.selectedLocalIds }
@@ -467,6 +470,8 @@ fun OfflineBuildStudioScreen(
             subObjectLocalId = if (subObjectActive) state.subObjectEditLocalId else null,
             subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
             showLightRadius = state.gridSettings.showLightRadius,
+            showSoundRadius = state.gridSettings.showSoundRadius,
+            soundRadiusPreviewOverride = screenState.soundRadiusPreviewOverride,
             showHiddenSelection = state.gridSettings.showHiddenSelection,
             referenceObjectLocalId = resolvedReferenceLocalId,
             editAxisAtRoot = state.gridSettings.editAxisAtRoot,
@@ -679,21 +684,10 @@ fun OfflineBuildStudioScreen(
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
             onUpdateSitTargetGhostPreview = { screenState.sitTargetGhostPreview = it },
             onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
-            onEditScript = { prim, item ->
-                screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
-                    localId = prim.localId,
-                    itemId = item.itemId,
-                )
-            },
-            onViewNotecard = { prim, item ->
-                screenState.viewingOfflineNotecardTarget = OfflineTaskContentTarget(
-                    localId = prim.localId,
-                    itemId = item.itemId,
-                )
-            },
-            resolveSubObjectMeshForPrim = { obj ->
-                resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider)
-            },
+            onUpdateSoundRadiusPreview = { screenState.soundRadiusPreviewOverride = it },
+            onEditScript = { prim, item -> screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(prim.localId, item.itemId) },
+            onViewNotecard = { prim, item -> screenState.viewingOfflineNotecardTarget = OfflineTaskContentTarget(prim.localId, item.itemId) },
+            resolveSubObjectMeshForPrim = { obj -> resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider) },
         )
     }
 
@@ -1069,10 +1063,14 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
             ?: controller?.currentProjectName()
             ?: OfflineBuildStudioController.DEFAULT_PROJECT_NAME
         val outboxPrimCount = pendingProject?.prims?.size ?: prims.size
+        val structuralBlockers = remember(pendingProject, prims) {
+            evaluateStructuralLinksetBlockers(pendingProject?.prims ?: state.buildLocalScenePrims())
+        }
         OfflineStudioOutboxQueueDialog(
             initialProjectName = initialProjectName,
             primCount = outboxPrimCount,
             isQueueing = screenState.isQueueingToOutbox,
+            structuralBlockers = structuralBlockers,
             onDismiss = {
                 screenState.showOutboxQueueDialog = false
                 screenState.pendingOutboxProject = null
@@ -1117,6 +1115,31 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
                             if (project.prims.isEmpty()) {
                                 screenState.statusBanner = BuildStudioStatus(
                                     message = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_outbox_error_empty_scene", "Add at least one prim before queueing to the Offline Outbox.")),
+                                    isError = true,
+                                )
+                                return@launch
+                            }
+                            val postSnapshotBlockers = evaluateStructuralLinksetBlockers(project.prims)
+                            if (postSnapshotBlockers.isNotEmpty()) {
+                                val blockerMessage = when (val first = postSnapshotBlockers.first()) {
+                                    is StudioPlanPreflightBlocker.LinksetLimitExceeded -> ctx.getString(
+                                        BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit,
+                                        first.primCount,
+                                        first.maxPrims,
+                                    )
+
+                                    is StudioPlanPreflightBlocker.LinksetDistanceExceeded -> ViewerResourceBridge.getStringByName(
+                                        context = ctx,
+                                        name = "world_build_rez_studio_plan_blocker_linkset_distance",
+                                        fallbackText = "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
+                                        first.maxDistanceMeters,
+                                        first.maxAllowedMeters,
+                                    )
+
+                                    else -> ctx.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
+                                }
+                                screenState.statusBanner = BuildStudioStatus(
+                                    message = blockerMessage,
                                     isError = true,
                                 )
                                 return@launch

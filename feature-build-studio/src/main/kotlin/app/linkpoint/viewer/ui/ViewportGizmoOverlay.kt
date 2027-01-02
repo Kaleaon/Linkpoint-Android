@@ -169,7 +169,7 @@ data class ViewportGizmoCompositionMetrics(
 val LocalViewportGizmoCompositionMetrics =
     staticCompositionLocalOf<ViewportGizmoCompositionMetrics?> { null }
 
-private data class LightRadiusBadgeModel(
+internal data class LightRadiusBadgeModel(
     val localId: Long,
     val radiusMeters: Float,
     val colorR: Float,
@@ -217,6 +217,7 @@ private data class GizmoModeBarModel(
 
 private data class GizmoStructuralUiState(
     val lightRadiusBadges: List<LightRadiusBadgeModel>,
+    val soundRadiusBadges: List<SoundRadiusBadgeModel>,
     val deltaText: String?,
     val measureRulerBadge: MeasureRulerBadgeModel?,
     val showMeasurePinAHint: Boolean,
@@ -240,6 +241,20 @@ private fun buildGizmoStructuralUiState(state: ProjectedGizmoState): GizmoStruct
                     colorR = sphere.colorR,
                     colorG = sphere.colorG,
                     colorB = sphere.colorB,
+                )
+            }
+        }
+    }
+    val soundRadiusBadges = if (state.soundRadiusBounds.isEmpty()) {
+        emptyList()
+    } else {
+        state.soundRadiusBounds.mapNotNull { bounds ->
+            if (bounds.labelScreenX == null || bounds.labelScreenY == null) {
+                null
+            } else {
+                SoundRadiusBadgeModel(
+                    localId = bounds.localId,
+                    radiusMeters = bounds.radiusMeters,
                 )
             }
         }
@@ -304,6 +319,7 @@ private fun buildGizmoStructuralUiState(state: ProjectedGizmoState): GizmoStruct
     }
     return GizmoStructuralUiState(
         lightRadiusBadges = lightRadiusBadges,
+        soundRadiusBadges = soundRadiusBadges,
         deltaText = deltaText,
         measureRulerBadge = measureRulerBadge,
         showMeasurePinAHint = showMeasurePinAHint,
@@ -449,6 +465,17 @@ fun ViewportGizmoOverlay(
                     )
                 }
             }
+
+            drawAllProjectedSoundRadiusBounds(
+                boundsList = state.soundRadiusBounds,
+                outerColor = cs.secondary.copy(alpha = 0.9f),
+                innerFadeColor = cs.tertiary.copy(alpha = 0.72f),
+                haloColor = haloColor.copy(alpha = 0.55f),
+                strokePx = lightRingStrokePx,
+                haloPadPx = haloPadPx * 0.7f,
+                dashLenPx = hiddenDashLenPx,
+                dashGapPx = hiddenDashGapPx,
+            )
 
             val terrainBrush = state.terrainBrush
             if (terrainBrush != null) {
@@ -596,50 +623,29 @@ fun ViewportGizmoOverlay(
             }
         }
 
-        for (badge in structuralState.lightRadiusBadges) {
-            key(badge.localId) {
-                val radiusLabel = "${LocaleFormatters.formatDecimal(badge.radiusMeters, decimals = 1)} m"
-                val badgeTint = resolveLightSphereTintColor(
-                    colorR = badge.colorR,
-                    colorG = badge.colorG,
-                    colorB = badge.colorB,
-                    fallbackColor = highlightColor,
-                )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    modifier = Modifier
-                        .clampedFloatingBadgeLayout(
-                            targetPosition = {
-                                val sphere = stateHolder.value.lightRadiusSpheres.firstOrNull {
-                                    it.localId == badge.localId
-                                }
-                                val labelX = sphere?.labelScreenX
-                                val labelY = sphere?.labelScreenY
-                                if (labelX != null && labelY != null) Offset(labelX, labelY) else null
-                            },
-                            safeLeftPx = safeLeftPx,
-                            safeTopPx = safeTopPx,
-                            safeRightPx = safeRightPx,
-                            safeBottomPx = safeBottomPx,
-                            marginPx = marginPx,
-                        )
-                        .testTag("viewport_gizmo_light_radius_badge_${badge.localId}"),
-                ) {
-                    Text(
-                        text = radiusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = badgeTint,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            horizontal = densitySpacing.compactSpacing,
-                            vertical = densitySpacing.compactSpacing / 2,
-                        ),
-                    )
-                }
-            }
-        }
+        LightRadiusOverlayBadges(
+            badges = structuralState.lightRadiusBadges,
+            stateHolder = stateHolder,
+            highlightColor = highlightColor,
+            compactSpacing = densitySpacing.compactSpacing,
+            safeLeftPx = safeLeftPx,
+            safeTopPx = safeTopPx,
+            safeRightPx = safeRightPx,
+            safeBottomPx = safeBottomPx,
+            marginPx = marginPx,
+        )
+
+        SoundRadiusOverlayBadges(
+            badges = structuralState.soundRadiusBadges,
+            stateHolder = stateHolder,
+            badgeColor = cs.secondary,
+            compactSpacing = densitySpacing.compactSpacing,
+            safeLeftPx = safeLeftPx,
+            safeTopPx = safeTopPx,
+            safeRightPx = safeRightPx,
+            safeBottomPx = safeBottomPx,
+            marginPx = marginPx,
+        )
 
         val deltaText = structuralState.deltaText
         if (deltaText != null) {
@@ -1160,7 +1166,7 @@ private fun ViewportGizmoModeBar(
 
 private const val MAX_VISIBLE_CLEARANCE_BADGES: Int = 6
 
-private fun Modifier.clampedFloatingBadgeLayout(
+internal fun Modifier.clampedFloatingBadgeLayout(
     targetPosition: () -> Offset?,
     safeLeftPx: Float,
     safeTopPx: Float,
@@ -1613,7 +1619,7 @@ private fun resolveLightSphereTintColor(
     fallbackColor = fallbackColor,
 )
 
-private fun resolveLightSphereTintColor(
+internal fun resolveLightSphereTintColor(
     colorR: Float,
     colorG: Float,
     colorB: Float,

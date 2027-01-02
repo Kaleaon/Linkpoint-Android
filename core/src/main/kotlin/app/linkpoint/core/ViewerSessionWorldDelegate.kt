@@ -275,6 +275,23 @@ internal class ViewerSessionWorldDelegate(
             height = height,
         )
     }
+    override fun terraformLandSelection(
+        action: TerraformAction,
+        bounds: ParcelSelectionBounds,
+        brushSize: Int,
+        seconds: Float,
+        height: Float?,
+        parcel: ParcelInfo?,
+    ): Boolean = with(session) {
+        terraformLandSelectionImpl(
+            action = action,
+            bounds = bounds,
+            brushSize = brushSize,
+            seconds = seconds,
+            height = height,
+            parcel = parcel,
+        )
+    }
     override fun undoTerraform() = with(session) { undoTerraformImpl() }
     override fun sitOn(targetId: UUID, offset: Vec3): Boolean = with(session) { sitOnImpl(targetId, offset) }
     override fun sitOnGround(): Boolean = with(session) { sitOnGroundInternal(rlvaForced = false) }

@@ -1063,6 +1063,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         extra_compare: dict[str, dict] | None = None,
         extra_state: dict | None = None,
         override_instrumentation_failure: str = "false",
+        extra_env: dict[str, str] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str]:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -1097,6 +1098,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "OVERRIDE_INSTRUMENTATION_FAILURE": override_instrumentation_failure,
             "GITHUB_STEP_SUMMARY": str(summary_file),
         })
+        if extra_env:
+            env.update(extra_env)
         proc, out = self._run_step("check", workdir, env, job="check-changes")
         return proc, out, summary_file.read_text(encoding="utf-8")
 
@@ -1141,7 +1144,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("Blocked (failed)", summary)
         self.assertIn("1002", summary)
 
-    def test_check_changes_active_run_after_green_requires_fresh_verification(self) -> None:
+    def test_check_changes_active_run_after_green_defers_without_verify_full(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         proc, out, summary = self._run_check_changes_with_workflow_runs(
             workflow_runs={
@@ -1154,9 +1157,11 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             },
         )
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["should_publish"], "false")
+        self.assertEqual(out["verification_mode"], "none")
         self.assertEqual(out["ci_run_id"], "")
-        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+        self.assertIn("Deferred (awaiting green Verify Gate)", summary)
+        self.assertIn("::warning title=Publish deferred (awaiting green Verify Gate)::", proc.stdout)
 
     def test_check_changes_fails_closed_when_head_ci_query_fails(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1172,7 +1177,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
         self.assertEqual(out, {})
 
-    def test_check_changes_falls_back_to_reusable_verify_when_ci_is_active_cancelled_or_missing(self) -> None:
+    def test_check_changes_defers_cleanly_on_schedule_when_ci_is_active_cancelled_or_missing(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         cases = (
             (
@@ -1195,11 +1200,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                     workflow_runs={"ci.yml": ci_runs},
                 )
                 self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-                self.assertEqual(out["should_publish"], "true")
-                self.assertEqual(out["target_sha"], head_sha)
-                self.assertEqual(out["verification_mode"], "reusable-verify")
+                self.assertEqual(out["should_publish"], "false")
+                self.assertEqual(out["target_sha"], "")
+                self.assertEqual(out["verification_mode"], "none")
                 self.assertEqual(out["ci_run_id"], "")
-                self.assertIn("Proceeding (scheduled verify fallback)", summary)
+                self.assertIn("Deferred (awaiting green Verify Gate)", summary)
+                self.assertIn("::warning title=Publish deferred (awaiting green Verify Gate)::", proc.stdout)
                 self.assertIn("v2.0.0.696", summary)
                 self.assertIn(head_sha, summary)
 
@@ -1285,7 +1291,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn(head_sha, summary)
         self.assertIn("4999", summary)
 
-    def test_check_changes_ignores_non_ancestor_green_commit_and_falls_back_to_reusable_verify(self) -> None:
+    def test_check_changes_ignores_non_ancestor_green_commit_and_defers_cleanly(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         diverged_sha = "3333333333333333333333333333333333333333"
         proc, out, summary = self._run_check_changes_with_workflow_runs(
@@ -1307,11 +1313,11 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             },
         )
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-        self.assertEqual(out["should_publish"], "true")
-        self.assertEqual(out["target_sha"], head_sha)
-        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["should_publish"], "false")
+        self.assertEqual(out["target_sha"], "")
+        self.assertEqual(out["verification_mode"], "none")
         self.assertEqual(out["ci_run_id"], "")
-        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+        self.assertIn("Deferred (awaiting green Verify Gate)", summary)
 
     def test_check_changes_fails_loud_when_prior_publish_failed_or_active(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -1399,11 +1405,11 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             },
         )
         self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-        self.assertEqual(out["should_publish"], "true")
-        self.assertEqual(out["target_sha"], head_sha)
-        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["should_publish"], "false")
+        self.assertEqual(out["target_sha"], "")
+        self.assertEqual(out["verification_mode"], "none")
         self.assertEqual(out["ci_run_id"], "")
-        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+        self.assertIn("Deferred (awaiting green Verify Gate)", summary)
         self.assertIn(head_sha, summary)
 
         # When HEAD has a completed failed ci.yml run, fail loud even if an older ancestor was green.
@@ -1712,7 +1718,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("1050", summary_defer)
 
         # A completed green push run that only ran Main Static Guardrails (no verify / Verify Gate)
-        # must not be promoted as verification_mode=ci-run; fall back to reusable-verify.
+        # must not be promoted as verification_mode=ci-run and must defer cleanly without verify-full.
         proc_guardrails, out_guardrails, summary_guardrails = self._run_check_changes_with_workflow_runs(
             workflow_runs={
                 "ci.yml": [
@@ -1744,10 +1750,199 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             0,
             msg=f"{proc_guardrails.stdout}\n{proc_guardrails.stderr}",
         )
-        self.assertEqual(out_guardrails["should_publish"], "true")
-        self.assertEqual(out_guardrails["verification_mode"], "reusable-verify")
+        self.assertEqual(out_guardrails["should_publish"], "false")
+        self.assertEqual(out_guardrails["verification_mode"], "none")
         self.assertEqual(out_guardrails["ci_run_id"], "")
-        self.assertIn("Proceeding (scheduled verify fallback)", summary_guardrails)
+        self.assertIn("Deferred (awaiting green Verify Gate)", summary_guardrails)
+
+    def test_publish_workflow_run_trigger_and_verify_full_dispatch_contract(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf)'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(proc.stdout)
+        on_cfg = wf.get("on") or wf.get("true") or {}
+        wf_run = on_cfg.get("workflow_run") or {}
+        self.assertEqual(wf_run.get("workflows"), ["CI"])
+        self.assertEqual(wf_run.get("types"), ["completed"])
+        self.assertEqual(wf_run.get("branches"), ["main"])
+        self.assertIn("schedule", on_cfg)
+        self.assertIn("workflow_dispatch", on_cfg)
+
+        check_changes_if = str((wf["jobs"]["check-changes"]).get("if") or "")
+        self.assertIn("github.event_name != 'workflow_run'", check_changes_if)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", check_changes_if)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", check_changes_if)
+        self.assertIn("github.event.workflow_run.event != 'pull_request'", check_changes_if)
+        self.assertIn("github.event.workflow_run.event != 'push'", check_changes_if)
+
+        verify_full_if = str((wf["jobs"]["verify-full"]).get("if") or "")
+        self.assertIn("github.event_name == 'workflow_dispatch'", verify_full_if)
+        self.assertIn("needs.check-changes.outputs.verification_mode == 'reusable-verify'", verify_full_if)
+
+    def test_check_changes_workflow_run_promotes_green_verify_gate_and_enforces_slsa_parity(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        older_sha = "1111111111111111111111111111111111111111"
+        ci_runs = {
+            "ci.yml": [
+                {
+                    "id": 7701,
+                    "head_sha": head_sha,
+                    "head_branch": "main",
+                    "event": "schedule",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "created_at": "2026-12-23T02:00:00Z",
+                },
+            ],
+        }
+        # Happy path: completed green CI run on main with Verify Gate=success and head_sha == github.sha.
+        proc_ok, out_ok, summary_ok = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_run",
+            workflow_runs=ci_runs,
+            extra_env={
+                "TRIGGER_CI_RUN_ID": "7701",
+                "TRIGGER_CI_HEAD_SHA": head_sha,
+                "TRIGGER_CI_HEAD_BRANCH": "main",
+                "TRIGGER_CI_EVENT": "schedule",
+                "TRIGGER_CI_CONCLUSION": "success",
+            },
+        )
+        self.assertEqual(proc_ok.returncode, 0, msg=f"{proc_ok.stdout}\n{proc_ok.stderr}")
+        self.assertEqual(out_ok["should_publish"], "true")
+        self.assertEqual(out_ok["target_sha"], head_sha)
+        self.assertEqual(out_ok["verification_mode"], "ci-run")
+        self.assertEqual(out_ok["ci_run_id"], "7701")
+        self.assertIn("Proceeding (workflow_run promotion)", summary_ok)
+
+        # SLSA parity: if main advanced past the triggering CI commit, defer cleanly instead of mismatching github.sha.
+        proc_adv, out_adv, summary_adv = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_run",
+            workflow_runs=ci_runs,
+            extra_env={
+                "TRIGGER_CI_RUN_ID": "7701",
+                "TRIGGER_CI_HEAD_SHA": older_sha,
+                "TRIGGER_CI_HEAD_BRANCH": "main",
+                "TRIGGER_CI_EVENT": "schedule",
+                "TRIGGER_CI_CONCLUSION": "success",
+            },
+        )
+        self.assertEqual(proc_adv.returncode, 0, msg=f"{proc_adv.stdout}\n{proc_adv.stderr}")
+        self.assertEqual(out_adv["should_publish"], "false")
+        self.assertEqual(out_adv["target_sha"], "")
+        self.assertEqual(out_adv["verification_mode"], "none")
+        self.assertIn("Deferred (main advanced)", summary_adv)
+
+        # Guardrails-only or skipped scheduled CI run without verify / Verify Gate must skip cleanly.
+        proc_nogate, out_nogate, summary_nogate = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_run",
+            workflow_runs=ci_runs,
+            extra_state={
+                "run_jobs": {
+                    "7701": [
+                        {
+                            "name": "Check Scheduled Main Verification",
+                            "status": "completed",
+                            "conclusion": "success",
+                        }
+                    ]
+                }
+            },
+            extra_env={
+                "TRIGGER_CI_RUN_ID": "7701",
+                "TRIGGER_CI_HEAD_SHA": head_sha,
+                "TRIGGER_CI_HEAD_BRANCH": "main",
+                "TRIGGER_CI_EVENT": "schedule",
+                "TRIGGER_CI_CONCLUSION": "success",
+            },
+        )
+        self.assertEqual(proc_nogate.returncode, 0, msg=f"{proc_nogate.stdout}\n{proc_nogate.stderr}")
+        self.assertEqual(out_nogate["should_publish"], "false")
+        self.assertIn("Skipped (no Verify Gate)", summary_nogate)
+
+        # Non-success conclusion, non-main branch, or push/pull_request event skips cleanly.
+        for label, overrides, expected_summary in (
+            ("failed_conclusion", {"TRIGGER_CI_CONCLUSION": "failure"}, "Skipped (workflow_run not green)"),
+            ("wrong_branch", {"TRIGGER_CI_HEAD_BRANCH": "feature"}, "Skipped (ineligible workflow_run)"),
+            ("push_event", {"TRIGGER_CI_EVENT": "push"}, "Skipped (ineligible workflow_run)"),
+            ("pr_event", {"TRIGGER_CI_EVENT": "pull_request"}, "Skipped (ineligible workflow_run)"),
+        ):
+            with self.subTest(case=label):
+                trigger_env = {
+                    "TRIGGER_CI_RUN_ID": "7701",
+                    "TRIGGER_CI_HEAD_SHA": head_sha,
+                    "TRIGGER_CI_HEAD_BRANCH": "main",
+                    "TRIGGER_CI_EVENT": "schedule",
+                    "TRIGGER_CI_CONCLUSION": "success",
+                    **overrides,
+                }
+                proc_skip, out_skip, summary_skip = self._run_check_changes_with_workflow_runs(
+                    event_name="workflow_run",
+                    workflow_runs=ci_runs,
+                    extra_env=trigger_env,
+                )
+                self.assertEqual(proc_skip.returncode, 0, msg=f"{proc_skip.stdout}\n{proc_skip.stderr}")
+                self.assertEqual(out_skip["should_publish"], "false")
+                self.assertIn(expected_summary, summary_skip)
+
+        # Docs-only diff since latest release skips cleanly on workflow_run.
+        prev_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        proc_docs, out_docs, summary_docs = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_run",
+            workflow_runs=ci_runs,
+            extra_compare={
+                f"{prev_sha}...{head_sha}": {
+                    "status": "ahead",
+                    "files": [{"filename": "docs/AUTO-PUBLISH.md"}],
+                }
+            },
+            extra_env={
+                "TRIGGER_CI_RUN_ID": "7701",
+                "TRIGGER_CI_HEAD_SHA": head_sha,
+                "TRIGGER_CI_HEAD_BRANCH": "main",
+                "TRIGGER_CI_EVENT": "schedule",
+                "TRIGGER_CI_CONCLUSION": "success",
+            },
+        )
+        self.assertEqual(proc_docs.returncode, 0, msg=f"{proc_docs.stdout}\n{proc_docs.stderr}")
+        self.assertEqual(out_docs["should_publish"], "false")
+        self.assertIn("Skipped (no-op)", summary_docs)
+
+        # Prior failed publish for HEAD_SHA still blocks loudly on workflow_run.
+        proc_block, out_block, summary_block = self._run_check_changes_with_workflow_runs(
+            event_name="workflow_run",
+            workflow_runs={
+                **ci_runs,
+                "publish.yml": [
+                    {
+                        "id": 8801,
+                        "head_sha": head_sha,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "created_at": "2026-12-23T02:05:00Z",
+                    }
+                ],
+            },
+            current_run_id="9900",
+            extra_env={
+                "TRIGGER_CI_RUN_ID": "7701",
+                "TRIGGER_CI_HEAD_SHA": head_sha,
+                "TRIGGER_CI_HEAD_BRANCH": "main",
+                "TRIGGER_CI_EVENT": "schedule",
+                "TRIGGER_CI_CONCLUSION": "success",
+            },
+        )
+        self.assertNotEqual(proc_block.returncode, 0, msg=f"{proc_block.stdout}\n{proc_block.stderr}")
+        self.assertEqual(out_block, {})
+        self.assertIn("Blocked (failed)", summary_block)
+        self.assertIn("8801", summary_block)
 
     def test_verify_gate_validates_ci_run_and_verify_gate_job(self) -> None:
         target_sha = "1111111111111111111111111111111111111111"
@@ -1769,20 +1964,22 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             run_number=720,
             initial_state={"runs_by_id": {"5555": valid_run}, "run_jobs": {"5555": valid_jobs}},
         )
-        env = base_env.copy()
-        env.update({
-            "EVENT_NAME": "schedule",
-            "HEAD_SHA": target_sha,
-            "TARGET_SHA": target_sha,
-            "VERIFICATION_MODE": "ci-run",
-            "CI_RUN_ID": "5555",
-            "VERIFY_FULL_RESULT": "skipped",
-        })
-        proc, out = self._run_step("gate", workdir, env, job="verify")
-        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-        self.assertEqual(out["target_sha"], target_sha)
-        self.assertEqual(out["verification_mode"], "ci-run")
-        self.assertEqual(out["ci_run_id"], "5555")
+        for ok_event in ("schedule", "workflow_run", "workflow_dispatch"):
+            with self.subTest(ok_event=ok_event):
+                env = base_env.copy()
+                env.update({
+                    "EVENT_NAME": ok_event,
+                    "HEAD_SHA": target_sha,
+                    "TARGET_SHA": target_sha,
+                    "VERIFICATION_MODE": "ci-run",
+                    "CI_RUN_ID": "5555",
+                    "VERIFY_FULL_RESULT": "skipped",
+                })
+                proc, out = self._run_step("gate", workdir, env, job="verify")
+                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+                self.assertEqual(out["target_sha"], target_sha)
+                self.assertEqual(out["verification_mode"], "ci-run")
+                self.assertEqual(out["ci_run_id"], "5555")
 
         # Negative cases: HEAD_SHA != TARGET_SHA, wrong path, wrong branch, PR event, wrong SHA, failed conclusion, missing/failed Verify Gate job.
         bad_cases = (
@@ -1816,39 +2013,30 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
     def test_verify_gate_validates_reusable_verify_mode(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         workdir, _, base_env = self._setup_workspace(run_number=721, initial_state={})
-        for event_name in ("workflow_dispatch", "schedule"):
-            with self.subTest(allowed_event=event_name):
-                ok_env = base_env.copy()
-                ok_env.update({
-                    "EVENT_NAME": event_name,
-                    "HEAD_SHA": head_sha,
-                    "TARGET_SHA": head_sha,
-                    "VERIFICATION_MODE": "reusable-verify",
-                    "CI_RUN_ID": "",
-                    "VERIFY_FULL_RESULT": "success",
-                })
-                proc, out = self._run_step("gate", workdir, ok_env, job="verify")
-                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
-                self.assertEqual(out["target_sha"], head_sha)
-                self.assertEqual(out["verification_mode"], "reusable-verify")
-
-        base_ok_env = base_env.copy()
-        base_ok_env.update({
-            "EVENT_NAME": "schedule",
+        ok_env = base_env.copy()
+        ok_env.update({
+            "EVENT_NAME": "workflow_dispatch",
             "HEAD_SHA": head_sha,
             "TARGET_SHA": head_sha,
             "VERIFICATION_MODE": "reusable-verify",
             "CI_RUN_ID": "",
             "VERIFY_FULL_RESULT": "success",
         })
+        proc, out = self._run_step("gate", workdir, ok_env, job="verify")
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["target_sha"], head_sha)
+        self.assertEqual(out["verification_mode"], "reusable-verify")
+
         for label, overrides in (
+            ("schedule_event_rejected", {"EVENT_NAME": "schedule"}),
+            ("workflow_run_event_rejected", {"EVENT_NAME": "workflow_run"}),
             ("push_event_rejected", {"EVENT_NAME": "push"}),
             ("sha_mismatch_rejected", {"TARGET_SHA": "3" * 40}),
             ("verify_full_failed", {"VERIFY_FULL_RESULT": "failure"}),
             ("verify_full_skipped", {"VERIFY_FULL_RESULT": "skipped"}),
         ):
             with self.subTest(case=label):
-                bad_env = base_ok_env.copy()
+                bad_env = ok_env.copy()
                 bad_env.update(overrides)
                 bad_proc, _ = self._run_step("gate", workdir, bad_env, job="verify")
                 self.assertNotEqual(bad_proc.returncode, 0, msg=f"Expected failure for {label}")

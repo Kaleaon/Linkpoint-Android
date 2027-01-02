@@ -1,5 +1,8 @@
 {
-  "classCount": 1096,
+  "schemaVersion": 1,
+  "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
+  "classCount": 1097,
+  "totalSeconds": 3631.893,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -15,7 +18,7 @@
     "app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest": 0.13,
     "app/linkpoint/viewer/BuildManifestIntegrityTest": 0.385,
     "app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest": 0.13,
-    "app/linkpoint/viewer/CompanionPaneActivityTest": 18.283,
+    "app/linkpoint/viewer/CompanionPaneActivityTest": 18.294,
     "app/linkpoint/viewer/ExactAlarmPermissionResyncRobolectricTest": 0.97,
     "app/linkpoint/viewer/FlickrOAuthCallbackTest": 1.39,
     "app/linkpoint/viewer/ForegroundAlertRouterTest": 0.325,
@@ -97,7 +100,7 @@
     "app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest": 0.13,
     "app/linkpoint/viewer/groups/ScheduledGroupNoticeCoordinatorRobolectricTest": 3.0,
     "app/linkpoint/viewer/handoff/AndroidHandoffSettingsAndIntentTest": 2.0,
-    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.154,
+    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.199,
     "app/linkpoint/viewer/input/WorldInputTest": 0.94,
     "app/linkpoint/viewer/land/LandWatchdogControllerTest": 1.53,
     "app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest": 0.355,
@@ -337,7 +340,7 @@
     "app/linkpoint/viewer/ui/DesktopLiquidGlassContrastTest": 0.44,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsComposeRobolectricTest": 3.616,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsTest": 0.62,
-    "app/linkpoint/viewer/ui/DetailInspectorPrivacyPolicyTest": 0.139,
+    "app/linkpoint/viewer/ui/DetailInspectorPrivacyPolicyTest": 0.182,
     "app/linkpoint/viewer/ui/DeveloperSettingsTest": 0.115,
     "app/linkpoint/viewer/ui/DialogCameraPreviewComposeRobolectricTest": 2.6,
     "app/linkpoint/viewer/ui/DisconnectedTouchGuardsComposeRobolectricTest": 2.9,
@@ -731,7 +734,7 @@
     "app/linkpoint/viewer/ui/PspXmbSplitChromePolicyTest": 0.5,
     "app/linkpoint/viewer/ui/QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/QuickPrefsAndSoundAccordionsOverflowRobolectricTest": 2.0,
-    "app/linkpoint/viewer/ui/QuickPrefsCatalogIntegrityTest": 0.207,
+    "app/linkpoint/viewer/ui/QuickPrefsCatalogIntegrityTest": 0.314,
     "app/linkpoint/viewer/ui/QuickPrefsCatalogLocalLightsTest": 0.01,
     "app/linkpoint/viewer/ui/QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/QuickPrefsEditModeComposeRobolectricTest": 4.7,
@@ -740,6 +743,7 @@
     "app/linkpoint/viewer/ui/RadarInlineMetadataAndAgeAlertsRobolectricTest": 0.631,
     "app/linkpoint/viewer/ui/RadarPerformanceMemoizationTest": 2.3,
     "app/linkpoint/viewer/ui/RadarPolarScopeAndInlineActionsTest": 5.3,
+    "app/linkpoint/viewer/ui/RadioChipPickerSemanticsComposeRobolectricTest": 1.979,
     "app/linkpoint/viewer/ui/RecentPeopleScreenRobolectricTest": 5.3,
     "app/linkpoint/viewer/ui/ReconnectingPanelsComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/ReconnectingSimulatorGateTest": 0.34,
@@ -833,7 +837,7 @@
     "app/linkpoint/viewer/ui/ShellErgonomicsAndA11yContractTest": 1.16,
     "app/linkpoint/viewer/ui/ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/ShellParcelAudioBarIsolationRobolectricTest": 4.597,
-    "app/linkpoint/viewer/ui/ShellParcelAudioBarIsolationTest": 0.063,
+    "app/linkpoint/viewer/ui/ShellParcelAudioBarIsolationTest": 0.121,
     "app/linkpoint/viewer/ui/ShoppingSheetsAndUnpackTest": 0.16,
     "app/linkpoint/viewer/ui/ShoppingWishlistDrawerComposeRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/ShowFriendsOnlyUiTest": 0.085,
@@ -1097,8 +1101,5 @@
     "app/linkpoint/viewer/world/ViewportVideoRecorderTest": 6.99,
     "app/linkpoint/viewer/world/WaterFogMaterialTest": 0.205,
     "app/linkpoint/viewer/xr/OpenXrSessionManagerTest": 1.81
-  },
-  "schemaVersion": 1,
-  "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3629.65
+  }
 }

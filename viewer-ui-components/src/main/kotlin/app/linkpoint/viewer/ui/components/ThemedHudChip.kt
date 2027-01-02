@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -134,6 +135,7 @@ fun ThemedHudChip(
         densityTokens = resolvedLook.densityTokens,
         minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
     )
+    val labelMaxLines = currentScaledControlLabelMaxLines()
     val displayLabel = when {
         resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
         pack.uppercaseHeaders -> label.uppercase()
@@ -163,20 +165,15 @@ fun ThemedHudChip(
         ThemedHairlineChipTab(
             onClick = onClick,
             label = {
-                Text(
+                ThemedHudChipLabelText(
                     text = displayLabel,
                     style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive) {
-                            FontWeight.Bold
-                        } else {
-                            FontWeight.Medium
-                        },
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                         letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
+                    maxLines = labelMaxLines,
+                    clearSemantics = !accessibilityLabel.isNullOrBlank(),
                 )
             },
             modifier = modifier
@@ -670,15 +667,13 @@ fun ThemedHudChip(
                     )
                 }
                 if (showLabel) {
-                    Text(
+                    ThemedHudChipLabelText(
                         text = displayLabel,
                         style = scaledLabelStyle,
                         color = chipFg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .then(if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier)
-                            .then(if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier),
+                        maxLines = labelMaxLines,
+                        clearSemantics = !accessibilityLabel.isNullOrBlank(),
+                        modifier = if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier,
                     )
                 }
                 if (trailingContent != null) {
@@ -706,4 +701,24 @@ fun ThemedHudChip(
             pillContent(outerInteractiveModifier)
         }
     }
+}
+
+@Composable
+private fun ThemedHudChipLabelText(
+    text: String,
+    style: TextStyle,
+    maxLines: Int,
+    clearSemantics: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+) {
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        softWrap = true,
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (clearSemantics) modifier.clearAndSetSemantics {} else modifier,
+    )
 }

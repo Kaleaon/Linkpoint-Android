@@ -822,6 +822,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">既存のライブプリムのインプレース更新には承認が必要です。「編集」を開いて許可してから再試行してください。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">このビルドのリンクセットが最大範囲（54 m）を超えています。ビルドスタジオでリンクセットを分割して再度キューに追加してください。</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">このビルドのリンクセットが 255 プリムの上限を超えています。ビルドスタジオでリンクセットを分割して再度キューに追加してください。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
@@ -1690,6 +1692,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">区画を分割しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_bounds_subdividing">分割リクエストを送信中…</string>
     <string name="settings_parcel_bounds_subtitle">256mリージョンマップ上をドラッグして、分割または結合する4m単位の矩形を選択します。</string>
+    <string name="settings_parcel_bounds_terrain_applied">選択範囲（%2$s m²）に%1$sを適用しました。</string>
+    <string name="settings_parcel_bounds_terrain_apply">選択範囲に%1$sを適用</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">選択した%2$s m²の範囲（西 %3$dm、南 %4$dm、東 %5$dm、北 %6$dm）に%1$sを適用しますか？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">選択範囲に%1$sを適用しますか？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">選択した%1$s m²の範囲（西 %2$dm、南 %3$dm、東 %4$dm、北 %5$dm）の地形をリージョンの保存済みハイトマップに戻しますか？</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">選択範囲の地形を元に戻しますか？</string>
+    <string name="settings_parcel_bounds_terrain_strength">強さ</string>
+    <string name="settings_parcel_bounds_terrain_title">選択範囲の地形編集</string>
     <string name="settings_parcel_bounds_timeout">境界変更リクエストを送信しましたが、シミュレーターからの応答がまだありません。</string>
     <string name="settings_parcel_bounds_title">区画境界セレクター（4mグリッド）</string>
     <string name="settings_parcel_bounds_unauthorized">区画の分割または結合を行えるのは、区画所有者、エステート所有者、または土地分割・結合権限を持つグループ役員のみです。</string>

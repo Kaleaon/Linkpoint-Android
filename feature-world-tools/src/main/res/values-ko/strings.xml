@@ -822,6 +822,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">기존 라이브 프림의 제자리 업데이트에는 승인이 필요합니다. 편집을 열어 제자리 업데이트를 허용한 뒤 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">이 빌드의 링크셋이 최대 거리(54 m)를 초과했습니다. 빌드 스튜디오에서 링크셋을 분할한 뒤 다시 대기열에 추가하세요.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">이 빌드의 링크셋이 255 프림 한도를 초과했습니다. 빌드 스튜디오에서 링크셋을 분할한 뒤 다시 대기열에 추가하세요.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_generic">동기화에 실패했습니다. 연결이 안정되면 다시 시도하세요.</string>
@@ -1690,6 +1692,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">필지가 분할되었습니다(시뮬레이터 확인됨).</string>
     <string name="settings_parcel_bounds_subdividing">분할 요청 전송 중…</string>
     <string name="settings_parcel_bounds_subtitle">256m 지역 지도를 드래그하여 분할 또는 병합할 4m 격자 사각형을 선택하세요.</string>
+    <string name="settings_parcel_bounds_terrain_applied">선택한 %2$s m² 영역에 %1$s 작업을 적용했습니다.</string>
+    <string name="settings_parcel_bounds_terrain_apply">선택 영역에 %1$s 적용</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">선택한 %2$s m² 영역(서 %3$dm, 남 %4$dm, 동 %5$dm, 북 %6$dm)에 %1$s 작업을 적용할까요?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">선택 영역에 %1$s 적용할까요?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">선택한 %1$s m² 영역(서 %2$dm, 남 %3$dm, 동 %4$dm, 북 %5$dm)의 지형을 리전의 기본 높이맵으로 되돌릴까요?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">선택한 지형을 되돌릴까요?</string>
+    <string name="settings_parcel_bounds_terrain_strength">강도</string>
+    <string name="settings_parcel_bounds_terrain_title">선택 영역 지형 편집</string>
     <string name="settings_parcel_bounds_timeout">경계 요청을 보냈지만 시뮬레이터 응답이 아직 도착하지 않았습니다.</string>
     <string name="settings_parcel_bounds_title">필지 경계 선택기(4m 격자)</string>
     <string name="settings_parcel_bounds_unauthorized">필지 소유자, 에스테이트 소유자 또는 토지 분할/병합 권한이 있는 그룹 임원만 필지를 분할하거나 병합할 수 있습니다.</string>

@@ -845,6 +845,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">In-place updates to live prims require approval. Open Edit to allow in-place updates, then retry.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">A linkset in this build exceeds the 54 m maximum span. Split the linkset in Build Studio and queue it again.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">A linkset in this build exceeds the 255-prim limit. Split the linkset in Build Studio and queue it again.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
@@ -1719,6 +1721,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parcel subdivided (confirmed by simulator).</string>
     <string name="settings_parcel_bounds_subdividing">Sending subdivide request…</string>
     <string name="settings_parcel_bounds_subtitle">Drag on the 256m region map to select a 4m-aligned rectangle for Subdivide or Join.</string>
+    <string name="settings_parcel_bounds_terrain_applied">Applied %1$s to selected %2$s m² area.</string>
+    <string name="settings_parcel_bounds_terrain_apply">Apply %1$s to Selection</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">Apply %1$s across the selected %2$s m² area (W %3$dm, S %4$dm, E %5$dm, N %6$dm)?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">Apply %1$s to Selection?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Revert terrain across the selected %1$s m² area (W %2$dm, S %3$dm, E %4$dm, N %5$dm) back to the region\'s baked heightmap?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Revert Selected Terrain?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Strength</string>
+    <string name="settings_parcel_bounds_terrain_title">Terrain on Selection</string>
     <string name="settings_parcel_bounds_timeout">Boundary request sent, but no simulator response arrived yet.</string>
     <string name="settings_parcel_bounds_title">Parcel Bounds Selector (4m Grid)</string>
     <string name="settings_parcel_bounds_unauthorized">Only the parcel owner, estate owner, or a group officer with Divide/Join land power can subdivide or join parcels.</string>

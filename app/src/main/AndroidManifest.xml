@@ -369,6 +369,16 @@
             </intent-filter>
         </receiver>
 
+        <activity
+            android:name="app.linkpoint.viewer.widgets.WidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_activity_label"
+            android:theme="@style/Theme.Linkpoint">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name="app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver"
             android:exported="true"
@@ -379,6 +389,30 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/presence_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="app.linkpoint.viewer.widgets.QuickActionsGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="@string/quick_actions_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_actions_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="app.linkpoint.viewer.widgets.EconomyGlanceWidgetReceiver"
+            android:exported="true"
+            android:label="@string/economy_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/economy_widget_info" />
         </receiver>
 
         <service

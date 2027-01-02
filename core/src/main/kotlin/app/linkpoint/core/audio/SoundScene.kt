@@ -183,6 +183,22 @@ fun filterSoundHistory(
 }
 
 /**
+ * Temporary local audition preview emitter for Build Studio's Sound tab.
+ *
+ * Evaluated through [SpatialAudio] against the live [Listener] (camera/avatar) so builders can
+ * audition distance and `llSetSoundRadius` cube rolloff locally before deploying an LSL script.
+ */
+data class LocalSoundAudition(
+    val localId: Long,
+    val objectId: UUID?,
+    val position: Vec3?,
+    val soundId: UUID,
+    val gain: Float,
+    val radius: Float,
+    val flags: Int = SoundFlags.LOOP,
+)
+
+/**
  * Decides, several times a second, which sounds are audible and how loud, and drives a [SoundBackend] accordingly.
  *
  * Sources: sounds that objects carry in their updates (looping or play-once), sounds attached by AttachedSound messages, and
@@ -221,6 +237,7 @@ class SoundScene(
     private sealed class Key {
         data class Obj(val id: UUID) : Key()
         data class Shot(val n: Long) : Key()
+        data object Audition : Key()
     }
     private class Channel(
         val key: Key,
@@ -333,6 +350,7 @@ class SoundScene(
     private val lastObjectPositions = HashMap<UUID, Vec3>()
     private var lastTickTimeMs: Long? = null
     private var paused: Boolean = false
+    private var _localAudition: LocalSoundAudition? = null
 
     @Volatile private var _activeSources: List<ActiveSoundInfo> = emptyList()
 
@@ -346,7 +364,149 @@ class SoundScene(
     val activeSources: List<ActiveSoundInfo> get() = _activeSources
     val soundHistory: List<SoundHistoryEntry> get() = _soundHistory
     val sourceOverrides: SoundSourceOverrides get() = _sourceOverrides
+    val localAudition: LocalSoundAudition? get() = synchronized(lock) { _localAudition }
     internal val pendingShotCount: Int get() = synchronized(lock) { shots.size }
+
+    /**
+     * Installs or updates a temporary local spatial audition preview emitter for Build Studio.
+     * Passing `null` (or a zero sound UUID) stops any active audition channel immediately.
+     */
+    fun setLocalAudition(audition: LocalSoundAudition?) {
+        val normalized = audition?.takeIf { it.soundId != NULL_UUID }?.let {
+            it.copy(
+                gain = if (it.gain.isFinite()) it.gain.coerceIn(0f, 1f) else 0f,
+                radius = if (it.radius.isFinite()) it.radius.coerceAtLeast(0f) else 0f,
+            )
+        }
+        val ops = ArrayList<BackendOp>(1)
+        synchronized(backendLock) {
+            synchronized(lock) {
+                _localAudition = normalized
+                if (normalized == null) {
+                    val existing = channels.remove(Key.Audition)
+                    if (existing != null) {
+                        val _ = channelKeys.remove(existing.id)
+                        ops += BackendOp.Stop(existing.id)
+                    }
+                } else if (enabled && masterVolume.coerceIn(0f, 1f) > 0f && !assets.isReady(normalized.soundId)) {
+                    assets.request(normalized.soundId)
+                }
+            }
+            dispatchBackendOps(ops)
+        }
+    }
+
+    /** Stops and clears any active Build Studio local audition preview immediately. */
+    fun clearLocalAudition() {
+        setLocalAudition(null)
+    }
+
+    private fun buildLocalAuditionCandidate(
+        listener: Listener,
+        scene: SceneStore,
+        effectiveMaster: Float,
+        audioConfig: SpatialAudioConfig,
+        underwater: Boolean,
+        telemetryOnly: Boolean,
+    ): Candidate? {
+        val activeAudition = _localAudition ?: return null
+        if (activeAudition.soundId == NULL_UUID) return null
+        val primObj = scene.get(activeAudition.localId)
+        val auditionPos = primObj?.let { scene.worldTransform(it)?.first } ?: activeAudition.position ?: return null
+        if (!auditionPos.x.isFinite() || !auditionPos.y.isFinite() || !auditionPos.z.isFinite()) return null
+        val auditionLoops = (activeAudition.flags and SoundFlags.LOOP) != 0
+        if (telemetryOnly) {
+            val pose = SpatialAudio.computeSourcePose(
+                listener = listener,
+                source = auditionPos,
+                gain = activeAudition.gain,
+                radius = activeAudition.radius,
+                masterVolume = effectiveMaster,
+                config = audioConfig,
+                underwater = underwater,
+            ) ?: return null
+            val p = SpatialParams(pose.gain, pose.gain, pose.distance, true)
+            return Candidate(
+                key = Key.Audition,
+                objectId = activeAudition.objectId,
+                ownerId = null,
+                label = "Build Studio Audition",
+                sourceCategory = SoundSourceCategory.OBJECT,
+                soundId = activeAudition.soundId,
+                loop = auditionLoops,
+                worldPosition = auditionPos,
+                params = p,
+                pose = pose,
+                nonSpatial = false,
+                flags = activeAudition.flags,
+            )
+        }
+        val p = scale(
+            SpatialAudio.spatialize(
+                listener = listener,
+                source = auditionPos,
+                gain = activeAudition.gain,
+                radius = activeAudition.radius,
+                config = audioConfig,
+                underwater = underwater,
+            ),
+            effectiveMaster,
+        )
+        if (!p.audible) return null
+        if (!assets.isReady(activeAudition.soundId)) {
+            assets.request(activeAudition.soundId)
+            return null
+        }
+        val pose = SpatialAudio.computeSourcePose(
+            listener = listener,
+            source = auditionPos,
+            gain = activeAudition.gain,
+            radius = activeAudition.radius,
+            masterVolume = effectiveMaster,
+            config = audioConfig,
+            underwater = underwater,
+        ) ?: SpatialSourcePose(auditionPos, p.loudness, p.distance, 0f, 0f)
+        return Candidate(
+            key = Key.Audition,
+            objectId = activeAudition.objectId,
+            ownerId = null,
+            label = "Build Studio Audition",
+            sourceCategory = SoundSourceCategory.OBJECT,
+            soundId = activeAudition.soundId,
+            loop = auditionLoops,
+            worldPosition = auditionPos,
+            params = p,
+            pose = pose,
+            nonSpatial = false,
+            flags = activeAudition.flags,
+        )
+    }
+
+    private fun buildActiveSoundList(
+        chosen: List<Candidate>,
+        silencedBySession: List<ActiveSoundInfo>,
+    ): List<ActiveSoundInfo> {
+        val activeList = ArrayList<ActiveSoundInfo>(chosen.size + silencedBySession.size)
+        for (c in chosen) {
+            activeList += ActiveSoundInfo(
+                objectId = c.objectId,
+                ownerId = c.ownerId,
+                soundId = c.soundId,
+                label = c.label,
+                distanceMeters = c.params.distance,
+                loudness = c.params.loudness,
+                looping = c.loop,
+                azimuthRad = c.pose.azimuthRad,
+                elevationRad = c.pose.elevationRad,
+                sourceCategory = c.sourceCategory,
+                nonSpatial = c.nonSpatial,
+            )
+        }
+        if (silencedBySession.isNotEmpty()) {
+            val _ = activeList.addAll(silencedBySession)
+        }
+        return activeList
+    }
 
     /**
      * Sets a session-scoped per-source gain multiplier in `0f..1f` for [sourceKey] (object UUID,
@@ -729,6 +889,7 @@ class SoundScene(
                 lastObjectSoundId.clear()
                 lastObjectPositions.clear()
                 lastTickTimeMs = null
+                _localAudition = null
                 history.clear()
                 _activeSources = emptyList()
                 _soundHistory = emptyList()
@@ -1066,6 +1227,16 @@ class SoundScene(
                     val _ = manuallyStoppedObjectSounds.keys.retainAll(seen)
                     lastObjectPositions.clear()
                     lastObjectPositions.putAll(currentObjectPositions)
+
+                    // ---- Build Studio temporary local audition preview
+                    buildLocalAuditionCandidate(
+                        listener = listener,
+                        scene = scene,
+                        effectiveMaster = effectiveMaster,
+                        audioConfig = audioConfig,
+                        underwater = underwater,
+                        telemetryOnly = telemetryOnly,
+                    )?.let { wanted += it }
 
                     // ---- one-shots
                     val shotIter = shots.iterator()
@@ -1447,29 +1618,12 @@ class SoundScene(
                                 }
 
                                 is Key.Obj -> if (!cand.loop) playedOnce[k.id] = cand.soundId
+
+                                Key.Audition -> Unit
                             }
                         }
                     }
-                    val activeList = ArrayList<ActiveSoundInfo>(chosen.size + silencedBySession.size)
-                    for (c in chosen) {
-                        activeList += ActiveSoundInfo(
-                            objectId = c.objectId,
-                            ownerId = c.ownerId,
-                            soundId = c.soundId,
-                            label = c.label,
-                            distanceMeters = c.params.distance,
-                            loudness = c.params.loudness,
-                            looping = c.loop,
-                            azimuthRad = c.pose.azimuthRad,
-                            elevationRad = c.pose.elevationRad,
-                            sourceCategory = c.sourceCategory,
-                            nonSpatial = c.nonSpatial,
-                        )
-                    }
-                    if (silencedBySession.isNotEmpty()) {
-                        activeList.addAll(silencedBySession)
-                    }
-                    _activeSources = activeList
+                    _activeSources = buildActiveSoundList(chosen, silencedBySession)
                     publishHistoryLocked()
                 }
             }
