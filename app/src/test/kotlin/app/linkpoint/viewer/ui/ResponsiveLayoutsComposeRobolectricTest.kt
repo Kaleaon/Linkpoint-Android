@@ -3062,15 +3062,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            val width = composeRule
-                .onNodeWithTag("area_search_panel", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-                .width
-            assertTrue(
-                "Expected AreaSearchPanel ($width) to expand past 520.dp Press measure and meet 600.dp on 1024dp viewport",
-                width > 520.dp && width >= 600.dp,
-            )
+            assertNodeWidthInRange("area_search_panel", 600f, 1024f)
         } finally {
             app.host.pendingMoreNavigation.value = null
         }
