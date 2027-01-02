@@ -774,7 +774,14 @@ class ThemedModalChromeContractTest {
                 "ThemedFlowActionRow(" to "ThemedDialog must use ThemedFlowActionRow for wrapping footers",
                 ".imePadding()" to "ThemedDialog must preserve imePadding()",
                 "SyncDialogWindowSystemBars()" to "ThemedDialog.kt must sync dialog window system bars",
+                "blurBackdrop: Boolean = dimBehind" to "ThemedModalDialog must expose blurBackdrop defaulting to dimBehind",
+                "RegisterBackdropBlurOverlay(enabled = blurBackdrop)" to "ThemedModalDialog must pass blurBackdrop directly to RegisterBackdropBlurOverlay",
+                "SyncDialogWindowDimBehind(dimBehind = dimBehind)" to "ThemedModalDialog must keep SyncDialogWindowDimBehind controlled by dimBehind",
             ),
+        )
+        assertFalse(
+            "ThemedModalDialog must not gate RegisterBackdropBlurOverlay on dimBehind",
+            Regex("""if\s*\(\s*dimBehind\s*\)\s*\{\s*RegisterBackdropBlurOverlay\(""").containsMatchIn(dialogSrc),
         )
         assertTrue(
             "Both ThemedModalDialog and ThemedDialog must invoke SyncDialogWindowSystemBars()",
@@ -823,6 +830,7 @@ class ThemedModalChromeContractTest {
                 "paneTitleText: String," to "ThemedBottomSheet must expose a compile-time-safe untitled overload with non-null paneTitleText: String",
                 "currentTitle == null && !currentDelegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
                 "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
+                "blurBackdrop = dialogScrimColor != Color.Transparent" to "ThemedBottomSheet mountDialogHost must tie blurBackdrop to dialogScrimColor != Color.Transparent",
             ),
         )
 

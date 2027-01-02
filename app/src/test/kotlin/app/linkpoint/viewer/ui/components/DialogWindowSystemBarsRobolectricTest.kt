@@ -123,6 +123,179 @@ class DialogWindowSystemBarsRobolectricTest {
     }
 
     @Test
+    fun themedModalDialogDecouplesBlurBackdropFromNativeDimming() {
+        var showDialog by mutableStateOf(true)
+        var dimBehind by mutableStateOf(false)
+        var blurBackdrop by mutableStateOf(true)
+        var capturedBlurController: BackdropBlurController? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette) {
+                capturedBlurController = LocalBackdropBlurController.current
+                if (showDialog) {
+                    ThemedModalDialog(
+                        onDismissRequest = { showDialog = false },
+                        paneTitle = "Decoupled Blur Modal",
+                        dimBehind = dimBehind,
+                        blurBackdrop = blurBackdrop,
+                        playTransitionSound = false,
+                    ) {
+                        Text("Modal content")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val window = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("ThemedModalDialog must present a Dialog window", window)
+        assertEquals(
+            "ThemedModalDialog with dimBehind = false must clear FLAG_DIM_BEHIND",
+            0,
+            window!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "ThemedModalDialog with dimBehind = false must set dimAmount to 0f",
+            0f,
+            window.attributes.dimAmount,
+            0.001f,
+        )
+        val controller = capturedBlurController
+        assertNotNull("LinkpointTheme must provide LocalBackdropBlurController", controller)
+        assertTrue(
+            "ThemedModalDialog with blurBackdrop = true must activate backdrop blur even when dimBehind = false",
+            controller!!.hasActiveOverlay,
+        )
+
+        // Turning off blurBackdrop (e.g. transparent HUD scrim) deactivates backdrop blur while keeping dim cleared.
+        composeRule.runOnUiThread { blurBackdrop = false }
+        composeRule.waitForIdle()
+        assertEquals(
+            "ThemedModalDialog must keep FLAG_DIM_BEHIND cleared when blurBackdrop = false",
+            0,
+            window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "ThemedModalDialog must keep dimAmount at 0f when blurBackdrop = false",
+            0f,
+            window.attributes.dimAmount,
+            0.001f,
+        )
+        assertFalse(
+            "ThemedModalDialog with blurBackdrop = false must deactivate backdrop blur",
+            controller.hasActiveOverlay,
+        )
+
+        // Re-enabling blurBackdrop reactivates backdrop blur without re-enabling native dimming.
+        composeRule.runOnUiThread { blurBackdrop = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            "ThemedModalDialog must keep FLAG_DIM_BEHIND cleared when blurBackdrop re-enables",
+            0,
+            window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertTrue(
+            "Re-enabling blurBackdrop must reactivate backdrop blur",
+            controller.hasActiveOverlay,
+        )
+
+        // Dynamic resize from tablet (dimBehind = false) to phone (dimBehind = true) restores native dimming.
+        composeRule.runOnUiThread { dimBehind = true }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Transitioning dimBehind from false to true must restore FLAG_DIM_BEHIND",
+            (window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+        )
+        assertTrue(
+            "Transitioning dimBehind from false to true must restore positive dimAmount",
+            window.attributes.dimAmount > 0f,
+        )
+        assertTrue(
+            "Backdrop blur must remain active when dimBehind transitions to true",
+            controller.hasActiveOverlay,
+        )
+
+        // Resizing back to tablet (dimBehind = false) clears native dimming again while keeping blur active.
+        composeRule.runOnUiThread { dimBehind = false }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Transitioning dimBehind back to false must clear FLAG_DIM_BEHIND",
+            0,
+            window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "Transitioning dimBehind back to false must reset dimAmount to 0f",
+            0f,
+            window.attributes.dimAmount,
+            0.001f,
+        )
+        assertTrue(
+            "Backdrop blur must remain active after dimBehind transitions back to false",
+            controller.hasActiveOverlay,
+        )
+
+        // Dismissing releases backdrop blur.
+        composeRule.runOnUiThread { showDialog = false }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Dismissing ThemedModalDialog must release backdrop blur",
+            controller.hasActiveOverlay,
+        )
+    }
+
+    @Test
+    fun themedModalDialogDefaultsBlurBackdropToDimBehind() {
+        var dimBehind by mutableStateOf(true)
+        var capturedBlurController: BackdropBlurController? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette) {
+                capturedBlurController = LocalBackdropBlurController.current
+                ThemedModalDialog(
+                    onDismissRequest = {},
+                    paneTitle = "Default Blur Modal",
+                    dimBehind = dimBehind,
+                    playTransitionSound = false,
+                ) {
+                    Text("Modal content")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val window = ShadowDialog.getLatestDialog()?.window
+        assertNotNull("ThemedModalDialog must present a Dialog window", window)
+        val controller = capturedBlurController
+        assertNotNull("LinkpointTheme must provide LocalBackdropBlurController", controller)
+        assertTrue(
+            "Default ThemedModalDialog (dimBehind = true) must keep FLAG_DIM_BEHIND enabled",
+            (window!!.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+        )
+        assertTrue(
+            "Default ThemedModalDialog (dimBehind = true) must default blurBackdrop to true",
+            controller!!.hasActiveOverlay,
+        )
+
+        composeRule.runOnUiThread { dimBehind = false }
+        composeRule.waitForIdle()
+        assertEquals(
+            "ThemedModalDialog with dimBehind = false must clear FLAG_DIM_BEHIND",
+            0,
+            window.attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+        )
+        assertEquals(
+            "ThemedModalDialog with dimBehind = false must set dimAmount to 0f",
+            0f,
+            window.attributes.dimAmount,
+            0.001f,
+        )
+        assertFalse(
+            "ThemedModalDialog with dimBehind = false and omitted blurBackdrop must default blurBackdrop to false",
+            controller.hasActiveOverlay,
+        )
+    }
+
+    @Test
     fun accessibleModalOverlayHostSyncsSystemBarsInLightAndDarkPalettes() {
         var activePalette by mutableStateOf(lightPalette)
 

@@ -406,11 +406,9 @@ fun MaterialEditorContent(
         val fallback = currentLinkpointWindowClass()
         fallback.widthDp.dp to fallback.heightDp.dp
     }
-    val isTabletOrDesktop = resolveTabletModalBounds(
-        windowWidthDp = windowWidthDp,
-        windowHeightDp = windowHeightDp,
-    ).isBoundedTabletModal
+    val isTabletOrDesktop = resolveTabletModalBounds(windowWidthDp = windowWidthDp, windowHeightDp = windowHeightDp).isBoundedTabletModal
     val modalShape = LocalLinkpointLook.current.cardShape
+
     ThemedModalDialog(
         onDismissRequest = requestClose,
         paneTitle = paneTitle,
@@ -422,6 +420,8 @@ fun MaterialEditorContent(
         ),
         canDismiss = !saving,
         hingeSafe = false,
+        dimBehind = !isTabletOrDesktop,
+        blurBackdrop = true,
     ) { _ ->
         val density = LocalLinkpointDensity.current
         HingeSafeModalFrame(

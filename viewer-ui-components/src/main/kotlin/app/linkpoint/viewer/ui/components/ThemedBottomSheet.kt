@@ -968,7 +968,6 @@ private fun ThemedBottomSheetImpl(
             AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> "hinge_safe_trailing_side_sheet_pane"
             AdaptiveSheetPresentation.CENTERED_MODAL -> "hinge_safe_centered_modal_pane"
         }
-
         val dismissDialogHost = sheetHostDismissAction(
             modalHost = false,
             ownsModalSlot = { slotInModalBottomSheet },
@@ -989,7 +988,8 @@ private fun ThemedBottomSheetImpl(
                 sheetHostDismissAction(false, { slotInModalBottomSheet }, action)
             },
             hingeSafe = false,
-            dimBehind = dialogScrimColor != Color.Transparent,
+            dimBehind = false,
+            blurBackdrop = dialogScrimColor != Color.Transparent,
             registerSoftKeys = false,
             showSoftKeyBar = false,
         ) { _ ->

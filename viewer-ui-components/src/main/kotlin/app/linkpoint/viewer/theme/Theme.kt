@@ -163,20 +163,53 @@ fun configureDialogWindowSystemBars(
     }
 }
 
+private data class SavedDialogDimState(
+    val hadDimBehind: Boolean,
+    val dimAmount: Float,
+)
+
+private class DialogDimStateHolder(
+    var saved: SavedDialogDimState? = null,
+)
+
 /**
- * Clears Android's dialog window dimming (`FLAG_DIM_BEHIND` and `dimAmount`) when [dimBehind] is
- * `false` so non-scrimmed HUD drawers (e.g., [AdaptiveSheetArchetype.WORLD_HUD_DRAWER]) leave the
- * live 3D viewport bright and un-dimmed.
+ * Synchronizes Android's dialog window dimming (`FLAG_DIM_BEHIND` and `dimAmount`) with
+ * [dimBehind]. When [dimBehind] is `false` (for Compose-scrimmed modals or non-scrimmed HUD
+ * drawers such as [AdaptiveSheetArchetype.WORLD_HUD_DRAWER]), saves the window's initial dim
+ * state once and clears `FLAG_DIM_BEHIND` and `dimAmount`. If [dimBehind] later returns to
+ * `true` while the dialog stays open (for example during a tablet-to-phone dynamic resize),
+ * restores the saved window dim state.
  */
 @Composable
 fun SyncDialogWindowDimBehind(dimBehind: Boolean) {
-    if (LocalInspectionMode.current || dimBehind) return
+    if (LocalInspectionMode.current) return
     val view = LocalView.current
+    val savedDimStateHolder = remember(view) { DialogDimStateHolder() }
     DisposableEffect(view, dimBehind) {
         val window = findDialogWindow(view)
         if (window != null) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setDimAmount(0f)
+            if (!dimBehind) {
+                if (savedDimStateHolder.saved == null) {
+                    val attrs = window.attributes
+                    savedDimStateHolder.saved = SavedDialogDimState(
+                        hadDimBehind = (attrs.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+                        dimAmount = attrs.dimAmount,
+                    )
+                }
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(0f)
+            } else {
+                val saved = savedDimStateHolder.saved
+                if (saved != null) {
+                    savedDimStateHolder.saved = null
+                    if (saved.hadDimBehind) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    }
+                    window.setDimAmount(saved.dimAmount)
+                }
+            }
         }
         onDispose {}
     }

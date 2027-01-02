@@ -62,6 +62,8 @@ fun AutoReplaceSettingsDialogHost(
             decorFitsSystemWindows = false,
         ),
         hingeSafe = false,
+        dimBehind = !isTabletOrDesktop,
+        blurBackdrop = true,
     ) { dismiss ->
         val currentHost by rememberUpdatedState(host)
         val currentDismiss by rememberUpdatedState(dismiss)
