@@ -34,6 +34,8 @@ fun isCyberpunkLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChro
 
 fun isStargateCommandLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.STARGATE_COMMAND
 
+fun isPipBoyLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.PIP_BOY
+
 fun isOrbitalHudLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.ORBITAL_HUD
 
 fun isWinampClassicLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.WINAMP_CLASSIC
@@ -68,6 +70,7 @@ fun resolveFloaterChromeInternal(
     val chromeProfile = resolveChromeProfile(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
     val isStargateTacticalFrame = isStargateCommandLayout(layout)
+    val isPipBoyBracketsFrame = isPipBoyLayout(layout)
     val isWinampClassicChrome = isWinampClassicLayout(layout)
     val isPspXmbChrome = isPspXmbLayout(layout)
     val isCompactDockChrome = isCompactDockLayout(layout)
@@ -133,6 +136,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         (isArtDecoRule || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
         !isBevelFrame &&
         !isTitlebarChrome &&
@@ -144,6 +148,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         !isBevelFrame &&
         !isSweepDesk &&
         !isTitlebarChrome &&
@@ -156,6 +161,7 @@ fun resolveFloaterChromeInternal(
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
+        !isPipBoyBracketsFrame &&
         !isBevelFrame &&
         !isSweepDesk &&
         !isTitlebarChrome &&
@@ -305,33 +311,15 @@ fun resolveFloaterChromeInternal(
         Color.Unspecified
     }
     val orbitalWindowFrostedEnvelope: List<Color> = if (isOrbitalHudChrome) {
-        val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = windowSurface,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = specularHighlight,
+        resolveOrbitalWindowFrostedEnvelope(
+            windowSurface = windowSurface,
+            specularHighlight = specularHighlight,
             isLight = isLight,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            overlayColor = paletteOverlayColor,
-            overlayOpacity = paletteOverlayOpacity,
-            overlayBlendMode = paletteOverlayBlendMode,
-            minTextContrast = textFloor,
+            paletteOverlayColor = paletteOverlayColor,
+            paletteOverlayOpacity = paletteOverlayOpacity,
+            paletteOverlayBlendMode = paletteOverlayBlendMode,
+            textFloor = textFloor,
         )
-        val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = windowSurface,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = specularHighlight,
-            isLight = isLight,
-            refractionStrength = 0.95f,
-            overlayColor = paletteOverlayColor,
-            overlayOpacity = paletteOverlayOpacity,
-            overlayBlendMode = paletteOverlayBlendMode,
-            minTextContrast = textFloor,
-        )
-        buildList(cardEnvelope.size + panelEnvelope.size + 1) {
-            add(windowSurface.copy(alpha = 1f))
-            addAll(cardEnvelope)
-            addAll(panelEnvelope)
-        }
     } else {
         emptyList()
     }
@@ -705,6 +693,7 @@ fun resolveFloaterChromeInternal(
         isStargateTacticalFrame = isStargateTacticalFrame,
         isMacAquaChrome = isMacAquaChrome,
         isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
+        isPipBoyBracketsFrame = isPipBoyBracketsFrame,
         isWinampClassicChrome = isWinampClassicChrome,
         isPspXmbChrome = isPspXmbChrome,
         isCompactDockChrome = isCompactDockChrome,
@@ -749,6 +738,44 @@ fun resolveFloaterChromeInternal(
         actionButtonUseBevel = actionButtonChrome.useBevel,
         actionButtonAlpha = actionButtonChrome.alpha,
     )
+}
+
+private fun resolveOrbitalWindowFrostedEnvelope(
+    windowSurface: Color,
+    specularHighlight: Color,
+    isLight: Boolean,
+    paletteOverlayColor: Color,
+    paletteOverlayOpacity: Float,
+    paletteOverlayBlendMode: String?,
+    textFloor: Double,
+): List<Color> {
+    val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = windowSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = paletteOverlayColor,
+        overlayOpacity = paletteOverlayOpacity,
+        overlayBlendMode = paletteOverlayBlendMode,
+        minTextContrast = textFloor,
+    )
+    val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = windowSurface,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = 0.95f,
+        overlayColor = paletteOverlayColor,
+        overlayOpacity = paletteOverlayOpacity,
+        overlayBlendMode = paletteOverlayBlendMode,
+        minTextContrast = textFloor,
+    )
+    return buildList(cardEnvelope.size + panelEnvelope.size + 1) {
+        add(windowSurface.copy(alpha = 1f))
+        addAll(cardEnvelope)
+        addAll(panelEnvelope)
+    }
 }
 
 private data class FloaterActionButtonChrome(
