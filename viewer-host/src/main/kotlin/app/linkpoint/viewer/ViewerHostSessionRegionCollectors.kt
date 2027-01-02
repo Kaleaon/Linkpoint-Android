@@ -1047,6 +1047,7 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                     imInboxTriage.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
+                    eventHostDeck.bindAccount(accountKey, activeGridCacheKey.value)
                     merchantReplyTemplates.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)

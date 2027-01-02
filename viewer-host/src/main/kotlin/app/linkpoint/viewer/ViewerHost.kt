@@ -885,6 +885,7 @@ class ViewerHost private constructor(
     init {
         wireSessionAndRegionCollectors()
         wirePresenceAndNotificationCollectors()
+        wireEventHostDeckCollectors()
         wireAudioAndVoiceCollectors()
         wireWearAndShortcutCollectors()
         scheduleStartupPendingGridStoragePurgeDrain()

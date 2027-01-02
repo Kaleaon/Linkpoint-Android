@@ -700,6 +700,7 @@ class ViewerHostSettingsBackupController(
         }
         if (ResidentStoreGroup.ECONOMY_MERCHANT in restoredGroups) {
             host.lindenLedger.bindAccount(accountKey)
+            host.eventHostDeck.bindAccount(accountKey, host.activeGridCacheKey.value)
             host.merchantReplyTemplates.bindAccount(accountKey)
             host.landWatchdog.bindAccount(accountKey, gridScope = host.activeGridCacheKey.value)
         }

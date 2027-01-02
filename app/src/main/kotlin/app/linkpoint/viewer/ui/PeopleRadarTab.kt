@@ -190,6 +190,7 @@ internal class RadarUiState(
     var conferenceSelectMode by mutableStateOf(false)
     var selectedConferenceIds by mutableStateOf<Set<UUID>>(emptySet())
     var showAlertsSheet by mutableStateOf(false)
+    var showEventHostDeckSheet by mutableStateOf(false)
     var sortMenuExpanded by mutableStateOf(false)
     var listHasFocus by mutableStateOf(false)
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
@@ -951,30 +952,75 @@ internal fun RadarScreenContent(
             }
         }
 
-        if (showAlertsSheet) {
-            RadarPresenceAlertsBottomSheet(
-                chatRangeEnabled = radarAlertChatRange,
-                onChatRangeChange = host::setRadarAlertChatRange,
-                drawDistanceEnabled = radarAlertDrawDistance,
-                onDrawDistanceChange = host::setRadarAlertDrawDistance,
-                regionEnabled = radarAlertRegion,
-                onRegionChange = host::setRadarAlertRegion,
-                localChatEnabled = radarAlertLocalChat,
-                onLocalChatChange = host::setRadarAlertLocalChat,
-                toastEnabled = radarAlertToast,
-                onToastChange = host::setRadarAlertToast,
-                soundEnabled = radarChimeState.perEventEnabled,
-                onSoundChange = host::setRadarAlertSound,
-                backgroundEnabled = notifyRadarAlerts,
-                onBackgroundChange = host::setNotifyRadarAlerts,
-                onDismiss = { showAlertsSheet = false },
-                soundSummary = radarChimeSummary,
-                youngAvatarEnabled = radarAlertYoungAvatarEnabled,
-                onYoungAvatarEnabledChange = host::setRadarAlertYoungAvatarEnabled,
-                youngAvatarMaxDays = radarAlertYoungAvatarMaxDays,
-                onYoungAvatarMaxDaysChange = host::setRadarAlertYoungAvatarMaxDays,
+        if (showAlertsSheet || showEventHostDeckSheet) {
+            RadarAuxiliaryBottomSheets(
+                host = host,
+                showAlertsSheet = showAlertsSheet,
+                onDismissAlerts = { showAlertsSheet = false },
+                showEventHostDeckSheet = showEventHostDeckSheet,
+                onDismissEventHostDeck = { showEventHostDeckSheet = false },
+                radarAlertChatRange = radarAlertChatRange,
+                radarAlertDrawDistance = radarAlertDrawDistance,
+                radarAlertRegion = radarAlertRegion,
+                radarAlertLocalChat = radarAlertLocalChat,
+                radarAlertToast = radarAlertToast,
+                radarChimeEnabled = radarChimeState.perEventEnabled,
+                notifyRadarAlerts = notifyRadarAlerts,
+                radarChimeSummary = radarChimeSummary,
+                radarAlertYoungAvatarEnabled = radarAlertYoungAvatarEnabled,
+                radarAlertYoungAvatarMaxDays = radarAlertYoungAvatarMaxDays,
             )
         }
+    }
+}
+
+@Composable
+private fun RadarAuxiliaryBottomSheets(
+    host: ViewerHost,
+    showAlertsSheet: Boolean,
+    onDismissAlerts: () -> Unit,
+    showEventHostDeckSheet: Boolean,
+    onDismissEventHostDeck: () -> Unit,
+    radarAlertChatRange: Boolean,
+    radarAlertDrawDistance: Boolean,
+    radarAlertRegion: Boolean,
+    radarAlertLocalChat: Boolean,
+    radarAlertToast: Boolean,
+    radarChimeEnabled: Boolean,
+    notifyRadarAlerts: Boolean,
+    radarChimeSummary: String?,
+    radarAlertYoungAvatarEnabled: Boolean,
+    radarAlertYoungAvatarMaxDays: Int,
+) {
+    if (showAlertsSheet) {
+        RadarPresenceAlertsBottomSheet(
+            chatRangeEnabled = radarAlertChatRange,
+            onChatRangeChange = host::setRadarAlertChatRange,
+            drawDistanceEnabled = radarAlertDrawDistance,
+            onDrawDistanceChange = host::setRadarAlertDrawDistance,
+            regionEnabled = radarAlertRegion,
+            onRegionChange = host::setRadarAlertRegion,
+            localChatEnabled = radarAlertLocalChat,
+            onLocalChatChange = host::setRadarAlertLocalChat,
+            toastEnabled = radarAlertToast,
+            onToastChange = host::setRadarAlertToast,
+            soundEnabled = radarChimeEnabled,
+            onSoundChange = host::setRadarAlertSound,
+            backgroundEnabled = notifyRadarAlerts,
+            onBackgroundChange = host::setNotifyRadarAlerts,
+            onDismiss = onDismissAlerts,
+            soundSummary = radarChimeSummary,
+            youngAvatarEnabled = radarAlertYoungAvatarEnabled,
+            onYoungAvatarEnabledChange = host::setRadarAlertYoungAvatarEnabled,
+            youngAvatarMaxDays = radarAlertYoungAvatarMaxDays,
+            onYoungAvatarMaxDaysChange = host::setRadarAlertYoungAvatarMaxDays,
+        )
+    }
+    if (showEventHostDeckSheet) {
+        EventHostDeckSheet(
+            host = host,
+            onDismiss = onDismissEventHostDeck,
+        )
     }
 }
 
@@ -1371,6 +1417,7 @@ private fun RadarNearbyFilterHeader(
                     emptyList()
                 }
                 baseAvatarChips + ageAlertIndicatorChip + listOf(
+                    { EventHostDeckRadarChip(host = host, onOpen = { showEventHostDeckSheet = true }) },
                     {
                         ThemedChip(
                             label = stringResource(R.string.radar_alerts_chip_label),

@@ -252,6 +252,45 @@ class LindenLedgerController(
     }
 
     /**
+     * Links the ledger notice identified by [noticeId] to [eventSessionId] in memory and in
+     * [LindenLedgerStore], returning the stable persisted `recordKey` when found.
+     */
+    fun tagEventSession(
+        accountKey: String,
+        noticeId: Long,
+        eventSessionId: String?,
+    ): String? {
+        val normalizedKey = accountKey.trim()
+        val cleanSessionId = eventSessionId?.trim()?.takeIf { it.isNotEmpty() }
+        val targetRecordKey: String?
+        synchronized(lock) {
+            if (activeAccountKey.isNotEmpty() && activeAccountKey != normalizedKey) return null
+            val sessionKey = sessionNoticeToRecordKey[noticeId]
+            val resolvedKey = sessionKey ?: historicalDisplayIds.entries
+                .firstOrNull { it.value == noticeId }
+                ?.key
+            if (resolvedKey == null) return null
+            val existing = hydratedRecords[resolvedKey] ?: return null
+            val updated = existing.copy(eventSessionId = cleanSessionId)
+            hydratedRecords[resolvedKey] = updated
+            lastPersistedByRecordKey[resolvedKey] = updated
+            if (sessionKey != null) {
+                currentSessionNotices = currentSessionNotices.map { item ->
+                    if (item.id == noticeId) item.copy(eventSessionId = cleanSessionId) else item
+                }
+            }
+            targetRecordKey = resolvedKey
+            rebuildMergedStateLocked()
+        }
+        if (targetRecordKey != null && normalizedKey.isNotEmpty()) {
+            val _ = scope.launch(ioDispatcher) {
+                val _ = store.updateEventSessionId(normalizedKey, targetRecordKey, cleanSessionId)
+            }
+        }
+        return targetRecordKey
+    }
+
+    /**
      * Reconciles the latest [sessionNotices] snapshot from `ViewerSession.paymentNotices`:
      * - When [sessionNotices] becomes empty (disconnect / session reset), retains hydrated history
      *   and rotates the session run ID so future sessions never collide with older notice IDs.
@@ -302,8 +341,15 @@ class LindenLedgerController(
                     "${sessionRunId}_${notice.id}"
                 }
                 val preservedOverride = notice.categoryOverride ?: hydratedRecords[recordKey]?.categoryOverride
-                val resolvedNotice = if (notice.categoryOverride != preservedOverride) {
-                    notice.copy(categoryOverride = preservedOverride)
+                val preservedEventSessionId = notice.eventSessionId ?: hydratedRecords[recordKey]?.eventSessionId
+                val resolvedNotice = if (
+                    notice.categoryOverride != preservedOverride ||
+                    notice.eventSessionId != preservedEventSessionId
+                ) {
+                    notice.copy(
+                        categoryOverride = preservedOverride,
+                        eventSessionId = preservedEventSessionId,
+                    )
                 } else {
                     notice
                 }
