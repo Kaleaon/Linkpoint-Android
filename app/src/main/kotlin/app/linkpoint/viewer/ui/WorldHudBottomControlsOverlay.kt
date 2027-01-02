@@ -460,6 +460,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     val clipboard = LocalClipboard.current
                     val slurlCopiedMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_slurl_copied)
                     val packCopiedMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_pack_copied)
+                    val shareUnavailableMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_share_unavailable)
                     val sharePinTitle = stringResource(FeatureWorldToolsR.string.spatial_pin_share_pin)
                     val exportPackTitle = stringResource(FeatureWorldToolsR.string.spatial_pin_export_pack)
                     SpatialPinDetailSheet(
@@ -477,14 +478,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         onSharePin = { pin ->
                             val slurl = SlurlParser.buildSpatialPinSlurl(pin)
                             if (slurl.isNotBlank()) {
+                                val failed = shareSpatialPinSlurl(ctx, slurl, sharePinTitle).isFailure
                                 scope.launch {
                                     copySpatialPinSlurlToClipboard(clipboard, sharePinTitle, slurl)
-                                    val snackbar = worldSnackbarHost
-                                    if (snackbar != null) {
-                                        val _ = snackbar.showSnackbar(slurlCopiedMsg)
-                                    }
+                                    val _ = worldSnackbarHost?.showSnackbar(if (failed) shareUnavailableMsg else slurlCopiedMsg)
                                 }
-                                shareSpatialPinSlurl(ctx, slurl, sharePinTitle)
                             }
                         },
                         onExportRegionPack = {
@@ -494,14 +492,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 packTitle = inspectedPin.regionName,
                             )
                             if (packSlurl != null) {
+                                val failed = shareSpatialPinSlurl(ctx, packSlurl, exportPackTitle).isFailure
                                 scope.launch {
                                     copySpatialPinSlurlToClipboard(clipboard, exportPackTitle, packSlurl)
-                                    val snackbar = worldSnackbarHost
-                                    if (snackbar != null) {
-                                        val _ = snackbar.showSnackbar(packCopiedMsg)
-                                    }
+                                    val _ = worldSnackbarHost?.showSnackbar(if (failed) shareUnavailableMsg else packCopiedMsg)
                                 }
-                                shareSpatialPinSlurl(ctx, packSlurl, exportPackTitle)
                             }
                         },
                         onEdit = { pin ->

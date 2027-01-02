@@ -117,6 +117,7 @@ fun OfflineTravelJournalTab(
     val slurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_slurl_copied"))
     val pinSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_slurl_copied"))
     val packSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_pack_copied"))
+    val shareUnavailableMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_share_unavailable)
     val slurlClipLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_journal_slurl_label"))
     val shareChooserTitle = stringResource(FeatureWorldToolsR.string.offline_hub_journal_share_slurl)
 
@@ -293,14 +294,12 @@ fun OfflineTravelJournalTab(
                                     packTitle = group.regionName,
                                 )
                                 if (packSlurl != null) {
+                                    val failed = shareSpatialPinSlurl(context, packSlurl, shareChooserTitle, launchShareIntent).isFailure
                                     scope.launch {
-                                        clipboard.setClipEntry(
-                                            ClipData.newPlainText(slurlClipLabel, packSlurl).toClipEntry(),
-                                        )
-                                        statusMessage = packSlurlCopiedMsg
-                                        statusIsError = false
+                                        clipboard.setClipEntry(ClipData.newPlainText(slurlClipLabel, packSlurl).toClipEntry())
+                                        statusMessage = if (failed) shareUnavailableMsg else packSlurlCopiedMsg
+                                        statusIsError = failed
                                     }
-                                    shareSpatialPinSlurl(context, packSlurl, shareChooserTitle, launchShareIntent)
                                 }
                             },
                             modifier = Modifier
@@ -324,14 +323,12 @@ fun OfflineTravelJournalTab(
                     pin = pin,
                     landmarkItem = landmarkItem,
                     onSharePin = { slurl ->
+                        val failed = shareSpatialPinSlurl(context, slurl, shareChooserTitle, launchShareIntent).isFailure
                         scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
-                            )
-                            statusMessage = pinSlurlCopiedMsg
-                            statusIsError = false
+                            clipboard.setClipEntry(ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry())
+                            statusMessage = if (failed) shareUnavailableMsg else pinSlurlCopiedMsg
+                            statusIsError = failed
                         }
-                        shareSpatialPinSlurl(context, slurl, shareChooserTitle, launchShareIntent)
                     },
                     onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
                     onEditPin = { editingPin = pin },

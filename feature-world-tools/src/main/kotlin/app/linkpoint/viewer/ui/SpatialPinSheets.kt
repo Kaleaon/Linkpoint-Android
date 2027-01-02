@@ -751,19 +751,26 @@ fun shareSpatialPinSlurl(
     slurl: String,
     chooserTitle: String,
     launchShareIntent: ((Intent) -> Unit)? = null,
-) {
+): Result<Unit> {
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, slurl)
     }
-    if (launchShareIntent != null) {
-        launchShareIntent(sendIntent)
+    val result = if (launchShareIntent != null) {
+        app.linkpoint.core.util.runCatchingCancellable { launchShareIntent(sendIntent) }
     } else {
         val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val _ = runCatching { context.startActivity(chooser) }
+        context.launchExternalIntentSafely(chooser)
     }
+    if (result.isFailure) {
+        val _ = app.linkpoint.core.util.runCatchingCancellable {
+            val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText(chooserTitle, slurl))
+        }
+    }
+    return result
 }
 
 suspend fun copySpatialPinSlurlToClipboard(

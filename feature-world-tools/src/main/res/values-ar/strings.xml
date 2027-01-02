@@ -1997,6 +1997,7 @@
     <string name="spatial_pin_save">حفظ الدبوس</string>
     <string name="spatial_pin_set_waypoint">تعيين نقطة مسار</string>
     <string name="spatial_pin_share_pin">مشاركة الدبوس</string>
+    <string name="spatial_pin_share_unavailable">لا يتوفر تطبيق مشاركة على هذا الجهاز. تم نسخ SLURL إلى الحافظة.</string>
     <string name="spatial_pin_slurl_copied">تم نسخ SLURL للدبوس</string>
     <string name="spatial_pin_title_label">عنوان الدبوس</string>
     <string name="spatial_pin_title_placeholder">مثال: موقع تصوير — رصيف الغروب</string>

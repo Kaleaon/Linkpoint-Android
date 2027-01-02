@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.Bundle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +45,7 @@ import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.viewer.PendingSpatialPinImport
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -61,6 +67,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -910,6 +917,75 @@ class SpatialPinUiRobolectricTest {
         composeRule.onNodeWithTag("spatial_pin_share_button")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun shareSpatialPinSlurlFallsBackToClipboardAndSurfacesLocalizedUnavailableNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val failingContext = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("No share app")
+
+            override fun startActivity(intent: Intent?, options: Bundle?): Unit = throw ActivityNotFoundException("No share app")
+        }
+        val slurl = "secondlife://Ahern/128/128/25"
+
+        val result = shareSpatialPinSlurl(
+            context = failingContext,
+            slurl = slurl,
+            chooserTitle = "Share Pin",
+        )
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ActivityNotFoundException)
+        val cm = app.getSystemService(ClipboardManager::class.java)
+        assertEquals(slurl, cm?.primaryClip?.getItemAt(0)?.text?.toString())
+
+        val account = OfflineHubAccountOption(
+            gridKey = "secondlife",
+            gridLabel = "Second Life",
+            residentName = "Alice Resident",
+            canonicalScope = "secondlife|alice resident",
+            legacyAccountKey = "secondlife|alice resident",
+        )
+        val pin = SpatialPin(
+            id = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+            regionName = "Ahern",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            title = "Photo Overlook",
+            note = "Golden hour spot",
+            category = SpatialPinCategory.PHOTO_SPOT,
+            color = SpatialPinColor.CYAN,
+            gridScope = "secondlife",
+        )
+        val _ = app.host.spatialPinStore.upsertPin(account.canonicalScope, pin)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineTravelJournalTab(
+                        host = app.host,
+                        account = account,
+                        onConnectAndTeleport = {},
+                        launchShareIntent = { throw ActivityNotFoundException("No share handler") },
+                        initialSection = OfflineTravelJournalSection.FIELD_NOTES,
+                    )
+                }
+            }
+
+            val shareButtonTag = "offline_hub_field_note_share_${pin.id}"
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag(shareButtonTag).fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag(shareButtonTag).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithText(app.getString(FeatureWorldToolsR.string.spatial_pin_share_unavailable))
+                .assertIsDisplayed()
+        } finally {
+            val _ = app.host.spatialPinStore.deletePin(account.canonicalScope, pin.id)
+        }
     }
 
     private fun hasAncestorWithSelectableGroup(node: SemanticsNode): Boolean {

@@ -248,6 +248,7 @@ sealed class VisualLensScanState {
 data class VisualLensStatusNotice(
     val message: String,
     val copyableUri: String? = null,
+    val isError: Boolean = false,
 )
 
 /** Categorizes on-device translation failures for localized UI feedback without raw exception text. */

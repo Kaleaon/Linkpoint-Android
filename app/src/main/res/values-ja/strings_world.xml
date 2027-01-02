@@ -431,6 +431,7 @@
     <string name="visual_lens_section_links">検出されたリンクとQR</string>
     <string name="visual_lens_section_text">抽出されたテキスト</string>
     <string name="visual_lens_share_chooser">抽出テキストを共有</string>
+    <string name="visual_lens_share_unavailable">この端末には共有アプリがありません。</string>
     <string name="visual_lens_source_prim_texture">プリムテクスチャ</string>
     <string name="visual_lens_source_viewport_crop">ビューポート切り抜き</string>
     <string name="visual_lens_switch_to_prim_texture">プリムテクスチャ</string>
@@ -1749,6 +1750,7 @@
     <string name="world_sound_explorer_looping">ループ</string>
     <string name="world_sound_explorer_one_shot">単発</string>
     <string name="world_sound_explorer_stop">停止</string>
+    <string name="world_sound_external_browser_unavailable">この端末にはブラウザーアプリがありません。</string>
     <string name="world_sound_head_tracked_spatial_audio">ヘッドトラッキング空間オーディオ</string>
     <string name="world_sound_live_mixer_activity_high">高レベル</string>
     <string name="world_sound_live_mixer_activity_moderate">中レベル</string>

@@ -1907,6 +1907,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="spatial_pin_save">Guardar pin</string>
     <string name="spatial_pin_set_waypoint">Fijar punto de ruta</string>
     <string name="spatial_pin_share_pin">Compartir pin</string>
+    <string name="spatial_pin_share_unavailable">No hay ninguna aplicación para compartir disponible en este dispositivo. SLURL copiada al portapapeles.</string>
     <string name="spatial_pin_slurl_copied">SLURL del pin copiada</string>
     <string name="spatial_pin_title_label">Título del pin</string>
     <string name="spatial_pin_title_placeholder">p. ej. Lugar para fotos — Muelle al atardecer</string>

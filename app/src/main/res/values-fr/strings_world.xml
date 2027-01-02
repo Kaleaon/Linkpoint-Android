@@ -467,6 +467,7 @@
     <string name="visual_lens_section_links">Liens et QR détectés</string>
     <string name="visual_lens_section_text">Texte extrait</string>
     <string name="visual_lens_share_chooser">Partager le texte extrait</string>
+    <string name="visual_lens_share_unavailable">Aucune application de partage n\'est disponible sur cet appareil.</string>
     <string name="visual_lens_source_prim_texture">Texture de prim</string>
     <string name="visual_lens_source_viewport_crop">Recadrage de la vue</string>
     <string name="visual_lens_switch_to_prim_texture">Texture de prim</string>
@@ -2073,6 +2074,7 @@
     <string name="world_sound_explorer_looping">Boucle</string>
     <string name="world_sound_explorer_one_shot">Ponctuel</string>
     <string name="world_sound_explorer_stop">Arrêter</string>
+    <string name="world_sound_external_browser_unavailable">Aucun navigateur n\'est disponible sur cet appareil.</string>
     <string name="world_sound_head_tracked_spatial_audio">Audio spatial avec suivi de la tête</string>
     <string name="world_sound_live_mixer_activity_high">Activité élevée</string>
     <string name="world_sound_live_mixer_activity_moderate">Modérée</string>

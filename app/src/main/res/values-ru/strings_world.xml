@@ -485,6 +485,7 @@
     <string name="visual_lens_section_links">Найденные ссылки и QR</string>
     <string name="visual_lens_section_text">Распознанный текст</string>
     <string name="visual_lens_share_chooser">Поделиться текстом</string>
+    <string name="visual_lens_share_unavailable">На этом устройстве нет приложения для отправки.</string>
     <string name="visual_lens_source_prim_texture">Текстура прима</string>
     <string name="visual_lens_source_viewport_crop">Снимок экрана</string>
     <string name="visual_lens_switch_to_prim_texture">Текстура прима</string>
@@ -2235,6 +2236,7 @@
     <string name="world_sound_explorer_looping">Цикл</string>
     <string name="world_sound_explorer_one_shot">Однократный</string>
     <string name="world_sound_explorer_stop">Остановить</string>
+    <string name="world_sound_external_browser_unavailable">На этом устройстве нет браузера.</string>
     <string name="world_sound_head_tracked_spatial_audio">Пространственный звук с отслеживанием головы</string>
     <string name="world_sound_live_mixer_activity_high">Высокий уровень</string>
     <string name="world_sound_live_mixer_activity_moderate">Средний</string>

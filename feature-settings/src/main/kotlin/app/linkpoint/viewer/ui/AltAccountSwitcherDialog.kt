@@ -364,6 +364,7 @@ fun AltAccountSwitcherDialog(
                                 )
                             },
                             onPickNotificationTone = {
+                                biometricSwitchError = null
                                 pendingToneProfileKey = accountScope
                                 val defaultUri = runCatching {
                                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -392,7 +393,12 @@ fun AltAccountSwitcherDialog(
                                     }
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
                                 }
-                                val _ = runCatching { accountTonePickerLauncher.launch(pickerIntent) }
+                                if (accountTonePickerLauncher.launchSafely(pickerIntent).isFailure) {
+                                    pendingToneProfileKey = null
+                                    biometricSwitchError = context.getString(
+                                        FeatureSettingsR.string.account_identity_tone_picker_unavailable,
+                                    )
+                                }
                             },
                         )
                     }

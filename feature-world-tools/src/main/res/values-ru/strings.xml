@@ -1937,6 +1937,7 @@
     <string name="spatial_pin_save">Сохранить метку</string>
     <string name="spatial_pin_set_waypoint">Установить путевую точку</string>
     <string name="spatial_pin_share_pin">Поделиться меткой</string>
+    <string name="spatial_pin_share_unavailable">На этом устройстве нет приложения для отправки. SLURL скопирована в буфер обмена.</string>
     <string name="spatial_pin_slurl_copied">SLURL метки скопирована</string>
     <string name="spatial_pin_title_label">Название метки</string>
     <string name="spatial_pin_title_placeholder">напр. Место для фото — Пирс на закате</string>

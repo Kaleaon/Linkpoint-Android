@@ -521,6 +521,7 @@
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
     <string name="visual_lens_share_chooser">مشاركة النص المستخرج</string>
+    <string name="visual_lens_share_unavailable">لا يتوفر تطبيق مشاركة على هذا الجهاز.</string>
     <string name="visual_lens_source_prim_texture">نسيج المجسم</string>
     <string name="visual_lens_source_viewport_crop">قص العرض</string>
     <string name="visual_lens_switch_to_prim_texture">نسيج المجسم</string>
@@ -2559,6 +2560,7 @@
     <string name="world_sound_explorer_looping">تكرار</string>
     <string name="world_sound_explorer_one_shot">مرة واحدة</string>
     <string name="world_sound_explorer_stop">إيقاف</string>
+    <string name="world_sound_external_browser_unavailable">لا يتوفر تطبيق متصفح على هذا الجهاز.</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
     <string name="world_sound_live_mixer_activity_high">نشاط مرتفع</string>
     <string name="world_sound_live_mixer_activity_moderate">متوسط</string>

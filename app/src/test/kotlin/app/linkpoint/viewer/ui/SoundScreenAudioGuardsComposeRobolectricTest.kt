@@ -1,14 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.Bundle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -372,6 +378,63 @@ class SoundScreenAudioGuardsComposeRobolectricTest {
         } finally {
             setSessionParcelMediaForTest(host.session, previousParcelMedia)
             host.parcelVideo.updateState(previousParcelVideoState)
+        }
+    }
+
+    @Test
+    fun soundScreenExternalParcelMediaOpenSurfacesLocalizedNoticeWhenNoBrowserAvailable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousParcelMedia = host.session.parcelMedia.value
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "mixer")
+        host.openSoundTargetKey.value = null
+        setSessionParcelMediaForTest(
+            host.session,
+            ParcelMedia(
+                url = "https://example.com/media/page",
+                mediaId = UUID.fromString("44444444-4444-4444-8444-444444444444"),
+                autoScale = true,
+                type = "text/html",
+                description = "Parcel Web Page",
+                width = 800,
+                height = 600,
+                loop = false,
+            ),
+        )
+
+        try {
+            composeRule.setContent {
+                val baseContext = LocalContext.current
+                val failingContext = object : ContextWrapper(baseContext) {
+                    override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("No browser")
+
+                    override fun startActivity(intent: Intent?, options: Bundle?): Unit = throw ActivityNotFoundException("No browser")
+                }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalContext provides failingContext) {
+                        SoundScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_mixer_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_panel_toggle_parcel_media"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_media").performClick()
+            composeRule.waitForIdle()
+            val _ = list.performScrollToNode(hasTestTag("sound_media_open_externally"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_media_open_externally").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val _ = list.performScrollToNode(hasTestTag("sound_media_external_open_error"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_media_external_open_error")
+                .assertIsDisplayed()
+                .assertTextContains(app.getString(R.string.world_sound_external_browser_unavailable))
+        } finally {
+            setSessionParcelMediaForTest(host.session, previousParcelMedia)
         }
     }
 

@@ -136,7 +136,7 @@ fun VisualLensSheet(
                     Text(
                         text = statusNotice.message,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (statusNotice.copyableUri != null) cs.error else cs.primary,
+                        color = if (statusNotice.isError || statusNotice.copyableUri != null) cs.error else cs.primary,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("visual_lens_status"),

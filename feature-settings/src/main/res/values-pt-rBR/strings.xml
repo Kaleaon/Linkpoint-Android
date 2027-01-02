@@ -10,6 +10,7 @@
     <string name="account_identity_tone_default">Padrão do sistema</string>
     <string name="account_identity_tone_label">Som de notificação</string>
     <string name="account_identity_tone_picker_title">Som de notificação para %1$s</string>
+    <string name="account_identity_tone_picker_unavailable">Nenhum seletor de toque de notificação está disponível neste dispositivo.</string>
     <string name="account_identity_tone_silent">Silencioso</string>
     <string name="avatar_render_settings_add_resident">+ Adicionar residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Adicionar exceção de renderização de avatar</string>
