@@ -9616,8 +9616,16 @@
     <string name="world_radial_resident_fallback_id">Résident #%1$d</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>
     <string name="world_release_keys_chip">Libérez les clés</string>
+    <string name="world_render_metadata_lod">Niveau de détail %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (Élevé)</string>
+    <string name="world_render_metadata_lod_low">1 (Faible)</string>
+    <string name="world_render_metadata_lod_med">2 (Moyen)</string>
+    <string name="world_render_metadata_lod_min">0 (Minimum)</string>
     <string name="world_render_metadata_range_label">Portée des métadonnées</string>
     <string name="world_render_metadata_section_title">Métadonnées de rendu</string>
+    <string name="world_render_metadata_texture_density">%1$d pix/m</string>
+    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <string name="world_render_metadata_tris_k">%1$s k tri.</string>
     <string name="world_rlva_inventory_locked_message">L’accès à l’inventaire est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>

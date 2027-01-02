@@ -10942,8 +10942,16 @@
     <string name="world_radial_resident_fallback_id">مقيم #%1$d</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>
     <string name="world_release_keys_chip">مفاتيح الإطلاق</string>
+    <string name="world_render_metadata_lod">مستوى التفاصيل %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (عالي)</string>
+    <string name="world_render_metadata_lod_low">1 (منخفض)</string>
+    <string name="world_render_metadata_lod_med">2 (متوسط)</string>
+    <string name="world_render_metadata_lod_min">0 (أدنى)</string>
     <string name="world_render_metadata_range_label">نطاق البيانات الوصفية</string>
     <string name="world_render_metadata_section_title">بيانات العرض الوصفية</string>
+    <string name="world_render_metadata_texture_density">%1$d بكسل/م</string>
+    <string name="world_render_metadata_tris">%1$d مثلث</string>
+    <string name="world_render_metadata_tris_k">%1$s ألف مثلث</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>

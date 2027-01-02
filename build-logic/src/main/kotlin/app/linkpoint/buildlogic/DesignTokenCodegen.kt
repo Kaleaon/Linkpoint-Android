@@ -670,6 +670,29 @@ object DesignTokenCodegen {
         appendLine("package app.linkpoint.wear.ui")
         appendLine()
         appendLine("/**")
+        appendLine(" * Per-palette OLED surface elevation bounds from `wearableAdaptation.surfaceElevationBounds`.")
+        appendLine(" */")
+        appendLine("data class WearSurfaceElevationBounds(")
+        appendLine("    val minLuminance: Double,")
+        appendLine("    val maxLuminance: Double,")
+        appendLine("    val maxSurfaceHex: String,")
+        appendLine("    val maxSurfaceArgb: Int,")
+        appendLine("    val maxElevationDp: Int,")
+        appendLine(")")
+        appendLine()
+        appendLine("/**")
+        appendLine(" * Per-palette Always-On Display ambient burn-in budget from `wearableAdaptation.ambientAod`.")
+        appendLine(" */")
+        appendLine("data class WearAmbientAodTokens(")
+        appendLine("    val lowBitColorBudget: Int,")
+        appendLine("    val maxOnPixelRatio: Double,")
+        appendLine("    val maxLuminance: Double,")
+        appendLine("    val textArgb: Int,")
+        appendLine("    val accentArgb: Int,")
+        appendLine("    val minTextContrastRatio: Double,")
+        appendLine(")")
+        appendLine()
+        appendLine("/**")
         appendLine(" * Compact OLED-safe canonical palette and spacing token catalog for `:wear`.")
         appendLine(" *")
         appendLine(" * Generated from `app/src/main/design-tokens/canonical-tokens.json` so `:wear`")
@@ -677,6 +700,7 @@ object DesignTokenCodegen {
         appendLine(" */")
         appendLine("data class WearCanonicalPalette(")
         appendLine("    val key: String,")
+        appendLine("    val backgroundArgb: Int,")
         appendLine("    val surfaceArgb: Int,")
         appendLine("    val surfaceVariantArgb: Int,")
         appendLine("    val inkArgb: Int,")
@@ -695,6 +719,8 @@ object DesignTokenCodegen {
         appendLine("    val errorArgb: Int,")
         appendLine("    val onErrorArgb: Int,")
         appendLine("    val infoArgb: Int,")
+        appendLine("    val surfaceElevationBounds: WearSurfaceElevationBounds,")
+        appendLine("    val ambientAod: WearAmbientAodTokens,")
         appendLine(")")
         appendLine()
         appendLine("object GeneratedWearDesignTokens {")
@@ -708,6 +734,8 @@ object DesignTokenCodegen {
         appendLine("    const val LIST_ITEM_SPACING_DP: Float = 6f")
         appendLine("    const val ACTION_ROW_SPACING_DP: Float = 4f")
         appendLine("    const val TILE_PILL_CORNER_RADIUS_DP: Float = 20f")
+        appendLine("    const val TILE_RULE_RAIL_CORNER_RADIUS_DP: Float = 4f")
+        appendLine("    const val RULE_RAIL_HAIRLINE_DP: Float = 1f")
         appendLine("    const val TILE_PILL_HORIZONTAL_PADDING_DP: Float = 12f")
         appendLine("    const val TILE_PILL_VERTICAL_PADDING_DP: Float = 8f")
         appendLine("    const val TILE_SPACER_DP: Float = 6f")
@@ -741,33 +769,85 @@ object DesignTokenCodegen {
             val rawKey = palette["androidKey"] as String
             val androidKey = escapeKotlinString(rawKey)
             val colors = palette["colors"] as Map<String, String>
-            fun req(token: String): String {
+            val wearableAdaptation = palette["wearableAdaptation"] as? Map<String, Any?> ?: emptyMap()
+            val derivedDark = wearableAdaptation["derivedDarkTokens"] as? Map<String, String> ?: emptyMap()
+            val elevationBounds = wearableAdaptation["surfaceElevationBounds"] as? Map<String, Any?> ?: emptyMap()
+            val ambientAod = wearableAdaptation["ambientAod"] as? Map<String, Any?> ?: emptyMap()
+
+            fun reqColor(token: String): String {
                 val hex =
                     requireNotNull(colors[token]) {
                         "Missing color token '$token' in palette '$androidKey'"
                     }
                 return hexToKotlinArgbInt(hex)
             }
+
+            fun reqDerivedOrColor(derivedKey: String, colorFallbackKey: String): String {
+                val hex = derivedDark[derivedKey]
+                    ?: requireNotNull(colors[colorFallbackKey]) {
+                        "Missing color token '$colorFallbackKey' in palette '$androidKey'"
+                    }
+                return hexToKotlinArgbInt(hex)
+            }
+
+            val backgroundHex = derivedDark["background"]
+                ?: (wearableAdaptation["oledCanvas"] as? String)
+                ?: "#000000"
+            val surfaceHex = derivedDark["surface"] ?: requireNotNull(colors["surf"]) {
+                "Missing color token 'surf' in palette '$androidKey'"
+            }
+            val minLuminance = (elevationBounds["minLuminance"] as? Number)?.toDouble() ?: 0.0
+            val maxLuminance = (elevationBounds["maxLuminance"] as? Number)?.toDouble() ?: 0.06
+            val maxSurfaceHex = (elevationBounds["maxSurfaceHex"] as? String) ?: surfaceHex
+            val maxElevationDp = (elevationBounds["maxElevationDp"] as? Number)?.toInt() ?: 4
+
+            val lowBitColorBudget = (ambientAod["lowBitColorBudget"] as? Number)?.toInt() ?: 4
+            val maxOnPixelRatio = (ambientAod["maxOnPixelRatio"] as? Number)?.toDouble() ?: 0.15
+            val ambientMaxLuminance = (ambientAod["maxLuminance"] as? Number)?.toDouble() ?: 0.45
+            val ambientTextHex = (ambientAod["textHex"] as? String)
+                ?: derivedDark["onSurface"]
+                ?: requireNotNull(colors["ink"]) { "Missing color token 'ink' in palette '$androidKey'" }
+            val ambientAccentHex = (ambientAod["accentHex"] as? String)
+                ?: derivedDark["primary"]
+                ?: requireNotNull(colors["pri"]) { "Missing color token 'pri' in palette '$androidKey'" }
+            val minTextContrastRatio = (ambientAod["minTextContrastRatio"] as? Number)?.toDouble() ?: 4.5
+
             appendLine("        \"$androidKey\" to WearCanonicalPalette(")
             appendLine("            key = \"$androidKey\",")
-            appendLine("            surfaceArgb = ${req("surf")},")
-            appendLine("            surfaceVariantArgb = ${req("surf2")},")
-            appendLine("            inkArgb = ${req("ink")},")
-            appendLine("            inkSecondaryArgb = ${req("ink2")},")
-            appendLine("            primaryArgb = ${req("pri")},")
-            appendLine("            onPrimaryArgb = ${req("onpri")},")
-            appendLine("            primaryContainerArgb = ${req("priC")},")
-            appendLine("            onPrimaryContainerArgb = ${req("onpriC")},")
-            appendLine("            secondaryArgb = ${req("sec")},")
-            appendLine("            onSecondaryArgb = ${req("onsec")},")
-            appendLine("            outlineArgb = ${req("outv")},")
-            appendLine("            okArgb = ${req("ok")},")
-            appendLine("            onOkArgb = ${req("onok")},")
-            appendLine("            warnArgb = ${req("warn")},")
-            appendLine("            onWarnArgb = ${req("onwarn")},")
-            appendLine("            errorArgb = ${req("err")},")
-            appendLine("            onErrorArgb = ${req("onerr")},")
-            appendLine("            infoArgb = ${req("info")},")
+            appendLine("            backgroundArgb = ${hexToKotlinArgbInt(backgroundHex)},")
+            appendLine("            surfaceArgb = ${reqDerivedOrColor("surface", "surf")},")
+            appendLine("            surfaceVariantArgb = ${reqColor("surf2")},")
+            appendLine("            inkArgb = ${reqDerivedOrColor("onSurface", "ink")},")
+            appendLine("            inkSecondaryArgb = ${reqColor("ink2")},")
+            appendLine("            primaryArgb = ${reqDerivedOrColor("primary", "pri")},")
+            appendLine("            onPrimaryArgb = ${reqDerivedOrColor("onPrimary", "onpri")},")
+            appendLine("            primaryContainerArgb = ${reqColor("priC")},")
+            appendLine("            onPrimaryContainerArgb = ${reqColor("onpriC")},")
+            appendLine("            secondaryArgb = ${reqDerivedOrColor("secondary", "sec")},")
+            appendLine("            onSecondaryArgb = ${reqDerivedOrColor("onSecondary", "onsec")},")
+            appendLine("            outlineArgb = ${reqDerivedOrColor("outline", "outv")},")
+            appendLine("            okArgb = ${reqColor("ok")},")
+            appendLine("            onOkArgb = ${reqColor("onok")},")
+            appendLine("            warnArgb = ${reqColor("warn")},")
+            appendLine("            onWarnArgb = ${reqColor("onwarn")},")
+            appendLine("            errorArgb = ${reqColor("err")},")
+            appendLine("            onErrorArgb = ${reqColor("onerr")},")
+            appendLine("            infoArgb = ${reqColor("info")},")
+            appendLine("            surfaceElevationBounds = WearSurfaceElevationBounds(")
+            appendLine("                minLuminance = $minLuminance,")
+            appendLine("                maxLuminance = $maxLuminance,")
+            appendLine("                maxSurfaceHex = \"${escapeKotlinString(maxSurfaceHex)}\",")
+            appendLine("                maxSurfaceArgb = ${hexToKotlinArgbInt(maxSurfaceHex)},")
+            appendLine("                maxElevationDp = $maxElevationDp,")
+            appendLine("            ),")
+            appendLine("            ambientAod = WearAmbientAodTokens(")
+            appendLine("                lowBitColorBudget = $lowBitColorBudget,")
+            appendLine("                maxOnPixelRatio = $maxOnPixelRatio,")
+            appendLine("                maxLuminance = $ambientMaxLuminance,")
+            appendLine("                textArgb = ${hexToKotlinArgbInt(ambientTextHex)},")
+            appendLine("                accentArgb = ${hexToKotlinArgbInt(ambientAccentHex)},")
+            appendLine("                minTextContrastRatio = $minTextContrastRatio,")
+            appendLine("            ),")
             appendLine("        ),")
         }
         appendLine("    )")

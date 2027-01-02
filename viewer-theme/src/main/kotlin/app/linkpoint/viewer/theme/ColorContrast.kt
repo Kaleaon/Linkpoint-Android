@@ -1263,6 +1263,80 @@ object ColorContrast {
     }
 
     /**
+     * Resolves an opaque, contrast-verified non-text accent color from [candidate] against one or
+     * more opaque [backdrops] so the rendered color meets [chromeFloor]([highContrast]) (`3.0:1`
+     * in standard mode, `4.5:1` in High Contrast mode) against every supplied backdrop.
+     *
+     * When [preferredTintWeight] is provided (or [candidate] has `alpha < 1f`), the candidate is
+     * first composited over the primary backdrop (`backdrops.first()`) via sRGB src-over so
+     * palettes with contrast headroom keep the intended softer wash. If the composited color falls
+     * below the floor against any backdrop in [backdrops], its weight is raised minimally toward
+     * the opaque [candidate] via binary search, and if even opaque [candidate] falls below the
+     * floor, lightness is clamped via [ensureMinContrastAgainstAll].
+     */
+    fun resolveNonTextAccent(
+        candidate: Color,
+        backdrops: List<Color>,
+        preferredTintWeight: Float? = null,
+        highContrast: Boolean = false,
+    ): Color {
+        if (candidate == Color.Transparent || candidate == Color.Unspecified) {
+            return candidate
+        }
+        val opaqueCandidate = candidate.copy(alpha = 1f)
+        val opaqueBgs = backdrops
+            .filter { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+            .map { it.copy(alpha = 1f) }
+        if (opaqueBgs.isEmpty()) {
+            return opaqueCandidate
+        }
+        val primaryBg = opaqueBgs.first()
+        val minRatio = chromeFloor(highContrast)
+        val requestedWeight = (preferredTintWeight ?: candidate.alpha).coerceIn(0f, 1f)
+
+        fun compositedAt(weight: Float): Color = if (weight >= 1f) {
+            opaqueCandidate
+        } else {
+            srcOverSrgb(opaqueCandidate.copy(alpha = weight), primaryBg)
+        }
+
+        fun passes(color: Color): Boolean = opaqueBgs.all { bg -> contrastRatio(color, bg) >= minRatio }
+
+        val initial = compositedAt(requestedWeight)
+        if (passes(initial)) {
+            return initial
+        }
+
+        if (passes(opaqueCandidate)) {
+            var lo = requestedWeight
+            var hi = 1f
+            repeat(18) {
+                val mid = (lo + hi) * 0.5f
+                if (passes(compositedAt(mid))) hi = mid else lo = mid
+            }
+            return compositedAt(hi)
+        }
+
+        return ensureMinContrastAgainstAll(opaqueCandidate, opaqueBgs, minRatio)
+    }
+
+    /**
+     * Single-backdrop overload of [resolveNonTextAccent] ensuring the resolved opaque accent meets
+     * [chromeFloor]([highContrast]) against [backdrop].
+     */
+    fun resolveNonTextAccent(
+        candidate: Color,
+        backdrop: Color,
+        preferredTintWeight: Float? = null,
+        highContrast: Boolean = false,
+    ): Color = resolveNonTextAccent(
+        candidate = candidate,
+        backdrops = listOf(backdrop),
+        preferredTintWeight = preferredTintWeight,
+        highContrast = highContrast,
+    )
+
+    /**
      * Computes contrast-clamped ribbon fill and top-crest colors for `XmbSilkWaveBackdrop`
      * against [colorScheme]. Searches a shared scale factor across all three ribbons in draw
      * order so every reachable cumulative composite (skipped, fill only, crest only, or crest

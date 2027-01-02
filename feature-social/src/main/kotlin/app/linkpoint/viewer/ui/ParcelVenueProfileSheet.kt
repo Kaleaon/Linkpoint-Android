@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -456,10 +457,14 @@ fun ParcelVenueProfileSheet(
     }
 }
 
-private fun formatCompactFactor(factor: Float): String {
-    val formatted = String.format(Locale.US, "%.2f", factor)
-    return formatted.trimEnd('0').trimEnd('.')
-}
+internal fun formatCompactFactor(
+    factor: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(
+    value = factor.toDouble(),
+    maxDecimals = 2,
+    locale = locale,
+)
 
 @Composable
 private fun VenueProfileSummaryRow(
