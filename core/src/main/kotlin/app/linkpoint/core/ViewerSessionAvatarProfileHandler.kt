@@ -80,6 +80,9 @@ internal fun ViewerSession.savePickImpl(
     snapshotId: UUID? = null,
 ): UUID {
     requireConnected()
+    if (posGlobal == null) {
+        RlvaLocationGate.requireShowLocationOrNotice(this)
+    }
     val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
     val effectiveParcelId = parcelId ?: Messages.NULL_UUID
     circuit!!.send(
@@ -307,6 +310,9 @@ internal fun ViewerSession.saveClassifiedImpl(
     snapshotId: UUID? = null,
 ): UUID {
     requireConnected()
+    if (posGlobal == null) {
+        RlvaLocationGate.requireShowLocationOrNotice(this)
+    }
     val (gx, gy, gz) = posGlobal ?: currentGlobalPosition()
     val effectiveParcelId = parcelId ?: Messages.NULL_UUID
     val safePrice = priceForListing.coerceAtLeast(0)
