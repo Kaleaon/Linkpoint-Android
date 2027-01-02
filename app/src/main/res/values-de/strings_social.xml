@@ -618,7 +618,6 @@
     <string name="social_contacts_add_dialog_title">Kontakt hinzufügen</string>
     <string name="social_contacts_add_error_empty_name">Gib einen Bewohnernamen ein.</string>
     <string name="social_contacts_add_error_invalid_uuid">Gib eine gültige Bewohner-UUID ein.</string>
-    <string name="social_contacts_add_manual_section">Oder Bewohnerdetails eingeben</string>
     <string name="social_contacts_add_name_label">Bewohnername</string>
     <string name="social_contacts_add_note_label">Notiz (optional)</string>
     <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>

@@ -114,6 +114,9 @@
   "unshaped_modal_exempt_files": [
     "WearUiAudio.kt"
   ],
+  "brutalist_wireframe_chrome_identity_exempt_files": [
+    "components/ThemedDialogChromeTokens.kt"
+  ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
   ],
@@ -235,7 +238,6 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt"
   ],
-  "motion_guardrail_exempt_files": [],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
@@ -257,7 +259,5 @@
     "BlockedListScreen.kt": "Legacy selected-suggestion highlight rows inside BlockedListScreen dialog list (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
     "LslScriptEditorDialog.kt": "Read-only lock badge rendered inside surfaceContainerLowest code pane rather than directly on the dialog surface.",
     "LslScriptRevisionHistorySheet.kt": "Legacy revision target badge inside RevisionRowItem card (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove)."
-  },
-  "legacy_unthemed_audio_interactive_files": [],
-  "tracked_live_regression_budgets": {}
+  }
 }

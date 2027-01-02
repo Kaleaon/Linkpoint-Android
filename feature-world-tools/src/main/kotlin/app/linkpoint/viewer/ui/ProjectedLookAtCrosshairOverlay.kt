@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.ViewportDualToneStrokeColors
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
@@ -55,6 +56,8 @@ data class ProjectedLookAtFrameStyle(
     val chamferCutDp: Dp,
     val cornerRadiusDp: Dp = 0.dp,
     val chamferMode: ChamferMode = ChamferMode.NONE,
+    val surfaceCornerFrame: SurfaceCornerFrame = SurfaceCornerFrame.NONE,
+    val cornerFrameAccentColor: Color = Color.Unspecified,
 )
 
 fun resolveProjectedLookAtNameColor(
@@ -106,6 +109,20 @@ fun resolveProjectedLookAtFrameStyle(
                 glassEnabled = glassEnabled,
                 translucentAlpha = LOOKAT_PILL_ALPHA,
             )
+            val surfaceCornerFrame = if (look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                SurfaceCornerFrame.ART_DECO_STEPPED_FRAME
+            } else {
+                SurfaceCornerFrame.NONE
+            }
+            val cornerFrameAccentColor = if (surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                resolveProjectedOverlayBorderColor(
+                    rawBorder = colorScheme.primary,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                )
+            } else {
+                Color.Unspecified
+            }
             ProjectedLookAtFrameStyle(
                 cornerStyle = HudOverlayCornerStyle.SHARP,
                 fillColor = fillColor,
@@ -117,6 +134,8 @@ fun resolveProjectedLookAtFrameStyle(
                 borderWidthDp = 1.dp,
                 chamferCutDp = 0.dp,
                 cornerRadiusDp = 0.dp,
+                surfaceCornerFrame = surfaceCornerFrame,
+                cornerFrameAccentColor = cornerFrameAccentColor,
             )
         }
 
@@ -402,12 +421,25 @@ fun ProjectedLookAtCrosshairOverlay(
                             topLeft = Offset(left, top),
                             size = Size(pillW, pillH),
                         )
-                        drawRect(
-                            color = frameStyle.borderColor,
-                            topLeft = Offset(left, top),
-                            size = Size(pillW, pillH),
-                            style = pillBorderStroke,
-                        )
+                        if (!frameStyle.surfaceCornerFrame.ownsOuterBorder) {
+                            drawRect(
+                                color = frameStyle.borderColor,
+                                topLeft = Offset(left, top),
+                                size = Size(pillW, pillH),
+                                style = pillBorderStroke,
+                            )
+                        }
+                        if (frameStyle.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+                            drawArtDecoSteppedCornerFrame(
+                                left = left,
+                                top = top,
+                                width = pillW,
+                                height = pillH,
+                                borderColor = frameStyle.borderColor,
+                                accentColor = frameStyle.cornerFrameAccentColor,
+                                borderWidthPx = borderWidth.coerceAtLeast(1.dp.toPx()),
+                            )
+                        }
                     }
 
                     HudOverlayCornerStyle.ROUNDED -> {

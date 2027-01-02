@@ -37,6 +37,7 @@ import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.setLocalBakedTextureEvictionListener
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_STANDARD
@@ -875,7 +876,11 @@ internal class ViewerHostRuntime(
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
         localTextureResolver = { host.resolveLocalTextureData(it) },
         bakedTextureResolver = { host.session.resolveLocalBakedTextureData(it) },
-    )
+    ).also { fetcher ->
+        session.setLocalBakedTextureEvictionListener { assetId ->
+            fetcher.evictLocalPrepared(assetId)
+        }
+    }
 
     /** Shared Android OS audio policy gate (audio mode, ringer mode, DND, sound effects). */
     override val systemAudioPolicyGate = SystemAudioPolicyGate(app)

@@ -652,9 +652,11 @@ object CustomThemeCodec {
     }
 
     /**
-     * Merges active [customTheme] token overrides onto [base], derives tonal surface
-     * containers (`surfaceDim`..`surfaceBright`) plus `priC`, `onpriC`, and `outv`, and
-     * recomputes contrast-safe `onpri` and `onsec` whenever `pri` or `sec` overrides change.
+     * Merges active [customTheme] token overrides onto [base], selectively preserving
+     * untouched tonal surface containers (`surfaceDim`..`surfaceBright`) plus `priC`,
+     * `onpriC`, and `outv` unless their driving tokens or polarity change (or base values
+     * are missing), while honoring explicit overrides and recomputing contrast-safe
+     * `onpri` and `onsec` whenever `pri` or `sec` overrides change.
      */
     fun mergeWithPalette(
         base: PaletteDef,
@@ -671,15 +673,6 @@ object CustomThemeCodec {
             mergedColors[key] = argb
         }
 
-        val mergedHexColors = LinkedHashMap<String, String>(mergedColors.size)
-        for ((key, argb) in mergedColors) {
-            mergedHexColors[key] = argbLongToHex(argb)
-        }
-        val derived = deriveCustomSurfaceTokens(mergedHexColors, fallbackLight = base.light)
-        derived["priC"]?.let(::parseHexToArgbLong)?.let { mergedColors["priC"] = it }
-        derived["onpriC"]?.let(::parseHexToArgbLong)?.let { mergedColors["onpriC"] = it }
-        derived["outv"]?.let(::parseHexToArgbLong)?.let { mergedColors["outv"] = it }
-
         val mergedBg = mergedColors["bg"]?.let(::Color) ?: Color(base.c.getValue("bg"))
         val mergedSurf = mergedColors["surf"]?.let(::Color) ?: mergedBg
         val mergedInk = mergedColors["ink"]?.let(::Color)
@@ -690,8 +683,59 @@ object CustomThemeCodec {
             fallbackLight = base.light,
         )
 
+        fun tokenChanged(key: String): Boolean = mergedColors[key] != base.c[key]
+
+        val bgChanged = tokenChanged("bg")
+        val surfChanged = tokenChanged("surf")
+        val surf2Changed = tokenChanged("surf2")
+        val priChanged = tokenChanged("pri")
+        val inkChanged = tokenChanged("ink")
+        val ink2Changed = tokenChanged("ink2")
+        val polarityChanged = effectiveLight != base.light
+
+        val tonalSurfacesChanged = polarityChanged || bgChanged || surfChanged || surf2Changed
+        val priCChanged = polarityChanged || surfChanged || priChanged
+        val onPriCChanged = polarityChanged || surfChanged || priChanged || inkChanged || ink2Changed
+        val outvChanged = polarityChanged || surfChanged || inkChanged || ink2Changed
+
+        val explicitPriC = customTheme.colors["priC"]?.let(::parseHexToArgbLong)
+        val explicitOnPriC = customTheme.colors["onpriC"]?.let(::parseHexToArgbLong)
+        val explicitOutv = customTheme.colors["outv"]?.let(::parseHexToArgbLong)
+
+        val needsDerivedTonalSurfaces = tonalSurfacesChanged ||
+            base.surfaceDim == null ||
+            base.surfaceContainerLowest == null ||
+            base.surfaceContainerLow == null ||
+            base.surfaceContainer == null ||
+            base.surfaceContainerHigh == null ||
+            base.surfaceContainerHighest == null ||
+            base.surfaceBright == null
+        val needsDerivedPriC = explicitPriC == null && (priCChanged || base.c["priC"] == null)
+        val needsDerivedOnPriC = explicitOnPriC == null && (onPriCChanged || base.c["onpriC"] == null)
+        val needsDerivedOutv = explicitOutv == null && (outvChanged || base.c["outv"] == null)
+
+        val derived = if (needsDerivedTonalSurfaces || needsDerivedPriC || needsDerivedOnPriC || needsDerivedOutv) {
+            val mergedHexColors = LinkedHashMap<String, String>(mergedColors.size)
+            for ((key, argb) in mergedColors) {
+                mergedHexColors[key] = argbLongToHex(argb)
+            }
+            deriveCustomSurfaceTokens(mergedHexColors, fallbackLight = base.light)
+        } else {
+            emptyMap()
+        }
+
+        if (needsDerivedPriC) {
+            derived["priC"]?.let(::parseHexToArgbLong)?.let { mergedColors["priC"] = it }
+        }
+        if (needsDerivedOnPriC) {
+            derived["onpriC"]?.let(::parseHexToArgbLong)?.let { mergedColors["onpriC"] = it }
+        }
+        if (needsDerivedOutv) {
+            derived["outv"]?.let(::parseHexToArgbLong)?.let { mergedColors["outv"] = it }
+        }
+
         val explicitOnPri = customTheme.colors["onpri"]?.let(::parseHexToArgbLong)
-        if (explicitOnPri == null && mergedColors["pri"] != base.c["pri"]) {
+        if (explicitOnPri == null && priChanged) {
             mergedColors["pri"]?.let(::Color)?.let { mergedPri ->
                 val preferred = base.c["onpri"]?.let(::Color) ?: if (effectiveLight) Color.White else mergedBg
                 val alternate = mergedInk ?: if (effectiveLight) Color.Black else Color.White
@@ -727,24 +771,25 @@ object CustomThemeCodec {
             effectiveLight = effectiveLight,
         )
 
+        fun resolveTonalSurface(baseValue: Long?, key: String): Long? = if (!tonalSurfacesChanged && baseValue != null) {
+            baseValue
+        } else {
+            derived[key]?.let(::parseHexToArgbLong) ?: baseValue
+        }
+
         return PaletteDef(
             key = base.key,
             name = normalizeThemeName(customTheme.name),
             light = effectiveLight,
             note = base.note,
             c = mergedColors,
-            surfaceDim = derived["surfaceDim"]?.let(::parseHexToArgbLong) ?: base.surfaceDim,
-            surfaceContainerLowest = derived["surfaceContainerLowest"]?.let(::parseHexToArgbLong)
-                ?: base.surfaceContainerLowest,
-            surfaceContainerLow = derived["surfaceContainerLow"]?.let(::parseHexToArgbLong)
-                ?: base.surfaceContainerLow,
-            surfaceContainer = derived["surfaceContainer"]?.let(::parseHexToArgbLong)
-                ?: base.surfaceContainer,
-            surfaceContainerHigh = derived["surfaceContainerHigh"]?.let(::parseHexToArgbLong)
-                ?: base.surfaceContainerHigh,
-            surfaceContainerHighest = derived["surfaceContainerHighest"]?.let(::parseHexToArgbLong)
-                ?: base.surfaceContainerHighest,
-            surfaceBright = derived["surfaceBright"]?.let(::parseHexToArgbLong) ?: base.surfaceBright,
+            surfaceDim = resolveTonalSurface(base.surfaceDim, "surfaceDim"),
+            surfaceContainerLowest = resolveTonalSurface(base.surfaceContainerLowest, "surfaceContainerLowest"),
+            surfaceContainerLow = resolveTonalSurface(base.surfaceContainerLow, "surfaceContainerLow"),
+            surfaceContainer = resolveTonalSurface(base.surfaceContainer, "surfaceContainer"),
+            surfaceContainerHigh = resolveTonalSurface(base.surfaceContainerHigh, "surfaceContainerHigh"),
+            surfaceContainerHighest = resolveTonalSurface(base.surfaceContainerHighest, "surfaceContainerHighest"),
+            surfaceBright = resolveTonalSurface(base.surfaceBright, "surfaceBright"),
             effects = base.effects,
             desktopAdaptation = base.desktopAdaptation,
             colorScheme = mergedColorScheme,

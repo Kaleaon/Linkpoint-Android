@@ -36,9 +36,21 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.LocalNestedMovableFocusCoordinator
+import app.linkpoint.viewer.ui.components.MovableFocusController
+import app.linkpoint.viewer.ui.components.NestedMovableFocusCoordinator
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+
+internal enum class WorldViewportHostBranch {
+    PIP,
+    DESKTOP_FLOATERS,
+    SPLIT_COCKPIT,
+    DESTINATION_BODY,
+}
 
 @Composable
 internal fun RootMainActiveContent(
@@ -73,6 +85,7 @@ internal fun RootMainActiveContent(
     currentDestinationBadgesState: State<Map<NavDestination, Int>>,
     currentHandleSelectDestinationState: State<(NavDestination) -> Unit>,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
+    worldViewportFocusController: MovableFocusController? = null,
     onUpdatePostRailSplitState: (RootPostRailSplitState) -> Unit,
     onUpdateSplitCockpitAvailable: (Boolean) -> Unit,
     onUpdateDesktopFloatersModeActive: (Boolean) -> Unit,
@@ -250,6 +263,12 @@ internal fun RootMainActiveContent(
                         backgroundWorldTeardownActive = backgroundWorldTeardownActive,
                         pocketModeEnabled = pocketModeEnabled,
                     )
+                    val worldViewportHostBranch = when {
+                        useDesktopFloaters -> WorldViewportHostBranch.DESKTOP_FLOATERS
+                        useSplitCockpit -> WorldViewportHostBranch.SPLIT_COCKPIT
+                        else -> WorldViewportHostBranch.DESTINATION_BODY
+                    }
+                    worldViewportFocusController?.onTransitionKey(worldViewportHostBranch)
                     if (useDesktopFloaters) {
                         val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
                         val activeMoreScreen = if (showDesktopMoreModal) {
@@ -351,34 +370,56 @@ internal fun RootMainActiveContent(
                                 chromeMode = LocalRenderedNavChromeMode.current,
                             ),
                         )
+                        val isNonWorldSplitHosted = nonWorldSplitMode != SplitCockpitMode.NONE
+                        val destinationBodyFocusController = rememberMovableFocusController(isNonWorldSplitHosted)
+                        val currentDestinationBodyFocusController = rememberUpdatedState(destinationBodyFocusController)
+                        val destinationBodyNestedFocusCoordinator = remember(host) {
+                            NestedMovableFocusCoordinator()
+                        }
                         val destinationBody = remember(host) {
                             movableContentOf {
-                                RootDestinationBody(
-                                    host = host,
-                                    currentDestination = currentDestinationState.value,
-                                    isZen = currentIsZenState.value,
-                                    canSplit = currentCanSplitState.value,
-                                    splitMode = currentSplitModeState.value,
-                                    splitCockpitEnabled = currentSplitCockpitEnabledState.value,
-                                    mountWorldViewport = currentMountWorldViewportState.value,
-                                    pocketModeEnabled = currentPocketModeEnabledState.value,
-                                    returnDestination = currentReturnDestinationState.value,
-                                    toggleZen = currentToggleZenState.value,
-                                    onExpandSplitCockpit = { onSetSplitCockpitEnabled(true) },
-                                    onOpenDockedPane = currentOpenDockedPaneState.value,
-                                    onSelectDestination = currentHandleSelectDestinationState.value,
-                                    onReturnToDestination = { target ->
-                                        currentHandleSelectDestinationState.value(target)
-                                        onSetReturnDestination(null)
-                                    },
-                                    visibleNavDestinations = currentVisibleNavDestinationsState.value,
-                                    worldViewportExitDestination = currentWorldViewportExitDestinationState.value,
-                                    destinationBadges = currentDestinationBadgesState.value,
-                                    worldViewport = currentWorldViewportState.value,
-                                )
+                                val deferDestinationBodyRestore =
+                                    destinationBodyNestedFocusCoordinator.activeInnerRestoreCount > 0
+                                currentDestinationBodyFocusController.value?.onDeferRestore(deferDestinationBodyRestore)
+                                CompositionLocalProvider(
+                                    LocalNestedMovableFocusCoordinator provides destinationBodyNestedFocusCoordinator,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .movableFocusPreserving(
+                                                controller = currentDestinationBodyFocusController.value,
+                                                deferRestore = deferDestinationBodyRestore,
+                                            ),
+                                    ) {
+                                        RootDestinationBody(
+                                            host = host,
+                                            currentDestination = currentDestinationState.value,
+                                            isZen = currentIsZenState.value,
+                                            canSplit = currentCanSplitState.value,
+                                            splitMode = currentSplitModeState.value,
+                                            splitCockpitEnabled = currentSplitCockpitEnabledState.value,
+                                            mountWorldViewport = currentMountWorldViewportState.value,
+                                            pocketModeEnabled = currentPocketModeEnabledState.value,
+                                            returnDestination = currentReturnDestinationState.value,
+                                            toggleZen = currentToggleZenState.value,
+                                            onExpandSplitCockpit = { onSetSplitCockpitEnabled(true) },
+                                            onOpenDockedPane = currentOpenDockedPaneState.value,
+                                            onSelectDestination = currentHandleSelectDestinationState.value,
+                                            onReturnToDestination = { target ->
+                                                currentHandleSelectDestinationState.value(target)
+                                                onSetReturnDestination(null)
+                                            },
+                                            visibleNavDestinations = currentVisibleNavDestinationsState.value,
+                                            worldViewportExitDestination = currentWorldViewportExitDestinationState.value,
+                                            destinationBadges = currentDestinationBadgesState.value,
+                                            worldViewport = currentWorldViewportState.value,
+                                        )
+                                    }
+                                }
                             }
                         }
-                        if (nonWorldSplitMode != SplitCockpitMode.NONE) {
+                        if (isNonWorldSplitHosted) {
                             val effectiveSplitDestination = resolveEffectiveSplitDestination(
                                 destination = currentDestination,
                                 activeMoreSubscreen = shellActiveMoreState.value,
