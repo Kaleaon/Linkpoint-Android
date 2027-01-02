@@ -731,6 +731,11 @@ internal inline fun rePeekResidentFaceTexturesOnEpochChange(
     destroyEpochBeforeFace: Long,
     tex: GlesTextureCache,
     state: GlesFaceTextureScratch,
+    splitSpecularGpuCache: GlesSplitSpecularCache? = null,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache? = null,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache? = null,
+    splitSheenGpuCache: GlesSplitSheenCache? = null,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache? = null,
     onInvalidated: () -> Unit,
 ): Boolean {
     if (currentEpoch == destroyEpochBeforeFace) return false
@@ -751,6 +756,11 @@ internal inline fun rePeekResidentFaceTexturesOnEpochChange(
     val hadAnisotropy = state.anisotropyTex != null
     val hadDiffuseTransmission = state.diffuseTransmissionTex != null
     val hadDiffuseTransmissionColor = state.diffuseTransmissionColorTex != null
+    val hadSplitSpec = state.splitSpecEntry != null
+    val hadSplitTransThick = state.splitTransThickEntry != null
+    val hadSplitClearcoat = state.splitClearcoatEntry != null
+    val hadSplitSheen = state.splitSheenEntry != null
+    val hadDiffuseTransmissionPack = state.diffuseTransmissionPackEntry != null
 
     state.glesTex =
         if (state.isInvisibleTex) {
@@ -830,6 +840,22 @@ internal inline fun rePeekResidentFaceTexturesOnEpochChange(
             diffuseTransmissionId == state.diffuseTransmissionColorId -> state.diffuseTransmissionColorTex
             else -> tex.peekResident(diffuseTransmissionId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
         }
+    if (splitSpecularGpuCache != null) {
+        state.splitSpecEntry = state.splitSpecKey?.let { splitSpecularGpuCache.peek(it) }
+    }
+    if (splitTransmissionThicknessGpuCache != null) {
+        state.splitTransThickEntry = state.splitTransThickKey?.let { splitTransmissionThicknessGpuCache.peek(it) }
+    }
+    if (splitClearcoatGpuCache != null) {
+        state.splitClearcoatEntry = state.splitClearcoatKey?.let { splitClearcoatGpuCache.peek(it) }
+    }
+    if (splitSheenGpuCache != null) {
+        state.splitSheenEntry = state.splitSheenKey?.let { splitSheenGpuCache.peek(it) }
+    }
+    if (diffuseTransmissionGpuCache != null) {
+        state.diffuseTransmissionPackEntry =
+            state.diffuseTransmissionPackKey?.let { diffuseTransmissionGpuCache.peek(it) }
+    }
     if ((hadDiffuse && state.glesTex == null) ||
         (hadNormal && state.normalTex == null) ||
         (hadMr && state.mrTex == null) ||
@@ -846,7 +872,12 @@ internal inline fun rePeekResidentFaceTexturesOnEpochChange(
         (hadSheenRoughness && state.sheenRoughnessTex == null) ||
         (hadAnisotropy && state.anisotropyTex == null) ||
         (hadDiffuseTransmission && state.diffuseTransmissionTex == null) ||
-        (hadDiffuseTransmissionColor && state.diffuseTransmissionColorTex == null)
+        (hadDiffuseTransmissionColor && state.diffuseTransmissionColorTex == null) ||
+        (hadSplitSpec && state.splitSpecEntry == null) ||
+        (hadSplitTransThick && state.splitTransThickEntry == null) ||
+        (hadSplitClearcoat && state.splitClearcoatEntry == null) ||
+        (hadSplitSheen && state.splitSheenEntry == null) ||
+        (hadDiffuseTransmissionPack && state.diffuseTransmissionPackEntry == null)
     ) {
         onInvalidated()
         return true
@@ -863,5 +894,10 @@ internal fun GlesWorldRenderer.rePeekFaceTexturesIfEpochChanged(
     destroyEpochBeforeFace = destroyEpochBeforeFace,
     tex = tex,
     state = state,
+    splitSpecularGpuCache = splitSpecularGpuCache,
+    splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+    splitClearcoatGpuCache = splitClearcoatGpuCache,
+    splitSheenGpuCache = splitSheenGpuCache,
+    diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     onInvalidated = { retainedDrawCache.invalidate() },
 )
