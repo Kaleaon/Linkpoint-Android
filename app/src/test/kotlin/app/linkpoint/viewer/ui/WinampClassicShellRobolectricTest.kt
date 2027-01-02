@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -61,6 +63,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -770,56 +773,196 @@ class WinampClassicShellRobolectricTest {
     @Test
     fun compactWinampDockOverflow_matchesSurfaceContainerHighAndSkipsEdgeFadeMask() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        RuntimeEnvironment.setFontScale(1.5f)
         val winampLayout = LayoutPacks.WINAMP
         val winampPalette = Palettes.byKey("winamp_classic")
         var expectedContainerHigh: Color? = null
         var distinctSurface: Color? = null
 
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                    expectedContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+                    distinctSurface = MaterialTheme.colorScheme.surface
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Text("Narrow Winamp dock body")
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val dockBg = requireNotNull(expectedContainerHigh) { "surfaceContainerHigh must be captured" }
+            val surface = requireNotNull(distinctSurface) { "surface must be captured" }
+            assertTrue("winamp_classic surfaceContainerHigh must differ from surface", dockBg != surface)
+
+            val endGutterModifiers = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val gradientColors = extractGradientColors(endGutterModifiers).filter { it.alpha > 0f }
+            assertTrue(
+                "Winamp compact dock overflow gutter must paint gradient stops based on surfaceContainerHigh ($dockBg), got $gradientColors",
+                gradientColors.isNotEmpty() && gradientColors.all { it.copy(alpha = 1f) == dockBg.copy(alpha = 1f) },
+            )
+
+            val scrollableRowModifiers = composeRule
+                .onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .parentInfo
+                ?.getModifierInfo()
+                ?.map { it.modifier }
+                .orEmpty()
+            assertFalse(
+                "Winamp compact dock scrollable row must skip BlendMode.DstIn edge fade mask for retro bevels",
+                hasEdgeFadeMaskModifiers(scrollableRowModifiers),
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactWinampDock320dp_fillsEqualWidthTabsWithoutTrailingGap() {
+        val winampLayout = LayoutPacks.WINAMP
+        val winampPalette = Palettes.byKey("winamp_classic")
+
         composeRule.setContent {
             LinkpointTheme(palette = winampPalette, layout = winampLayout) {
-                expectedContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
-                distinctSurface = MaterialTheme.colorScheme.surface
                 WinampClassicShell(
                     state = makeWinampState(
                         isWide = false,
                         selected = NavDestination.CHAT,
                     ),
                 ) {
-                    Text("Narrow Winamp dock body")
+                    Text("320dp Winamp dock body")
                 }
             }
         }
         composeRule.waitForIdle()
 
-        val dockBg = requireNotNull(expectedContainerHigh) { "surfaceContainerHigh must be captured" }
-        val surface = requireNotNull(distinctSurface) { "surface must be captured" }
-        assertTrue("winamp_classic surfaceContainerHigh must differ from surface", dockBg != surface)
-
-        val endGutterModifiers = composeRule
-            .onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .map { it.modifier }
-        val gradientColors = extractGradientColors(endGutterModifiers).filter { it.alpha > 0f }
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true).assertDoesNotExist()
+        val dockBounds = composeRule.onNodeWithTag("shell_winamp_dock").getUnclippedBoundsInRoot()
+        val tabBoundsList = NavDestination.COMPACT_ITEMS.map { dest ->
+            dest to composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        }
+        val firstWidth = tabBoundsList.first().second.width
+        for ((dest, bounds) in tabBoundsList) {
+            assertTrue(
+                "320dp tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "320dp tab ${dest.testTagKey} width ${bounds.width} must match equal slot width $firstWidth",
+                abs(bounds.width.value - firstWidth.value) <= 1.5f,
+            )
+        }
+        val trailingGap = dockBounds.right - tabBoundsList.last().second.right
         assertTrue(
-            "Winamp compact dock overflow gutter must paint gradient stops based on surfaceContainerHigh ($dockBg), got $gradientColors",
-            gradientColors.isNotEmpty() && gradientColors.all { it.copy(alpha = 1f) == dockBg.copy(alpha = 1f) },
+            "320dp Winamp dock trailing gap ($trailingGap) must be <= 8.dp (dock=$dockBounds, lastTab=${tabBoundsList.last().second})",
+            trailingGap <= 8.dp,
         )
+    }
 
-        val scrollableRowModifiers = composeRule
-            .onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .parentInfo
-            ?.getModifierInfo()
-            ?.map { it.modifier }
-            .orEmpty()
-        assertFalse(
-            "Winamp compact dock scrollable row must skip BlendMode.DstIn edge fade mask for retro bevels",
-            hasEdgeFadeMaskModifiers(scrollableRowModifiers),
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun compactWinampDockFoldableBook600dp_fillsLeadingPaneWithEqualWidthTabs() {
+        val winampLayout = LayoutPacks.WINAMP
+        val winampPalette = Palettes.byKey("winamp_classic")
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (290f * densityScale).toInt(),
+                    top = 0,
+                    right = (310f * densityScale).toInt(),
+                    bottom = (900f * densityScale).toInt(),
+                ),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Text("600dp foldable book Winamp dock body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true).assertDoesNotExist()
+        val dockBounds = composeRule.onNodeWithTag("shell_winamp_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "600dp BOOK Winamp dock width (${dockBounds.width}) must stay within 290.dp leading pane",
+            dockBounds.width <= 290.5.dp,
         )
+        val tabBoundsList = NavDestination.COMPACT_ITEMS.map { dest ->
+            dest to composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed().getUnclippedBoundsInRoot()
+        }
+        val firstWidth = tabBoundsList.first().second.width
+        for ((dest, bounds) in tabBoundsList) {
+            assertTrue(
+                "600dp BOOK tab ${dest.testTagKey} width ${bounds.width} must be >= 48.dp",
+                bounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "600dp BOOK tab ${dest.testTagKey} width ${bounds.width} must match equal slot width $firstWidth",
+                abs(bounds.width.value - firstWidth.value) <= 1.5f,
+            )
+        }
+        val trailingGap = dockBounds.right - tabBoundsList.last().second.right
+        assertTrue(
+            "600dp BOOK Winamp dock trailing gap ($trailingGap) must be <= 8.dp (dock=$dockBounds, lastTab=${tabBoundsList.last().second})",
+            trailingGap <= 8.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactWinampDock320dpElevatedFontScale_fallsBackToHorizontalScroll() {
+        val winampLayout = LayoutPacks.WINAMP
+        val winampPalette = Palettes.byKey("winamp_classic")
+
+        RuntimeEnvironment.setFontScale(1.5f)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Text("320dp 1.5x Winamp dock body")
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_end", useUnmergedTree = true)
+                .assertIsDisplayed()
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test

@@ -333,19 +333,34 @@ internal fun WinampClassicShell(
                     containerModifier = Modifier.bevel3DFrame(sunken = false, doubleBevel = false), // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
                     modifier = Modifier.testTag("shell_winamp_dock"),
                 ) {
+                    val dockAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+                        ?: rememberCompactNavBarAvailableWidthDp()
+                    val dockHorizontalPadding = (spacingUnit * 0.4f).coerceIn(
+                        LocalLinkpointDensity.current.microSpacing,
+                        LocalLinkpointDensity.current.compactSpacing,
+                    )
+                    val dockInterTabSpacing = (listSpacing * 0.4f).coerceIn(2.dp, 4.dp)
+                    val dockItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
+                    val equalSlotWidthDp = (
+                        dockAvailableWidthDp - dockHorizontalPadding * 2 -
+                            dockInterTabSpacing * (dockItemCount - 1)
+                        ) / dockItemCount
+                    val preferNonScrollWhenLabelsFit =
+                        equalSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                            horizontal = dockHorizontalPadding,
                             vertical = 1.dp,
                         ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(dockInterTabSpacing),
+                        scrollHorizontalArrangement = Arrangement.spacedBy(dockInterTabSpacing),
                         overflowFadeColor = cs.surfaceContainerHigh,
                         overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                         overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                        preferNonScrollWhenLabelsFit = preferNonScrollWhenLabelsFit,
                     ) { dest, itemModifier, isScrollable ->
                         WinampTransportTabButton(
                             destination = dest,
