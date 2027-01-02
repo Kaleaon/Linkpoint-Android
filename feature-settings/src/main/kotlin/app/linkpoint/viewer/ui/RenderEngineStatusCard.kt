@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,11 +20,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -43,30 +43,28 @@ fun RenderEngineStatusCard(
         renderBackendStatus.autoSelectionReason != null ||
         renderBackendStatus.isRequestedDifferentFromActive
     val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedAccordionBodyContainer(
         containerColor = if (hasRendererExplanation) {
             fallbackColors.container
         } else {
             cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.55f)
-        },
-        contentColor = if (hasRendererExplanation) {
-            fallbackColors.content
-        } else {
-            cs.onSurfaceVariant
         },
         borderColor = if (hasRendererExplanation) {
             cs.tertiary
         } else {
             null
         },
+        boxedContentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.screenPadding,
+            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus(mergeDescendants = true)
             .testTag("settings_render_engine_status"),
-    ) {
+    ) { contentPadding ->
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {

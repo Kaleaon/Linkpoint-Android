@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
@@ -43,12 +41,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -151,8 +150,9 @@ fun ExportResidentVaultSheet(
             confirmPassphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_export_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -168,11 +168,6 @@ fun ExportResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -246,41 +241,25 @@ fun ExportResidentVaultSheet(
             }
 
             // Section 2: Collapsible Viewer Settings summary row
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
-                    ThemedClickableSurface(
-                        onClick = { settingsExpanded = !settingsExpanded },
+            ThemedAccordionSection(
+                title = pluralStringResource(
+                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
+                    SettingsCategory.entries.size,
+                    selectedCategories.size,
+                    SettingsCategory.entries.size,
+                    totalSelectedSettingsEntries,
+                ),
+                expanded = settingsExpanded,
+                onToggle = { settingsExpanded = !settingsExpanded },
+                modifier = Modifier.testTag("settings_backup_export_settings_toggle"),
+            ) {
+                ThemedAccordionBodyContainer { contentPadding ->
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_backup_export_settings_toggle"),
+                            .padding(contentPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = pluralStringResource(
-                                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
-                                    SettingsCategory.entries.size,
-                                    selectedCategories.size,
-                                    SettingsCategory.entries.size,
-                                    totalSelectedSettingsEntries,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = if (settingsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                                contentDescription = null,
-                            )
-                        }
-                    }
-                    if (settingsExpanded) {
-                        ThemedHorizontalDivider()
                         AdaptiveActionButtonGroup(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                         ) { buttonModifier ->
@@ -450,8 +429,9 @@ fun UnlockResidentVaultSheet(
             passphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_vault_unlock_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -467,11 +447,6 @@ fun UnlockResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -566,8 +541,15 @@ fun RestoreResidentVaultSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_backup_restore_sheet_meta,
+            preview.appVersion.ifBlank { "—" },
+            preview.exportedAtUtc.ifBlank { "—" },
+            preview.settingsDocument?.schemaVersion ?: 1,
+        ),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -583,21 +565,6 @@ fun RestoreResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(
-                    FeatureSettingsR.string.settings_backup_restore_sheet_meta,
-                    preview.appVersion.ifBlank { "—" },
-                    preview.exportedAtUtc.ifBlank { "—" },
-                    preview.settingsDocument?.schemaVersion ?: 1,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_desc),
                 style = MaterialTheme.typography.bodySmall,

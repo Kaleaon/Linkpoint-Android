@@ -64,6 +64,7 @@ class LibraryAutoCopyBeforeWearTest {
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachmentsSignal = TestSignal()
         val activatedGestures = CopyOnWriteArrayList<UUID>()
+        val activatedGesturesSignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -145,6 +146,7 @@ class LibraryAutoCopyBeforeWearTest {
                             val _ = r.u32() // GestureFlags
                             val _ = activatedGestures.add(itemId)
                         }
+                        if (count > 0) activatedGesturesSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -2079,7 +2081,9 @@ class LibraryAutoCopyBeforeWearTest {
                 sim.rezzedAttachmentsSignal.awaitCondition(what = "copied hat rezzed") {
                     copiedHat.id in sim.rezzedAttachments
                 }
-                assertTrue("Expected copied gesture activated", copiedWave.id in sim.activatedGestures)
+                sim.activatedGesturesSignal.awaitCondition(what = "copied gesture activated") {
+                    copiedWave.id in sim.activatedGestures
+                }
             } finally {
                 session.logout()
                 scope.cancel()
@@ -2408,7 +2412,9 @@ class LibraryAutoCopyBeforeWearTest {
                 assertTrue("Expected partial Success, got $result", result is OutfitActionResult.Success)
                 assertTrue(notice.text.contains("Mixed Outfit"))
                 assertEquals(listOf(copiedShirt.id), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
-                assertTrue("Expected healthy gesture activated", copiedWave.id in sim.activatedGestures)
+                sim.activatedGesturesSignal.awaitCondition(what = "healthy gesture activated") {
+                    copiedWave.id in sim.activatedGestures
+                }
                 assertTrue("Failed folder attachment must not be rezzed", sim.rezzedAttachments.isEmpty())
             } finally {
                 session.logout()

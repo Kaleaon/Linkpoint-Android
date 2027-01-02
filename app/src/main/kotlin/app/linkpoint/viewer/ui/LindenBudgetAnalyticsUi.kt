@@ -36,6 +36,8 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -134,21 +136,19 @@ internal fun BalanceRunwayCard(
         BalanceRunwayStatus.BALANCE_UNAVAILABLE -> null
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedAccordionBodyContainer(
         containerColor = containerColor,
-        border = look.borderStroke(
-            color = cs.themedBorderTint(accentColor, alpha = 0.45f),
-            containerColor = containerColor,
-        ),
-        contentPadding = compactCardPadding,
+        borderColor = cs.themedBorderTint(accentColor, alpha = 0.45f),
+        boxedContentPadding = compactCardPadding,
         modifier = modifier
             .fillMaxWidth()
             .testTag("transactions_balance_runway_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
         ) {
             Text(
@@ -293,19 +293,18 @@ internal fun SpendByCategoryCard(
     if (look.look.card == CardStyle.BOX) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
-        useDefaultBorder = false,
-        allowBorderlessInBrutalist = false,
-        contentPadding = compactCardPadding,
+        boxedContentPadding = compactCardPadding,
         modifier = modifier
             .fillMaxWidth()
             .testTag("transactions_spend_by_category_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Row(
@@ -349,8 +348,10 @@ internal fun SpendByCategoryCard(
                 }
 
                 ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = look.tileShape,
                     containerColor = rowBg,
+                    useDefaultBorder = false,
                     border = if (isSelected) {
                         look.borderStroke(
                             color = contentCs.themedBorderTint(contentCs.primary, alpha = 0.65f),
@@ -459,8 +460,7 @@ internal fun ReceiptCategoryOverrideSection(
             verticalSpacing = 6.dp,
         ) {
             if (notice.categoryOverride != null) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     onClick = { onSelectCategory(null) },
                     label = { Text(stringResource(R.string.transactions_receipt_category_auto)) },
                     modifier = Modifier

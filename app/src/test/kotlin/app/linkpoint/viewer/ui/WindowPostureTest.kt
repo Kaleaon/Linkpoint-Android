@@ -204,11 +204,13 @@ class WindowPostureTest {
                 foldState = FoldingFeature.State.FLAT,
             )
 
-        // Flat viewports use the unified 720dp wide rail threshold.
+        // Flat viewports defer the wide rail below 840dp (matching book posture) so 600-839dp
+        // flat foldables keep full horizontal width for two-pane splits.
         assertFalse(shouldUseWideNavChrome(599.9f, WindowPostureState.FLAT))
         assertFalse(shouldUseWideNavChrome(600f, WindowPostureState.FLAT))
         assertFalse(shouldUseWideNavChrome(719.9f, WindowPostureState.FLAT))
-        assertTrue(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(720f, WindowPostureState.FLAT))
+        assertFalse(shouldUseWideNavChrome(839.9f, WindowPostureState.FLAT))
         assertTrue(shouldUseWideNavChrome(840f, WindowPostureState.FLAT))
 
         // Separating tabletop foldables always suppress the wide rail regardless of viewport width.
@@ -223,7 +225,8 @@ class WindowPostureTest {
 
         // Non-separating tabletop features are not active tabletop postures and keep flat thresholds.
         assertFalse(nonSeparatingTabletopPosture.isTabletop)
-        assertTrue(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
+        assertFalse(shouldUseWideNavChrome(720f, nonSeparatingTabletopPosture))
+        assertTrue(shouldUseWideNavChrome(840f, nonSeparatingTabletopPosture))
 
         // Book-posture foldables below 840dp defer the wide rail to compact bottom navigation.
         assertFalse(shouldUseWideNavChrome(600f, bookPosture))
@@ -266,8 +269,10 @@ class WindowPostureTest {
     fun resolveSplitCockpitMode_usesOrientationAwareRulesForFlatAndEnablesPosturesBelow840dp() {
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(673f, WindowPostureState.FLAT, availHeightDp = 841f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(800f, WindowPostureState.FLAT, availHeightDp = 800f))
         assertEquals(
             SplitCockpitMode.PORTRAIT_STACKED,
             resolveSplitCockpitMode(768f, WindowPostureState.FLAT, availHeightDp = 1024f),
@@ -332,11 +337,11 @@ class WindowPostureTest {
         assertEquals(AdaptiveSheetTier.COMPACT, phone.adaptiveSheetTier)
         assertEquals(SplitCockpitMode.NONE, phone.splitMode)
 
-        // Landscape phone (800x360dp): wide rail, but compact height (< 480dp) blocks tablet HUD and split
+        // Landscape phone (800x360dp): wide rail deferred below 840dp; compact height (< 480dp) blocks tablet HUD and split
         val landscapePhone = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 360f)
         assertEquals(WindowOrientation.LANDSCAPE, landscapePhone.orientation)
         assertFalse(landscapePhone.isCompactPhone)
-        assertTrue(landscapePhone.useWideRail)
+        assertFalse(landscapePhone.useWideRail)
         assertFalse(landscapePhone.useTabletHud)
         assertFalse(landscapePhone.allowSplitCockpit)
         assertFalse(landscapePhone.allowNonWorldSplit)
@@ -345,25 +350,43 @@ class WindowPostureTest {
         assertEquals(AdaptiveSheetTier.TABLET, landscapePhone.adaptiveSheetTier)
         assertEquals(SplitCockpitMode.NONE, landscapePhone.splitMode)
 
-        // Foldable open (720x900dp flat): wide rail + uncollapsed headers, below 768dp portrait split
+        // Flat unfolded foldables (673x841dp, 720x900dp, 800x800dp): wide rail deferred below 840dp,
+        // horizontal two-pane split active across World, non-world hosts, and login.
+        val foldable673 = classifyLinkpointWindowClass(widthDp = 673f, heightDp = 841f)
+        assertEquals(WindowOrientation.PORTRAIT, foldable673.orientation)
+        assertFalse(foldable673.isCompactPhone)
+        assertFalse(foldable673.useWideRail)
+        assertTrue(foldable673.allowSplitCockpit)
+        assertTrue(foldable673.allowNonWorldSplit)
+        assertTrue(foldable673.allowLoginSplit)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldable673.splitMode)
+
         val foldableOpen = classifyLinkpointWindowClass(widthDp = 720f, heightDp = 900f)
         assertEquals(WindowOrientation.PORTRAIT, foldableOpen.orientation)
         assertFalse(foldableOpen.isCompactPhone)
-        assertTrue(foldableOpen.useWideRail)
+        assertFalse(foldableOpen.useWideRail)
         assertFalse(foldableOpen.useTabletHud)
-        assertFalse(foldableOpen.allowSplitCockpit)
-        assertFalse(foldableOpen.allowNonWorldSplit)
-        assertFalse(foldableOpen.allowLoginSplit)
+        assertTrue(foldableOpen.allowSplitCockpit)
+        assertTrue(foldableOpen.allowNonWorldSplit)
+        assertTrue(foldableOpen.allowLoginSplit)
         assertFalse(foldableOpen.collapseHeaderActions)
         assertEquals(AdaptiveSheetTier.TABLET, foldableOpen.adaptiveSheetTier)
-        assertEquals(SplitCockpitMode.NONE, foldableOpen.splitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldableOpen.splitMode)
 
-        // Portrait tablets (768x1024dp and 800x1280dp): wide rail, uncollapsed headers, portrait stacked split
+        val foldable800Square = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 800f)
+        assertEquals(WindowOrientation.SQUARE, foldable800Square.orientation)
+        assertFalse(foldable800Square.useWideRail)
+        assertTrue(foldable800Square.allowSplitCockpit)
+        assertTrue(foldable800Square.allowNonWorldSplit)
+        assertTrue(foldable800Square.allowLoginSplit)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, foldable800Square.splitMode)
+
+        // Portrait tablets (768x1024dp and 800x1280dp): wide rail deferred below 840dp, uncollapsed headers, portrait stacked split
         val portraitTablet768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet768.orientation)
         assertTrue(portraitTablet768.isPortraitTablet)
         assertFalse(portraitTablet768.isCompactPhone)
-        assertTrue(portraitTablet768.useWideRail)
+        assertFalse(portraitTablet768.useWideRail)
         assertFalse(portraitTablet768.useTabletHud)
         assertTrue(portraitTablet768.allowSplitCockpit)
         assertTrue(portraitTablet768.allowNonWorldSplit)
@@ -375,7 +398,7 @@ class WindowPostureTest {
         val portraitTablet800 = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
         assertEquals(WindowOrientation.PORTRAIT, portraitTablet800.orientation)
         assertTrue(portraitTablet800.isPortraitTablet)
-        assertTrue(portraitTablet800.useWideRail)
+        assertFalse(portraitTablet800.useWideRail)
         assertTrue(portraitTablet800.useTabletHud)
         assertTrue(portraitTablet800.allowSplitCockpit)
         assertTrue(portraitTablet800.allowNonWorldSplit)
@@ -454,9 +477,29 @@ class WindowPostureTest {
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveSplitCockpitMode(portrait900, containerWidthDp = 792f))
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, resolveNonWorldSplitMode(portrait900, containerWidthDp = 740f))
 
-        // Medium landscape window (920x600dp) with wide Metro rail (160dp -> 760dp post-rail < 840dp) stays single-pane
-        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(landscape920, containerWidthDp = 760f))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(landscape920, containerWidthDp = 760f))
+        // 840x840dp and 919x720dp flat foldables with standard (108dp) or Metro (160dp) rails
+        // retain WIDE_HORIZONTAL when post-rail width stays >= 600dp.
+        val square840 = classifyLinkpointWindowClass(widthDp = 840f, heightDp = 840f)
+        assertTrue(square840.useWideRail)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(square840, containerWidthDp = 732f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(square840, containerWidthDp = 732f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(square840, containerWidthDp = 680f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(square840, containerWidthDp = 680f))
+
+        val landscape919 = classifyLinkpointWindowClass(widthDp = 919f, heightDp = 720f)
+        assertTrue(landscape919.useWideRail)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape919, containerWidthDp = 811f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape919, containerWidthDp = 811f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape919, containerWidthDp = 759f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape919, containerWidthDp = 759f))
+
+        // Medium landscape window (920x600dp) with wide Metro rail (160dp -> 760dp post-rail >= 600dp) keeps WIDE_HORIZONTAL
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape920, containerWidthDp = 760f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(landscape920, containerWidthDp = 760f))
+
+        // Post-rail width below 600dp drops to single-pane NONE
+        assertEquals(SplitCockpitMode.NONE, resolveSplitCockpitMode(landscape920, containerWidthDp = 599f))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(landscape920, containerWidthDp = 599f))
 
         // Flat landscape tablet (1024x768dp) with >= 840dp post-rail width keeps WIDE_HORIZONTAL
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveSplitCockpitMode(landscape1024, containerWidthDp = 916f))
@@ -499,7 +542,7 @@ class WindowPostureTest {
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1440f, WindowPostureState.FLAT, desktopFloatersEnabled = false),
         )
-        // Below 1440dp stays WIDE_HORIZONTAL down to 840dp even when desktopFloatersEnabled is true.
+        // Below 1440dp stays WIDE_HORIZONTAL down to 600dp even when desktopFloatersEnabled is true.
         assertEquals(
             SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(1439.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
@@ -509,8 +552,12 @@ class WindowPostureTest {
             resolveSplitCockpitMode(840f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         assertEquals(
-            SplitCockpitMode.NONE,
+            SplitCockpitMode.WIDE_HORIZONTAL,
             resolveSplitCockpitMode(839.9f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
+        )
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveSplitCockpitMode(600f, WindowPostureState.FLAT, desktopFloatersEnabled = true),
         )
         assertEquals(
             SplitCockpitMode.NONE,
@@ -1144,14 +1191,48 @@ class WindowPostureTest {
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.worldSplitMode)
         assertEquals(SplitCockpitMode.PORTRAIT_STACKED, portraitState.nonWorldSplitMode)
 
+        val square840 = classifyLinkpointWindowClass(widthDp = 840f, heightDp = 840f)
+        val square840StandardRail = resolveRootPostRailSplitState(
+            windowClass = square840,
+            containerWidthDp = 732f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840StandardRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840StandardRail.nonWorldSplitMode)
+
+        val square840MetroRail = resolveRootPostRailSplitState(
+            windowClass = square840,
+            containerWidthDp = 680f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840MetroRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, square840MetroRail.nonWorldSplitMode)
+
+        val landscape919 = classifyLinkpointWindowClass(widthDp = 919f, heightDp = 720f)
+        val landscape919MetroRail = resolveRootPostRailSplitState(
+            windowClass = landscape919,
+            containerWidthDp = 759f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape919MetroRail.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape919MetroRail.nonWorldSplitMode)
+
         val landscape920 = classifyLinkpointWindowClass(widthDp = 920f, heightDp = 600f)
         val landscape920State = resolveRootPostRailSplitState(
             windowClass = landscape920,
             containerWidthDp = 760f,
             desktopFloatersEnabled = false,
         )
-        assertEquals(SplitCockpitMode.NONE, landscape920State.worldSplitMode)
-        assertEquals(SplitCockpitMode.NONE, landscape920State.nonWorldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape920State.worldSplitMode)
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, landscape920State.nonWorldSplitMode)
+
+        val sub600PostRailState = resolveRootPostRailSplitState(
+            windowClass = landscape920,
+            containerWidthDp = 599f,
+            desktopFloatersEnabled = false,
+        )
+        assertEquals(SplitCockpitMode.NONE, sub600PostRailState.worldSplitMode)
+        assertEquals(SplitCockpitMode.NONE, sub600PostRailState.nonWorldSplitMode)
 
         val landscape1024 = classifyLinkpointWindowClass(widthDp = 1024f, heightDp = 768f)
         val landscape1024State = resolveRootPostRailSplitState(

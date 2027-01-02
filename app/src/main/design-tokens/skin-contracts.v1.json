@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "8e18fcff94b46b55f92c4b5308ad60df94e786d6",
-  "contentHash": "sha256:9218e3d4f6ead30a4825ba2e96fa194f7707e1664f8063e2530d2cbaa0304e86",
-  "sourceContentHash": "sha256:9218e3d4f6ead30a4825ba2e96fa194f7707e1664f8063e2530d2cbaa0304e86",
+  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
+  "contentHash": "sha256:772953fc9a8a086eb84e0c9a1380efb070c4fa22e25476b3c7fd4843eee11b5a",
+  "sourceContentHash": "sha256:772953fc9a8a086eb84e0c9a1380efb070c4fa22e25476b3c7fd4843eee11b5a",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -677,6 +677,10 @@
       {
         "name": "SOFT_BADGE_DOT",
         "description": "Soft rounded badge dot indicator."
+      },
+      {
+        "name": "ART_DECO_DIAMOND",
+        "description": "Art Deco geometric diamond indicator."
       }
     ],
     "ToolPanelLeadingBadge": [

@@ -56,6 +56,17 @@ enum class ScreenHeaderSubtitlePresentation {
 }
 
 /**
+ * Semantic bevel treatment for [ScreenHeaderStyle] driven by [LookResolver.isSharpBevel] and
+ * [LookResolver.effectiveSurfaceTreatment].
+ */
+@Immutable
+enum class ScreenHeaderBevelStyle {
+    NONE,
+    SHARP_RETRO,
+    ROUNDED_TACTILE,
+}
+
+/**
  * Resolved semantic styling tokens for a screen header bar, driven by [LayoutPack.look]
  * (`HeadStyle` + `CardStyle`) and WCAG AA contrast checks via [LookResolver.headerColorsFor]
  * and [ColorContrast].
@@ -78,6 +89,11 @@ data class ScreenHeaderStyle(
     val showTopRule: Boolean,
     val showSweepEndcaps: Boolean,
     val useRaisedBevel: Boolean,
+    val bevelStyle: ScreenHeaderBevelStyle = if (useRaisedBevel) {
+        ScreenHeaderBevelStyle.SHARP_RETRO
+    } else {
+        ScreenHeaderBevelStyle.NONE
+    },
     val subtitlePresentation: ScreenHeaderSubtitlePresentation = ScreenHeaderSubtitlePresentation.INLINE,
     val subtitleContainerColor: Color = opaqueReferenceBackground,
     val useFrostedBackdrop: Boolean = false,
@@ -440,6 +456,17 @@ fun resolveScreenHeaderStyle(
             )
     }
 
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val bevelStyle = when {
+        isSharpBevel -> ScreenHeaderBevelStyle.SHARP_RETRO
+
+        !highContrast &&
+            LookResolver.effectiveSurfaceTreatment(layout, highContrast) == SurfaceTreatment.BEVEL ->
+            ScreenHeaderBevelStyle.ROUNDED_TACTILE
+
+        else -> ScreenHeaderBevelStyle.NONE
+    }
+
     return ScreenHeaderStyle(
         headStyle = look.head,
         titleStyle = titleStyle,
@@ -456,7 +483,8 @@ fun resolveScreenHeaderStyle(
         dividerThickness = dividerThickness,
         showTopRule = look.head == HeadStyle.RULE,
         showSweepEndcaps = look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER,
-        useRaisedBevel = LookResolver.isSharpBevel(layout),
+        useRaisedBevel = isSharpBevel,
+        bevelStyle = bevelStyle,
         subtitlePresentation = subtitlePresentation,
         subtitleContainerColor = subtitleContainerColor,
         useFrostedBackdrop = useFrostedBackdrop,

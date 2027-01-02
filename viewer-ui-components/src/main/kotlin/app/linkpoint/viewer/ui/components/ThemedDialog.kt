@@ -151,7 +151,7 @@ fun ThemedModalDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultDialogCloseLabel,
-            sound = null,
+            sound = null, // ui-audio-primitive: handleDismiss emits dialog close transition audio
             allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
@@ -555,7 +555,7 @@ fun ThemedDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         app.linkpoint.viewer.ui.SoftKeyAction(
             label = defaultDialogCloseLabel,
-            sound = null,
+            sound = null, // ui-audio-primitive: handleDismiss emits dialog close transition audio
             allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
