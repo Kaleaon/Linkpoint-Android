@@ -7,8 +7,6 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,8 +40,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,14 +54,18 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import java.util.concurrent.ExecutorService
@@ -291,7 +296,8 @@ fun CameraColorEyedropperDialog(
     ThemedDialog(
         title = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_title),
         onDismissRequest = onDismiss,
-        maxWidth = 520.dp,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -325,6 +331,11 @@ fun CameraColorEyedropperDialog(
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val previewScrollState = rememberScrollState()
+        val controlsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -332,270 +343,390 @@ fun CameraColorEyedropperDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (!hasCameraHardware || !cameraPermissionGranted || cameraError != null) {
-                CameraEyedropperFallbackContent(
-                    hasCameraHardware = hasCameraHardware,
-                    cameraPermissionGranted = cameraPermissionGranted,
-                    cameraPermissionDenied = cameraPermissionDenied,
-                    cameraError = cameraError,
-                    onRequestCameraPermission = onRequestCameraPermission,
-                    onFallbackToViewport = onFallbackToViewport,
-                    onFallbackToManualPicker = onFallbackToManualPicker,
-                    isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
-                    onOpenAppSettings = onOpenAppSettings,
-                )
-            } else {
-                // Live CameraX viewfinder with center reticle and live averaged swatch ring
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = contentCs.scrim,
-                    shape = LocalLinkpointLook.current.cardShape,
-                    allowRuleBorderRouting = false,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .testTag("camera_eyedropper_viewfinder"),
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        DialogCameraPreview(
-                            onPreviewViewCreated = { previewView = it },
-                            onPreviewViewReleased = { releasedView ->
-                                if (previewView === releasedView) {
-                                    previewView = null
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
-                        val extra = LocalLinkpoint.current
-                        val outerRingColors = resolveViewportDualToneStrokeColors(
-                            strokeColor = contentCs.scrim,
-                            preferredHalo = extra.reticleHalo,
-                            alternateHalo = contentCs.onSurface,
-                            highContrast = highContrast,
-                            preferredHaloAlpha = 0.85f,
-                            preferredStrokeAlpha = 0.60f,
-                        )
-                        val swatchColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f)
-                        val swatchRingColors = resolveViewportDualToneStrokeColors(
-                            strokeColor = swatchColor,
-                            highContrast = highContrast,
-                        )
-                        val centerDotColors = resolveViewportDualToneStrokeColors(
-                            strokeColor = contentCs.inverseOnSurface,
-                            preferredHalo = extra.reticleHalo,
-                            alternateHalo = contentCs.onSurface,
-                            highContrast = highContrast,
-                        )
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val ringRadius = 26.dp.toPx()
-                            val outerRingRadius = ringRadius + 4.dp.toPx()
-                            val outerStrokeWidth = if (highContrast) 3.5.dp.toPx() else 3.dp.toPx()
-                            val outerHaloWidth = if (highContrast) 5.5.dp.toPx() else 5.dp.toPx()
-                            val swatchStrokeWidth = 6.dp.toPx()
-                            val swatchHaloWidth = if (highContrast) 8.5.dp.toPx() else 8.dp.toPx()
-                            val dotRadius = 3.dp.toPx()
-                            val dotHaloPadding = if (highContrast) 1.75.dp.toPx() else 1.5.dp.toPx()
-                            drawCircle(
-                                color = outerRingColors.halo,
-                                radius = outerRingRadius,
-                                center = center,
-                                style = Stroke(width = outerHaloWidth),
-                            )
-                            drawCircle(
-                                color = outerRingColors.stroke,
-                                radius = outerRingRadius,
-                                center = center,
-                                style = Stroke(width = outerStrokeWidth),
-                            )
-                            drawCircle(
-                                color = swatchRingColors.halo,
-                                radius = ringRadius,
-                                center = center,
-                                style = Stroke(width = swatchHaloWidth),
-                            )
-                            drawCircle(
-                                color = swatchRingColors.stroke,
-                                radius = ringRadius,
-                                center = center,
-                                style = Stroke(width = swatchStrokeWidth),
-                            )
-                            drawCircle(
-                                color = centerDotColors.halo,
-                                radius = dotRadius + dotHaloPadding,
-                                center = center,
-                            )
-                            drawCircle(
-                                color = centerDotColors.stroke,
-                                radius = dotRadius,
-                                center = center,
-                            )
-                        }
-                    }
-                }
-
-                // Live hex/RGB readout bar
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = contentCs.surfaceContainerHigh,
-                    shape = LocalLinkpointLook.current.cardShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("camera_eyedropper_readout"),
-                ) {
-                    Row(
-                        modifier = Modifier
+                Column(
+                    modifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
                             .fillMaxWidth()
-                            .padding(density.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
-                            shape = LocalLinkpointLook.current.badgeShape,
-                            borderColor = contentCs.outline,
-                            allowRuleBorderRouting = false,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("camera_eyedropper_live_swatch"),
-                        ) {}
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = hexLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = contentCs.onSurface,
-                                modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
-                            )
-                            Text(
-                                text = rgbLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                                modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
-                            )
-                        }
-                    }
+                            .weight(1f, fill = false)
+                            .verticalScroll(singleColumnScrollState)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    CameraEyedropperFallbackContent(
+                        hasCameraHardware = hasCameraHardware,
+                        cameraPermissionGranted = cameraPermissionGranted,
+                        cameraPermissionDenied = cameraPermissionDenied,
+                        cameraError = cameraError,
+                        onRequestCameraPermission = onRequestCameraPermission,
+                        onFallbackToViewport = onFallbackToViewport,
+                        onFallbackToManualPicker = onFallbackToManualPicker,
+                        isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+                        onOpenAppSettings = onOpenAppSettings,
+                    )
                 }
-
-                // Controls: Lock/Freeze, Switch Camera, Torch
-                ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
-                    ThemedButton(
-                        onClick = { toggleFreeze() },
-                        variant = if (isFrozen) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics { selected = isFrozen }
-                            .testTag("camera_eyedropper_freeze_btn"),
-                    ) {
-                        Icon(
-                            imageVector = if (isFrozen) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(
-                            stringResource(
-                                if (isFrozen) {
-                                    BuildStudioR.string.world_build_studio_camera_eyedropper_unfreeze
-                                } else {
-                                    BuildStudioR.string.world_build_studio_camera_eyedropper_freeze
-                                },
-                            ),
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            if (!useFrontCamera && torchEnabled) {
-                                torchEnabled = false
-                                sessionHandle?.setTorchEnabled(false)
+            } else {
+                MovableTwoPaneContainer(
+                    useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
+                    twoPaneModifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    stackedModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(singleColumnScrollState)
+                    },
+                    primaryTwoPaneModifier = {
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(previewScrollState)
+                    },
+                    secondaryTwoPaneModifier = {
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(controlsScrollState)
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    primaryContent = { paneModifier ->
+                        Column(
+                            modifier = paneModifier.testTag("camera_eyedropper_viewfinder_pane"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // Live CameraX viewfinder with center reticle and live averaged swatch ring
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                containerColor = contentCs.scrim,
+                                shape = LocalLinkpointLook.current.cardShape,
+                                allowRuleBorderRouting = false,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
+                                    .testTag("camera_eyedropper_viewfinder"),
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    DialogCameraPreview(
+                                        onPreviewViewCreated = { previewView = it },
+                                        onPreviewViewReleased = { releasedView ->
+                                            if (previewView === releasedView) {
+                                                previewView = null
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
+                                    val extra = LocalLinkpoint.current
+                                    val outerRingColors = resolveViewportDualToneStrokeColors(
+                                        strokeColor = contentCs.scrim,
+                                        preferredHalo = extra.reticleHalo,
+                                        alternateHalo = contentCs.onSurface,
+                                        highContrast = highContrast,
+                                        preferredHaloAlpha = 0.85f,
+                                        preferredStrokeAlpha = 0.60f,
+                                    )
+                                    val swatchColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f)
+                                    val swatchRingColors = resolveViewportDualToneStrokeColors(
+                                        strokeColor = swatchColor,
+                                        highContrast = highContrast,
+                                    )
+                                    val centerDotColors = resolveViewportDualToneStrokeColors(
+                                        strokeColor = contentCs.inverseOnSurface,
+                                        preferredHalo = extra.reticleHalo,
+                                        alternateHalo = contentCs.onSurface,
+                                        highContrast = highContrast,
+                                    )
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                        val ringRadius = 26.dp.toPx()
+                                        val outerRingRadius = ringRadius + 4.dp.toPx()
+                                        val outerStrokeWidth = if (highContrast) 3.5.dp.toPx() else 3.dp.toPx()
+                                        val outerHaloWidth = if (highContrast) 5.5.dp.toPx() else 5.dp.toPx()
+                                        val swatchStrokeWidth = 6.dp.toPx()
+                                        val swatchHaloWidth = if (highContrast) 8.5.dp.toPx() else 8.dp.toPx()
+                                        val dotRadius = 3.dp.toPx()
+                                        val dotHaloPadding = if (highContrast) 1.75.dp.toPx() else 1.5.dp.toPx()
+                                        drawCircle(
+                                            color = outerRingColors.halo,
+                                            radius = outerRingRadius,
+                                            center = center,
+                                            style = Stroke(width = outerHaloWidth),
+                                        )
+                                        drawCircle(
+                                            color = outerRingColors.stroke,
+                                            radius = outerRingRadius,
+                                            center = center,
+                                            style = Stroke(width = outerStrokeWidth),
+                                        )
+                                        drawCircle(
+                                            color = swatchRingColors.halo,
+                                            radius = ringRadius,
+                                            center = center,
+                                            style = Stroke(width = swatchHaloWidth),
+                                        )
+                                        drawCircle(
+                                            color = swatchRingColors.stroke,
+                                            radius = ringRadius,
+                                            center = center,
+                                            style = Stroke(width = swatchStrokeWidth),
+                                        )
+                                        drawCircle(
+                                            color = centerDotColors.halo,
+                                            radius = dotRadius + dotHaloPadding,
+                                            center = center,
+                                        )
+                                        drawCircle(
+                                            color = centerDotColors.stroke,
+                                            radius = dotRadius,
+                                            center = center,
+                                        )
+                                    }
+                                }
                             }
-                            useFrontCamera = !useFrontCamera
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("camera_eyedropper_switch_camera"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Media.CameraSwitch,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_switch_camera))
-                    }
-                    if (sessionHandle?.hasTorch == true && !useFrontCamera) {
-                        ThemedButton(
-                            onClick = {
+                        }
+                    },
+                    secondaryContent = { paneModifier ->
+                        CameraEyedropperControlsPane(
+                            activeColor = activeColor,
+                            hexLabel = hexLabel,
+                            rgbLabel = rgbLabel,
+                            isFrozen = isFrozen,
+                            useFrontCamera = useFrontCamera,
+                            hasTorch = sessionHandle?.hasTorch == true,
+                            torchEnabled = torchEnabled,
+                            dominantPalette = dominantPalette,
+                            onToggleFreeze = ::toggleFreeze,
+                            onSwitchCamera = {
+                                if (!useFrontCamera && torchEnabled) {
+                                    torchEnabled = false
+                                    sessionHandle?.setTorchEnabled(false)
+                                }
+                                useFrontCamera = !useFrontCamera
+                            },
+                            onToggleTorch = {
                                 val nextTorch = !torchEnabled
                                 torchEnabled = nextTorch
                                 sessionHandle?.setTorchEnabled(nextTorch)
                             },
-                            variant = if (torchEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .semantics { selected = torchEnabled }
-                                .testTag("camera_eyedropper_torch_btn"),
-                        ) {
-                            Icon(
-                                imageVector = if (torchEnabled) LinkpointIcons.Media.CameraFlash else LinkpointIcons.Status.ScriptsDisabled,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_torch))
-                        }
-                    }
-                }
-
-                // Extracted dominant palette chips when frame is frozen
-                if (isFrozen && dominantPalette.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("camera_eyedropper_palette_section"),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_palette_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
+                            onColorSelected = onColorSelected,
+                            modifier = paneModifier,
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            dominantPalette.forEachIndexed { index, swatch ->
-                                val swatchDesc = stringResource(BuildStudioR.string.world_build_studio_eyedropper_swatch_cd, swatch.toHexString())
-                                val swatchInteractionSource = remember { MutableInteractionSource() }
-                                val swatchShape = LocalLinkpointLook.current.tileShape
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(swatchShape)
-                                        .themedInteractiveState(
-                                            interactionSource = swatchInteractionSource,
-                                            shape = swatchShape,
-                                        )
-                                        .audioClickable(
-                                            interactionSource = swatchInteractionSource,
-                                            indication = LocalIndication.current,
-                                            role = Role.Button,
-                                        ) {
-                                            onColorSelected(swatch)
-                                        }
-                                        .semantics { contentDescription = swatchDesc }
-                                        .testTag("camera_eyedropper_palette_chip_$index"),
-                                ) {
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.TILE,
-                                        containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
-                                        shape = LocalLinkpointLook.current.badgeShape,
-                                        borderColor = contentCs.outline,
-                                        allowRuleBorderRouting = false,
-                                        modifier = Modifier.size(36.dp),
-                                    ) {}
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraEyedropperControlsPane(
+    activeColor: SampledSrgbColor,
+    hexLabel: String,
+    rgbLabel: String,
+    isFrozen: Boolean,
+    useFrontCamera: Boolean,
+    hasTorch: Boolean,
+    torchEnabled: Boolean,
+    dominantPalette: List<SampledSrgbColor>,
+    onToggleFreeze: () -> Unit,
+    onSwitchCamera: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onColorSelected: (SampledSrgbColor) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = modifier.testTag("camera_eyedropper_controls_pane"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        // Live hex/RGB readout bar
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.surfaceContainerHigh,
+            shape = LocalLinkpointLook.current.cardShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("camera_eyedropper_readout"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    borderColor = contentCs.outline,
+                    allowRuleBorderRouting = false,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("camera_eyedropper_live_swatch"),
+                ) {}
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = hexLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = contentCs.onSurface,
+                        modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
+                    )
+                    Text(
+                        text = rgbLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
+                    )
+                }
+            }
+        }
+
+        // Controls: Lock/Freeze, Switch Camera, Torch
+        val stateOnDesc = viewerStringResource("a11y_state_on", "On")
+        val stateOffDesc = viewerStringResource("a11y_state_off", "Off")
+        val lensStateDescription = stringResource(
+            if (useFrontCamera) {
+                BuildStudioR.string.upload_camera_lens_front
+            } else {
+                BuildStudioR.string.upload_camera_lens_back
+            },
+        )
+        ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+            ThemedButton(
+                onClick = onToggleFreeze,
+                variant = if (isFrozen) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                checked = isFrozen,
+                stateDescription = if (isFrozen) stateOnDesc else stateOffDesc,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("camera_eyedropper_freeze_btn"),
+            ) {
+                Icon(
+                    imageVector = if (isFrozen) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(
+                    stringResource(
+                        if (isFrozen) {
+                            BuildStudioR.string.world_build_studio_camera_eyedropper_unfreeze
+                        } else {
+                            BuildStudioR.string.world_build_studio_camera_eyedropper_freeze
+                        },
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = onSwitchCamera,
+                variant = ThemedButtonVariant.OUTLINED,
+                stateDescription = lensStateDescription,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("camera_eyedropper_switch_camera"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Media.CameraSwitch,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_switch_camera))
+            }
+            if (hasTorch && !useFrontCamera) {
+                ThemedButton(
+                    onClick = onToggleTorch,
+                    variant = if (torchEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = torchEnabled,
+                    stateDescription = if (torchEnabled) stateOnDesc else stateOffDesc,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("camera_eyedropper_torch_btn"),
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) LinkpointIcons.Media.CameraFlash else LinkpointIcons.Status.ScriptsDisabled,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_torch))
+                }
+            }
+        }
+
+        // Extracted dominant palette chips when frame is frozen
+        if (isFrozen && dominantPalette.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("camera_eyedropper_palette_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(BuildStudioR.string.world_build_studio_camera_eyedropper_palette_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .semantics { heading() }
+                        .testTag("camera_eyedropper_palette_title"),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    val linkpointDensity = LocalLinkpointDensity.current
+                    val swatchShape = LocalLinkpointLook.current.tileShape
+                    val badgeShape = LocalLinkpointLook.current.badgeShape
+                    dominantPalette.forEachIndexed { index, swatch ->
+                        val swatchHex = swatch.toHexString()
+                        val swatchDesc = stringResource(
+                            BuildStudioR.string.world_build_studio_eyedropper_swatch_cd,
+                            swatchHex,
+                        )
+                        ThemedClickableSurface(
+                            onClick = { onColorSelected(swatch) },
+                            role = ThemedSurfaceRole.TILE,
+                            color = contentCs.surfaceContainerHigh,
+                            shape = swatchShape,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    contentDescription = swatchDesc
                                 }
+                                .testTag("camera_eyedropper_palette_chip_$index"),
+                        ) {
+                            val chipContentCs = MaterialTheme.colorScheme
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = linkpointDensity.compactSpacing,
+                                    vertical = linkpointDensity.microSpacing,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(linkpointDensity.compactSpacing),
+                            ) {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                                    shape = badgeShape,
+                                    borderColor = chipContentCs.outline,
+                                    allowRuleBorderRouting = false,
+                                    modifier = Modifier.size(24.dp),
+                                ) {}
+                                Text(
+                                    text = swatchHex,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = chipContentCs.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -645,7 +776,9 @@ private fun CameraEyedropperFallbackContent(
                 text = fallbackMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
-                modifier = Modifier.testTag("camera_eyedropper_fallback_message"),
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("camera_eyedropper_fallback_message"),
             )
             ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
                 if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {

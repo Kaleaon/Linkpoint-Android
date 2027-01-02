@@ -332,15 +332,26 @@ internal object GlesEnvironmentShaders {
                     "                ",
                 )
             }
+        val hgPhaseHelper =
+            indentBlock(
+                """
+                ${d.highp} float hgPhase(${d.highp} float cosTheta, ${d.highp} float g) {
+                    ${d.highp} float g2 = g * g;
+                    ${d.highp} float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
+                    return (1.0 - g2) / (4.0 * 3.14159265 * denom * sqrt(denom));
+                }
+                """,
+                "                ",
+            )
         val densityAndShadowBody =
             if (useVolumetricCloudBranch) {
                 indentBlock(
                     """
-                    ${d.highp} vec2 uv2 = uv1;
                     float cloudDensity;
                     float alpha1;
+                    float cirrusAlpha = 0.0;
                     if (uCloudQuality > 0.5) {
-                        uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
+                        ${d.highp} vec2 uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
                         ${d.highp} vec2 uv3 = uv1 * 16.0;
                         ${d.highp} vec2 uv4 = uv2 * 16.0;
                         vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
@@ -355,6 +366,13 @@ internal object GlesEnvironmentShaders {
                         cloudDensity = 2.0 * (uCloudShadow - 0.25);
                         cloudDensity *= 1.0 - densityVariance * densityVariance;
                         alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                        ${d.highp} vec2 cirrusPlane = dir.xy / (dir.z + 0.14);
+                        ${d.highp} vec2 cirrusUv = vec2(-cirrusPlane.x, cirrusPlane.y) * 0.5 + 0.5;
+                        cirrusUv = (cirrusUv - 0.5) / max(uCloudScale * 1.35, 0.05) + 0.5;
+                        cirrusUv += uCloudPosDensity1.xy * 0.35 + uCloudPosDensity2.xy * 0.15;
+                        float cirrusNoise = cloudNoise(cirrusUv * 1.8).x * 0.65 + cloudNoise(cirrusUv * 5.2).x * 0.35;
+                        float cirrusMask = smoothstep(0.54, 0.86, cirrusNoise);
+                        cirrusAlpha = clamp(cirrusMask * clamp(uCloudPosDensity1.z, 0.0, 1.0) * 0.38 * altitudeBlend * horizonFade, 0.0, 1.0);
                     } else {
                         uv1 += uCloudPosDensity1.xy;
                         cloudDensity = 2.0 * (uCloudShadow - 0.25) * (1.0 - clamp(uCloudVariance * 0.15, 0.0, 0.45));
@@ -365,7 +383,7 @@ internal object GlesEnvironmentShaders {
                     alpha1 = 1.0 - alpha1 * alpha1;
                     alpha1 = 1.0 - alpha1 * alpha1;
                     alpha1 = clamp(alpha1 * altitudeBlend * horizonFade, 0.0, 1.0);
-                    if (alpha1 <= 0.001) {
+                    if (alpha1 <= 0.001 && cirrusAlpha <= 0.001) {
                         discard;
                     }
                     """,
@@ -394,21 +412,41 @@ internal object GlesEnvironmentShaders {
                 useVolumetricCloudBranch ->
                     indentBlock(
                         """
-                        float alpha2;
+                        vec3 color;
+                        float outAlpha = alpha1;
                         if (uCloudQuality > 0.5) {
-                            alpha2 = cloudNoise(uv2).x - 0.5;
-                            alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
-                            alpha2 = 1.0 - alpha2;
-                            alpha2 = 1.0 - alpha2 * alpha2;
+                            vec3 volColor = vec3(0.0);
+                            if (alpha1 > 0.001) {
+                                ${d.highp} vec2 sunStep = vec2(-uLightNorm.x, uLightNorm.y);
+                                float dScale = 2.5 * uCloudPosDensity1.z;
+                                float tap1 = clamp(max(cloudNoise(uv1 + sunStep * 0.0125).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+                                float tap2 = clamp(max(cloudNoise(uv1 + sunStep * 0.0300).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+                                float tap3 = clamp(max(cloudNoise(uv1 + sunStep * 0.0600).x - 0.5 + cloudDensity, 0.0) * dScale, 0.0, 1.0);
+                                float opticalDepth = tap1 * 0.50 + tap2 * 0.35 + tap3 * 0.25;
+                                float beer = exp(-opticalDepth * 2.2);
+                                float powder = 1.0 - exp(-opticalDepth * 4.0);
+                                float beerPowder = mix(beer * 2.0 * powder, beer, clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));
+                                float transmittance = clamp(beerPowder, 0.08, 1.0);
+                                float coreShade = mix(1.0, 0.65, clamp(opticalDepth, 0.0, 1.0));
+                                volColor = cloudColorSun * transmittance + cloudColorAmbient * coreShade;
+                                volColor = clamp(volColor, vec3(0.0), vec3(4.0)) * 2.0;
+                            }
+                            if (cirrusAlpha > 0.001) {
+                                vec3 cirrusColor = clamp(cloudColorSun * 0.85 + cloudColorAmbient * 1.15, vec3(0.0), vec3(4.0)) * 2.0;
+                                float combinedAlpha = alpha1 + cirrusAlpha * (1.0 - alpha1);
+                                volColor = (volColor * alpha1 + cirrusColor * cirrusAlpha * (1.0 - alpha1)) / max(combinedAlpha, 1e-4);
+                                outAlpha = clamp(combinedAlpha, 0.0, 1.0);
+                            }
+                            color = clamp(volColor, vec3(0.0), vec3(8.0));
                         } else {
-                            alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                            float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                            color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                            color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
                         }
-                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-                        color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
                         if (uLinearOutput < 0.5) {
                             color = toneMapSky(color);
                         }
-                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        ${d.outAssign} = vec4(color * outAlpha, outAlpha);
                         """,
                         "                    ",
                     )
@@ -471,6 +509,7 @@ internal object GlesEnvironmentShaders {
                 ${d.outDecl}
                 ${toneMapSkySnippet("                ")}
                 $cloudSampleHelper
+                $hgPhaseHelper
                 void main() {
                     if (uCloudScale < 0.001) {
                         discard;
@@ -499,10 +538,11 @@ internal object GlesEnvironmentShaders {
                     sunlight *= exp(-lightAtten * offAxis);
                     ${d.highp} float densityDist = relLen * uDensityMultiplier;
                     combinedHaze = exp(-combinedHaze * densityDist);
-                    float lightDot = dot(relNorm, uLightNorm);
-                    float hazeGlow = max(1.0 - lightDot, 0.001) * uGlow.x;
-                    hazeGlow = pow(hazeGlow, uGlow.z);
-                    hazeGlow = (uSunMoonGlow < 1.0) ? 0.0 : (uSunMoonGlow * (hazeGlow + 0.25));
+                    ${d.highp} float cosTheta = clamp(dot(relNorm, uLightNorm), -1.0, 1.0);
+                    ${d.highp} float hgForward = hgPhase(cosTheta, 0.72);
+                    ${d.highp} float hgBroad = hgPhase(cosTheta, -0.20);
+                    ${d.highp} float phaseScatter = mix(hgBroad, hgForward, 0.70) * 4.0 * uSunMoonGlow;
+                    float hazeGlow = (uSunMoonGlow < 1.0) ? 0.0 : (phaseScatter + 0.25);
                     vec3 tmpAmbient = uAmbient + (1.0 - uAmbient) * uCloudShadow * 0.5;
                     sunlight *= (1.0 - uCloudShadow);
                     vec3 additiveBelowCloud = (uBlueHorizon * blueWeight * (sunlight + tmpAmbient)
