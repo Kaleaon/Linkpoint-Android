@@ -1600,7 +1600,7 @@ object CanonicalLayoutPacks {
         cornerMedium = 12.dp,
         cornerLarge = 16.dp,
         navIndicatorRadius = NavIndicatorRadius(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 8.dp),
-        borderWidth = 0.dp,
+        borderWidth = 1.dp,
         useVoidBackground = false,
         uppercaseHeaders = false,
         displayFontFamily = PackFontRegistry.INTER,
@@ -1625,7 +1625,7 @@ object CanonicalLayoutPacks {
                 cornerStyle = DesktopCornerStyle.ROUNDED,
                 panelRadius = 12.dp,
                 controlRadius = 999.dp,
-                borderWidth = 0.dp,
+                borderWidth = 1.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,

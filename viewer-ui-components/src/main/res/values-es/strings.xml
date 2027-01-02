@@ -2630,10 +2630,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA y MSAA 4x están desactivados en dispositivos limitados; Ninguno y FXAA siguen disponibles</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES admite FXAA y 4x MSAA (ES 2.0 admite 4x MSAA); TAA requiere Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA y MSAA en pausa mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_aa_summary_thermal">TAA y MSAA en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pausa mientras el ahorro de batería está activo para proteger la batería</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están bloqueados</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Desactivado — mantiene la exposición de la cámara fija al entorno actual</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapta suavemente la exposición de la cámara entre exteriores luminosos e interiores en sombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -2689,6 +2691,7 @@
     <string name="settings_graphics_effects_budget_summary_thermal">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</string>
     <string name="settings_graphics_glow_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_glow_summary_constrained">Desactivado en dispositivos limitados para mantener la carga de GPU dentro del presupuesto</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_glow_summary_off">Desactivado — omite el pase de posprocesado de bloom</string>
     <string name="settings_graphics_glow_summary_on">Las caras brillantes resplandecen — las emisiones intensas se suavizan en la escena</string>
     <string name="settings_graphics_glow_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -2739,6 +2742,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssao_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
     <string name="settings_graphics_ssao_summary_gles">La oclusión ambiental en espacio de pantalla requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_ssao_summary_thermal">En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar la iluminación atmosférica / dinámica del cielo arriba para activar SSR</string>
     <string name="settings_graphics_ssr_summary_off">Desactivado — utiliza solo reflejos IBL del cielo (más rápido en GPU móviles)</string>
