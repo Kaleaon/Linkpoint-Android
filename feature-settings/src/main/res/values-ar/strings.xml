@@ -672,6 +672,13 @@
     <string name="settings_chat_translation_title">ترجمة الدردشة على الجهاز</string>
     <string name="settings_chat_translation_wifi_only_summary">السؤال قبل تنزيل نماذج الترجمة غير المتصلة (~30 ميغابايت) عبر الشبكات المحدودة</string>
     <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
+    <string name="settings_chat_typing_sound_customize">تخصيص</string>
+    <string name="settings_chat_typing_sound_preview">معاينة</string>
+    <string name="settings_chat_typing_sound_status_custom">صوت الكتابة: صوت مخصص</string>
+    <string name="settings_chat_typing_sound_status_default">صوت الكتابة: النغمة الافتراضية</string>
+    <string name="settings_chat_typing_sound_summary_off">متوقف — البقاء صامتاً عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_summary_on">مفعّل — تشغيل نغمة هادئة عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_title">تشغيل صوت الكتابة في الدردشة القريبة</string>
     <string name="settings_clear_history_cancel">إلغاء</string>
     <string name="settings_clear_history_cat_chat_logs">سجلات الدردشة والرسائل الفورية</string>
     <string name="settings_clear_history_cat_linden_tx">سجل معاملات ليندن</string>
@@ -726,6 +733,13 @@
     <string name="settings_connection_open_cache_manager">فتح مدير ذاكرة التخزين المؤقت المتقدم</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_connection_web_browser_in_app_all">داخل التطبيق (كل الروابط)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">داخل التطبيق (روابط SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">يفتح روابط الويب في علامة تبويب داخل التطبيق ليبقى العارض ثلاثي الأبعاد نشطًا.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">يفتح روابط Second Life والشبكة داخل التطبيق؛ وتُفتح الروابط الأخرى في المتصفح الخارجي.</string>
+    <string name="settings_connection_web_browser_summary_system">يفتح جميع روابط الويب في تطبيق المتصفح الخارجي الافتراضي.</string>
+    <string name="settings_connection_web_browser_system">متصفح خارجي</string>
+    <string name="settings_connection_web_browser_title">متصفح الويب</string>
     <string name="settings_controller_action_short_crouch_fly_down">انحناء / هبوط</string>
     <string name="settings_controller_action_short_focus_chat">المحادثة المحلية</string>
     <string name="settings_controller_action_short_interact_reticle">تفاعل</string>
@@ -1273,7 +1287,7 @@
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
     <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر الألوان ألوان النص الطوابع الزمنية colors text colors</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
-    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms متصفح ويب روابط خارجي</string>
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
@@ -1635,6 +1649,7 @@
     <string name="shell_login_handoff_banner_local">التسليم جاهز — سيطلب تسجيل الدخول من جهازك الآخر على شبكة Wi-Fi هذه تسجيل الخروج بسلاسة أولاً.</string>
     <string name="shell_login_handoff_banner_region">جارٍ متابعة التسليم إلى %1$s (علامة التبويب %2$s).</string>
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
+    <string name="shell_login_hide_options">إخفاء خيارات تسجيل الدخول</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
@@ -1654,6 +1669,7 @@
     <string name="shell_login_mfa_required_label">رمز المصادقة (مطلوب)</string>
     <string name="shell_login_mfa_wait_next_code">انتظر الرمز التالي المكوّن من 6 أرقام في تطبيق المصادقة وحاول مجددًا.</string>
     <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
+    <string name="shell_login_more_options">خيارات تسجيل دخول إضافية</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
     <string name="shell_login_offline_build_studio">استوديو البناء دون اتصال</string>
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>

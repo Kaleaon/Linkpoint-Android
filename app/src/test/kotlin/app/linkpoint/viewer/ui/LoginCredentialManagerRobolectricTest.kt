@@ -175,6 +175,8 @@ class LoginCredentialManagerRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("login_error_alert").assertExists()
 
+            val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
             val button = composeRule.onNodeWithTag("login_use_saved_credential_button")
             val _ = button.performScrollTo()
             val _ = button.performClick()
@@ -214,6 +216,8 @@ class LoginCredentialManagerRobolectricTest {
 
             // Explicit tap returning Cancelled marks dismissal and stays silent.
             gateway.getResult = CredentialGetResult.Cancelled
+            val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
             val button = composeRule.onNodeWithTag("login_use_saved_credential_button")
             val _ = button.performScrollTo()
             val _ = button.performClick()

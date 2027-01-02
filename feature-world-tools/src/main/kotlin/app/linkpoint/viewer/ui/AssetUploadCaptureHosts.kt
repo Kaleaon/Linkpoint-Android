@@ -315,6 +315,7 @@ fun AssetUploadCaptureDialogs(
             initialClipName = initialMicClipName,
             onRecorded = onMicRecorded,
             onMultiChunkExport = onMicMultiChunkExport,
+            maxDurationSec = resolveSoundStudioMaxDurationSec(host, onMicMultiChunkExport != null),
             onDismiss = onDismissMic,
             audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
         )

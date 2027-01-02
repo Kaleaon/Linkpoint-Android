@@ -606,6 +606,8 @@ fun InlineTranscriptSearchBar(
 
         ThemedSurface(
             containerColor = cs.surfaceContainerLow,
+            useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_search_bar"),

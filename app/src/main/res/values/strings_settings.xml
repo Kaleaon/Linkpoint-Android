@@ -1369,6 +1369,7 @@
     <string name="sound_ui_copy_uuid_cd">Copy sound UUID</string>
     <string name="sound_ui_event_alert">World alert</string>
     <string name="sound_ui_event_chat_message">Chat message</string>
+    <string name="sound_ui_event_chat_typing">Nearby chat typing</string>
     <string name="sound_ui_event_conference_chat_message">Conference chat</string>
     <string name="sound_ui_event_friend_offline">Friend offline</string>
     <string name="sound_ui_event_friend_online">Friend online</string>

@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -174,7 +176,7 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                            onClick = { val _ = ExternalWebLinkDispatcher.openUri(context, safeWebUri, host) },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
@@ -392,6 +394,11 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         isError = slImageUuidError != null,
                         supportingText = slImageUuidError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)
@@ -408,6 +415,11 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         isError = flImageUuidError != null,
                         supportingText = flImageUuidError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .worldTextInputFocus(host.worldInput)

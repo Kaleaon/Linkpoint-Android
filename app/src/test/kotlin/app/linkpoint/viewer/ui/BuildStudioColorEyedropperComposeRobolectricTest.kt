@@ -16,15 +16,27 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -43,6 +55,7 @@ import app.linkpoint.viewer.theme.Palettes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +66,7 @@ import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.min
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioColorEyedropperComposeRobolectricTest {
@@ -294,9 +308,54 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val stateOn = app.getString(R.string.a11y_state_on)
+        val stateOff = app.getString(R.string.a11y_state_off)
+        val lensBack = app.getString(BuildStudioR.string.upload_camera_lens_back)
+        val lensFront = app.getString(BuildStudioR.string.upload_camera_lens_front)
+
         val _ = composeRule.onNodeWithTag("camera_eyedropper_hex_readout").assertTextContains("#C85028")
+
+        // Verify initial toggleable & active-lens state semantics (WCAG 2.2 SC 4.1.2)
+        val freezeInitialConfig = composeRule.onNodeWithTag("camera_eyedropper_freeze_btn")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, stateOff))
+            .fetchSemanticsNode()
+            .config
+        assertNull(freezeInitialConfig.getOrNull(SemanticsProperties.Selected))
+
+        val torchInitialConfig = composeRule.onNodeWithTag("camera_eyedropper_torch_btn")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, stateOff))
+            .fetchSemanticsNode()
+            .config
+        assertNull(torchInitialConfig.getOrNull(SemanticsProperties.Selected))
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_switch_camera")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, lensBack))
+
         val _ = composeRule.onNodeWithTag("camera_eyedropper_torch_btn").performClick()
         assertTrue(torchStates.contains(true))
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_torch_btn")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, stateOn))
+
+        // Switching to front camera updates lens stateDescription, hides torch, and resets torch to false
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_switch_camera").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_switch_camera")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, lensFront))
+        composeRule.onNodeWithTag("camera_eyedropper_torch_btn").assertDoesNotExist()
+        assertEquals(false, torchStates.lastOrNull())
+
+        // Switch back to rear camera and confirm torch returns in Off state
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_switch_camera").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_switch_camera")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, lensBack))
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_torch_btn")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, stateOff))
 
         // Freeze frame and wait for dominant palette chips to appear
         val _ = composeRule.onNodeWithTag("camera_eyedropper_freeze_btn").performClick()
@@ -307,14 +366,138 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
             }.getOrDefault(false)
         }
 
-        val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0")
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_freeze_btn")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, stateOn))
+
+        // Verify palette heading semantics (WCAG 2.2 SC 1.3.1)
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_title")
+            .performScrollTo()
+            .assert(isHeading())
+
+        // Verify palette swatch chip exposes visible hex label, merged contentDescription, Role.Button, and 48dp target (WCAG 2.2 SC 1.4.1)
+        val chip0Node = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .fetchSemanticsNode()
+        val chip0Hex = chip0Node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString("") { it.text }
+            .orEmpty()
+        assertTrue("Expected visible hex label on palette chip, got '$chip0Hex'", chip0Hex.matches(Regex("#[0-9A-F]{6}")))
+        val expectedChip0Desc = app.getString(BuildStudioR.string.world_build_studio_eyedropper_swatch_cd, chip0Hex)
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0")
+            .assertContentDescriptionEquals(expectedChip0Desc)
             .performClick()
         composeRule.waitForIdle()
 
         assertNotNull(selectedColor)
         assertTrue(unboundCount >= 1)
+    }
+
+    @Test
+    fun cameraEyedropperPaletteChipsKeepVisibleHexLabelsAndTouchTargetsAt200PercentFontScale() {
+        var onSampleRef: ((CameraColorFrameSample) -> Unit)? = null
+        val fakeBinder: CameraColorSessionBinder =
+            { _, _, _, _, _, _, onSample, onBound, _ ->
+                onSampleRef = onSample
+                onBound(
+                    object : CameraColorSessionHandle {
+                        override val hasTorch: Boolean = false
+                        override fun setTorchEnabled(enabled: Boolean) {}
+                    },
+                )
+                val unbind: () -> Unit = {}
+                unbind
+            }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraColorEyedropperDialog(
+                        hasCameraHardware = true,
+                        cameraPermissionGranted = true,
+                        cameraPermissionDenied = false,
+                        onRequestCameraPermission = {},
+                        onColorSelected = {},
+                        onDismiss = {},
+                        cameraSessionBinder = fakeBinder,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            onSampleRef?.invoke(
+                CameraColorFrameSample(
+                    centerColor = SampledSrgbColor.fromRgb8(200, 80, 40),
+                    gridArgbSamples = intArrayOf(
+                        Color.rgb(200, 80, 40),
+                        Color.rgb(40, 180, 90),
+                        Color.rgb(32, 96, 224),
+                    ),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_freeze_btn").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_0").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_palette_title")
+            .performScrollTo()
+            .assert(isHeading())
+        for (index in 0..2) {
+            val chip = composeRule.onNodeWithTag("camera_eyedropper_palette_chip_$index")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            val hexText = chip.fetchSemanticsNode().config
+                .getOrNull(SemanticsProperties.Text)
+                ?.joinToString("") { it.text }
+                .orEmpty()
+            assertTrue("Expected visible hex label on chip $index, got '$hexText'", hexText.matches(Regex("#[0-9A-F]{6}")))
+        }
+    }
+
+    @Test
+    fun cameraEyedropperFallbackRuntimeErrorExposesAssertiveLiveRegion() {
+        val fakeBinder: CameraColorSessionBinder =
+            { _, _, _, _, _, _, _, _, onError ->
+                onError(IllegalStateException("Camera hardware busy"))
+                val unbind: () -> Unit = {}
+                unbind
+            }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraColorEyedropperDialog(
+                    hasCameraHardware = true,
+                    cameraPermissionGranted = true,
+                    cameraPermissionDenied = false,
+                    onRequestCameraPermission = {},
+                    onColorSelected = {},
+                    onDismiss = {},
+                    cameraSessionBinder = fakeBinder,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_message")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
     }
 
     @Test
@@ -337,6 +520,8 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertExists()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_message")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         val _ = composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -370,6 +555,8 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_eyedropper_fallback_message")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         composeRule.onNodeWithTag("camera_eyedropper_grant_permission_btn").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("camera_eyedropper_open_settings_btn")
             .assertIsDisplayed()

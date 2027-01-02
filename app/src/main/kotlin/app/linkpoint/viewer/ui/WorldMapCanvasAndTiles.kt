@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,7 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -216,10 +217,10 @@ internal fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(
+            rememberPipBoyTacticalAccentColor(
                 accentColor = cs.primary,
                 surfaceBackground = cs.background,
-                highContrast = mapLook.highContrast,
+                look = mapLook,
             )
         } else {
             cs.primary
@@ -485,162 +486,28 @@ internal fun WorldMapCanvasPanel(
             )
             floatingSearchFocusController.onTransitionKey(isMiniMap to placeFloatingSearchAndHudSideBySide)
 
-            // 2.5. Floating Top-Left Search Overlay (compact portrait) + compact Grid Coordinate Readout
-            val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
-                ThemedViewportOverlay(
-                    modifier = chipModifier.testTag("map_grid_hud"),
-                    shape = mapLook.cardShape,
-                    containerColor = cs.hudOverlaySurface(mapLook),
-                ) {
-                    val innerCs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = LocalLinkpointDensity.current.listSpacing,
-                            vertical = LocalLinkpointDensity.current.compactSpacing,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.world_map_hud_coords,
-                                floor(viewport.centerGridX).toInt(),
-                                floor(viewport.centerGridY).toInt(),
-                                worldZoomLevel,
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = innerCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (mapBlocksLoading) {
-                            CrystalLoader(
-                                size = 18.dp,
-                                variant = CrystalLoaderVariant.Inline,
-                                bounded = false,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (isMiniMap) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .padding(
-                            top = if (isCompactPortrait && showFloatingSearch) floatingSearchTopInset else LocalLinkpointDensity.current.listSpacing,
-                            start = if (isCompactPortrait && showFloatingSearch) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                            end = floatingSearchEndInset,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    if (isCompactPortrait && showFloatingSearch) {
-                        floatingSearchBarSlot(Modifier.fillMaxWidth())
-                        val sel = selectedTarget
-                        WorldMapFloatingSearchResultsOverlay(
-                            isSearching = isSearching,
-                            searchError = searchError,
-                            searchResults = searchResults,
-                            lastSearchQuery = lastSearchQuery,
-                            selectedTarget = sel,
-                            onSelectResult = onSelectSearchResult,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            coordinateJumpRegionName = sel?.regionName ?: r.name,
-                            isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
-                            onJumpToCoordinates = onJumpToCoordinates,
-                        )
-                    }
-                    MapMiniReadout(
-                        regionName = r.name,
-                        agentPositionFlow = host.session.agentPosition,
-                        headingDegreesFlow = host.session.headingDegrees,
-                        drawDistanceMetersFlow = host.drawDistanceMeters,
-                        hideLocation = hideLocation,
-                        showFooter = false,
-                        containerColor = cs.hudOverlaySurface(mapLook),
-                        modifier = Modifier.widthIn(max = 260.dp),
-                    )
-                }
-                WorldMapMiniStatusChip(
-                    drawDistanceMetersFlow = host.drawDistanceMeters,
-                    nearbyFlow = host.visibleNearby,
-                    tileStatus = tileStatus,
-                    routeGuidance = routeGuidance,
-                    suppressExplorationOverlays = suppressExplorationOverlays,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(LocalLinkpointDensity.current.listSpacing),
-                )
-            } else {
-                val showCompactFloatingSearch = isCompactPortrait && showFloatingSearch
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .then(
-                            if (showCompactFloatingSearch) {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        top = floatingSearchTopInset,
-                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                        end = floatingSearchEndInset,
-                                    )
-                            } else {
-                                Modifier.padding(LocalLinkpointDensity.current.listSpacing)
-                            },
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    if (showCompactFloatingSearch && placeFloatingSearchAndHudSideBySide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            floatingSearchBarSlot(Modifier.weight(1f))
-                            gridHudChip(Modifier)
-                        }
-                    } else {
-                        if (showCompactFloatingSearch) {
-                            floatingSearchBarSlot(Modifier.fillMaxWidth())
-                        }
-                        gridHudChip(Modifier)
-                    }
-                    WorldMapTileStatusPill(
-                        status = tileStatus,
-                        zoomLevel = worldZoomLevel,
-                    )
-                    if (!suppressExplorationOverlays && routeGuidance != null) {
-                        val currentContinent = ExplorationContinents.continentFor(r.gridX, r.gridY)
-                        val passportPct = currentContinent?.let { explorationSummary.progressFor(it)?.percent }
-                        WorldMapRouteGuidancePill(
-                            guidance = routeGuidance,
-                            passportBadgePercent = passportPct,
-                            onOpenPassport = { showPassportSheet = true },
-                            modifier = if (showCompactFloatingSearch) Modifier else Modifier.widthIn(max = 360.dp),
-                        )
-                    }
-                    if (showCompactFloatingSearch) {
-                        val sel = selectedTarget
-                        WorldMapFloatingSearchResultsOverlay(
-                            isSearching = isSearching,
-                            searchError = searchError,
-                            searchResults = searchResults,
-                            lastSearchQuery = lastSearchQuery,
-                            selectedTarget = sel,
-                            onSelectResult = onSelectSearchResult,
-                            parsedLocalCoordinates = parsedLocalCoordinates,
-                            coordinateJumpRegionName = sel?.regionName ?: r.name,
-                            isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
-                            onJumpToCoordinates = onJumpToCoordinates,
-                        )
-                    }
-                }
-            }
+            WorldMapCanvasHudOverlay(
+                host = host,
+                uiState = uiState,
+                r = r,
+                worldZoomLevel = worldZoomLevel,
+                mapBlocksLoading = mapBlocksLoading,
+                tileStatus = tileStatus,
+                isMiniMap = isMiniMap,
+                isCompactPortrait = isCompactPortrait,
+                showFloatingSearch = showFloatingSearch,
+                hideLocation = hideLocation,
+                floatingSearchTopInset = floatingSearchTopInset,
+                floatingSearchEndInset = floatingSearchEndInset,
+                placeFloatingSearchAndHudSideBySide = placeFloatingSearchAndHudSideBySide,
+                floatingSearchBarSlot = floatingSearchBarSlot,
+                onSelectSearchResult = onSelectSearchResult,
+                parsedLocalCoordinates = parsedLocalCoordinates,
+                onJumpToCoordinates = onJumpToCoordinates,
+                explorationSummary = explorationSummary,
+                routeGuidance = routeGuidance,
+                suppressExplorationOverlays = suppressExplorationOverlays,
+            )
 
             // 3. Adaptive Top-Right Zoom, Recenter & Map Controls Pill (at most 4 floating controls, 48.dp targets)
             WorldMapAdaptiveZoomStack(
@@ -663,122 +530,357 @@ internal fun WorldMapCanvasPanel(
                     .padding(if (isCompactPortrait) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.listSpacing),
             )
 
-            if (showMapControlsSheet) {
-                WorldMapControlsSheet(
-                    mapBlocksLoading = mapBlocksLoading,
-                    onRefresh = {
-                        val _ = host.session.requestMapBlocksForViewport(
-                            minX = visibleBounds.minX,
-                            maxX = visibleBounds.maxX,
-                            minY = visibleBounds.minY,
-                            maxY = visibleBounds.maxY,
-                            centerX = viewport.centerGridX,
-                            centerY = viewport.centerGridY,
-                            forceRefresh = true,
-                        )
-                    },
-                    onJumpToGrid = {
-                        onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
-                        onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
-                        showMapControlsSheet = false
-                        showJumpGridDialog = true
-                    },
-                    onOpenLegend = {
-                        showMapControlsSheet = false
-                        showLegendSheet = true
-                    },
-                    onOpenPassport = if (!suppressExplorationOverlays) {
-                        {
-                            showMapControlsSheet = false
-                            showPassportSheet = true
-                        }
-                    } else {
-                        null
-                    },
-                    onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
-                    onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
-                    onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
-                    onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
-                    onDismiss = { showMapControlsSheet = false },
-                )
-            }
-
-            if (showLegendSheet) {
-                WorldMapLegendSheet(
-                    layers = overlayLayers,
-                    onUpdateLayers = updateOverlayLayers,
-                    onReset = { updateOverlayLayers { WorldMapOverlayLayers.DEFAULT } },
-                    onDismiss = { showLegendSheet = false },
-                )
-            }
-            if (showPassportSheet && !suppressExplorationOverlays) {
-                ExplorationPassportSheet(
-                    summary = explorationSummary,
-                    recentTrail = recentVisitedTrail,
-                    onSelectRegion = { record ->
-                        viewport = viewport.copy(
-                            centerGridX = record.gridX + 0.5f,
-                            centerGridY = record.gridY + 0.5f,
-                        )
-                        val block = mapBlocks[record.gridKey]
-                        selectedTarget = MapTapResult.OnlineRegion(
-                            gridX = record.gridX,
-                            gridY = record.gridY,
-                            localX = 128f,
-                            localY = 128f,
-                            regionName = block?.name?.takeIf { it.isNotBlank() } ?: record.regionName,
-                            access = block?.access,
-                            regionHandle = record.regionHandle,
-                        )
-                        onDestinationChange("${record.regionName}/128/128/25")
-                        showPassportSheet = false
-                    },
-                    onDismiss = { showPassportSheet = false },
-                )
-            }
-            selectedPhotoMemoryPin?.let { pin ->
-                WorldMapPhotoMemorySheet(
-                    pin = pin,
-                    accountScope = activeAccountScope,
-                    journalStore = host.snapshotJournalStore,
-                    onTeleport = { entry ->
-                        dispatchPhotoMemoryTeleport(
-                            session = host.session,
-                            pin = pin,
-                            entry = entry,
-                            disconnectedMessage = mapDisconnectedMsg,
-                            rejectedMessage = mapContext.getString(R.string.world_map_photo_memory_teleport_rejected),
-                            scope = mapScope,
-                            snack = snack,
-                            onTeleportStarted = { selectedPhotoMemoryPin = null },
-                        )
-                    },
-                    onCopySlurl = { slurl ->
-                        copyPhotoMemorySlurl(
-                            slurl = slurl,
-                            clipLabel = mapContext.getString(R.string.world_map_photo_memory_slurl_label),
-                            copiedMessage = mapContext.getString(R.string.world_map_copied_slurl, slurl),
-                            clipboard = mapClipboard,
-                            scope = mapScope,
-                            snack = snack,
-                        )
-                    },
-                    onRemoveEntry = { entry ->
-                        mapScope.launch {
-                            val _ = withContext(Dispatchers.IO) {
-                                host.snapshotJournalStore.removeEntry(activeAccountScope, entry.id)
-                            }
-                            val remaining = pin.entries.filterNot { it.id == entry.id }
-                            selectedPhotoMemoryPin = if (remaining.isEmpty()) null else pin.copy(entries = remaining)
-                        }
-                    },
-                    onDismiss = { selectedPhotoMemoryPin = null },
-                )
-            }
+            WorldMapCanvasSheetsHost(
+                host = host,
+                uiState = uiState,
+                mapBlocks = mapBlocks,
+                mapBlocksLoading = mapBlocksLoading,
+                visibleBounds = visibleBounds,
+                tileSpan = tileSpan,
+                updateOverlayLayers = updateOverlayLayers,
+                onJumpGridXInputChange = onJumpGridXInputChange,
+                onJumpGridYInputChange = onJumpGridYInputChange,
+                onDestinationChange = onDestinationChange,
+                explorationSummary = explorationSummary,
+                recentVisitedTrail = recentVisitedTrail,
+                suppressExplorationOverlays = suppressExplorationOverlays,
+                selectedPhotoMemoryPin = selectedPhotoMemoryPin,
+                onSelectedPhotoMemoryPinChange = { selectedPhotoMemoryPin = it },
+                activeAccountScope = activeAccountScope,
+                mapDisconnectedMsg = mapDisconnectedMsg,
+                mapContext = mapContext,
+                mapClipboard = mapClipboard,
+                mapScope = mapScope,
+                snack = snack,
+            )
 
             if (mapNavigationActive) {
                 WorldMapReticleOverlay(modifier = Modifier.align(Alignment.Center))
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.WorldMapCanvasHudOverlay(
+    host: ViewerHost,
+    uiState: MapUiState,
+    r: RegionInfo,
+    worldZoomLevel: Int,
+    mapBlocksLoading: Boolean,
+    tileStatus: WorldMapTileStatus,
+    isMiniMap: Boolean,
+    isCompactPortrait: Boolean,
+    showFloatingSearch: Boolean,
+    hideLocation: Boolean,
+    floatingSearchTopInset: Dp,
+    floatingSearchEndInset: Dp,
+    placeFloatingSearchAndHudSideBySide: Boolean,
+    floatingSearchBarSlot: @Composable (Modifier) -> Unit,
+    onSelectSearchResult: (MapBlockInfo) -> Unit,
+    parsedLocalCoordinates: LocalCoordinates?,
+    onJumpToCoordinates: (LocalCoordinates) -> Unit,
+    explorationSummary: ExplorationProgressSummary,
+    routeGuidance: RouteGuidance?,
+    suppressExplorationOverlays: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val mapLook = LocalLinkpointLook.current
+    with(uiState) {
+        val gridHudChip: @Composable (Modifier) -> Unit = { chipModifier ->
+            ThemedViewportOverlay(
+                modifier = chipModifier.testTag("map_grid_hud"),
+                shape = mapLook.cardShape,
+                containerColor = cs.hudOverlaySurface(mapLook),
+            ) {
+                val innerCs = MaterialTheme.colorScheme
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.world_map_hud_coords,
+                            floor(viewport.centerGridX).toInt(),
+                            floor(viewport.centerGridY).toInt(),
+                            worldZoomLevel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = innerCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (mapBlocksLoading) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            bounded = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isMiniMap) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(
+                        top = if (isCompactPortrait && showFloatingSearch) floatingSearchTopInset else LocalLinkpointDensity.current.listSpacing,
+                        start = if (isCompactPortrait && showFloatingSearch) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
+                        end = floatingSearchEndInset,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                if (isCompactPortrait && showFloatingSearch) {
+                    floatingSearchBarSlot(Modifier.fillMaxWidth())
+                    val sel = selectedTarget
+                    WorldMapFloatingSearchResultsOverlay(
+                        isSearching = isSearching,
+                        searchError = searchError,
+                        searchResults = searchResults,
+                        lastSearchQuery = lastSearchQuery,
+                        selectedTarget = sel,
+                        onSelectResult = onSelectSearchResult,
+                        parsedLocalCoordinates = parsedLocalCoordinates,
+                        coordinateJumpRegionName = sel?.regionName ?: r.name,
+                        isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
+                        onJumpToCoordinates = onJumpToCoordinates,
+                    )
+                }
+                MapMiniReadout(
+                    regionName = r.name,
+                    agentPositionFlow = host.session.agentPosition,
+                    headingDegreesFlow = host.session.headingDegrees,
+                    drawDistanceMetersFlow = host.drawDistanceMeters,
+                    hideLocation = hideLocation,
+                    showFooter = false,
+                    containerColor = cs.hudOverlaySurface(mapLook),
+                    modifier = Modifier.widthIn(max = 260.dp),
+                )
+            }
+            WorldMapMiniStatusChip(
+                drawDistanceMetersFlow = host.drawDistanceMeters,
+                nearbyFlow = host.visibleNearby,
+                tileStatus = tileStatus,
+                routeGuidance = routeGuidance,
+                suppressExplorationOverlays = suppressExplorationOverlays,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(LocalLinkpointDensity.current.listSpacing),
+            )
+        } else {
+            val showCompactFloatingSearch = isCompactPortrait && showFloatingSearch
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .then(
+                        if (showCompactFloatingSearch) {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    top = floatingSearchTopInset,
+                                    start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    end = floatingSearchEndInset,
+                                )
+                        } else {
+                            Modifier.padding(LocalLinkpointDensity.current.listSpacing)
+                        },
+                    ),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                if (showCompactFloatingSearch && placeFloatingSearchAndHudSideBySide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        floatingSearchBarSlot(Modifier.weight(1f))
+                        gridHudChip(Modifier)
+                    }
+                } else {
+                    if (showCompactFloatingSearch) {
+                        floatingSearchBarSlot(Modifier.fillMaxWidth())
+                    }
+                    gridHudChip(Modifier)
+                }
+                WorldMapTileStatusPill(
+                    status = tileStatus,
+                    zoomLevel = worldZoomLevel,
+                )
+                if (!suppressExplorationOverlays && routeGuidance != null) {
+                    val currentContinent = ExplorationContinents.continentFor(r.gridX, r.gridY)
+                    val passportPct = currentContinent?.let { explorationSummary.progressFor(it)?.percent }
+                    WorldMapRouteGuidancePill(
+                        guidance = routeGuidance,
+                        passportBadgePercent = passportPct,
+                        onOpenPassport = { showPassportSheet = true },
+                        modifier = if (showCompactFloatingSearch) Modifier else Modifier.widthIn(max = 360.dp),
+                    )
+                }
+                if (showCompactFloatingSearch) {
+                    val sel = selectedTarget
+                    WorldMapFloatingSearchResultsOverlay(
+                        isSearching = isSearching,
+                        searchError = searchError,
+                        searchResults = searchResults,
+                        lastSearchQuery = lastSearchQuery,
+                        selectedTarget = sel,
+                        onSelectResult = onSelectSearchResult,
+                        parsedLocalCoordinates = parsedLocalCoordinates,
+                        coordinateJumpRegionName = sel?.regionName ?: r.name,
+                        isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
+                        onJumpToCoordinates = onJumpToCoordinates,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldMapCanvasSheetsHost(
+    host: ViewerHost,
+    uiState: MapUiState,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    mapBlocksLoading: Boolean,
+    visibleBounds: GridBounds,
+    tileSpan: Int,
+    updateOverlayLayers: ((WorldMapOverlayLayers) -> WorldMapOverlayLayers) -> Unit,
+    onJumpGridXInputChange: (String) -> Unit,
+    onJumpGridYInputChange: (String) -> Unit,
+    onDestinationChange: (String) -> Unit,
+    explorationSummary: ExplorationProgressSummary,
+    recentVisitedTrail: List<VisitedRegionRecord>,
+    suppressExplorationOverlays: Boolean,
+    selectedPhotoMemoryPin: WorldMapPhotoMemoryPin?,
+    onSelectedPhotoMemoryPinChange: (WorldMapPhotoMemoryPin?) -> Unit,
+    activeAccountScope: String,
+    mapDisconnectedMsg: String,
+    mapContext: android.content.Context,
+    mapClipboard: androidx.compose.ui.platform.Clipboard,
+    mapScope: kotlinx.coroutines.CoroutineScope,
+    snack: SnackbarHostState,
+) {
+    with(uiState) {
+        if (showMapControlsSheet) {
+            WorldMapControlsSheet(
+                mapBlocksLoading = mapBlocksLoading,
+                onRefresh = {
+                    val _ = host.session.requestMapBlocksForViewport(
+                        minX = visibleBounds.minX,
+                        maxX = visibleBounds.maxX,
+                        minY = visibleBounds.minY,
+                        maxY = visibleBounds.maxY,
+                        centerX = viewport.centerGridX,
+                        centerY = viewport.centerGridY,
+                        forceRefresh = true,
+                    )
+                },
+                onJumpToGrid = {
+                    onJumpGridXInputChange(floor(viewport.centerGridX).toInt().toString())
+                    onJumpGridYInputChange(floor(viewport.centerGridY).toInt().toString())
+                    showMapControlsSheet = false
+                    showJumpGridDialog = true
+                },
+                onOpenLegend = {
+                    showMapControlsSheet = false
+                    showLegendSheet = true
+                },
+                onOpenPassport = if (!suppressExplorationOverlays) {
+                    {
+                        showMapControlsSheet = false
+                        showPassportSheet = true
+                    }
+                } else {
+                    null
+                },
+                onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
+                onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
+                onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
+                onPanEast = { viewport = viewport.panByRegions(tileSpan.toFloat(), 0f) },
+                onDismiss = { showMapControlsSheet = false },
+            )
+        }
+
+        if (showLegendSheet) {
+            WorldMapLegendSheet(
+                layers = overlayLayers,
+                onUpdateLayers = updateOverlayLayers,
+                onReset = { updateOverlayLayers { WorldMapOverlayLayers.DEFAULT } },
+                onDismiss = { showLegendSheet = false },
+            )
+        }
+        if (showPassportSheet && !suppressExplorationOverlays) {
+            ExplorationPassportSheet(
+                summary = explorationSummary,
+                recentTrail = recentVisitedTrail,
+                onSelectRegion = { record ->
+                    viewport = viewport.copy(
+                        centerGridX = record.gridX + 0.5f,
+                        centerGridY = record.gridY + 0.5f,
+                    )
+                    val block = mapBlocks[record.gridKey]
+                    selectedTarget = MapTapResult.OnlineRegion(
+                        gridX = record.gridX,
+                        gridY = record.gridY,
+                        localX = 128f,
+                        localY = 128f,
+                        regionName = block?.name?.takeIf { it.isNotBlank() } ?: record.regionName,
+                        access = block?.access,
+                        regionHandle = record.regionHandle,
+                    )
+                    onDestinationChange("${record.regionName}/128/128/25")
+                    showPassportSheet = false
+                },
+                onDismiss = { showPassportSheet = false },
+            )
+        }
+        selectedPhotoMemoryPin?.let { pin ->
+            WorldMapPhotoMemorySheet(
+                pin = pin,
+                accountScope = activeAccountScope,
+                journalStore = host.snapshotJournalStore,
+                onTeleport = { entry ->
+                    dispatchPhotoMemoryTeleport(
+                        session = host.session,
+                        pin = pin,
+                        entry = entry,
+                        disconnectedMessage = mapDisconnectedMsg,
+                        rejectedMessage = mapContext.getString(R.string.world_map_photo_memory_teleport_rejected),
+                        scope = mapScope,
+                        snack = snack,
+                        onTeleportStarted = { onSelectedPhotoMemoryPinChange(null) },
+                    )
+                },
+                onCopySlurl = { slurl ->
+                    copyPhotoMemorySlurl(
+                        slurl = slurl,
+                        clipLabel = mapContext.getString(R.string.world_map_photo_memory_slurl_label),
+                        copiedMessage = mapContext.getString(R.string.world_map_copied_slurl, slurl),
+                        clipboard = mapClipboard,
+                        scope = mapScope,
+                        snack = snack,
+                    )
+                },
+                onRemoveEntry = { entry ->
+                    mapScope.launch {
+                        val _ = withContext(Dispatchers.IO) {
+                            host.snapshotJournalStore.removeEntry(activeAccountScope, entry.id)
+                        }
+                        val remaining = pin.entries.filterNot { it.id == entry.id }
+                        onSelectedPhotoMemoryPinChange(if (remaining.isEmpty()) null else pin.copy(entries = remaining))
+                    }
+                },
+                onDismiss = { onSelectedPhotoMemoryPinChange(null) },
+            )
         }
     }
 }

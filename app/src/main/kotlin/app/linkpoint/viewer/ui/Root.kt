@@ -1061,7 +1061,6 @@ internal fun Main(
     val isDesktopMenuBarActive: () -> Boolean = {
         !((isInPictureInPictureMode || zenMode) && destination == NavDestination.WORLD) && desktopShellActive
     }
-
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
         if (!guestHandoffActive) {
             executeDesktopMenuAction(
@@ -1076,6 +1075,7 @@ internal fun Main(
                 onOpenFloater = openDesktopFloater,
                 onOpenMoreModal = openDesktopMoreModal,
                 onFocusMenuBar = { desktopMenuBarActivationNonce++ },
+                snackbarHostState = snack,
             )
         }
     }

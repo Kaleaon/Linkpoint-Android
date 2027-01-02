@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -217,11 +216,7 @@ internal fun ProfileScreen(
         copyTextToClipboard(ctx, label, text)
     },
     onOpenExternalUri: (Context, Uri) -> Boolean = { ctx, uri ->
-        runCatching {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
+        ExternalWebLinkDispatcher.openUri(ctx, uri, host).isSuccess
     },
 ) {
     val cs = MaterialTheme.colorScheme

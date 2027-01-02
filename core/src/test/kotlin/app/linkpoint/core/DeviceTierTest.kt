@@ -1382,4 +1382,18 @@ class DeviceTierTest {
         assertEquals(standard.merchantReplyTemplateMaxBytes, highEnd.merchantReplyTemplateMaxBytes)
         assertEquals(standard.safPendingActionMaxBytes, highEnd.safPendingActionMaxBytes)
     }
+
+    @Test
+    fun `soundStudioMaxDurationSec caps CONSTRAINED tier at 60s and preserves 300s for STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(60.0f, constrained.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(300.0f, standard.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(300.0f, highEnd.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC, constrained.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC, standard.soundStudioMaxDurationSec, 0.001f)
+        assertEquals(DeviceTierDefaults.DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC, highEnd.soundStudioMaxDurationSec, 0.001f)
+    }
 }

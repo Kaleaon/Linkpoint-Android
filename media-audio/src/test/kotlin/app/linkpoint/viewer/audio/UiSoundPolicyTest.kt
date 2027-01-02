@@ -37,7 +37,7 @@ class UiSoundPolicyTest {
 
     @Test
     fun allUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
-        assertEquals(18, UiSoundEffect.entries.size)
+        assertEquals(19, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -697,6 +697,29 @@ class UiSoundPolicyTest {
         }
 
         override fun release() = Unit
+    }
+
+    @Test
+    fun chatTypingUsesIsolatedCooldownBucketAndSynthesizerSettings() {
+        var now = 20_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val enabledSettings = AudioSettings().withEffectMuted(UiSoundEffect.CHAT_TYPING, false)
+
+        assertEquals(UiSoundCooldownBucket.CHAT_TYPING, UiSoundCooldownBucket.defaultFor(UiSoundEffect.CHAT_TYPING))
+        assertEquals(UiSoundCategory.CHAT, UiSoundEffect.CHAT_TYPING.category)
+        assertEquals(null, LocalUiSoundSynthesizer.notificationChannelFor(UiSoundEffect.CHAT_TYPING))
+        assertEquals(300L, LocalUiSoundSynthesizer.cooldownMsFor(UiSoundEffect.CHAT_TYPING))
+        assertEquals(35L, LocalUiSoundSynthesizer.durationMsFor(UiSoundEffect.CHAT_TYPING))
+
+        // Playing CHAT_TYPING must not throttle CHAT_MESSAGE, and vice versa.
+        assertTrue(policy.shouldPlay(UiSoundEffect.CHAT_TYPING, enabledSettings))
+        assertTrue(policy.shouldPlay(UiSoundEffect.CHAT_MESSAGE, enabledSettings))
+        // Repeated CHAT_TYPING within the CHAT cooldown window is debounced independently.
+        now += 400L
+        assertFalse(policy.shouldPlay(UiSoundEffect.CHAT_TYPING, enabledSettings))
+        // Muting CHAT category silences CHAT_TYPING too.
+        now += 2_000L
+        assertFalse(policy.shouldPlay(UiSoundEffect.CHAT_TYPING, enabledSettings.withCategoryEnabled(UiSoundCategory.CHAT, false)))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

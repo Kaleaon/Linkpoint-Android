@@ -499,3 +499,43 @@ private fun DrawScope.drawPipAltitudeCaret(
         }
     }
 }
+
+/**
+ * Draws a high-contrast dual-layer center crosshair on the minimap radar canvas while D-pad
+ * capture is active or while the viewport is panned away from the user's avatar.
+ */
+fun DrawScope.drawMinimapTargetCrosshair(
+    accentColor: Color,
+    haloColor: Color,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+) {
+    val opaqueHalo = haloColor.copy(alpha = 1f)
+    val foreground = ColorContrast.ensureMinContrast(
+        fg = accentColor.copy(alpha = 1f),
+        bg = opaqueHalo,
+        minRatio = chromeFloor,
+    )
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val center = Offset(cx, cy)
+    val gap = 4.5f
+    val arm = 11.5f
+    val haloWidth = 3.6f
+    val fgWidth = 1.8f
+
+    // Halo pass for >= 3.0:1 / 4.5:1 contrast over any terrain or parcel backdrop
+    drawLine(opaqueHalo, Offset(cx - arm, cy), Offset(cx - gap, cy), strokeWidth = haloWidth)
+    drawLine(opaqueHalo, Offset(cx + gap, cy), Offset(cx + arm, cy), strokeWidth = haloWidth)
+    drawLine(opaqueHalo, Offset(cx, cy - arm), Offset(cx, cy - gap), strokeWidth = haloWidth)
+    drawLine(opaqueHalo, Offset(cx, cy + gap), Offset(cx, cy + arm), strokeWidth = haloWidth)
+    drawCircle(opaqueHalo, radius = gap, center = center, style = Stroke(width = haloWidth))
+
+    // Foreground pass
+    drawLine(foreground, Offset(cx - arm, cy), Offset(cx - gap, cy), strokeWidth = fgWidth)
+    drawLine(foreground, Offset(cx + gap, cy), Offset(cx + arm, cy), strokeWidth = fgWidth)
+    drawLine(foreground, Offset(cx, cy - arm), Offset(cx, cy - gap), strokeWidth = fgWidth)
+    drawLine(foreground, Offset(cx, cy + gap), Offset(cx, cy + arm), strokeWidth = fgWidth)
+    drawCircle(foreground, radius = gap, center = center, style = Stroke(width = fgWidth))
+    drawCircle(opaqueHalo, radius = 2.4f, center = center)
+    drawCircle(foreground, radius = 1.4f, center = center)
+}

@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import kotlinx.coroutines.CoroutineScope
 
 fun executeDesktopMenuAction(
     action: DesktopMenuAction,
@@ -23,8 +25,16 @@ fun executeDesktopMenuAction(
     },
     onOpenMoreModal: ((String?) -> Unit)? = null,
     onFocusMenuBar: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
+    feedbackScope: CoroutineScope = host.scope,
+    onActionFeedback: ((String) -> Unit)? = null,
 ) {
-    val isConnected = session.state.value == ConnectionState.CONNECTED
+    val actionDispatcher = WorldActionResultDispatcher.create(
+        context = host.app,
+        scope = feedbackScope,
+        snackbarHostState = snackbarHostState,
+        onFeedback = onActionFeedback,
+    )
     fun openMoreSubscreen(moreScreen: String) {
         if (isDesktopFloatersMode && onOpenMoreModal != null) {
             onOpenMoreModal(moreScreen)
@@ -99,7 +109,7 @@ fun executeDesktopMenuAction(
         is DesktopMenuAction.ToggleFloater -> onToggleFloater(action.floaterId)
 
         DesktopMenuAction.TeleportHome -> {
-            if (isConnected) {
+            actionDispatcher.dispatchAction(requireConnectedSession = session) {
                 session.teleportHome()
             }
         }
@@ -123,19 +133,13 @@ fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.ToggleFly -> {
-            if (isConnected) {
+            actionDispatcher.dispatchAction(requireConnectedSession = session) {
                 session.setFlying(!session.isFlying.value)
             }
         }
 
         DesktopMenuAction.ToggleSit -> {
-            if (isConnected) {
-                if (session.isSeated.value || session.isGroundSitting.value) {
-                    val _ = session.standUp()
-                } else {
-                    val _ = session.sitOnGround()
-                }
-            }
+            actionDispatcher.dispatchSitOrStand(session = session)
         }
 
         DesktopMenuAction.OpenEnvironment -> {
@@ -153,13 +157,19 @@ fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.ForceAppearanceRebake -> {
-            if (isConnected) {
-                val _ = runCatching { session.rebakeAvatarTextures() }
+            actionDispatcher.dispatchAction(
+                requireConnectedSession = session,
+                fallbackResId = ViewerResourceBridge.stringResByName(
+                    "bom_layer_error_rebake_unavailable",
+                    "Unable to rebake avatar textures right now.",
+                ),
+            ) {
+                session.rebakeAvatarTextures()
             }
         }
 
         DesktopMenuAction.ResetSkeleton -> {
-            if (isConnected) {
+            actionDispatcher.dispatchAction(requireConnectedSession = session) {
                 host.requestAvatarSkeletonReset()
             }
         }

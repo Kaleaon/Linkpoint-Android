@@ -152,11 +152,12 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = ViewerResourceBridge.stringResByName("settings_connection_panel_title", "Connection & Background"),
         keywordsRes = FeatureSettingsR.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "bandwidth", "throttle", "cache", "alarm", "alarms", "exact", "reminders"),
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "bandwidth", "throttle", "cache", "browser", "web", "links", "custom tabs", "external", "alarm", "alarms", "exact", "reminders"),
         sectionTitleResIds = listOf(
             FeatureSettingsR.string.settings_connection_max_bandwidth_title,
             FeatureSettingsR.string.settings_connection_disk_cache_title,
             FeatureSettingsR.string.settings_connection_open_cache_manager,
+            FeatureSettingsR.string.settings_connection_web_browser_title,
             FeatureSettingsR.string.settings_connection_auto_reconnect_title,
             FeatureSettingsR.string.settings_background_keep_wifi_on_title,
             FeatureSettingsR.string.settings_background_battery_opt_title,

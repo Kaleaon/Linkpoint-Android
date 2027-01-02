@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.PreferredBrowserBehavior
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -88,6 +89,7 @@ fun ConnectionSettingsPanel(
 
     val maxBandwidthKbps by host.maxBandwidthKbps.collectAsStateWithLifecycle()
     val cacheTotalLimitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
+    val preferredBrowserBehavior by host.preferredBrowserBehavior.collectAsStateWithLifecycle()
     val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
     val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
     val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
@@ -246,6 +248,65 @@ fun ConnectionSettingsPanel(
                 Text(stringResource(FeatureSettingsR.string.settings_connection_open_cache_manager))
             }
         }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_connection_web_browser_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            val browserOptions = listOf(
+                Triple(
+                    PreferredBrowserBehavior.IN_APP_ALL,
+                    FeatureSettingsR.string.settings_connection_web_browser_in_app_all,
+                    "settings_web_browser_in_app_all",
+                ),
+                Triple(
+                    PreferredBrowserBehavior.IN_APP_SECOND_LIFE_ONLY,
+                    FeatureSettingsR.string.settings_connection_web_browser_in_app_sl_only,
+                    "settings_web_browser_in_app_sl_only",
+                ),
+                Triple(
+                    PreferredBrowserBehavior.SYSTEM_BROWSER,
+                    FeatureSettingsR.string.settings_connection_web_browser_system,
+                    "settings_web_browser_system",
+                ),
+            )
+            for ((behavior, labelRes, tag) in browserOptions) {
+                val isSelected = preferredBrowserBehavior == behavior
+                ThemedChip(
+                    label = stringResource(labelRes),
+                    selected = isSelected,
+                    icon = if (isSelected) LinkpointIcons.Status.Confirm else null,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setPreferredBrowserBehavior(behavior) },
+                    modifier = Modifier.testTag(tag),
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                when (preferredBrowserBehavior) {
+                    PreferredBrowserBehavior.IN_APP_ALL ->
+                        FeatureSettingsR.string.settings_connection_web_browser_summary_in_app_all
+
+                    PreferredBrowserBehavior.IN_APP_SECOND_LIFE_ONLY ->
+                        FeatureSettingsR.string.settings_connection_web_browser_summary_in_app_sl_only
+
+                    PreferredBrowserBehavior.SYSTEM_BROWSER ->
+                        FeatureSettingsR.string.settings_connection_web_browser_summary_system
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
         val rowShape = LocalLinkpointLook.current.tileShape
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(

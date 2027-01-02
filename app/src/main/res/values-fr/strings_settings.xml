@@ -1424,6 +1424,7 @@
     <string name="sound_ui_copy_uuid_cd">Copier l\'UUID du son</string>
     <string name="sound_ui_event_alert">Alerte du monde</string>
     <string name="sound_ui_event_chat_message">Message de chat</string>
+    <string name="sound_ui_event_chat_typing">Saisie dans le chat de proximité</string>
     <string name="sound_ui_event_conference_chat_message">Chat de conférence</string>
     <string name="sound_ui_event_friend_offline">Ami hors ligne</string>
     <string name="sound_ui_event_friend_online">Ami en ligne</string>

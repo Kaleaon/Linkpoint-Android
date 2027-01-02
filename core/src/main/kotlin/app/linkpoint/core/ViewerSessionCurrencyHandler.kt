@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.commerce.CurrencyClient
+import app.linkpoint.core.commerce.CurrencyFailureReason
 import app.linkpoint.core.commerce.CurrencyPurchaseResult
 import app.linkpoint.core.commerce.CurrencyQuoteResult
 import app.linkpoint.core.model.ConnectionState
@@ -16,7 +17,10 @@ internal suspend fun ViewerSession.getCurrencyQuoteImpl(
         agentId == Messages.NULL_UUID ||
         secureSessionId == Messages.NULL_UUID
     ) {
-        return CurrencyQuoteResult.NetworkError("Connect to the grid before requesting a live currency quote.")
+        return CurrencyQuoteResult.NetworkError(
+            message = "Connect to the grid before requesting a live currency quote.",
+            reason = CurrencyFailureReason.DISCONNECTED,
+        )
     }
     val client = CurrencyClient(http = http, endpointPolicy = endpointPolicy)
     return client.getCurrencyQuote(
@@ -38,7 +42,10 @@ internal suspend fun ViewerSession.buyCurrencyImpl(
         agentId == Messages.NULL_UUID ||
         secureSessionId == Messages.NULL_UUID
     ) {
-        return CurrencyPurchaseResult.NetworkError("Connect to the grid before purchasing currency.")
+        return CurrencyPurchaseResult.NetworkError(
+            message = "Connect to the grid before purchasing currency.",
+            reason = CurrencyFailureReason.DISCONNECTED,
+        )
     }
     val client = CurrencyClient(http = http, endpointPolicy = endpointPolicy)
     val result = client.buyCurrency(

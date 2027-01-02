@@ -78,6 +78,7 @@ class SharedViewportPickCoordinator(
     private val mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
     private val isHeadRiggedMesh: (UUID) -> Boolean = { false },
     private val buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
+    private val isBuildSelectBySurrounding: () -> Boolean = { false },
     private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
     private val isBuildModeSelectionActive: () -> Boolean = { false },
     private val isReadOnlyMeasureMode: () -> Boolean = { false },
@@ -112,6 +113,7 @@ class SharedViewportPickCoordinator(
         mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
+        isBuildSelectBySurrounding: () -> Boolean = { false },
         onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
         sharedMediaEnabledProvider: () -> Boolean = { true },
         isBuildModeSelectionActive: () -> Boolean = { false },
@@ -150,6 +152,7 @@ class SharedViewportPickCoordinator(
         mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
         isHeadRiggedMesh = isHeadRiggedMesh,
         buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
+        isBuildSelectBySurrounding = isBuildSelectBySurrounding,
         onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
         isBuildModeSelectionActive = isBuildModeSelectionActive,
         isReadOnlyMeasureMode = isReadOnlyMeasureMode,
@@ -458,6 +461,7 @@ class SharedViewportPickCoordinator(
             if (isDestroyed() || pickGeneration.get() != gen) return@execute
             val blacklist = assetBlacklistProvider()
             val activeBuildFilter = buildPickCandidateFilterProvider()
+            val selectBySurrounding = isBuildSelectBySurrounding()
             val selectedIds = MarqueeSelectionProjector.selectRootsInMarquee(
                 rect = rect,
                 viewWidth = viewWidth,
@@ -469,6 +473,7 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 transformProvider = pickingSupport::pickTransformForObject,
                 candidateFilter = activeBuildFilter,
+                selectBySurrounding = selectBySurrounding,
             )
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 postToMainThread {
