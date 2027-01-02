@@ -57,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -279,7 +278,6 @@ fun ParcelObjectsSection(
                 supportingText = autoReturnError?.let { err -> { Text(err) } },
                 singleLine = true,
                 modifier = fieldModifier
-                    .worldTextInputFocus(host.worldInput)
                     .linkpointFieldError(autoReturnError)
                     .testTag("parcel_auto_return_input"),
             )

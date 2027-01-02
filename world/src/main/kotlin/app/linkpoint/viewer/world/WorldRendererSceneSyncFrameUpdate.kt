@@ -439,6 +439,38 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
+        updateEnvironmentWaterAndEffects(
+            dt = dt,
+            now = now,
+            activeWidth = activeWidth,
+            activeHeight = activeHeight,
+            activeAspect = activeAspect,
+            frozen = frozen,
+            simDt = simDt,
+            avatarPos = avatarPos,
+            pose = pose,
+            isMouselookNow = isMouselookNow,
+            regionHandleForFrame = regionHandleForFrame,
+            shouldSyncNow = shouldSyncNow,
+        )
+    }
+}
+
+private fun WorldRendererSceneSyncDelegate.updateEnvironmentWaterAndEffects(
+    dt: Float,
+    now: Long,
+    activeWidth: Int,
+    activeHeight: Int,
+    activeAspect: Double,
+    frozen: Boolean,
+    simDt: Float,
+    avatarPos: Vec3,
+    pose: CameraPose,
+    isMouselookNow: Boolean,
+    regionHandleForFrame: Long,
+    shouldSyncNow: Boolean,
+) {
+    with(host) {
         val lookSnap = cinematicLook
         val powerPolicy = currentPowerLoadPolicy()
         val effectsBudget = resolveEffectsBudget()

@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -40,11 +42,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.commerce.CurrencyFailureReason
 import app.linkpoint.core.commerce.CurrencyPurchaseResult
 import app.linkpoint.core.commerce.CurrencyQuote
 import app.linkpoint.core.commerce.CurrencyQuoteResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -123,6 +127,67 @@ fun launchValidatedCurrencyHttpsUrl(context: Context, rawUrl: String): Boolean {
     }.getOrDefault(false)
 }
 
+private fun formatCurrencyNetworkError(
+    context: Context,
+    reason: CurrencyFailureReason,
+    cause: Throwable?,
+    @StringRes fallbackResId: Int,
+    logTag: String,
+): String = when (reason) {
+    CurrencyFailureReason.DISCONNECTED ->
+        context.getString(UiComponentsR.string.core_notice_not_connected)
+
+    CurrencyFailureReason.SERVICE_UNAVAILABLE ->
+        context.getString(UiComponentsR.string.buy_linden_error_service_unavailable)
+
+    CurrencyFailureReason.RESPONSE_TOO_LARGE,
+    CurrencyFailureReason.REDIRECT_BLOCKED,
+    CurrencyFailureReason.HTTP_ERROR,
+    CurrencyFailureReason.INVALID_RESPONSE,
+    -> {
+        if (cause != null) {
+            try {
+                val _ = Log.w(logTag, "Currency request failed ($reason): ${cause.message.orEmpty()}", cause)
+            } catch (_: Throwable) {
+                // Non-Android unit tests without android.util.Log stubbing.
+            }
+        }
+        ViewerResourceBridge.resolveStringById(
+            context,
+            ViewerResourceBridge.stringResByName(
+                "core_error_server_request_failed",
+                "The server could not complete this request. Please try again.",
+            ),
+        )
+    }
+
+    else -> when {
+        cause != null -> cause.toUserFacingError(
+            context = context,
+            fallbackResId = fallbackResId,
+            logTag = logTag,
+        )
+
+        reason == CurrencyFailureReason.TIMEOUT -> ViewerResourceBridge.resolveStringById(
+            context,
+            ViewerResourceBridge.stringResByName(
+                "core_error_timeout",
+                "The request timed out. Please try again.",
+            ),
+        )
+
+        reason == CurrencyFailureReason.NETWORK -> ViewerResourceBridge.resolveStringById(
+            context,
+            ViewerResourceBridge.stringResByName(
+                "core_error_offline",
+                "Unable to reach the server. Check your internet connection and try again.",
+            ),
+        )
+
+        else -> context.getString(fallbackResId)
+    }
+}
+
 /**
  * Shared in-viewer XML-RPC Buy Linden Dollars modal bottom sheet used across Transactions,
  * Balance & Pay modals, Object Buy, and Buy Land.
@@ -164,15 +229,22 @@ fun BuyLindenSheet(
     }
     val openUrl: (String) -> Boolean = onOpenExternalUrl ?: { url -> launchValidatedCurrencyHttpsUrl(context, url) }
 
+    val serviceUnavailableMsg = stringResource(UiComponentsR.string.buy_linden_error_service_unavailable)
     val fetchQuote: suspend (String, Int, Boolean) -> CurrencyQuoteResult = quoteFetcher
         ?: { uri, amount, allowCleartext ->
             session?.getCurrencyQuote(uri, amount, allowCleartext)
-                ?: CurrencyQuoteResult.NetworkError("Currency service is unavailable.")
+                ?: CurrencyQuoteResult.NetworkError(
+                    message = serviceUnavailableMsg,
+                    reason = CurrencyFailureReason.SERVICE_UNAVAILABLE,
+                )
         }
     val executeBuy: suspend (String, Int, Int, Boolean) -> CurrencyPurchaseResult = purchaseExecutor
         ?: { uri, amount, costCents, allowCleartext ->
             session?.buyCurrency(uri, amount, costCents, allowCleartext)
-                ?: CurrencyPurchaseResult.NetworkError("Currency service is unavailable.")
+                ?: CurrencyPurchaseResult.NetworkError(
+                    message = serviceUnavailableMsg,
+                    reason = CurrencyFailureReason.SERVICE_UNAVAILABLE,
+                )
         }
 
     var amountInput by rememberSaveable(effectiveShortfall) { mutableStateOf(initialAmount.toString()) }
@@ -214,7 +286,13 @@ fun BuyLindenSheet(
 
                 is CurrencyQuoteResult.NetworkError -> {
                     activeQuote = null
-                    errorMessage = result.message
+                    errorMessage = formatCurrencyNetworkError(
+                        context = context,
+                        reason = result.reason,
+                        cause = result.cause,
+                        fallbackResId = UiComponentsR.string.buy_linden_error_quote_failed,
+                        logTag = "BuyLindenSheet",
+                    )
                     billingErrorUri = null
                 }
             }
@@ -222,7 +300,11 @@ fun BuyLindenSheet(
             throw e
         } catch (e: Exception) {
             activeQuote = null
-            errorMessage = e.toUserFacingError(context, fallbackMessage = "Could not fetch a live quote.")
+            errorMessage = e.toUserFacingError(
+                context = context,
+                fallbackResId = UiComponentsR.string.buy_linden_error_quote_failed,
+                logTag = "BuyLindenSheet",
+            )
             billingErrorUri = null
         } finally {
             quoting = false
@@ -298,14 +380,24 @@ fun BuyLindenSheet(
                                         }
 
                                         is CurrencyPurchaseResult.NetworkError -> {
-                                            errorMessage = result.message
+                                            errorMessage = formatCurrencyNetworkError(
+                                                context = context,
+                                                reason = result.reason,
+                                                cause = result.cause,
+                                                fallbackResId = UiComponentsR.string.buy_linden_error_purchase_failed,
+                                                logTag = "BuyLindenSheet",
+                                            )
                                             billingErrorUri = null
                                         }
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    errorMessage = e.toUserFacingError(context, fallbackMessage = "Currency purchase failed.")
+                                    errorMessage = e.toUserFacingError(
+                                        context = context,
+                                        fallbackResId = UiComponentsR.string.buy_linden_error_purchase_failed,
+                                        logTag = "BuyLindenSheet",
+                                    )
                                 } finally {
                                     purchasing = false
                                 }
@@ -554,52 +646,12 @@ fun BuyLindenSheet(
 
                 // 4. Billing or network error callout
                 errorMessage?.let { err ->
-                    val validatedBillingUri = billingErrorUri?.let {
-                        LoginClient.sanitizeOptionalHttpsUrl(it).takeIf { safe -> safe.isNotEmpty() }
-                    }
-                    ThemedInlineStatusBanner(
-                        message = err,
-                        tone = StatusBadgeTone.ERROR,
-                        icon = LinkpointIcons.Status.Warning,
-                        liveRegionMode = LiveRegionMode.Assertive,
-                        modifier = Modifier.testTag("buy_linden_error_banner"),
-                        bottomAction = if (validatedBillingUri != null) {
-                            {
-                                ThemedButton(
-                                    onClick = {
-                                        val _ = openUrl(validatedBillingUri)
-                                    },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("buy_linden_billing_url_button"),
-                                ) {
-                                    Text(stringResource(UiComponentsR.string.buy_linden_configure_billing))
-                                    Spacer(Modifier.width(density.itemSpacing))
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.OpenExternal,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        } else if (!quoting && !purchasing && parsedAmount != null) {
-                            {
-                                ThemedButton(
-                                    onClick = { quoteRetryNonce++ },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("buy_linden_retry_quote_button"),
-                                ) {
-                                    Text(stringResource(UiComponentsR.string.buy_linden_retry_quote))
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                    BuyLindenErrorBanner(
+                        errorMessage = err,
+                        billingErrorUri = billingErrorUri,
+                        canRetryQuote = !quoting && !purchasing && parsedAmount != null,
+                        onOpenUrl = openUrl,
+                        onRetryQuote = { quoteRetryNonce++ },
                     )
                 }
 
@@ -621,4 +673,62 @@ fun BuyLindenSheet(
             }
         }
     }
+}
+
+@Composable
+private fun BuyLindenErrorBanner(
+    errorMessage: String,
+    billingErrorUri: String?,
+    canRetryQuote: Boolean,
+    onOpenUrl: (String) -> Boolean,
+    onRetryQuote: () -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val validatedBillingUri = billingErrorUri?.let {
+        LoginClient.sanitizeOptionalHttpsUrl(it).takeIf { safe -> safe.isNotEmpty() }
+    }
+    ThemedInlineStatusBanner(
+        message = errorMessage,
+        tone = StatusBadgeTone.ERROR,
+        icon = LinkpointIcons.Status.Warning,
+        liveRegionMode = LiveRegionMode.Assertive,
+        modifier = Modifier.testTag("buy_linden_error_banner"),
+        bottomAction = if (validatedBillingUri != null) {
+            {
+                ThemedButton(
+                    onClick = {
+                        val _ = onOpenUrl(validatedBillingUri)
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("buy_linden_billing_url_button"),
+                ) {
+                    Text(stringResource(UiComponentsR.string.buy_linden_configure_billing))
+                    Spacer(Modifier.width(density.itemSpacing))
+                    Icon(
+                        imageVector = LinkpointIcons.Action.OpenExternal,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        } else if (canRetryQuote) {
+            {
+                ThemedButton(
+                    onClick = onRetryQuote,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("buy_linden_retry_quote_button"),
+                ) {
+                    Text(stringResource(UiComponentsR.string.buy_linden_retry_quote))
+                }
+            }
+        } else {
+            null
+        },
+    )
 }

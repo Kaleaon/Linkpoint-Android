@@ -585,6 +585,7 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Полным охватом</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Макс. дистанция</string>
     <string name="world_build_studio_filter_movable_chip">Перемещаемые</string>
     <string name="world_build_studio_filter_my_objects_chip">Мои объекты</string>
@@ -753,6 +754,10 @@
     <string name="world_build_studio_particles_burst_rate">Частота залпов</string>
     <string name="world_build_studio_particles_clear_texture">Очистить</string>
     <string name="world_build_studio_particles_copy_lsl">Копировать LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Не удалось скомпилировать скрипт на симуляторе.</string>
+    <string name="world_build_studio_particles_deploy_failed">Не удалось развернуть скрипт частиц.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Скрипт создан, но содержимое прима не обновилось вовремя.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Выбранный прим больше недоступен.</string>
     <string name="world_build_studio_particles_deploy_script">Развернуть скрипт в прим</string>
     <string name="world_build_studio_particles_deploy_success">Скрипт частиц загружен в prim.</string>
     <string name="world_build_studio_particles_deploying">Развёртывание…</string>
@@ -965,6 +970,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Цилиндр</string>
     <string name="world_build_studio_sculpt_stitching_plane">Плоскость</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Сфера</string>
+    <string name="world_build_studio_select_by_surrounding_label">Выделять полным охватом</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Выделять рамкой только объекты, полностью попавшие внутрь</string>
     <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
     <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
     <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
@@ -1075,6 +1082,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Образцы материалов</string>
     <string name="world_build_studio_swatch_unpin_cd">Открепить образец</string>
+    <string name="world_build_studio_sync_materials">Синхронизировать материалы</string>
+    <string name="world_build_studio_sync_materials_summary">Связать UV диффузной, нормальной и зеркальной карт</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_array">Массив</string>
