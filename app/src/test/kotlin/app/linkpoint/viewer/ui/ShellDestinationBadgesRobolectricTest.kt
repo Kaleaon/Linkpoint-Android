@@ -502,7 +502,7 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.waitForIdle()
 
         val startLabel = app.getString(R.string.shell_classic_start)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
 
         // Classic shell at 0: no badge, no extra ContentDescription, and collapsed StateDescription.
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
