@@ -1324,8 +1324,8 @@ private fun TouchCockpitHeader(
 private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
-    compactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     val density = LocalLinkpointDensity.current
     ThemedSegmentedSelector(
