@@ -275,11 +275,22 @@ class UiSemanticTokenGuardrailTest {
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
             "circle_shape_exempt_files",
-            "legacy_unthemed_audio_interactive_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
             assertTrue("Manifest list '$key' should not be empty", entries.isNotEmpty())
+            for (relUi in entries) {
+                assertTrue(
+                    "Manifest key '$key' references missing UI file: $relUi",
+                    uiDirs.any { File(it, relUi).isFile },
+                )
+            }
+        }
+        val ratchetedUiFileListKeys = listOf(
+            "legacy_unthemed_audio_interactive_files",
+        )
+        for (key in ratchetedUiFileListKeys) {
+            val entries = manifest.rawMap.requireStringSet(key)
             for (relUi in entries) {
                 assertTrue(
                     "Manifest key '$key' references missing UI file: $relUi",

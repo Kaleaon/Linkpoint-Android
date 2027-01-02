@@ -126,6 +126,7 @@ fun resolveSpatialPinBadgeAccentColor(
     val minRatio = look.chromeFloor
     val rawAccent = Color(pinColor.argb).copy(alpha = 1f)
     var resolved = rawAccent
+    var targetRatio = minRatio
     repeat(12) {
         val tintedFills = containerSurfaces.map { surface ->
             ColorContrast.blend(surface, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
@@ -133,10 +134,19 @@ fun resolveSpatialPinBadgeAccentColor(
         val candidate = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawAccent,
             backgrounds = containerSurfaces + tintedFills,
-            minRatio = minRatio,
+            minRatio = targetRatio,
         )
+        val candidateFills = containerSurfaces.map { surface ->
+            ColorContrast.blend(surface, candidate, SPATIAL_PIN_BADGE_FILL_ALPHA)
+        }
+        val passes = (containerSurfaces + candidateFills).all { bg ->
+            ColorContrast.contrastRatio(candidate, bg) >= minRatio
+        }
+        if (passes) {
+            return candidate
+        }
         if (candidate == resolved) {
-            return resolved
+            targetRatio += 0.05
         }
         resolved = candidate
     }

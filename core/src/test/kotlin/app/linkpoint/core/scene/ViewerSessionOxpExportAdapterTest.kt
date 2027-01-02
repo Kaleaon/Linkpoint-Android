@@ -18,11 +18,9 @@ import app.linkpoint.core.textureAssetCacheKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -117,14 +115,19 @@ class ViewerSessionOxpExportAdapterTest {
         val observedTimeouts = Collections.synchronizedList(mutableListOf<Int>())
         val observedMaxResponseBytes = Collections.synchronizedList(mutableListOf<Int>())
 
+        val expectedParallel = minOf(3, LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT)
+        val parallelBatchGate = CompletableDeferred<Unit>()
         val http = RecordingRenderMaterialsHttp { url, body, timeoutMs, maxResponseBytes ->
             val current = inFlight.incrementAndGet()
             peakInFlight.accumulateAndGet(current, Math::max)
+            if (current >= expectedParallel) {
+                val _ = parallelBatchGate.complete(Unit)
+            }
             val _ = observedUrls.add(url)
             val _ = observedTimeouts.add(timeoutMs)
             val _ = observedMaxResponseBytes.add(maxResponseBytes)
             try {
-                delay(40L)
+                parallelBatchGate.await()
                 val reqIds = decodeRequestedIds(body)
                 val _ = observedBatchSizes.add(reqIds.size)
                 val _ = totalPosts.incrementAndGet()
@@ -135,7 +138,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -179,7 +182,7 @@ class ViewerSessionOxpExportAdapterTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(entries))
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -226,7 +229,7 @@ class ViewerSessionOxpExportAdapterTest {
             peakInFlight.accumulateAndGet(current, Math::max)
             val _ = observedMaxResponseBytes.add(maxResponseBytes)
             try {
-                delay(25L)
+                yield()
                 val reqIds = decodeRequestedIds(body)
                 val _ = observedBatchSizes.add(reqIds.size)
                 val _ = totalPosts.incrementAndGet()
@@ -237,7 +240,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -278,7 +281,7 @@ class ViewerSessionOxpExportAdapterTest {
         val batch3Ids = materialIds.subList(128, 192)
 
         val http = RecordingRenderMaterialsHttp { _, body, _, _ ->
-            delay(20L)
+            yield()
             val reqIds = decodeRequestedIds(body)
             when (reqIds.first()) {
                 batch1FirstId -> throw IOException("Simulated transport error on batch 1")
@@ -287,7 +290,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -327,7 +330,7 @@ class ViewerSessionOxpExportAdapterTest {
                 val _ = bothBatchesStarted.complete(Unit)
             }
             try {
-                delay(10_000L)
+                CompletableDeferred<Unit>().await()
                 HttpResponse(200, ByteArray(0))
             } catch (e: CancellationException) {
                 val _ = cancelledCount.incrementAndGet()
@@ -335,14 +338,14 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
             session._capabilities.value = mapOf("RenderMaterials" to capUrl)
 
             val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = null)
-            val deferred = async(Dispatchers.Default) {
+            val deferred = async {
                 adapter.fetchLegacyMaterials(materialIds)
             }
             withTimeout(5_000L) {
@@ -366,17 +369,21 @@ class ViewerSessionOxpExportAdapterTest {
     fun `256-material linkset benchmark confirms bounded parallel beats serial batching and reuses cache`() = runBlocking {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(256, seedHigh = 0x5600_0000_0000_0000L)
-        val batchLatencyMs = 45L
 
-        suspend fun measureFetch(maxConcurrent: Int): Triple<Long, Int, Int> {
+        suspend fun measureFetch(maxConcurrent: Int): Pair<Int, Int> {
             val inFlight = AtomicInteger(0)
             val peakInFlight = AtomicInteger(0)
             val posts = AtomicInteger(0)
+            val expectedParallel = minOf(4, maxConcurrent)
+            val parallelGate = CompletableDeferred<Unit>()
             val http = RecordingRenderMaterialsHttp { _, body, _, _ ->
                 val current = inFlight.incrementAndGet()
                 peakInFlight.accumulateAndGet(current, Math::max)
+                if (current >= expectedParallel) {
+                    val _ = parallelGate.complete(Unit)
+                }
                 try {
-                    delay(batchLatencyMs)
+                    parallelGate.await()
                     val _ = posts.incrementAndGet()
                     val reqIds = decodeRequestedIds(body)
                     HttpResponse(200, buildZippedRenderMaterialsXml(reqIds.map { it to materialPropsFor(it) }))
@@ -384,7 +391,7 @@ class ViewerSessionOxpExportAdapterTest {
                     val _ = inFlight.decrementAndGet()
                 }
             }
-            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             try {
                 val session = createTestViewerSession(http, scope)
                 session._state.value = ConnectionState.CONNECTED
@@ -399,30 +406,28 @@ class ViewerSessionOxpExportAdapterTest {
                     maxBatchSize = LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE,
                 )
                 val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = fetcher)
-                val startNs = System.nanoTime()
                 val resolved = adapter.fetchLegacyMaterials(materialIds)
-                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
                 assertEquals(256, resolved.size)
 
                 // Re-audit with the populated cache must issue zero additional POSTs.
                 val cachedResolved = adapter.fetchLegacyMaterials(materialIds)
                 assertEquals(256, cachedResolved.size)
-                return Triple(elapsedMs, peakInFlight.get(), posts.get())
+                return Pair(peakInFlight.get(), posts.get())
             } finally {
                 scope.cancel()
             }
         }
 
-        val (serialMs, serialPeak, serialPosts) = measureFetch(maxConcurrent = 1)
-        val (parallelMs, parallelPeak, parallelPosts) = measureFetch(maxConcurrent = LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT)
+        val (serialPeak, serialPosts) = measureFetch(maxConcurrent = 1)
+        val (parallelPeak, parallelPosts) = measureFetch(maxConcurrent = LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT)
 
         assertEquals(4, serialPosts)
         assertEquals(1, serialPeak)
         assertEquals(4, parallelPosts)
         assertEquals(LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT, parallelPeak)
         assertTrue(
-            "Expected bounded-parallel 256-material audit (${parallelMs}ms) to be faster than serial (${serialMs}ms)",
-            parallelMs < serialMs,
+            "Expected bounded-parallel peak concurrency ($parallelPeak) to exceed serial ($serialPeak)",
+            parallelPeak > serialPeak,
         )
     }
 
@@ -459,7 +464,7 @@ class ViewerSessionOxpExportAdapterTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(
                 http,

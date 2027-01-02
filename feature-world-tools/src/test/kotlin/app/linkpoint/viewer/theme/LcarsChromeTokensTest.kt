@@ -1624,8 +1624,8 @@ class LcarsChromeTokensTest {
                 for (isShaded in listOf(false, true)) {
                     val tag = "${palette.key}[active=$isActive,shaded=$isShaded]"
                     val normalChrome = normalLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
-                    if (normalChrome.borderWidth != 1.dp) {
-                        failures += "$tag(normal): expected 1.dp borderWidth, got ${normalChrome.borderWidth}"
+                    if (normalChrome.borderWidth != LayoutPacks.LCARS.borderWidth) {
+                        failures += "$tag(normal): expected ${LayoutPacks.LCARS.borderWidth} borderWidth, got ${normalChrome.borderWidth}"
                     }
 
                     val hcChrome = hcLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)

@@ -195,7 +195,7 @@ fun resolveDesktopTaskbarControlContentColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     applyGlossTreatment: Boolean,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    minRatio: Double,
 ): Color {
     if (!applyGlossTreatment) {
         return ColorContrast.bestOnColor(

@@ -22,9 +22,7 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.SafPendingActionStore
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -205,13 +203,11 @@ class SafPendingActionCoordinatorComposeRobolectricTest {
             assertEquals("midnight.json", callbackMetadata)
 
             val writeResult = runBlocking {
-                withContext(Dispatchers.IO) {
-                    SafPendingActionStore.writeStagedPayloadToUri(
-                        context = appContext,
-                        uri = requireNotNull(callbackUri),
-                        token = callbackToken,
-                    )
-                }
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = appContext,
+                    uri = requireNotNull(callbackUri),
+                    token = callbackToken,
+                )
             }
             assertTrue("Expected staged write to succeed, got $writeResult", writeResult.isSuccess)
             assertEquals(payload, backingFile.readText(Charsets.UTF_8))
@@ -262,13 +258,11 @@ class SafPendingActionCoordinatorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val writeResult = runBlocking {
-            withContext(Dispatchers.IO) {
-                SafPendingActionStore.writeStagedPayloadToUri(
-                    context = appContext,
-                    uri = requireNotNull(callbackUri),
-                    token = callbackToken,
-                )
-            }
+            SafPendingActionStore.writeStagedPayloadToUri(
+                context = appContext,
+                uri = requireNotNull(callbackUri),
+                token = callbackToken,
+            )
         }
         assertTrue(writeResult.isFailure)
         assertTrue(writeResult.exceptionOrNull() is FileNotFoundException)

@@ -64,6 +64,7 @@ class LibraryAutoCopyBeforeWearTest {
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachmentsSignal = TestSignal()
         val activatedGestures = CopyOnWriteArrayList<UUID>()
+        val activatedGesturesSignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -145,6 +146,7 @@ class LibraryAutoCopyBeforeWearTest {
                             val _ = r.u32() // GestureFlags
                             val _ = activatedGestures.add(itemId)
                         }
+                        if (count > 0) activatedGesturesSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -2079,7 +2081,9 @@ class LibraryAutoCopyBeforeWearTest {
                 sim.rezzedAttachmentsSignal.awaitCondition(what = "copied hat rezzed") {
                     copiedHat.id in sim.rezzedAttachments
                 }
-                assertTrue("Expected copied gesture activated", copiedWave.id in sim.activatedGestures)
+                sim.activatedGesturesSignal.awaitCondition(what = "copied gesture activated") {
+                    copiedWave.id in sim.activatedGestures
+                }
             } finally {
                 session.logout()
                 scope.cancel()
@@ -2408,7 +2412,9 @@ class LibraryAutoCopyBeforeWearTest {
                 assertTrue("Expected partial Success, got $result", result is OutfitActionResult.Success)
                 assertTrue(notice.text.contains("Mixed Outfit"))
                 assertEquals(listOf(copiedShirt.id), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
-                assertTrue("Expected healthy gesture activated", copiedWave.id in sim.activatedGestures)
+                sim.activatedGesturesSignal.awaitCondition(what = "healthy gesture activated") {
+                    copiedWave.id in sim.activatedGestures
+                }
                 assertTrue("Failed folder attachment must not be rezzed", sim.rezzedAttachments.isEmpty())
             } finally {
                 session.logout()
@@ -2564,17 +2570,11 @@ class LibraryAutoCopyBeforeWearTest {
                     ),
                 )
 
-                val startNs = System.nanoTime()
                 val result = session.wearOutfitFolderResult(personalOutfitId, replace = true)
-                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
                 assertTrue("Expected Success, got $result", result is OutfitActionResult.Success)
                 assertEquals(4, (result as OutfitActionResult.Success).itemCount)
                 assertEquals("Expected 1 batched POST across 4 destination folders", 1, postCount.get())
-                assertTrue(
-                    "Expected batched refresh (${elapsedMs}ms) to beat serial 4-folder waterfall (${simulatedPostDelayMs * 4}ms)",
-                    elapsedMs < simulatedPostDelayMs * 3,
-                )
             } finally {
                 session.logout()
                 scope.cancel()

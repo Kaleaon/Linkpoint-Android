@@ -743,8 +743,9 @@ class GlesLightVolumeShadowCullingTest {
                 sunShadowVolume = sunVol1,
                 projectorShadowFrustums = proj1,
             )
-            val deadline = System.nanoTime() + 3_000_000_000L
-            while (System.nanoTime() < deadline && !worker.hasFreshOrInFlight(
+            assertTrue("BackgroundFramePrepWorker should finish preparing frame", worker.awaitIdleForTest(3_000L))
+            assertTrue(
+                worker.hasFreshOrInFlight(
                     sceneVersion = scene.structuralVersion,
                     camPos = camEye,
                     drawDistanceMeters = 128f,
@@ -754,12 +755,9 @@ class GlesLightVolumeShadowCullingTest {
                     camForward = camForward,
                     sunShadowVolume = sunVol1,
                     projectorShadowFrustums = proj1,
-                )
-            ) {
-                Thread.sleep(10)
-            }
-            // Wait for background job to finish so consumeIfFresh can inspect it.
-            var fresh = worker.consumeIfFresh(
+                ),
+            )
+            val fresh = worker.consumeIfFresh(
                 sceneVersion = scene.structuralVersion,
                 camPos = camEye,
                 drawDistanceMeters = 128f,
@@ -770,20 +768,6 @@ class GlesLightVolumeShadowCullingTest {
                 sunShadowVolume = sunVol1,
                 projectorShadowFrustums = proj1,
             )
-            while (fresh == null && System.nanoTime() < deadline) {
-                Thread.sleep(10)
-                fresh = worker.consumeIfFresh(
-                    sceneVersion = scene.structuralVersion,
-                    camPos = camEye,
-                    drawDistanceMeters = 128f,
-                    isMouselook = false,
-                    filter = RenderDebugFilter(),
-                    selfLocalId = null,
-                    camForward = camForward,
-                    sunShadowVolume = sunVol1,
-                    projectorShadowFrustums = proj1,
-                )
-            }
             assertNotNull("Matching shadow volumes should hit prepared cache", fresh)
 
             // Disabling sun shadow must invalidate

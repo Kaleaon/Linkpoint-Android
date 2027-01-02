@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,23 +249,15 @@ class EnvironmentResetAndOverrideTest {
             assertTrue(deleteUrls.isEmpty())
 
             // 2. RLVa @setenv=n blocks reset cleanly and emits RlvaEnvironmentRestricted notice.
-            val notices = CopyOnWriteArrayList<ViewerNotice>()
-            val noticeJob = scope.launch { session.notices.collect { notices.add(it) } }
+            val notices = session.notices.recordIn(scope)
             session.rlva.enabled = true
             val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@setenv=n")
             val blocked = session.resetEnvironmentOnGrid(parcelLocalId = null)
             assertFalse(blocked)
             assertTrue(deleteUrls.isEmpty())
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (notices.none { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted } &&
-                System.currentTimeMillis() < deadline
-            ) {
-                kotlinx.coroutines.delay(20L)
+            val _ = notices.awaitStateValue(timeoutMs = 2_000L, what = "RlvaEnvironmentRestricted notice") { list ->
+                list.firstOrNull { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted }
             }
-            assertTrue(
-                notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
-            )
-            noticeJob.cancel()
 
             session.logout()
         } finally {

@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -770,8 +771,7 @@ private fun PhototoolsQualityOverridesAccordion(
                             modifier = Modifier.testTag("phototools_draw_distance_governor_badge"),
                         )
                     }
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         onClick = { host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) },
                         label = { Text(resetLabel) },
                         modifier = Modifier.testTag("phototools_draw_distance_reset"),
@@ -810,8 +810,7 @@ private fun PhototoolsQualityOverridesAccordion(
                             modifier = Modifier.testTag("phototools_lod_factor_governor_badge"),
                         )
                     }
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         onClick = { host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR) },
                         label = { Text(resetLabel) },
                         modifier = Modifier.testTag("phototools_lod_factor_reset"),

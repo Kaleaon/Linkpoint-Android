@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.MaterialAuthoringError
 import app.linkpoint.core.MaterialAuthoringIoException
 import app.linkpoint.core.MaterialAuthoringValidationException
@@ -299,6 +300,9 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.GroupBanRequestFailed(null))
             add(SessionNoticeReason.GroupBanRequestFailed("Forbidden"))
             add(SessionNoticeReason.GroupServerMessage("Group limit reached"))
+            GuestHandoffBlockedAction.entries.forEach { action ->
+                add(SessionNoticeReason.GuestHandoffBlocked(action))
+            }
             add(SessionNoticeReason.GroupLandContributionNegative)
             add(SessionNoticeReason.PaymentFailed(null))
             add(SessionNoticeReason.PaymentFailed("Transaction declined"))

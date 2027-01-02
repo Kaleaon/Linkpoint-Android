@@ -271,12 +271,13 @@ private fun JoinAccountSheetCard(
             }
             .testTag("join_account_sheet"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp)
-                    .background(cs.primary),
+                    .background(surfaceCs.primary),
             )
             JoinAccountSheetHeader(
                 titleText = titleText,
@@ -384,11 +385,12 @@ private fun JoinAccountSheetHeader(
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier.size(40.dp),
         ) {
+            val iconCs = MaterialTheme.colorScheme
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
                     imageVector = LinkpointIcons.Avatar.AddFriend,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = iconCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -459,6 +461,7 @@ private fun JoinAccountNonPersistenceNotice() {
             .fillMaxWidth()
             .testTag("join_account_sheet_notice"),
     ) {
+        val noticeCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -469,7 +472,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Icon(
                 imageVector = LinkpointIcons.Status.Info,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = noticeCs.primary,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(18.dp),
@@ -477,7 +480,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Text(
                 text = stringResource(FeatureSettingsR.string.shell_join_sheet_notice),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = noticeCs.onSurfaceVariant,
             )
         }
     }

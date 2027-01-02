@@ -150,7 +150,7 @@ fun FloorplanEditorDialog(
         val _ = scope.launch {
             try {
                 val summary = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         PrimforgeProjectCodec.write(projectToWrite, out)
                     } ?: error("Unable to open output stream")
                 }
@@ -526,7 +526,17 @@ fun FloorplanEditorDialog(
                     label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
                     icon = LinkpointIcons.Action.UploadFile,
                     enabled = compilation.totalPrimCount > 0,
-                    onClick = { savePfsLauncher.launch("${document.name.ifBlank { "floorplan" }}.pfs") },
+                    onClick = {
+                        val _ = savePfsLauncher.safeLaunch("${document.name.ifBlank { "floorplan" }}.pfs") {
+                            val unavailableMsg = ViewerResourceBridge.getStringByName(
+                                context = context,
+                                name = "picker_file_unavailable",
+                                fallbackText = "No file picker app is available on this device.",
+                            )
+                            exportStatus = unavailableMsg to true
+                            onStatus(unavailableMsg, true)
+                        }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("floorplan_export_pfs"),

@@ -748,7 +748,7 @@ class TextureConsoleComposeRobolectricTest {
             composeRule.waitForIdle()
             activeSnapshot.set(updatedSnapshot)
             composeRule.onNodeWithTag("texture_console_evict_$fullId").performClick()
-            Thread.sleep(TEXTURE_CONSOLE_POLL_INTERVAL_MS + 150L)
+            composeRule.mainClock.advanceTimeBy(TEXTURE_CONSOLE_POLL_INTERVAL_MS + 150L)
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()

@@ -488,6 +488,9 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
     is SessionNoticeReason.GroupServerMessage ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(message))
 
+    is SessionNoticeReason.GuestHandoffBlocked ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(action.userMessage))
+
     SessionNoticeReason.GroupLandContributionNegative ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_group_land_contribution_negative)
 

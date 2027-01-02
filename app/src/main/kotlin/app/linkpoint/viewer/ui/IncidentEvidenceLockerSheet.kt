@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -423,6 +424,7 @@ private fun IncidentEvidenceLockerTopBar(
         allowBorderlessInBrutalist = false,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -447,7 +449,7 @@ private fun IncidentEvidenceLockerTopBar(
                     text = stringResource(R.string.evidence_locker_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
+                    color = surfaceCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -459,7 +461,7 @@ private fun IncidentEvidenceLockerTopBar(
                             IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.createdAtMs),
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -476,7 +478,7 @@ private fun IncidentEvidenceLockerTopBar(
                     Icon(
                         imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = stringResource(R.string.evidence_locker_delete_cd),
-                        tint = cs.error,
+                        tint = surfaceCs.error,
                     )
                 }
             }
@@ -559,6 +561,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                     .linkpointBringIntoViewOnFocus()
                     .testTag("evidence_locker_dossier_tab_${dossier.id}"),
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(
                         horizontal = density.cardPadding,
@@ -570,7 +573,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                     Text(
                         text = chipLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+                        color = if (selected) surfaceCs.onPrimaryContainer else surfaceCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -578,7 +581,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                         Text(
                             text = stringResource(R.string.evidence_locker_submitted_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = surfaceCs.primary,
                         )
                     }
                 }
@@ -603,12 +606,14 @@ private fun IncidentEvidenceFrozenSceneCard(
             .fillMaxWidth()
             .testTag("evidence_locker_scene_card"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 220.dp)
                     .aspectRatio(16f / 9f)
-                    .background(cs.surfaceContainerLowest),
+                    .background(surfaceCs.surfaceContainerLowest),
             ) {
                 if (decodedThumbnail != null) {
                     Image(
@@ -625,7 +630,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                         Icon(
                             imageVector = LinkpointIcons.Media.CameraSnapshot,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = surfaceCs.onSurfaceVariant,
                             modifier = Modifier.size(36.dp),
                         )
                     }
@@ -639,6 +644,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                         .padding(density.compactSpacing)
                         .testTag("evidence_locker_frozen_badge"),
                 ) {
+                    val badgeCs = MaterialTheme.colorScheme
                     Text(
                         text = stringResource(
                             if (activeDossier.hasFrozenScreenshot) {
@@ -648,7 +654,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
+                        color = badgeCs.onSurface,
                         modifier = Modifier.padding(
                             horizontal = density.compactSpacing,
                             vertical = density.microSpacing,
@@ -680,7 +686,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = surfaceCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -692,7 +698,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                     Text(
                         text = stringResource(R.string.evidence_locker_captured_label),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                         modifier = labelModifier,
                     )
                 },
@@ -700,7 +706,7 @@ private fun IncidentEvidenceFrozenSceneCard(
                     Text(
                         text = "${IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.screenshotCapturedAtMs ?: activeDossier.createdAtMs)} UTC · ${evidenceSourceLabel(activeDossier.source)}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = surfaceCs.onSurface,
                         textAlign = TextAlign.End,
                         modifier = valueModifier,
                     )
@@ -756,6 +762,7 @@ private fun IncidentEvidenceTargetsSection(
                         .linkpointBringIntoViewOnFocus()
                         .testTag("evidence_locker_target_chip_${target.id}"),
                 ) {
+                    val surfaceCs = MaterialTheme.colorScheme
                     Box(
                         modifier = Modifier.padding(
                             horizontal = density.cardPadding,
@@ -766,7 +773,7 @@ private fun IncidentEvidenceTargetsSection(
                         Text(
                             text = target.displayLabel(),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                            color = if (isSelected) surfaceCs.onSurface else surfaceCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -808,6 +815,7 @@ private fun IncidentEvidenceChatClipsSection(
                     .fillMaxWidth()
                     .testTag("evidence_locker_chat_clip_${clip.id}"),
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -837,14 +845,14 @@ private fun IncidentEvidenceChatClipsSection(
                         Text(
                             text = "${clip.senderName} · ${IncidentEvidenceFormatting.formatUtcHourMinute(clip.timestampMs)}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = surfaceCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = clip.bodyText,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = surfaceCs.onSurface,
                         )
                     }
                 }
@@ -875,10 +883,11 @@ private fun IncidentEvidenceGriefGuardSection(
                 containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
                 Text(
                     text = IncidentEvidenceFormatting.formatGriefGuardLine(guard),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = surfaceCs.onSurface,
                     modifier = Modifier.padding(density.cardPadding),
                 )
             }
@@ -918,6 +927,7 @@ private fun IncidentEvidenceDetailsForm(
                     )
                     .testTag("evidence_locker_category_selector"),
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -932,7 +942,7 @@ private fun IncidentEvidenceDetailsForm(
                         text = activeDossier.selectedCategory?.let { stringResource(it.labelRes()) }
                             ?: stringResource(R.string.report_abuse_category_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (activeDossier.selectedCategory != null) cs.onSurface else cs.onSurfaceVariant,
+                        color = if (activeDossier.selectedCategory != null) surfaceCs.onSurface else surfaceCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -940,7 +950,7 @@ private fun IncidentEvidenceDetailsForm(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ArrowDropDown,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = surfaceCs.onSurfaceVariant,
                     )
                 }
             }
@@ -1035,6 +1045,7 @@ private fun IncidentEvidenceBottomBar(
         allowBorderlessInBrutalist = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedHorizontalDivider()
             Column(
@@ -1049,7 +1060,7 @@ private fun IncidentEvidenceBottomBar(
                 Text(
                     text = stringResource(R.string.report_abuse_confirmation_note),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = surfaceCs.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )

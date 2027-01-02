@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -666,7 +665,7 @@ fun PersonaStudioSheet(
                     val columnCount = personaStudioColumnCount(adaptiveSpec.twoColumn)
                     ResponsiveLazyColumn(
                         modifier = listModifier
-                            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 600.dp) else Modifier)
+                            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.adaptiveViewportMaxHeight(fallbackMaxHeight = 600.dp) else Modifier)
                             .testTag("persona_studio_list"),
                         maxWidth = if (adaptiveSpec.twoColumn) {
                             Dp.Unspecified

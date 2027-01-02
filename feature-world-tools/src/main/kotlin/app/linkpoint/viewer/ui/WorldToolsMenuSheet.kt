@@ -148,7 +148,7 @@ private fun WorldToolGridChip(
     val border = if (isActive) {
         look.borderStroke(
             color = cs.primary,
-            width = 2.dp,
+            width = look.emphasisBorderWidth(2.dp),
             containerColor = cs.primaryContainer,
         )
     } else {

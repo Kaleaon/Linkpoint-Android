@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -384,6 +385,7 @@ fun GroupsTitlesSubView(
                         .fillMaxWidth()
                         .testTag("groups_titles_empty_state"),
                 ) {
+                    val cardCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -395,7 +397,7 @@ fun GroupsTitlesSubView(
                                 stringResource(FeatureSocialR.string.group_titles_empty_none)
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = cardCs.onSurfaceVariant,
                         )
                         if (searchQuery.isNotBlank() || filterMode != GroupTitleFilterMode.ALL) {
                             ThemedButton(
@@ -465,6 +467,7 @@ fun GroupsTitlesSubView(
                     null
                 },
             ) {
+                val cardCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -484,7 +487,7 @@ fun GroupsTitlesSubView(
                         Text(
                             text = stringResource(FeatureSocialR.string.group_titles_no_active_group_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = cardCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -492,7 +495,7 @@ fun GroupsTitlesSubView(
                     Icon(
                         imageVector = if (canSetGroup) LinkpointIcons.Action.Close else LinkpointIcons.System.Locked,
                         contentDescription = null,
-                        tint = if (canSetGroup) cs.onSurfaceVariant else cs.tertiary,
+                        tint = if (canSetGroup) cardCs.onSurfaceVariant else cardCs.tertiary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -531,35 +534,33 @@ private fun GroupTitleRowCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(compactSpacing),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(microSpacing),
-                ) {
-                    Text(
-                        text = row.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = row.groupName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (row.isActiveTag || row.isDefault || row.assignedRegions.isNotEmpty()) {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = compactSpacing,
-                        verticalSpacing = microSpacing,
-                    ) {
+            if (row.isActiveTag || row.isDefault || row.assignedRegions.isNotEmpty()) {
+                AdaptiveContentActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = compactSpacing,
+                    verticalSpacing = microSpacing,
+                    content = {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(microSpacing),
+                        ) {
+                            Text(
+                                text = row.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = row.groupName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    actions = {
                         if (row.isActiveTag) {
                             ThemedTintedBadge(
                                 text = stringResource(FeatureSocialR.string.group_titles_badge_active),
@@ -581,7 +582,27 @@ private fun GroupTitleRowCard(
                                 tintColor = contentCs.onSurfaceVariant,
                             )
                         }
-                    }
+                    },
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(microSpacing),
+                ) {
+                    Text(
+                        text = row.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = row.groupName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

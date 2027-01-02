@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -143,10 +143,12 @@ internal fun SoundStudioWaveformScrubber(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
             containerColor = cs.surfaceContainerLowest,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("mic_studio_waveform"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,12 +156,10 @@ internal fun SoundStudioWaveformScrubber(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
                 if (chunkPlans.size > 1) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .testTag("mic_studio_chunk_strip"),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                     ) {
                         chunkPlans.forEach { plan ->
                             Text(
@@ -169,7 +169,7 @@ internal fun SoundStudioWaveformScrubber(
                                     plan.durationSec,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.secondary,
+                                color = surfaceCs.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -184,11 +184,11 @@ internal fun SoundStudioWaveformScrubber(
                 ) {
                     val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                     val handleTouchWidthPx = with(density) { 48.dp.toPx() }
-                    val activeBarColor = cs.primary
-                    val inactiveBarColor = cs.onSurfaceVariant.copy(alpha = 0.35f)
-                    val selectionFillColor = cs.primary.copy(alpha = 0.08f)
-                    val dividerColor = cs.secondary
-                    val playheadColor = cs.inverseSurface
+                    val activeBarColor = surfaceCs.primary
+                    val inactiveBarColor = surfaceCs.onSurfaceVariant.copy(alpha = 0.35f)
+                    val selectionFillColor = surfaceCs.primary.copy(alpha = 0.08f)
+                    val dividerColor = surfaceCs.secondary
+                    val playheadColor = surfaceCs.inverseSurface
 
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val width = size.width
@@ -287,20 +287,20 @@ internal fun SoundStudioWaveformScrubber(
                             modifier = Modifier
                                 .width(3.dp)
                                 .fillMaxHeight()
-                                .background(cs.primary),
+                                .background(surfaceCs.primary),
                         )
                         Box(
                             modifier = Modifier
                                 .size(width = 14.dp, height = 32.dp)
                                 .clip(look.badgeShape)
-                                .background(cs.primary),
+                                .background(surfaceCs.primary),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(width = 2.dp, height = 14.dp)
                                     .clip(look.badgeShape)
-                                    .background(cs.onPrimary),
+                                    .background(surfaceCs.onPrimary),
                             )
                         }
                     }
@@ -335,20 +335,20 @@ internal fun SoundStudioWaveformScrubber(
                             modifier = Modifier
                                 .width(3.dp)
                                 .fillMaxHeight()
-                                .background(cs.primary),
+                                .background(surfaceCs.primary),
                         )
                         Box(
                             modifier = Modifier
                                 .size(width = 14.dp, height = 32.dp)
                                 .clip(look.badgeShape)
-                                .background(cs.primary),
+                                .background(surfaceCs.primary),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(width = 2.dp, height = 14.dp)
                                     .clip(look.badgeShape)
-                                    .background(cs.onPrimary),
+                                    .background(surfaceCs.onPrimary),
                             )
                         }
                     }
@@ -369,11 +369,8 @@ internal fun SoundStudioDspChipsRow(
     onToggleNormalize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalLinkpointDensity.current
-    Row(
+    ThemedFlowActionRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedChip(
             onClick = onToggleFadeIn,
@@ -391,9 +388,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_fade_in_chip"),
+            modifier = Modifier.testTag("mic_studio_fade_in_chip"),
         )
         ThemedChip(
             onClick = onToggleFadeOut,
@@ -411,9 +406,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_fade_out_chip"),
+            modifier = Modifier.testTag("mic_studio_fade_out_chip"),
         )
         ThemedChip(
             onClick = onToggleNormalize,
@@ -431,9 +424,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_normalize_chip"),
+            modifier = Modifier.testTag("mic_studio_normalize_chip"),
         )
     }
 }
@@ -456,10 +447,12 @@ internal fun SoundStudioAutoSplitCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("mic_studio_autosplit_card"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -478,7 +471,7 @@ internal fun SoundStudioAutoSplitCard(
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_autosplit_title),
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = surfaceCs.onSurface,
                     )
                     Text(
                         text = pluralStringResource(
@@ -489,7 +482,7 @@ internal fun SoundStudioAutoSplitCard(
                             estimatedFeeLinden,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = surfaceCs.onSurfaceVariant,
                         modifier = Modifier.testTag("mic_studio_autosplit_summary"),
                     )
                 }
@@ -497,7 +490,7 @@ internal fun SoundStudioAutoSplitCard(
                 Icon(
                     imageVector = LinkpointIcons.Action.Cut,
                     contentDescription = null,
-                    tint = cs.secondary,
+                    tint = surfaceCs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -516,7 +509,7 @@ internal fun SoundStudioAutoSplitCard(
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_toggle_label),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = surfaceCs.onSurface,
                     )
                     ThemedButton(
                         enabled = enabled && includeLslScript,
@@ -546,7 +539,6 @@ fun SoundStudioLslPreviewDialog(
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     ThemedDialog(
@@ -577,26 +569,27 @@ fun SoundStudioLslPreviewDialog(
             }
         },
     ) {
+        val dialogCs = MaterialTheme.colorScheme
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
-            containerColor = cs.surfaceContainerLowest,
+            containerColor = dialogCs.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 300.dp)
+                .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 300.dp)
                 .testTag("mic_studio_lsl_preview_dialog"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
                     .padding(density.cardPadding),
             ) {
                 Text(
                     text = scriptSource,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
-                    color = cs.primary,
+                    color = surfaceCs.primary,
                     modifier = Modifier.testTag("mic_studio_lsl_preview_code"),
                 )
             }

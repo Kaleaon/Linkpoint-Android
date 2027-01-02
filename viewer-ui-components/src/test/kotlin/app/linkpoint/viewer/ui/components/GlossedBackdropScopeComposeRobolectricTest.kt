@@ -47,6 +47,8 @@ class GlossedBackdropScopeComposeRobolectricTest {
         var hudScheme: ColorScheme? = null
         var highlight = Color.Unspecified
         var hudContainer = Color.Unspecified
+        var cardBase = Color.Unspecified
+        var tileBase = Color.Unspecified
 
         composeRule.setContent {
             LinkpointTheme(
@@ -60,6 +62,8 @@ class GlossedBackdropScopeComposeRobolectricTest {
                 outerScheme = cs
                 highlight = ColorContrast.specularHighlightFor(cs, lp)
                 hudContainer = cs.hudOverlaySurface(look)
+                cardBase = look.cardSurface
+                tileBase = look.tileSurface
 
                 ThemedSurface(containerColor = hudContainer) {
                     surfaceScheme = MaterialTheme.colorScheme
@@ -107,13 +111,18 @@ class GlossedBackdropScopeComposeRobolectricTest {
         }
 
         val cardEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
-            base = parent.surfaceContainer,
+            base = cardBase,
             highlight = highlight,
             alpha = 1f,
         )
-        for (scheme in listOf(card, clickable)) {
+        val tileEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+            base = tileBase,
+            highlight = highlight,
+            alpha = 1f,
+        )
+        for ((scheme, envelope) in listOf(card to cardEnvelope, clickable to tileEnvelope)) {
             for (fg in listOf(scheme.onSurface, scheme.onSurfaceVariant, scheme.primary, scheme.secondary, scheme.tertiary, scheme.error)) {
-                for (bg in cardEnvelope) {
+                for (bg in envelope) {
                     val ratio = ColorContrast.contrastRatio(fg, bg)
                     assertTrue("Expected >= 4.5:1 on opaque cobalt gloss card, got $ratio", ratio >= ColorContrast.WCAG_AA_TEXT - 0.01)
                 }

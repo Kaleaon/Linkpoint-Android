@@ -3135,7 +3135,6 @@ class LookTokenAndControlContractTest {
             "RootOrbitalShell.kt" to 1,
             "SpatialPinSheets.kt" to 1,
             "StargateCommandShell.kt" to 1,
-            "WorldViewportLabelsAndReticle.kt" to 2,
             "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
         )
 

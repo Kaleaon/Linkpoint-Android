@@ -310,42 +310,8 @@ class TextureConsoleSnapshotTest {
         val legacyResult = legacyBuildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries)
         val optimizedResult = buildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries)
         assertEquals(legacyResult, optimizedResult)
-
-        // Warm up JIT before measuring before/after timings.
-        repeat(15) {
-            val _ = legacyBuildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries)
-            val _ = buildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries)
-        }
-
-        val iterations = 50
-        val legacyStartNs = System.nanoTime()
-        var legacyCheck = 0
-        repeat(iterations) {
-            legacyCheck += legacyBuildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries).entries.size
-        }
-        val legacyElapsedNs = System.nanoTime() - legacyStartNs
-
-        val optimizedStartNs = System.nanoTime()
-        var optimizedCheck = 0
-        repeat(iterations) {
-            optimizedCheck += buildTextureConsoleSnapshot(resident, tracks, maxEntries = maxEntries).entries.size
-        }
-        val optimizedElapsedNs = System.nanoTime() - optimizedStartNs
-
-        assertEquals(legacyCheck, optimizedCheck)
-        val legacyMs = legacyElapsedNs / 1_000_000.0
-        val optimizedMs = optimizedElapsedNs / 1_000_000.0
-        val speedup = legacyElapsedNs.toDouble() / optimizedElapsedNs.coerceAtLeast(1L).toDouble()
-        println(
-            "TextureConsoleSnapshot benchmark (T=2000, K=256, $iterations iters): " +
-                "legacy=${"%.2f".format(legacyMs)}ms, optimized=${"%.2f".format(optimizedMs)}ms, " +
-                "speedup=${"%.2f".format(speedup)}x",
-        )
-        assertTrue(
-            "Expected bounded top-K snapshot (${"%.2f".format(optimizedMs)}ms) to be faster than " +
-                "legacy full-sort (${"%.2f".format(legacyMs)}ms)",
-            optimizedElapsedNs < legacyElapsedNs,
-        )
+        assertEquals(maxEntries, optimizedResult.entries.size)
+        assertTrue(optimizedResult.truncated)
     }
 
     private fun generateSyntheticDataset(

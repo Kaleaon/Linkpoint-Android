@@ -37,7 +37,6 @@ import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -6764,7 +6763,7 @@ class OxpExportImportCoordinatorTest {
         val script2 = UUID.fromString("a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2")
         val soundId = UUID.fromString("b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1")
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(
                 UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),

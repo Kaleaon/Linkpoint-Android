@@ -19,7 +19,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -488,8 +487,8 @@ class LandPreflightClientTest {
             ),
         )
         val http = RecordingHttp { _, _, _ -> HttpResponse(200, responseXml.toByteArray(Charsets.UTF_8)) }
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val session = ViewerSession(
+        val sessionScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val session = createTestViewerSession(
             http = http,
             scope = sessionScope,
             endpointPolicy = publicHostPolicy(),

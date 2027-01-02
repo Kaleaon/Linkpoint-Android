@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -578,6 +579,7 @@ sealed interface SessionNoticeReason {
     data class GroupBanRequestHttpFailed(val statusCode: Int) : SessionNoticeReason
     data class GroupBanRequestFailed(val detail: String? = null) : SessionNoticeReason
     data class GroupServerMessage(val message: String) : SessionNoticeReason
+    data class GuestHandoffBlocked(val action: GuestHandoffBlockedAction) : SessionNoticeReason
     data object GroupLandContributionNegative : SessionNoticeReason
     data class PaymentFailed(val serverDetail: String? = null) : SessionNoticeReason
     data class InsufficientLindenBalance(val requiredAmount: Int, val currentBalance: Int) : SessionNoticeReason

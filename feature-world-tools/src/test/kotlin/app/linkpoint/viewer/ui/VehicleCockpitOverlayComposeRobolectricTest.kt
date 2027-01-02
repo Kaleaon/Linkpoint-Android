@@ -280,6 +280,7 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
             down(center)
         }
+        composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
         assertTrue(leftPressedState)
         composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
@@ -293,6 +294,7 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
             down(center)
         }
+        composeRule.mainClock.advanceTimeBy(150L)
         composeRule.waitForIdle()
         assertTrue(rightPressedState)
         composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
