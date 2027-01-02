@@ -2,11 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -15,6 +17,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 
@@ -135,19 +138,80 @@ enum class DesktopDockButtonId(
     val id: String,
     @param:StringRes val labelRes: Int,
     @param:StringRes val contentDescriptionRes: Int,
+    val icon: ImageVector,
 ) {
-    FLY("fly", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY_CD)),
-    SIT("sit", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT_CD)),
-    SNAP("snap", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP_CD)),
-    MINI("mini", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI_CD)),
-    INV("inv", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV_CD)),
-    HOME("home", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME_CD)),
-    AO("ao", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO_CD)),
-    SUN("sun", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN_CD)),
-    BUILD("build", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD_CD)),
-    MAP("map", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP_CD)),
-    RADAR("radar", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR_CD)),
-    VOICE("voice", ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE), ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE_CD)),
+    FLY(
+        id = "fly",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_FLY_CD),
+        icon = LinkpointIcons.Avatar.Fly,
+    ),
+    SIT(
+        id = "sit",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SIT_CD),
+        icon = LinkpointIcons.Avatar.Sit,
+    ),
+    SNAP(
+        id = "snap",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SNAP_CD),
+        icon = LinkpointIcons.Media.CameraSnapshot,
+    ),
+    MINI(
+        id = "mini",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MINI_CD),
+        icon = LinkpointIcons.Nav.WorldMap,
+    ),
+    INV(
+        id = "inv",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_INV_CD),
+        icon = LinkpointIcons.Inventory.Object,
+    ),
+    HOME(
+        id = "home",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_HOME_CD),
+        icon = LinkpointIcons.World.ParcelHome,
+    ),
+    AO(
+        id = "ao",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_AO_CD),
+        icon = LinkpointIcons.Avatar.Stand,
+    ),
+    SUN(
+        id = "sun",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_SUN_CD),
+        icon = LinkpointIcons.World.EnvironmentSun,
+    ),
+    BUILD(
+        id = "build",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_BUILD_CD),
+        icon = LinkpointIcons.World.BuildTools,
+    ),
+    MAP(
+        id = "map",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_MAP_CD),
+        icon = LinkpointIcons.Nav.WorldMap,
+    ),
+    RADAR(
+        id = "radar",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_RADAR_CD),
+        icon = LinkpointIcons.Nav.Radar,
+    ),
+    VOICE(
+        id = "voice",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE),
+        contentDescriptionRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_DOCK_VOICE_CD),
+        icon = LinkpointIcons.Media.VoiceMic,
+    ),
     ;
 
     companion object {
@@ -1148,25 +1212,83 @@ fun dispatchRootBubbleKeyEvent(
     isDesktopModeEnabled: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
     onActivateMenuBar: () -> Unit,
+    hasActiveTopOverlay: Boolean = false,
+    onDismissTopOverlay: () -> Boolean = { false },
+): Boolean = dispatchRootBubbleKeyEvent(
+    key = keyEvent.key,
+    type = keyEvent.type,
+    isCtrlPressed = keyEvent.isCtrlPressed,
+    isShiftPressed = keyEvent.isShiftPressed,
+    isAltPressed = keyEvent.isAltPressed,
+    textInputFocused = textInputFocused,
+    hasOpenShellModal = hasOpenShellModal,
+    hasOpenWorldOverlay = hasOpenWorldOverlay,
+    isDesktopModeEnabled = isDesktopModeEnabled,
+    performUiAudio = performUiAudio,
+    onActivateMenuBar = onActivateMenuBar,
+    isMetaPressed = keyEvent.isMetaPressed,
+    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+    hasActiveTopOverlay = hasActiveTopOverlay,
+    onDismissTopOverlay = onDismissTopOverlay,
+)
+
+/**
+ * Pure dispatcher for [Root]'s bubble-up `onKeyEvent` handler covering unhandled `Key.Escape`
+ * top-overlay dismissal and hardware `Key.Menu` activation so focused descendants handle `Escape`
+ * and context menus first.
+ */
+fun dispatchRootBubbleKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    isCtrlPressed: Boolean,
+    isShiftPressed: Boolean,
+    isAltPressed: Boolean,
+    textInputFocused: Boolean,
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+    isDesktopModeEnabled: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onActivateMenuBar: () -> Unit,
+    isMetaPressed: Boolean = false,
+    repeatCount: Int = 0,
+    hasActiveTopOverlay: Boolean = false,
+    onDismissTopOverlay: () -> Boolean = { false },
 ): Boolean {
     val gating = DesktopShortcutGatingState(
         textInputFocused = textInputFocused,
         hasOpenShellModal = hasOpenShellModal,
         hasOpenWorldOverlay = hasOpenWorldOverlay,
     )
+    if (
+        key == Key.Escape &&
+        type == KeyEventType.KeyDown &&
+        !isCtrlPressed &&
+        !isShiftPressed &&
+        !isAltPressed &&
+        !isMetaPressed &&
+        !gating.hasBlockingOverlay &&
+        hasActiveTopOverlay
+    ) {
+        if (repeatCount > 0) return true
+        val dismissed = onDismissTopOverlay()
+        if (dismissed) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        return dismissed
+    }
     if (!shouldActivateDesktopMenuBarOnBubbleKeyEvent(
-            key = keyEvent.key,
-            type = keyEvent.type,
-            isCtrlPressed = keyEvent.isCtrlPressed,
-            isShiftPressed = keyEvent.isShiftPressed,
-            isAltPressed = keyEvent.isAltPressed,
+            key = key,
+            type = type,
+            isCtrlPressed = isCtrlPressed,
+            isShiftPressed = isShiftPressed,
+            isAltPressed = isAltPressed,
             gating = gating,
             isDesktopModeEnabled = isDesktopModeEnabled,
         )
     ) {
         return false
     }
-    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+    if (repeatCount == 0) {
         performUiAudio(UiInteractionSound.SELECTION_TICK)
         onActivateMenuBar()
     }

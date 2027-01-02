@@ -152,6 +152,72 @@ class SkinContractsV2ParityTest {
         }
     }
 
+    private fun loadDesignTokensJson(fileName: String): JsonObject {
+        val candidates = listOf(
+            File("src/main/design-tokens/$fileName"),
+            File("app/src/main/design-tokens/$fileName"),
+            File("../app/src/main/design-tokens/$fileName"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
+        return Json.parseToJsonElement(file.readText()).jsonObject
+    }
+
+    @Test
+    fun sliderTrackStyleAgreesAcrossV1V2AndCanonicalTokensForNonExemptPacks() {
+        val legacyExceptions = setOf(
+            NavChrome.PSP_XMB,
+            NavChrome.WIN95_CLASSIC,
+        )
+        assertTrue(
+            "MAC_AQUA must not be in legacy sliderTrackStyle exception set",
+            NavChrome.MAC_AQUA !in legacyExceptions,
+        )
+        assertTrue(
+            "ORBITAL_HUD must not be in legacy sliderTrackStyle exception set",
+            NavChrome.ORBITAL_HUD !in legacyExceptions,
+        )
+
+        val v1Root = loadDesignTokensJson("skin-contracts.v1.json")
+        val v2Root = loadSkinContractsV2Root()
+        val canonicalRoot = loadDesignTokensJson("canonical-tokens.json")
+
+        val v1ByNavChrome = v1Root.getValue("navChrome").jsonArray.associate { elem ->
+            val obj = elem.jsonObject
+            NavChrome.valueOf(obj.getValue("name").jsonPrimitive.content) to
+                SliderTrackStyle.valueOf(obj.getValue("sliderTrackStyle").jsonPrimitive.content)
+        }
+        val v2ByNavChrome = v2Root.getValue("navChrome").jsonArray.associate { elem ->
+            val obj = elem.jsonObject
+            NavChrome.valueOf(obj.getValue("name").jsonPrimitive.content) to
+                SliderTrackStyle.valueOf(
+                    obj.getValue("controlProfile").jsonObject.getValue("sliderTrackStyle").jsonPrimitive.content,
+                )
+        }
+        val canonicalByNavChrome = canonicalRoot.getValue("layouts").jsonArray.associate { elem ->
+            val obj = elem.jsonObject
+            NavChrome.valueOf(obj.getValue("navChrome").jsonPrimitive.content) to
+                SliderTrackStyle.valueOf(obj.getValue("sliderTrackStyle").jsonPrimitive.content)
+        }
+
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, v1ByNavChrome.getValue(NavChrome.ORBITAL_HUD))
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, v2ByNavChrome.getValue(NavChrome.ORBITAL_HUD))
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, canonicalByNavChrome.getValue(NavChrome.ORBITAL_HUD))
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, resolveSliderTrackStyle(LayoutPacks.ORBITAL))
+
+        for (pack in LayoutPacks.ALL) {
+            val navChrome = pack.navChrome
+            if (navChrome in legacyExceptions) continue
+            val v1Style = v1ByNavChrome.getValue(navChrome)
+            val v2Style = v2ByNavChrome.getValue(navChrome)
+            val canonicalStyle = canonicalByNavChrome.getValue(navChrome)
+            val runtimeStyle = resolveSliderTrackStyle(pack)
+            assertEquals("$navChrome v1 vs v2 sliderTrackStyle must agree", v1Style, v2Style)
+            assertEquals("$navChrome canonical vs v2 sliderTrackStyle must agree", canonicalStyle, v2Style)
+            assertEquals("$navChrome runtime resolveSliderTrackStyle must match v2", v2Style, runtimeStyle)
+        }
+    }
+
     @Test
     fun chamferGeometryAndControlBorderFloorPolicyMatchSkinContractsV2() {
         val root = loadSkinContractsV2Root()

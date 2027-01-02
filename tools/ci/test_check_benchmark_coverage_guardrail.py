@@ -39,11 +39,13 @@ int main() {
     auto b = linkpoint::texcomp::Format::kAstc6x6;
     auto c = linkpoint::texcomp::Format::kAstc8x8;
     auto d = linkpoint::texcomp::Format::kEtc2EacRgba8;
-    auto e = linkpoint::texcomp::Format::kEacRg11;
+    auto e = linkpoint::texcomp::Format::kEtc2Rgb8;
+    auto f = linkpoint::texcomp::Format::kEacRg11;
     summarize_nanos(kSuiteName, "compress_256x256_astc_4x4", s);
     summarize_nanos(kSuiteName, "compress_256x256_astc_6x6", s);
     summarize_nanos(kSuiteName, "compress_256x256_astc_8x8", s);
     summarize_nanos(kSuiteName, "compress_256x256_etc2_eac_rgba8", s);
+    summarize_nanos(kSuiteName, "compress_256x256_etc2_rgb8", s);
     summarize_nanos(kSuiteName, "compress_256x256_eac_rg11", s);
     return 0;
 }
@@ -95,12 +97,75 @@ class CheckBenchmarkCoverageGuardrailTest(unittest.TestCase):
             self.assertIn("kEacRg11", errors[0])
             self.assertIn("summarize_nanos", errors[0])
 
-    def test_uncompressed_and_allowlisted_formats_do_not_require_benchmarks(self) -> None:
+    def test_legacy_allowlist_is_empty_and_k_etc2_rgb8_is_enforced(self) -> None:
+        self.assertEqual(checker.LEGACY_ALLOWLISTED_TEXCOMP_FORMATS, frozenset())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            benchmark_without_etc2_rgb8 = SAMPLE_BENCHMARK.replace(
+                "    auto e = linkpoint::texcomp::Format::kEtc2Rgb8;\n",
+                "",
+            ).replace(
+                '    summarize_nanos(kSuiteName, "compress_256x256_etc2_rgb8", s);\n',
+                "",
+            )
+            self._create_minimal_repo(root, benchmark=benchmark_without_etc2_rgb8)
+            errors = checker.check_native_texcomp_format_coverage(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("kEtc2Rgb8", errors[0])
+
+    def test_uncompressed_formats_do_not_require_benchmarks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._create_minimal_repo(root)
             errors = checker.check_native_texcomp_format_coverage(root)
             self.assertEqual(errors, [])
+
+    def test_unscoped_perf_and_arbitrary_scopes_fail_without_benchmark(self) -> None:
+        for subject in (
+            "perf: reduce startup allocations",
+            "perf!: switch cache layout",
+            "perf(memory): VRAM-scale auxiliary PBR GPU caches under 25% aggregate cap",
+            "perf(evidence-locker): use local draft state and debounced IO persistence",
+        ):
+            with self.subTest(subject=subject):
+                errors = checker.check_perf_commit_benchmark_coverage(
+                    commit_messages=[subject],
+                    changed_files=[
+                        "app/src/main/kotlin/app/linkpoint/viewer/ui/IncidentEvidenceLockerSheet.kt",
+                    ],
+                )
+                self.assertEqual(len(errors), 1)
+                self.assertIn("BENCHMARK_EXEMPT", errors[0])
+
+    def test_hot_path_files_fail_without_perf_tag_or_benchmark(self) -> None:
+        for hot_path in sorted(checker.HOT_PATH_BENCHMARK_FILES):
+            with self.subTest(hot_path=hot_path):
+                errors = checker.check_perf_commit_benchmark_coverage(
+                    commit_messages=["Cache backdrop blur RenderEffect in LiquidGlassBackdropBlurElement"],
+                    changed_files=[hot_path],
+                )
+                self.assertEqual(len(errors), 1)
+                self.assertIn(hot_path, errors[0])
+                self.assertIn("BENCHMARK_EXEMPT", errors[0])
+
+    def test_hot_path_file_passes_with_benchmark_or_exemption(self) -> None:
+        hot_path = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt"
+        errors_with_bench = checker.check_perf_commit_benchmark_coverage(
+            commit_messages=["Cache backdrop blur RenderEffect"],
+            changed_files=[
+                hot_path,
+                "app/src/benchmarkTest/kotlin/app/linkpoint/viewer/ui/LiquidGlassBackdropBlurBenchmarkTest.kt",
+            ],
+        )
+        self.assertEqual(errors_with_bench, [])
+
+        errors_with_exempt = checker.check_perf_commit_benchmark_coverage(
+            commit_messages=[
+                "fix(ui): fix typo in blur modifier\n\nBENCHMARK_EXEMPT: Pure naming cleanup with no runtime change"
+            ],
+            changed_files=[hot_path],
+        )
+        self.assertEqual(errors_with_exempt, [])
 
     def test_perf_gles_without_benchmark_or_exemption_fails(self) -> None:
         errors = checker.check_perf_commit_benchmark_coverage(
@@ -204,6 +269,29 @@ class CheckBenchmarkCoverageGuardrailTest(unittest.TestCase):
 
             errors_after = checker.check_benchmark_coverage_guardrail(root, base_ref="main")
             self.assertEqual(errors_after, [])
+
+            git("checkout", "main")
+            git("checkout", "-b", "feat/hot-path-untagged")
+            _write_file(
+                root / "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/MemoryBudgetProfile.kt",
+                "package app.linkpoint.viewer\nobject MemoryBudgetProfile\n",
+            )
+            git("add", ".")
+            git("commit", "-m", "refactor: adjust memory budget scaling")
+
+            hot_path_errors = checker.check_benchmark_coverage_guardrail(root, base_ref="main")
+            self.assertEqual(len(hot_path_errors), 1)
+            self.assertIn("MemoryBudgetProfile.kt", hot_path_errors[0])
+
+            _write_file(
+                root / "app/src/benchmarkTest/kotlin/app/linkpoint/viewer/MemoryBudgetProfileBenchmarkTest.kt",
+                "package app.linkpoint.viewer\nclass MemoryBudgetProfileBenchmarkTest\n",
+            )
+            git("add", ".")
+            git("commit", "-m", "test: add MemoryBudgetProfile benchmark")
+
+            hot_path_errors_after = checker.check_benchmark_coverage_guardrail(root, base_ref="main")
+            self.assertEqual(hot_path_errors_after, [])
 
 
 if __name__ == "__main__":

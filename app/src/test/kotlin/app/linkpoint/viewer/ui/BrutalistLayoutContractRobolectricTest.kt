@@ -181,6 +181,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose contract tests verifying all seven Brutalist UI `testTag`
@@ -202,8 +203,7 @@ class BrutalistLayoutContractRobolectricTest {
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
-    // Roleplay personas are account-scoped: save/activate only take effect
-    // inside a connected scope for the current avatar on the active grid.
+    // Roleplay personas are account-scoped: save/activate only take effect inside a connected scope for the current avatar on the active grid.
     // Establish that scope the way production does (selfId + CONNECTED,
     // then explicit load) before mutating personas; without it the save
     // is a no-op and no persona card ever renders.
@@ -1115,7 +1115,7 @@ class BrutalistLayoutContractRobolectricTest {
         )
         val expectedDialogCategory = app.getString(R.string.system_dialog_category_simulator_alert)
             .uppercase(Locale.getDefault())
-        val expectedCancelLabel = app.getString(R.string.world_radial_pie_cancel)
+        val expectedCancelLabel = app.getString(FeatureWorldToolsR.string.world_radial_pie_cancel)
         val expectedFeeQuoteHeader = app.getString(R.string.commerce_upload_server_fee_quote)
         val expectedTouchSliceLabel = slices.first { it.action == RadialPieAction.TOUCH }.label
 

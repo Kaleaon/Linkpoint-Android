@@ -108,6 +108,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
 private const val READOUT_POLL_MS = 250L
@@ -432,17 +434,14 @@ fun PlanetScreen(
                 )
             }
             planetBackPreviewState.onCompleted()
-            if (shouldReleasePlanetViewportFocusOnBack(
-                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                    hudControlFocused = hudControlFocused,
-                    showLeaveConfirm = showLeaveConfirm,
-                    textInputFocused = host.worldInput.textInputFocused,
-                )
-            ) {
-                releaseViewportFocusToHud()
-            } else {
-                requestLeaveConfirm()
-            }
+            invokePlanetBackAction(
+                isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                hudControlFocused = hudControlFocused,
+                showLeaveConfirm = showLeaveConfirm,
+                textInputFocused = host.worldInput.textInputFocused,
+                onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
+                onRequestLeaveConfirm = { requestLeaveConfirm() },
+            )
         } catch (e: CancellationException) {
             planetBackPreviewState.onCancelled(reducedMotion = planetReducedMotion)
             throw e
@@ -592,37 +591,15 @@ fun PlanetScreen(
         readoutSnapshot.z,
         groundedLabel,
     )
-    val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
-    val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
-    val planetSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
-    val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
-
-    RegisterSoftKeys(
-        left = if (hudControlFocused) {
-            SoftKeyAction(
-                label = planetSoftKeyMoveLabel,
-                onInvoke = { requestViewportFocus(clearComposeFocus = true) },
-            )
-        } else {
-            SoftKeyAction(
-                label = planetSoftKeyHudLabel,
-                onInvoke = { releaseViewportFocusToHud() },
-            )
-        },
-        center = SoftKeyAction(
-            label = planetSoftKeySelectLabel,
-            legendOnly = true,
-        ),
-        right = SoftKeyAction(
-            label = planetSoftKeyBackLabel,
-            allowDuringTextInput = true,
-            onInvoke = { requestLeaveConfirm() },
-        ),
-        enabled = shouldEnablePlanetSoftKeys(
-            isInPip = isInPip,
-            showLeaveConfirm = showLeaveConfirm,
-            textInputFocused = host.worldInput.textInputFocused,
-        ),
+    RegisterPlanetSoftKeys(
+        isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+        isInPip = isInPip,
+        hudControlFocused = hudControlFocused,
+        showLeaveConfirm = showLeaveConfirm,
+        textInputFocused = host.worldInput.textInputFocused,
+        onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
+        onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
+        onRequestLeaveConfirm = { requestLeaveConfirm() },
     )
 
     val subtitleText = stringResource(
@@ -682,7 +659,7 @@ fun PlanetScreen(
                             },
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier.testTag("planet_retry"),
-                        ) { Text(stringResource(R.string.action_retry)) }
+                        ) { Text(stringResource(UiComponentsR.string.action_retry)) }
                         ThemedButton(
                             onClick = { requestLeaveConfirm() },
                             variant = ThemedButtonVariant.OUTLINED,
@@ -870,7 +847,7 @@ fun PlanetScreen(
                             }
                             val jumpControl: @Composable (Modifier) -> Unit = { mod ->
                                 val jumpLabel = stringResource(
-                                    if (fly) R.string.world_world_up else R.string.planet_action_jump,
+                                    if (fly) UiComponentsR.string.world_world_up else R.string.planet_action_jump,
                                 )
                                 PlanetHoldAction(
                                     label = jumpLabel,
@@ -893,7 +870,7 @@ fun PlanetScreen(
                                 }
                             }
                             val descendControl: @Composable (Modifier) -> Unit = { mod ->
-                                val descendLabel = stringResource(R.string.world_world_down)
+                                val descendLabel = stringResource(FeatureWorldToolsR.string.world_world_down)
                                 PlanetHoldAction(
                                     label = descendLabel,
                                     contentDescription = descendLabel,
@@ -1302,3 +1279,78 @@ internal fun shouldReleasePlanetViewportFocusOnBack(
     showLeaveConfirm: Boolean,
     textInputFocused: Boolean,
 ): Boolean = !isTouchMode && !hudControlFocused && !showLeaveConfirm && !textInputFocused
+
+internal fun invokePlanetBackAction(
+    isTouchMode: Boolean,
+    hudControlFocused: Boolean,
+    showLeaveConfirm: Boolean,
+    textInputFocused: Boolean,
+    onReleaseViewportFocusToHud: () -> Unit,
+    onRequestLeaveConfirm: () -> Unit,
+) {
+    if (shouldReleasePlanetViewportFocusOnBack(
+            isTouchMode = isTouchMode,
+            hudControlFocused = hudControlFocused,
+            showLeaveConfirm = showLeaveConfirm,
+            textInputFocused = textInputFocused,
+        )
+    ) {
+        onReleaseViewportFocusToHud()
+    } else {
+        onRequestLeaveConfirm()
+    }
+}
+
+@Composable
+internal fun RegisterPlanetSoftKeys(
+    isTouchMode: Boolean,
+    isInPip: Boolean,
+    hudControlFocused: Boolean,
+    showLeaveConfirm: Boolean,
+    textInputFocused: Boolean,
+    onRequestViewportFocus: () -> Unit,
+    onReleaseViewportFocusToHud: () -> Unit,
+    onRequestLeaveConfirm: () -> Unit,
+) {
+    val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
+    val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
+    val planetSoftKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = if (hudControlFocused) {
+            SoftKeyAction(
+                label = planetSoftKeyMoveLabel,
+                onInvoke = onRequestViewportFocus,
+            )
+        } else {
+            SoftKeyAction(
+                label = planetSoftKeyHudLabel,
+                onInvoke = onReleaseViewportFocusToHud,
+            )
+        },
+        center = SoftKeyAction(
+            label = planetSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = planetSoftKeyBackLabel,
+            allowDuringTextInput = true,
+            onInvoke = {
+                invokePlanetBackAction(
+                    isTouchMode = isTouchMode,
+                    hudControlFocused = hudControlFocused,
+                    showLeaveConfirm = showLeaveConfirm,
+                    textInputFocused = textInputFocused,
+                    onReleaseViewportFocusToHud = onReleaseViewportFocusToHud,
+                    onRequestLeaveConfirm = onRequestLeaveConfirm,
+                )
+            },
+        ),
+        enabled = shouldEnablePlanetSoftKeys(
+            isInPip = isInPip,
+            showLeaveConfirm = showLeaveConfirm,
+            textInputFocused = textInputFocused,
+        ),
+    )
+}

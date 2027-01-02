@@ -11,17 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -61,9 +57,8 @@ object LiquidGlassShaderSources {
      */
     const val REFRACTIVE_GLASS_AGSL: String = """
         uniform float2 uResolution;
-        uniform float uCornerRadius;
-        uniform float uBottomCornerRadius;
         uniform float4 uCornerRadii;
+        uniform float uDensity;
         uniform float4 uTint;
         uniform float4 uAccent;
         uniform float4 uHighlight;
@@ -80,6 +75,8 @@ object LiquidGlassShaderSources {
             float2 uv = fragCoord / res;
             float2 halfSize = res * 0.5;
             float2 p = fragCoord - halfSize;
+            float density = max(uDensity, 1.0);
+            float fresnelRimMin = 7.0 * density;
             float maxR = min(halfSize.x, halfSize.y);
             float rTopLeft = clamp(uCornerRadii.x, 0.0, maxR);
             float rTopRight = clamp(uCornerRadii.y, 0.0, maxR);
@@ -90,11 +87,11 @@ object LiquidGlassShaderSources {
             float r = (p.y < 0.0) ? rTop : rBottom;
             float d = sdRoundBox(p, halfSize, r);
 
-            // Edge Fresnel refraction factor strongest within outer 14px rim
-            float rTopSmooth = mix(rTopLeft, rTopRight, smoothstep(-14.0, 14.0, p.x));
-            float rBottomSmooth = mix(rBottomLeft, rBottomRight, smoothstep(-14.0, 14.0, p.x));
-            float rRim = mix(rTopSmooth, rBottomSmooth, smoothstep(-14.0, 14.0, p.y));
-            float edgeDist = clamp(-d / max(14.0, rRim * 0.65), 0.0, 1.0);
+            // Edge Fresnel refraction factor strongest within outer 7dp rim (14px at 2.0x xhdpi)
+            float rTopSmooth = mix(rTopLeft, rTopRight, smoothstep(-fresnelRimMin, fresnelRimMin, p.x));
+            float rBottomSmooth = mix(rBottomLeft, rBottomRight, smoothstep(-fresnelRimMin, fresnelRimMin, p.x));
+            float rRim = mix(rTopSmooth, rBottomSmooth, smoothstep(-fresnelRimMin, fresnelRimMin, p.y));
+            float edgeDist = clamp(-d / max(fresnelRimMin, rRim * 0.65), 0.0, 1.0);
             float fresnel = pow(1.0 - edgeDist, 2.2) * uRefraction;
 
             // Curved upper glass specular meniscus (damped in dark mode and concentrated toward the top edge
@@ -103,10 +100,10 @@ object LiquidGlassShaderSources {
             float meniscusBand = smoothstep(meniscusCurve, 0.0, uv.y);
             float topSpecular = (meniscusBand * meniscusBand) * (0.06 + 0.14 * uIsLight) * uRefraction;
 
-            // Bottom internal caustic glow
-            float bottomCaustic = smoothstep(0.68, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.4) * 0.14 * uRefraction;
+            // Bottom internal caustic glow (damped in dark mode to preserve WCAG 2.2 AA contrast)
+            float bottomCaustic = smoothstep(0.68, 1.0, uv.y) * (1.0 - abs(uv.x - 0.5) * 1.4) * (0.05 + 0.09 * uIsLight) * uRefraction;
 
-            // Subtle refractive dispersion shift across left/right edges
+            // Subtle refractive dispersion shift across left/right edges (damped in dark mode)
             float sideBias = (uv.x - 0.5) * 2.0;
             float3 dispersion = mix(uAccent.rgb, uHighlight.rgb, clamp(0.5 + sideBias * 0.35, 0.0, 1.0));
 
@@ -115,13 +112,13 @@ object LiquidGlassShaderSources {
             float frostNoise = grain * (0.018 * uRefraction);
 
             float3 rgb = uTint.rgb;
-            rgb = mix(rgb, dispersion, fresnel * 0.42);
+            rgb = mix(rgb, dispersion, clamp(fresnel * (0.16 + 0.26 * uIsLight), 0.0, 1.0));
             rgb += uHighlight.rgb * topSpecular;
             rgb += uAccent.rgb * max(bottomCaustic, 0.0);
             rgb += float3(frostNoise);
 
-            // Crisp 1.5px refractive inner rim highlight on top/left vs cooler edge on bottom/right
-            float rimMask = smoothstep(-2.4, -0.4, d) * (1.0 - smoothstep(-0.4, 0.5, d));
+            // Crisp density-independent inner rim highlight (1.2dp width, -0.2dp peak, 0.25dp outer feather)
+            float rimMask = smoothstep(-1.2 * density, -0.2 * density, d) * (1.0 - smoothstep(-0.2 * density, 0.25 * density, d));
             float rimLight = clamp(0.65 - uv.y * 0.55, 0.15, 0.9);
             rgb = mix(rgb, uHighlight.rgb, rimMask * rimLight * 0.65 * uRefraction);
 
@@ -276,6 +273,7 @@ class LiquidGlassDrawCache {
     private var cachedTintOverlayBlendMode: String? = null
     private var cachedTintAlpha: Float = Float.NaN
     private var cachedTintHighlight: Color = Color.Unspecified
+    private var cachedTintAccent: Color = Color.Unspecified
     private var cachedTintIsLight: Boolean = false
     private var cachedTintRefractionStrength: Float = Float.NaN
     private var cachedTintMinTextContrast: Double = Double.NaN
@@ -286,6 +284,7 @@ class LiquidGlassDrawCache {
     private var cachedGlassOpaqueSurface: Color = Color.Unspecified
     private var cachedGlassTint: Color = Color.Unspecified
     private var cachedGlassHighlight: Color = Color.Unspecified
+    private var cachedGlassAccent: Color = Color.Unspecified
     private var cachedGlassIsLight: Boolean = false
     private var cachedGlassRefractionStrength: Float = Float.NaN
     private var cachedGlassMinChromeContrast: Double = Double.NaN
@@ -368,6 +367,7 @@ class LiquidGlassDrawCache {
         isLight: Boolean,
         refractionStrength: Float,
         minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+        accent: Color = highlight,
         computeTint: () -> Color = {
             val rawBaseTint = if (paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
@@ -386,6 +386,7 @@ class LiquidGlassDrawCache {
                 isLight = isLight,
                 refractionStrength = refractionStrength,
                 minTextContrast = minTextContrast,
+                accent = accent,
             )
         },
     ): Color {
@@ -397,6 +398,7 @@ class LiquidGlassDrawCache {
             cachedTintOverlayBlendMode != overlayBlendMode ||
             cachedTintAlpha != alpha ||
             cachedTintHighlight != highlight ||
+            cachedTintAccent != accent ||
             cachedTintIsLight != isLight ||
             cachedTintRefractionStrength != refractionStrength ||
             cachedTintMinTextContrast != minTextContrast
@@ -409,6 +411,7 @@ class LiquidGlassDrawCache {
             cachedTintOverlayBlendMode = overlayBlendMode
             cachedTintAlpha = alpha
             cachedTintHighlight = highlight
+            cachedTintAccent = accent
             cachedTintIsLight = isLight
             cachedTintRefractionStrength = refractionStrength
             cachedTintMinTextContrast = minTextContrast
@@ -426,6 +429,7 @@ class LiquidGlassDrawCache {
         isLight: Boolean,
         refractionStrength: Float,
         minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+        accent: Color = highlight,
         computeContrast: (() -> Color)? = null,
     ): Color {
         val targetBorderColor = explicitBorderColor ?: outlineVariant
@@ -434,6 +438,7 @@ class LiquidGlassDrawCache {
             cachedGlassOpaqueSurface != opaqueSurfaceColor ||
             cachedGlassTint != tint ||
             cachedGlassHighlight != highlight ||
+            cachedGlassAccent != accent ||
             cachedGlassIsLight != isLight ||
             cachedGlassRefractionStrength != refractionStrength ||
             cachedGlassMinChromeContrast != minChromeContrast
@@ -446,6 +451,7 @@ class LiquidGlassDrawCache {
                         highlight = highlight,
                         isLight = isLight,
                         refractionStrength = refractionStrength,
+                        accent = accent,
                     ),
                 minRatio = minChromeContrast,
             )
@@ -453,6 +459,7 @@ class LiquidGlassDrawCache {
             cachedGlassOpaqueSurface = opaqueSurfaceColor
             cachedGlassTint = tint
             cachedGlassHighlight = highlight
+            cachedGlassAccent = accent
             cachedGlassIsLight = isLight
             cachedGlassRefractionStrength = refractionStrength
             cachedGlassMinChromeContrast = minChromeContrast
@@ -1013,8 +1020,6 @@ internal fun DrawScope.drawLiquidGlassSurface(
             heightPx = safeHeight,
         )
         agslShader.setFloatUniform("uResolution", safeWidth, safeHeight)
-        agslShader.setFloatUniform("uCornerRadius", maxOf(clampedTopLeftRadiusPx, clampedTopRightRadiusPx))
-        agslShader.setFloatUniform("uBottomCornerRadius", maxOf(clampedBottomLeftRadiusPx, clampedBottomRightRadiusPx))
         agslShader.setFloatUniform(
             "uCornerRadii",
             clampedTopLeftRadiusPx,
@@ -1022,6 +1027,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
             clampedBottomRightRadiusPx,
             clampedBottomLeftRadiusPx,
         )
+        agslShader.setFloatUniform("uDensity", density.coerceAtLeast(1f))
         agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
         agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
         agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
@@ -1561,12 +1567,14 @@ fun resolveLiquidGlassCanvasTokens(
         isLight = isLight,
         refractionStrength = refractionStrength,
         minTextContrast = look.textFloor,
+        accent = colorScheme.primary,
     )
     val compositeEnvelope = listOf(opaqueBase) + liquidGlassCanvasCompositeEnvelope(
         tint = calibratedTint,
         highlight = highlight,
         isLight = isLight,
         refractionStrength = refractionStrength,
+        accent = colorScheme.primary,
     )
     val rimBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = rimBorderBaseColor,
@@ -1581,208 +1589,6 @@ fun resolveLiquidGlassCanvasTokens(
         compositeEnvelope = compositeEnvelope,
         glassEnabled = true,
     )
-}
-
-private fun liquidGlassCanvasTopSpecularAlpha(isLight: Boolean): Float = if (isLight) 0.18f else 0.06f
-
-/**
- * Include the actual Canvas source-over specular extremes as well as the shared AGSL model.
- * The Canvas gradient is a separate overlay, not a change to the fill shader's RGB/alpha.
- */
-private fun liquidGlassCanvasCompositeEnvelope(
-    tint: Color,
-    highlight: Color,
-    isLight: Boolean,
-    refractionStrength: Float,
-): List<Color> {
-    val plainOverBlack = tint.compositeOver(ColorContrast.BLACK)
-    val plainOverWhite = tint.compositeOver(ColorContrast.WHITE)
-    val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
-    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
-        listOf(
-            plainOverBlack,
-            plainOverWhite,
-            specular.compositeOver(plainOverBlack),
-            specular.compositeOver(plainOverWhite),
-        )
-}
-
-fun resolveLiquidGlassCanvasTint(
-    baseTint: Color,
-    alpha: Float,
-    highlight: Color,
-    isLight: Boolean,
-    refractionStrength: Float,
-    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
-): Color {
-    val initial = ColorContrast.resolveLiquidGlassTint(
-        baseTint,
-        alpha,
-        highlight,
-        isLight,
-        refractionStrength,
-        minTextContrast = minTextContrast,
-    )
-    val ink = if (isLight) ColorContrast.BLACK else ColorContrast.WHITE
-    fun feasible(tint: Color): Boolean = liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
-        ColorContrast.contrastRatio(ink, it) >= minTextContrast
-    }
-    if (feasible(initial)) return initial
-
-    // Only deepen/lighten a tint (and, if necessary, raise opacity) when actual Canvas ink
-    // would otherwise fall below the established text contrast floor.
-    val target = if (isLight) ColorContrast.WHITE else ColorContrast.BLACK
-    fun candidate(t: Float, targetAlpha: Float): Color = Color(
-        red = initial.red + (target.red - initial.red) * t,
-        green = initial.green + (target.green - initial.green) * t,
-        blue = initial.blue + (target.blue - initial.blue) * t,
-        alpha = initial.alpha + (targetAlpha - initial.alpha) * t,
-    )
-    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) {
-        initial.alpha
-    } else {
-        ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
-    }
-    var lo = 0f
-    var hi = 1f
-    repeat(16) {
-        val mid = (lo + hi) * 0.5f
-        if (feasible(candidate(mid, fixedAlpha))) hi = mid else lo = mid
-    }
-    return candidate(hi, fixedAlpha)
-}
-
-/**
- * Shared `DrawScope` Liquid Glass frosted frame helper for rounded-rectangle Canvas overlays
- * (tooltips, projected world labels, speech/voice bubbles, and off-screen sound radar caption pills).
- *
- * Renders the calibrated frosted tint fill, vertical upper specular meniscus + subtle bottom
- * caustic gradient, inner specular highlight stroke, and contrast-verified outer rim stroke with
- * zero `Path` or `RuntimeShader` allocations when [glassEnabled] is `true`. Collapses to an
- * opaque `1.0f` fill (scaled only by [alphaScale] for fade animations) when [glassEnabled] is `false`.
- */
-fun DrawScope.drawLiquidGlassCanvasFrame(
-    topLeft: Offset,
-    size: Size,
-    cornerRadiusPx: Float,
-    fillTint: Color,
-    highlight: Color,
-    borderColor: Color,
-    isLight: Boolean,
-    glassEnabled: Boolean = true,
-    borderWidthPx: Float = 1.dp.toPx(),
-    drawRim: Boolean = true,
-    alphaScale: Float = 1f,
-) {
-    val clampedScale = alphaScale.coerceIn(0f, 1f)
-    if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
-
-    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
-    val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
-    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
-    val highlightStrokePx = 1.dp.toPx()
-    val rimGeometry = if (drawRim) {
-        computeLiquidGlassCanvasFrameRimGeometry(
-            size = size,
-            cornerRadius = corner,
-            borderWidthPx = borderWidthPx,
-            highlightStrokePx = highlightStrokePx,
-        )
-    } else {
-        null
-    }
-    val frameOutline = Outline.Rounded(
-        RoundRect(
-            left = topLeft.x,
-            top = topLeft.y,
-            right = topLeft.x + size.width,
-            bottom = topLeft.y + size.height,
-            cornerRadius = corner,
-        ),
-    )
-    val effectiveBorder = if (clampedScale < 1f) {
-        borderColor.copy(alpha = borderColor.alpha * clampedScale)
-    } else {
-        borderColor
-    }
-
-    // Both modes use the same rounded frame geometry. Only enabled glass
-    // contributes the specular fill and inset highlight before the outer rim.
-    val effectiveFill = if (!glassEnabled) {
-        fillTint.copy(alpha = clampedScale)
-    } else if (clampedScale < 1f) {
-        fillTint.copy(alpha = fillTint.alpha * clampedScale)
-    } else {
-        fillTint
-    }
-    drawOutline(
-        outline = frameOutline,
-        color = effectiveFill,
-    )
-
-    if (glassEnabled) {
-        val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * clampedScale
-        val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
-        val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
-        val specularBrush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to highlight.copy(alpha = topSpecularAlpha),
-                0.28f to highlight.copy(alpha = midSpecularAlpha),
-                0.62f to Color.Transparent,
-                1.0f to highlight.copy(alpha = bottomCausticAlpha),
-            ),
-            startY = topLeft.y,
-            endY = topLeft.y + size.height,
-        )
-        drawOutline(
-            outline = frameOutline,
-            brush = specularBrush,
-        )
-
-        val inner = rimGeometry?.innerHighlight
-        if (inner != null) {
-            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            val innerLeft = topLeft.x + inner.topLeft.x
-            val innerTop = topLeft.y + inner.topLeft.y
-            val innerOutline = Outline.Rounded(
-                RoundRect(
-                    left = innerLeft,
-                    top = innerTop,
-                    right = innerLeft + inner.size.width,
-                    bottom = innerTop + inner.size.height,
-                    cornerRadius = inner.cornerRadius,
-                ),
-            )
-            drawOutline(
-                outline = innerOutline,
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                style = Stroke(width = highlightStrokePx),
-            )
-        }
-    }
-    if (drawRim && borderWidthPx.isFinite() && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-        val outer = rimGeometry?.outerRim
-        val outerOutline = if (outer != null && outer.insetPx > 0f) {
-            val outerLeft = topLeft.x + outer.topLeft.x
-            val outerTop = topLeft.y + outer.topLeft.y
-            Outline.Rounded(
-                RoundRect(
-                    left = outerLeft,
-                    top = outerTop,
-                    right = outerLeft + outer.size.width,
-                    bottom = outerTop + outer.size.height,
-                    cornerRadius = outer.cornerRadius,
-                ),
-            )
-        } else {
-            frameOutline
-        }
-        drawOutline(
-            outline = outerOutline,
-            color = effectiveBorder,
-            style = Stroke(width = borderWidthPx),
-        )
-    }
 }
 
 /**

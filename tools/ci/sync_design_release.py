@@ -36,6 +36,9 @@ BUNDLE_DESTINATIONS: dict[str, Path] = {
         REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
     ),
     "screen-catalog.json": REPO_ROOT / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+    "android-overlay-allowlist.json": (
+        REPO_ROOT / "app" / "src" / "test" / "resources" / "android-overlay-allowlist.json"
+    ),
 }
 
 BOT_AUTHORS = {
@@ -115,6 +118,9 @@ def verify_and_apply(
             repo_root / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
         ),
         "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+        "android-overlay-allowlist.json": (
+            repo_root / "app" / "src" / "test" / "resources" / "android-overlay-allowlist.json"
+        ),
     }
 
     verified_pairs: list[tuple[Path, Path]] = []

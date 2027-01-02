@@ -40,6 +40,7 @@ import app.linkpoint.viewer.data.loadChatAutoReplaceLists
 import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadMediaFilterRules
 import app.linkpoint.viewer.data.loadRlvaTrustedOwnersForAccount
+import app.linkpoint.viewer.data.loadSafetyWatchlist
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
@@ -180,6 +181,11 @@ internal fun ViewerHost.reloadAccountScopedPreferencesFromStoreImpl() {
         clearTemporary = false,
         selfAvatarId = session.selfId,
     )
+    safetyWatchlistStore.load(
+        newEntries = prefs.loadSafetyWatchlist(accountKey, legacyAccount),
+        selfAvatarId = session.selfId,
+    )
+    latestWatchlistAlert.value = null
     mediaDomainFilterStore.loadPermanent(
         rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
         clearSession = false,
@@ -649,6 +655,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     inventoryShareFeedback.value = null
     pendingInventoryReveal.value = null
     pendingBuildStudioEdit.value = null
+    pendingAttachmentFitter.value = null
     pendingDesktopBuildCommand.value = null
     buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
     abuseReportTarget.value = null
@@ -704,6 +711,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     voiceLiveCaptions.resetForDisconnect()
+    voiceActionCoordinator.reset()
+    parcelVideo.dismissPopOut()
     silencedIncomingCallId.value = null
     incomingCallRingtone.stop()
     VoiceCallNotifications.dismissIncomingCall(app)
@@ -763,6 +772,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
     resetGuestHandoffOnLogout()
+    companionWindowRegistry.closeAllForSessionDisconnect()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()

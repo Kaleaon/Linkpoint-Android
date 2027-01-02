@@ -1,0 +1,345 @@
+{
+  "schemaVersion": 1,
+  "description": "File-level supplemental allowlist for pre-existing non-archetype *(Sheet|Overlay|Dialog).kt files in extracted feature-* and viewer-* UI modules not yet mirrored in linkpoint-design/docs/android-overlay-allowlist.json. Enforced with strict stale-entry, missing-file, and non-overlap checks (zero numeric count ceilings).",
+  "viewportAndHudPrimitives": [
+    {
+      "androidSource": "BuildMarqueeOverlay.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildMarqueeOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "ViewportGizmoOverlay.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldMinimapOverlay.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "DofTapFocusReticleOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "Hud2dSnapGridOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/Hud2dSnapGridOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "HudMacroStripOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/HudMacroStripOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "PlacesDrawerModalOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerModalOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "ProjectedLookAtCrosshairOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedLookAtCrosshairOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "ProjectedPointAtBeamOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedPointAtBeamOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "ProjectedWorldLabelOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "StylusHoverReticleOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/StylusHoverReticleOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "VehicleCockpitOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "ViewportHoverTooltipOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ViewportHoverTooltipOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldInlineSubViewOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldInlineSubViewOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldLagMeterOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldLagMeterOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldMovementPadOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldPerformanceOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "WorldStatsOverlay.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    },
+    {
+      "androidSource": "HudPrecisionLoupeOverlay.kt",
+      "repoPath": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/HudPrecisionLoupeOverlay.kt",
+      "reason": "Non-sheet viewport/HUD overlay primitive in extracted feature/viewer module pending upstream sync to linkpoint-design/docs/android-overlay-allowlist.json."
+    }
+  ],
+  "legacyNonArchetypeOverlays": [
+    {
+      "androidSource": "AttachmentFitterStudioSheet.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/AttachmentFitterStudioSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "CameraColorEyedropperDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraColorEyedropperDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "CameraTextureCaptureDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "DefaultCreationPermissionsDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/DefaultCreationPermissionsDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "FloorplanEditorDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/FloorplanEditorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "LocalTexturePickerSheet.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "LocalTextureSketchpadDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalTextureSketchpadDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "ObjectBackupExportDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "OfflineColladaExportDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineColladaExportDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "OfflineLinearArrayDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineLinearArrayDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "OfflineStudioOutboxQueueDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineStudioOutboxQueueDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "OxpImportWizardDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OxpImportWizardDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "RezStudioPlanWizardDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/RezStudioPlanWizardDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "ViewportColorLoupeDialog.kt",
+      "repoPath": "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportColorLoupeDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "GestureEditorDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "InventoryDestinationFolderPickerDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDestinationFolderPickerDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "NotecardEditorDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/NotecardEditorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "OutfitLookbookSheet.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "PlacesCreateFolderDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "PlacesCreateLandmarkDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "PlacesMoveLandmarkDialog.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "WorldGesturesSheet.kt",
+      "repoPath": "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "AddCustomGridDialog.kt",
+      "repoPath": "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "AltAccountSwitcherDialog.kt",
+      "repoPath": "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "JoinAccountSheet.kt",
+      "repoPath": "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/JoinAccountSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "InviteGroupMemberDialog.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/InviteGroupMemberDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "ParcelVenueProfileSheet.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ParcelVenueProfileSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "PresenceSettingsDialog.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "UriGroupInspectorDialog.kt",
+      "repoPath": "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "ArSpatialInspectorSheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ArSpatialInspectorSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "AvatarHealthSheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "CombatSettingsDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/CombatSettingsDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "CombatStatusSheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/CombatStatusSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "EepCameraLightingCaptureDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "EstateTelehubDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateTelehubDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "ExternalTeleportConfirmDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "LslBridgeSheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/LslBridgeSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "LslScriptRevisionHistorySheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptRevisionHistorySheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "MaterialEditorDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "MeshUploadDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "MicSoundRecorderDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "UriParcelInspectorDialog.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "WorldCameraControlsSheet.kt",
+      "repoPath": "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "EventReminderDialog.kt",
+      "repoPath": "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/EventReminderDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "RoutineNfcWriteDialog.kt",
+      "repoPath": "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineNfcWriteDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "TeleportMessageDialog.kt",
+      "repoPath": "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/TeleportMessageDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    },
+    {
+      "androidSource": "BatchTeleportConfirmDialog.kt",
+      "repoPath": "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/BatchTeleportConfirmDialog.kt",
+      "reason": "Legacy non-archetype dialog/sheet in extracted feature/viewer module pending AdaptiveSheetArchetype migration or upstream sync."
+    }
+  ],
+  "migratedPendingUpstreamRemoval": [
+    {
+      "androidSource": "IncidentEvidenceLockerSheet.kt",
+      "repoPath": "app/src/main/kotlin/app/linkpoint/viewer/ui/IncidentEvidenceLockerSheet.kt",
+      "reason": "Migrated to AdaptiveSheetArchetype.CONTENT_READER on Linkpoint-Android main (commit ba59e064fa6); pending upstream removal from Kaleaon/linkpoint-design docs/android-overlay-allowlist.json."
+    }
+  ]
+}

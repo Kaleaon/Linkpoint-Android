@@ -418,6 +418,7 @@ fun DesktopTaskbarWindowPill(
             selectedOrActive = isFocused,
         ),
     ) {
+        val resolvedContentColor = LocalContentColor.current
         if (useStargateLockBar && !isMinimized) {
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
@@ -434,7 +435,7 @@ fun DesktopTaskbarWindowPill(
             ) {
                 StargateChevronLockBar(
                     active = isFocused,
-                    activeColor = pillContentColor,
+                    activeColor = resolvedContentColor,
                     inactiveColor = inactiveLockBarColor,
                     modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
                 )
@@ -447,7 +448,7 @@ fun DesktopTaskbarWindowPill(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = letterSpacing,
                         fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
-                        color = pillContentColor,
+                        color = resolvedContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -475,7 +476,7 @@ fun DesktopTaskbarWindowPill(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(focusIndicatorShape)
-                                .background(pillContentColor),
+                                .background(resolvedContentColor),
                         )
                     }
 
@@ -483,7 +484,7 @@ fun DesktopTaskbarWindowPill(
                         Icon(
                             imageVector = LinkpointIcons.Action.Decrease,
                             contentDescription = null,
-                            tint = pillContentColor,
+                            tint = resolvedContentColor,
                             modifier = Modifier.size(12.dp),
                         )
                     }
@@ -495,7 +496,7 @@ fun DesktopTaskbarWindowPill(
                     ),
                     letterSpacing = letterSpacing,
                     fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
-                    color = pillContentColor,
+                    color = resolvedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -533,6 +534,7 @@ fun DesktopTaskbarToggleButton(
         chamferMode = LocalLinkpointLook.current.chamferMode,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+    contentSpacing: Dp = (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceAtLeast(2.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
     sound: ((Boolean) -> UiInteractionSound?)? = null,
@@ -543,7 +545,6 @@ fun DesktopTaskbarToggleButton(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
@@ -687,7 +688,7 @@ fun DesktopTaskbarToggleButton(
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(contentSpacing, Alignment.CenterHorizontally),
         ) {
             if (active) {
                 Icon(

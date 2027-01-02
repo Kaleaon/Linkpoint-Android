@@ -47,8 +47,8 @@ fun BuildStudioSitTargetTabHost(
     canModify: Boolean,
     onUpdateSitTargetGhostPreview: (SitTargetGhostPreview?) -> Unit,
     onStatus: (String, Boolean) -> Unit,
-    host: ViewerHost? = null,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
 ) {
     val linksetMembers = remember(selectedObject.localId, selectedObject.parentId, session.scene.version) {
         session.scene.linksetMembers(selectedObject).ifEmpty { listOf(selectedObject) }

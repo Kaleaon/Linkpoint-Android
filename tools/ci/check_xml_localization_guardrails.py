@@ -68,25 +68,38 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
     r"SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|"
     r"ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|"
     r"SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|"
-    r"UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore"
+    r"EstateChangeInfo|DispatchRegionInfo|ExtEnvironment|AISv3|"
+    r"UDP|HTTP\s+404/410|XML-RPC|LLSD(?:\s+XML)?|linden_genepool|"
+    r"Android\s+Keystore|Keystore|MFA\s+(?:device\s+)?hashes?|malformed\s+JSON|"
+    r"Schema\s+v(?:1\s+JSON|\d+|%\d+[$]d)|backup\s+schema\s+version|"
+    r"ANRs?|coroutine|circuit\s+request|capabilities\s+endpoint|"
+    r"Combat\s+2\.0\s+capability|upload\s+capability|AES-GCM\s+Keystore"
     r")\b"
 )
-# Explicit key-based allowlist for intentional developer-diagnostic, network-proxy,
-# performance-overlay, and expanded technical-detail string resources.
+# Explicit key-based allowlist for developer-only console/settings screens,
+# network-proxy controls, performance overlays, MCP control center, and
+# expanded technical-detail diagnostic labels.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "automation_outbound_sign_hmac_label",
         "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
+        "outbound_bridge_hmac_secret_label",
+        "outbound_bridge_webhook_secret_input",
+        "qr_mcp_include_secrets_summary",
         "settings_cellular_data_saver_breakdown_udp",
         "settings_connection_max_bandwidth_summary",
+        "settings_mcp_control_center_bearer_token_android_keystore",
+        "settings_mcp_control_center_internet_security_active_tls_https",
         "settings_proxy_error_other_http_requires_socks5",
         "settings_proxy_socks5_enable_summary",
         "settings_proxy_socks5_enable_title",
         "settings_proxy_socks5_section",
         "settings_proxy_status_socks5",
         "settings_proxy_status_socks5_and_http",
+        "shell_dev_auto_capture_enabled_summary",
         "technical_details_missing_capability",
         "world_perf_overlay_network_resend_rate",
         "world_perf_overlay_network_udp",

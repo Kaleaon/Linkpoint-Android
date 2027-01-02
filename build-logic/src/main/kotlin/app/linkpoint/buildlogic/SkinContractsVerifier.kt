@@ -41,6 +41,11 @@ object SkinContractsVerifier {
         )
     private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
     private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED", "AQUA_PORCELAIN")
+    internal val legacyV1V2SliderTrackStyleExceptions =
+        setOf(
+            "PSP_XMB",
+            "WIN95_CLASSIC",
+        )
     private val expectedNavChrome =
         setOf(
             "BOTTOM_DOCK",
@@ -555,6 +560,7 @@ object SkinContractsVerifier {
     fun verify(
         skinContractsFile: File,
         canonicalTokensFile: File,
+        skinContractsV2File: File? = null,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
         requireDesignHead: Boolean = false,
@@ -690,6 +696,7 @@ object SkinContractsVerifier {
         }
 
         val navChrome = parsed["navChrome"] as? List<Map<String, Any?>>
+        val v1SliderTrackStyleByNavChrome = linkedMapOf<String, String>()
         if (navChrome == null) {
             errors += "'navChrome' must be a JSON array"
         } else {
@@ -698,12 +705,16 @@ object SkinContractsVerifier {
                 val name = entry["name"] as? String
                 val treatment = entry["surfaceTreatment"] as? String
                 val webCardLook = entry["webCardLook"] as? String
+                val sliderTrackStyle = entry["sliderTrackStyle"] as? String
                 if (name.isNullOrBlank()) {
                     errors += "navChrome entry missing 'name'"
                     continue
                 }
                 if (!seenNav.add(name)) {
                     errors += "duplicate navChrome entry '$name'"
+                }
+                if (!sliderTrackStyle.isNullOrBlank()) {
+                    v1SliderTrackStyleByNavChrome[name] = sliderTrackStyle
                 }
                 val allowed = looksByTreatment[treatment]
                 if (treatment == null || allowed == null) {
@@ -722,6 +733,35 @@ object SkinContractsVerifier {
                     "navChrome contains unlisted entries: ${unexpectedNav.sorted()}. " +
                     "Update linkpoint-design/docs/skin-contracts.v1.json first."
             }
+        }
+
+        val canonicalLayouts = canonicalParsed?.get("layouts") as? List<Map<String, Any?>>
+        val canonicalSliderTrackStyleByNavChrome = linkedMapOf<String, String>()
+        if (canonicalLayouts != null) {
+            for (layout in canonicalLayouts) {
+                val navName = layout["navChrome"] as? String
+                val trackStyle = layout["sliderTrackStyle"] as? String
+                if (!navName.isNullOrBlank() && !trackStyle.isNullOrBlank()) {
+                    canonicalSliderTrackStyleByNavChrome[navName] = trackStyle
+                }
+            }
+            for ((navName, v1Style) in v1SliderTrackStyleByNavChrome) {
+                val canonicalStyle = canonicalSliderTrackStyleByNavChrome[navName]
+                if (canonicalStyle != null && canonicalStyle != v1Style) {
+                    errors +=
+                        "navChrome '$navName' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
+                        "and canonical-tokens.json ('$canonicalStyle')"
+                }
+            }
+        }
+
+        if (skinContractsV2File != null && navChrome != null) {
+            verifyV1ToV2SliderTrackStyleParity(
+                v1NavChrome = navChrome,
+                skinContractsV2File = skinContractsV2File,
+                canonicalSliderTrackStyleByNavChrome = canonicalSliderTrackStyleByNavChrome,
+                errors = errors,
+            )
         }
 
         val chromeEnums = parsed["chromeEnums"] as? Map<String, Any?>
@@ -784,6 +824,58 @@ object SkinContractsVerifier {
             )
         }
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun verifyV1ToV2SliderTrackStyleParity(
+        v1NavChrome: List<Map<String, Any?>>,
+        skinContractsV2File: File,
+        canonicalSliderTrackStyleByNavChrome: Map<String, String>,
+        errors: MutableList<String>,
+    ) {
+        if (!skinContractsV2File.isFile) {
+            errors += "missing required skin-contracts.v2.json at ${skinContractsV2File.path} for v1-to-v2 sliderTrackStyle parity check"
+            return
+        }
+        val parsedV2 =
+            try {
+                JsonSlurper().parse(skinContractsV2File) as? Map<String, Any?>
+            } catch (e: Exception) {
+                errors += "failed to parse skin-contracts.v2.json at ${skinContractsV2File.path}: ${e.message}"
+                null
+            } ?: return
+        val v2NavChrome = parsedV2["navChrome"] as? List<Map<String, Any?>>
+        if (v2NavChrome == null) {
+            errors += "skin-contracts.v2.json 'navChrome' must be a JSON array"
+            return
+        }
+        val v2SliderTrackByNav = linkedMapOf<String, String?>()
+        for (v2Entry in v2NavChrome) {
+            val v2Name = v2Entry["name"] as? String ?: continue
+            val controlProfile = v2Entry["controlProfile"] as? Map<String, Any?>
+            v2SliderTrackByNav[v2Name] = controlProfile?.get("sliderTrackStyle") as? String
+        }
+        for (v1Entry in v1NavChrome) {
+            val name = v1Entry["name"] as? String ?: continue
+            if (name in legacyV1V2SliderTrackStyleExceptions) continue
+            val v1Style = v1Entry["sliderTrackStyle"] as? String
+            val v2Style = v2SliderTrackByNav[name]
+            val canonicalStyle = canonicalSliderTrackStyleByNavChrome[name]
+            if (v1Style.isNullOrBlank()) {
+                errors += "navChrome '$name' missing 'sliderTrackStyle' in skin-contracts.v1.json"
+            } else if (v2Style.isNullOrBlank()) {
+                errors += "navChrome '$name' missing 'controlProfile.sliderTrackStyle' in skin-contracts.v2.json"
+            } else if (v1Style != v2Style) {
+                errors +=
+                    "navChrome '$name' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
+                    "and skin-contracts.v2.json ('$v2Style'). Align both contracts in linkpoint-design and re-sync."
+            }
+            if (canonicalStyle != null && !v2Style.isNullOrBlank() && canonicalStyle != v2Style) {
+                errors +=
+                    "navChrome '$name' sliderTrackStyle mismatch between canonical-tokens.json ('$canonicalStyle') " +
+                    "and skin-contracts.v2.json controlProfile.sliderTrackStyle ('$v2Style')"
+            }
+        }
+    }
 }
 
 @CacheableTask
@@ -795,6 +887,10 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val skinContractsFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val skinContractsV2File: RegularFileProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -883,8 +979,8 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
         }
 
         try {
-            // 1. Live snapshot passes offline verification.
-            SkinContractsVerifier.verify(liveSkinContracts, canonicalSnapshot)
+            // 1. Live snapshot passes offline verification (including v1-to-v2 sliderTrackStyle parity).
+            verifyV1ToV2SliderTrackStyleSelfTests(liveSkinContracts, skinContractsV2File.get().asFile, canonicalSnapshot, tempRoot)
 
             // 2. Adding an unlisted chrome enum value fails even if hashes are recomputed.
             val unlistedMap = cloneLive()
@@ -1430,6 +1526,88 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
             marker.writeText("PASSED\n", Charsets.UTF_8)
         } finally {
             tempRoot.deleteRecursively()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun verifyV1ToV2SliderTrackStyleSelfTests(
+        liveSkinContracts: File,
+        liveSkinContractsV2: File,
+        canonicalSnapshot: File,
+        tempRoot: File,
+    ) {
+        SkinContractsVerifier.verify(
+            skinContractsFile = liveSkinContracts,
+            canonicalTokensFile = canonicalSnapshot,
+            skinContractsV2File = liveSkinContractsV2,
+        )
+
+        val driftedWinampSliderMap =
+            JsonSlurper().parseText(liveSkinContracts.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+        val driftedWinampNav =
+            (driftedWinampSliderMap["navChrome"] as List<Map<String, Any?>>).map { entry ->
+                if (entry["name"] == "WINAMP_CLASSIC") {
+                    entry.toMutableMap().apply { put("sliderTrackStyle", "TACTILE_GROOVE") }
+                } else {
+                    entry
+                }
+            }
+        driftedWinampSliderMap["navChrome"] = driftedWinampNav
+        val driftedWinampHash = SkinContractsVerifier.computeContentHash(driftedWinampSliderMap)
+        driftedWinampSliderMap["contentHash"] = driftedWinampHash
+        driftedWinampSliderMap["sourceContentHash"] = driftedWinampHash
+        val driftedWinampFile = File(tempRoot, "drifted-winamp-slider-v1.json")
+        driftedWinampFile.parentFile?.mkdirs()
+        driftedWinampFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(driftedWinampSliderMap)) + "\n", Charsets.UTF_8)
+        val failure =
+            try {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = driftedWinampFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    skinContractsV2File = liveSkinContractsV2,
+                )
+                null
+            } catch (e: GradleException) {
+                e
+            }
+        if (failure == null || "WINAMP_CLASSIC" !in failure.message.orEmpty()) {
+            throw GradleException(
+                "Expected WINAMP_CLASSIC v1-to-v2 sliderTrackStyle mismatch failure, got: ${failure?.message}",
+            )
+        }
+
+        val driftedMacAquaSliderMap =
+            JsonSlurper().parseText(liveSkinContracts.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+        val driftedMacAquaNav =
+            (driftedMacAquaSliderMap["navChrome"] as List<Map<String, Any?>>).map { entry ->
+                if (entry["name"] == "MAC_AQUA") {
+                    entry.toMutableMap().apply { put("sliderTrackStyle", "TACTILE_GROOVE") }
+                } else {
+                    entry
+                }
+            }
+        driftedMacAquaSliderMap["navChrome"] = driftedMacAquaNav
+        val driftedMacAquaHash = SkinContractsVerifier.computeContentHash(driftedMacAquaSliderMap)
+        driftedMacAquaSliderMap["contentHash"] = driftedMacAquaHash
+        driftedMacAquaSliderMap["sourceContentHash"] = driftedMacAquaHash
+        val driftedMacAquaFile = File(tempRoot, "drifted-mac-aqua-slider-v1.json")
+        driftedMacAquaFile.parentFile?.mkdirs()
+        driftedMacAquaFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(driftedMacAquaSliderMap)) + "\n", Charsets.UTF_8)
+        val macAquaFailure =
+            try {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = driftedMacAquaFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    skinContractsV2File = liveSkinContractsV2,
+                )
+                null
+            } catch (e: GradleException) {
+                e
+            }
+        if (macAquaFailure == null || "MAC_AQUA" !in macAquaFailure.message.orEmpty()) {
+            throw GradleException(
+                "Expected MAC_AQUA v1-to-v2 sliderTrackStyle mismatch failure, got: ${macAquaFailure?.message}",
+            )
         }
     }
 }

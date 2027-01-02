@@ -27,6 +27,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.ui.components.HapticEffect
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun shouldCancelActiveTouchGestures(
     isActive: Boolean,
@@ -120,7 +121,7 @@ internal fun RegisterWorldViewportSoftKeys(
 ) {
     val worldSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
     val worldSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
-    val worldSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val worldSoftKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val worldSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
 
     RegisterSoftKeys(
@@ -339,7 +340,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
             }
             .dragAndDropTarget(
-                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                shouldStartDragAndDrop = ExternalDragCoordinator::hasSupportedDragMimeType,
                 target = worldDropTarget,
             ),
     ) {
@@ -449,6 +450,24 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             )
         }
         WorldTheaterAndSnapshotOverlays()
+        dragAndStylusState.pendingExternalTextureDrop?.let { pendingDrop ->
+            ExternalTextureDropConfirmationSheet(
+                drop = pendingDrop,
+                host = host,
+                onDismiss = {
+                    dragAndStylusState.clearPendingExternalTextureDrop(deleteFile = true)
+                },
+                onFeedback = { message, isError ->
+                    performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
+                    val snackbarHost = worldSnackbarHost
+                    if (snackbarHost != null) {
+                        scope.launch {
+                            val _ = snackbarHost.showSnackbar(message)
+                        }
+                    }
+                },
+            )
+        }
         if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {

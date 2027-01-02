@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.CompanionWindowLauncher
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
@@ -103,6 +105,7 @@ internal fun RootMainActiveContent(
     onToggleSidePaneVisible: () -> Unit,
     onApplyProgrammaticNavigation: (NavDestination, Pair<Long, String?>?) -> Unit,
     onOpenSettingsDestination: (String?, Boolean) -> Unit,
+    onPopOutPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val session = host.session
     val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
@@ -182,8 +185,38 @@ internal fun RootMainActiveContent(
                     ScreenSubViewRegistry.hasLiveShellConsumer(it) &&
                     (!suppressTopSubViewBar || dockBottomSubViewBar || LocalLcarsRailHostedSubViewKey.current == it)
             }
-            if (!isZen && !suppressTopSubViewBar) {
-                SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
+            val topSubViewBarChrome: (@Composable () -> Unit)? = if (
+                !isZen &&
+                !suppressTopSubViewBar &&
+                shellSubViewKey != null &&
+                ScreenSubViewRegistry.hasLiveShellConsumer(shellSubViewKey)
+            ) {
+                {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = shellSubViewKey,
+                        bookMaxWidthDp = subViewBookMaxWidthDp,
+                    )
+                }
+            } else {
+                null
+            }
+            val bottomSubViewBarChrome: (@Composable () -> Unit)? = if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
+                {
+                    Box(
+                        modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                            .fillMaxWidth()
+                            .testTag("shell_pipboy_bottom_subview_bar"),
+                    ) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = shellSubViewKey,
+                            bookMaxWidthDp = subViewBookMaxWidthDp,
+                        )
+                    }
+                }
+            } else {
+                null
             }
             var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
             CompositionLocalProvider(LocalShellHostedSubViewKey provides hostedSubViewKey) {
@@ -196,6 +229,12 @@ internal fun RootMainActiveContent(
                         },
                 ) {
                     val currentWindowClass = currentLinkpointWindowClass()
+                    val hostActivity = LocalActivity.current
+                    val canPopOutCompanionWindow = CompanionWindowLauncher.canPopOutCompanionWindow(
+                        windowClass = currentWindowClass,
+                        isInMultiWindowMode = CompanionWindowLauncher.isHostInMultiWindowMode(hostActivity),
+                    )
+                    val gatedPopOutPane = if (canPopOutCompanionWindow) onPopOutPane else null
                     val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value)
                     val currentPosture = currentWindowClass.posture
                     val layoutDirection = LocalLayoutDirection.current
@@ -316,6 +355,7 @@ internal fun RootMainActiveContent(
                             onReturnFocusToViewport = onReturnFocusToViewport,
                             destinationBadges = currentDestinationBadgesState.value,
                             hudScale = hudOverlayLayout.desktopCameraHudScale,
+                            onPopOutPane = gatedPopOutPane,
                         )
                     } else if (useSplitCockpit) {
                         RootSplitCockpitContent(
@@ -347,6 +387,7 @@ internal fun RootMainActiveContent(
                             },
                             toggleZen = toggleZen,
                             worldViewport = worldViewport,
+                            onPopOutToWindow = gatedPopOutPane,
                         )
                     } else {
                         val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
@@ -463,21 +504,24 @@ internal fun RootMainActiveContent(
                                 hasExplicitPaneMode = explicitSidePaneModeDestination == effectiveSplitDestination,
                                 activeMoreSubscreen = shellActiveMoreState.value,
                                 activePeopleHubTab = shellActivePeopleHubTab,
+                                primaryTopChrome = topSubViewBarChrome,
+                                primaryBottomChrome = bottomSubViewBarChrome,
                                 primaryContent = destinationBody,
                             )
                         } else {
-                            destinationBody()
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                topSubViewBarChrome?.invoke()
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                ) {
+                                    destinationBody()
+                                }
+                                bottomSubViewBarChrome?.invoke()
+                            }
                         }
                     }
-                }
-            }
-            if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
-                Box(
-                    modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
-                        .fillMaxWidth()
-                        .testTag("shell_pipboy_bottom_subview_bar"),
-                ) {
-                    SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                 }
             }
             val safeHomeDestination = resolveHomeDestination(

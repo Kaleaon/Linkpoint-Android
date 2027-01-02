@@ -144,6 +144,104 @@ fun computeLiquidGlassCanvasFrameRimGeometry(
     )
 }
 
+/**
+ * Reusable primitive scratch buffer for [fillLiquidGlassCanvasFrameRimGeometry], eliminating
+ * per-frame [LiquidGlassCanvasFrameRimGeometry] and [LiquidGlassInsetRimGeometry] allocations
+ * inside hot `Canvas` draw loops.
+ *
+ * All coordinates are expressed in frame-local space (`[0, size.width] x [0, size.height]`).
+ */
+class MutableLiquidGlassCanvasFrameRimGeometry {
+    var outerLeft: Float = 0f
+    var outerTop: Float = 0f
+    var outerWidth: Float = 0f
+    var outerHeight: Float = 0f
+    var outerCornerRadiusX: Float = 0f
+    var outerCornerRadiusY: Float = 0f
+    var outerInsetPx: Float = 0f
+
+    var hasInnerHighlight: Boolean = false
+    var innerLeft: Float = 0f
+    var innerTop: Float = 0f
+    var innerWidth: Float = 0f
+    var innerHeight: Float = 0f
+    var innerCornerRadiusX: Float = 0f
+    var innerCornerRadiusY: Float = 0f
+    var innerInsetPx: Float = 0f
+}
+
+/**
+ * Zero-allocation equivalent of [computeLiquidGlassCanvasFrameRimGeometry] that populates [out]
+ * in place with identical outer rim and inner highlight geometry.
+ */
+fun fillLiquidGlassCanvasFrameRimGeometry(
+    out: MutableLiquidGlassCanvasFrameRimGeometry,
+    size: Size,
+    cornerRadius: CornerRadius,
+    borderWidthPx: Float,
+    highlightStrokePx: Float,
+) {
+    val safeCornerX = if (cornerRadius.x.isFinite()) cornerRadius.x.coerceAtLeast(0f) else 0f
+    val safeCornerY = if (cornerRadius.y.isFinite()) cornerRadius.y.coerceAtLeast(0f) else 0f
+    val safeBorderWidthPx = if (borderWidthPx.isFinite() && borderWidthPx > 0f) borderWidthPx else 0f
+
+    val outerHalfStroke = if (safeBorderWidthPx > 0f) {
+        resolveSafeLiquidGlassRimInsetPx(size = size, insetPx = safeBorderWidthPx / 2f)
+    } else {
+        0f
+    }
+    if (outerHalfStroke > 0f) {
+        out.outerLeft = outerHalfStroke
+        out.outerTop = outerHalfStroke
+        out.outerWidth = size.width - safeBorderWidthPx
+        out.outerHeight = size.height - safeBorderWidthPx
+        out.outerCornerRadiusX = (safeCornerX - outerHalfStroke).coerceAtLeast(0f)
+        out.outerCornerRadiusY = (safeCornerY - outerHalfStroke).coerceAtLeast(0f)
+        out.outerInsetPx = outerHalfStroke
+    } else {
+        out.outerLeft = 0f
+        out.outerTop = 0f
+        out.outerWidth = size.width
+        out.outerHeight = size.height
+        out.outerCornerRadiusX = safeCornerX
+        out.outerCornerRadiusY = safeCornerY
+        out.outerInsetPx = 0f
+    }
+
+    if (highlightStrokePx.isFinite() && highlightStrokePx > 0f) {
+        val innerInsetPx = safeBorderWidthPx + highlightStrokePx / 2f
+        val safeInnerInsetPx = resolveSafeLiquidGlassRimInsetPx(size = size, insetPx = innerInsetPx)
+        if (safeInnerInsetPx > 0f) {
+            out.hasInnerHighlight = true
+            out.innerLeft = safeInnerInsetPx
+            out.innerTop = safeInnerInsetPx
+            out.innerWidth = size.width - safeInnerInsetPx * 2f
+            out.innerHeight = size.height - safeInnerInsetPx * 2f
+            out.innerCornerRadiusX = (safeCornerX - safeInnerInsetPx).coerceAtLeast(0f)
+            out.innerCornerRadiusY = (safeCornerY - safeInnerInsetPx).coerceAtLeast(0f)
+            out.innerInsetPx = safeInnerInsetPx
+        } else {
+            out.hasInnerHighlight = false
+            out.innerLeft = 0f
+            out.innerTop = 0f
+            out.innerWidth = 0f
+            out.innerHeight = 0f
+            out.innerCornerRadiusX = 0f
+            out.innerCornerRadiusY = 0f
+            out.innerInsetPx = 0f
+        }
+    } else {
+        out.hasInnerHighlight = false
+        out.innerLeft = 0f
+        out.innerTop = 0f
+        out.innerWidth = 0f
+        out.innerHeight = 0f
+        out.innerCornerRadiusX = 0f
+        out.innerCornerRadiusY = 0f
+        out.innerInsetPx = 0f
+    }
+}
+
 internal fun asymmetricRoundRectPath(
     size: Size,
     topLeftRadiusPx: Float,

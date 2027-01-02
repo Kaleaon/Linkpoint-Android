@@ -59,10 +59,8 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-
-/** Optional test-only hook for counting top-level recompositions in Compose tests (null in production). */
-internal val LocalRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /** Optional test-only hook for observing preview bitmap framing and postcard badge runs (null in production). */
 internal interface SnapshotPreviewRenderObserver {
@@ -412,6 +410,8 @@ fun SnapshotPreviewSheet(
                 retaking = retaking,
                 framingMode = framingMode,
                 isBusySubmitting = isBusySubmitting,
+                is360Panorama = is360Panorama,
+                snapshotName = snapshotName,
                 activeMotionPhoto = activeMotionPhoto,
                 activeAnimatedWebp = activeAnimatedWebp,
                 activeTransparentCutout = activeTransparentCutout,
@@ -809,6 +809,8 @@ private fun SnapshotPreviewFramedImageSection(
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
     isBusySubmitting: Boolean,
+    is360Panorama: Boolean,
+    snapshotName: String,
     activeMotionPhoto: Boolean,
     activeAnimatedWebp: Boolean,
     activeTransparentCutout: Boolean,
@@ -827,26 +829,36 @@ private fun SnapshotPreviewFramedImageSection(
     } else {
         stringResource(effectiveLocalFormat.labelRes)
     }
-    SnapshotPreviewImageCard(
-        displayBmp = displayBmp,
-        beforeBmp = beforeBmp,
-        beforeBmpKey = beforeBmpKey,
-        beforeLabel = beforeLabel,
-        splitCurtainEnabled = splitCurtainEnabled,
-        onSplitCurtainEnabledChange = onSplitCurtainEnabledChange,
+    SnapshotPreview360Host(
+        is360Panorama = is360Panorama,
         retaking = retaking,
-        framingMode = framingMode,
-        isUploadingOrQuoting = isBusySubmitting,
-        showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
-        isAnimatedLoop = activeAnimatedWebp,
-        showTransparencyCheckerboard = activeTransparentCutout,
-        j2kW = j2kW,
-        j2kH = j2kH,
+        activeBitmap = displayBmp,
+        snapshotName = snapshotName,
         localW = previewLocalW,
         localH = previewLocalH,
         formatLabel = previewFormatLabel,
-        onFramingModeChange = onFramingModeChange,
-    )
+    ) {
+        SnapshotPreviewImageCard(
+            displayBmp = displayBmp,
+            beforeBmp = beforeBmp,
+            beforeBmpKey = beforeBmpKey,
+            beforeLabel = beforeLabel,
+            splitCurtainEnabled = splitCurtainEnabled,
+            onSplitCurtainEnabledChange = onSplitCurtainEnabledChange,
+            retaking = retaking,
+            framingMode = framingMode,
+            isUploadingOrQuoting = isBusySubmitting,
+            showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
+            isAnimatedLoop = activeAnimatedWebp,
+            showTransparencyCheckerboard = activeTransparentCutout,
+            j2kW = j2kW,
+            j2kH = j2kH,
+            localW = previewLocalW,
+            localH = previewLocalH,
+            formatLabel = previewFormatLabel,
+            onFramingModeChange = onFramingModeChange,
+        )
+    }
 }
 
 @Composable
@@ -1339,7 +1351,7 @@ private fun launchSnapshotProfileFeedUpload(
     } catch (e: Exception) {
         val reason = e.toUserFacingError(
             context = ctx,
-            fallbackResId = R.string.phototools_error_unknown,
+            fallbackResId = FeatureSocialR.string.phototools_error_unknown,
             logTag = "SnapshotPreview",
         )
         val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
@@ -1407,7 +1419,7 @@ private fun launchSnapshotPostcardSend(
     } catch (e: Exception) {
         val reason = e.toUserFacingError(
             context = ctx,
-            fallbackResId = R.string.phototools_error_unknown,
+            fallbackResId = FeatureSocialR.string.phototools_error_unknown,
             logTag = "SnapshotPreview",
         )
         val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)

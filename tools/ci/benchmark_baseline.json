@@ -23,9 +23,9 @@
   },
   "commit": {
     "sha": "a05f31f210e1178f8c37fb31ad0ea231916ed34d",
-    "ref": "stitch/add-astc-jvm-hotpath-benchmarks-jm0-d4400de1-2f91-4a86-96b0-12ebad875c4f",
+    "ref": "main",
     "timestampUtc": "2027-01-01T00:30:21Z",
-    "benchmarksSha256": "165e73aa8381f4d3f457c4f2292f40482bcd2928e502f553f4d8b9a3e4940d84"
+    "benchmarksSha256": "68f23d977d008a3aca1f5bd99f6d6484b0c863eaaedad6d17b9c30d7eb7048b8"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1622,6 +1622,26 @@
       "p05": 187.454961,
       "p95": 441.903843
     },
+    "LiquidGlassBackdropBlurBenchmarkTest::backdrop_blur_cache_hit_2000_passes": {
+      "suite": "LiquidGlassBackdropBlurBenchmarkTest",
+      "metric": "backdrop_blur_cache_hit_2000_passes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.11182,
+      "p05": 0.105839,
+      "p95": 0.285159
+    },
+    "LiquidGlassBackdropBlurBenchmarkTest::backdrop_blur_radius_invalidation_1000_passes": {
+      "suite": "LiquidGlassBackdropBlurBenchmarkTest",
+      "metric": "backdrop_blur_radius_invalidation_1000_passes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.281337,
+      "p05": 0.163845,
+      "p95": 0.327387
+    },
     "LiveStudioLightPoolBenchmarkTest::allowed_and_prioritize_studio_lights_20000x": {
       "suite": "LiveStudioLightPoolBenchmarkTest",
       "metric": "allowed_and_prioritize_studio_lights_20000x",
@@ -1761,6 +1781,26 @@
       "median": 2.257581,
       "p05": 1.918628,
       "p95": 2.621853
+    },
+    "MemoryBudgetProfileBenchmarkTest::budget_totals_aggregate_4000_profiles": {
+      "suite": "MemoryBudgetProfileBenchmarkTest",
+      "metric": "budget_totals_aggregate_4000_profiles",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 7.458073,
+      "p05": 7.245142,
+      "p95": 13.387121
+    },
+    "MemoryBudgetProfileBenchmarkTest::for_device_resolve_1000_profiles": {
+      "suite": "MemoryBudgetProfileBenchmarkTest",
+      "metric": "for_device_resolve_1000_profiles",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.758484,
+      "p05": 0.593975,
+      "p95": 1.147904
     },
     "MeshTangentFramesBenchmarkTest::accumulate_uv_tangents_4k_reused_scratch": {
       "suite": "MeshTangentFramesBenchmarkTest",
@@ -1982,6 +2022,16 @@
       "p05": 44.228981,
       "p95": 47.164961
     },
+    "NativeTexcompBenchmark::compress_1024x1024_etc2_rgb8": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_1024x1024_etc2_rgb8",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 25.932214,
+      "p05": 25.110459,
+      "p95": 28.353089
+    },
     "NativeTexcompBenchmark::compress_256x256_astc_4x4": {
       "suite": "NativeTexcompBenchmark",
       "metric": "compress_256x256_astc_4x4",
@@ -2031,6 +2081,16 @@
       "median": 6.851359,
       "p05": 2.82512,
       "p95": 14.771
+    },
+    "NativeTexcompBenchmark::compress_256x256_etc2_rgb8": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_256x256_etc2_rgb8",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.680582,
+      "p05": 1.604518,
+      "p95": 1.782552
     },
     "NativeTexcompBenchmark::downsample_1024x1024_srgb": {
       "suite": "NativeTexcompBenchmark",
@@ -2743,6 +2803,26 @@
       "median": 0.484798,
       "p05": 0.460709,
       "p95": 1.12522
+    },
+    "SharedTextureCacheCoordinatorBenchmarkTest::same_frame_media_protection_eviction_64_textures": {
+      "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
+      "metric": "same_frame_media_protection_eviction_64_textures",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.91758,
+      "p05": 0.770166,
+      "p95": 1.180518
+    },
+    "SharedTextureCacheCoordinatorBenchmarkTest::stale_active_texture_invalidation_20_expirations": {
+      "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
+      "metric": "stale_active_texture_invalidation_20_expirations",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.056353,
+      "p05": 0.051626,
+      "p95": 0.117144
     },
     "SharedTextureCacheCoordinatorBenchmarkTest::update_media_frame_512x288_8_frames": {
       "suite": "SharedTextureCacheCoordinatorBenchmarkTest",

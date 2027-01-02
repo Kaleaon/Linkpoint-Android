@@ -280,7 +280,8 @@ fun evaluateStructuralLinksetBlockers(
     for (prim in prims) {
         primsByLocalId[prim.localId] = prim
     }
-    val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(prims)
+    val linkablePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+    val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(linkablePrims)
     for (members in linksetsByRoot.values) {
         if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
             blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(

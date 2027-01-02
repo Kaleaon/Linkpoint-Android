@@ -859,6 +859,8 @@ private fun NotecardEditorMetadataPane(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notecard_editor_attach_button"),
+                                // ui-audio-quiet: opens attach item picker sheet which emits DRAWER_OPEN
+                                playInteractionSound = false,
                             ) {
                                 Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
@@ -887,6 +889,7 @@ private fun NotecardEditorMetadataPane(
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
                             ) {
+                                val cardCs = MaterialTheme.colorScheme
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -895,7 +898,7 @@ private fun NotecardEditorMetadataPane(
                                     Icon(
                                         imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
                                         contentDescription = null,
-                                        tint = contentCs.onSurfaceVariant,
+                                        tint = cardCs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(
@@ -905,14 +908,14 @@ private fun NotecardEditorMetadataPane(
                                         Text(
                                             text = embedded.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = contentCs.onSurface,
+                                            color = cardCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurfaceVariant,
+                                            color = cardCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

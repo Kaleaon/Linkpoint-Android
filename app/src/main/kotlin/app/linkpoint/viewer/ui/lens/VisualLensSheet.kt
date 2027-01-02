@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Bottom sheet presenting Visual Lens OCR text, decoded QR payloads, safe SLURL/web link chips,
@@ -76,6 +79,7 @@ fun VisualLensSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     maxHeightDp: Dp = Dp.Unspecified,
+    headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -95,9 +99,11 @@ fun VisualLensSheet(
     }
     ThemedToolPanel(
         title = title,
+        titleTestTag = "visual_lens_header",
         subtitle = sourceLabel,
         onClose = onDismiss,
         closeTestTag = "visual_lens_close",
+        headerFocusRequester = headerFocusRequester,
         modifier = modifier
             .fillMaxWidth()
             .then(
@@ -551,6 +557,7 @@ private fun VisualLensActionChip(
                 is PairingPayload.Slurl -> payload.rawUrl
                 is PairingPayload.McpClient -> payload.endpointUrl
                 is PairingPayload.RoutineTrigger -> payload.routineId
+                is PairingPayload.RoutineRecipe -> payload.routineName
                 is PairingPayload.HopTour -> payload.tour.name
                 is PairingPayload.ResidentPass -> payload.displayName ?: payload.agentId.toString()
                 is PairingPayload.GroupInvite -> payload.groupName ?: payload.groupId.toString()
@@ -666,7 +673,7 @@ private fun VisualLensExtractedTextSection(
                     .testTag("visual_lens_copy"),
             )
             ThemedChip(
-                label = stringResource(R.string.visual_lens_action_share),
+                label = stringResource(FeatureWorldToolsR.string.visual_lens_action_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShareText(activeText) },
                 modifier = Modifier

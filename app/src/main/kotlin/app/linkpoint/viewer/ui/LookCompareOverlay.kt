@@ -131,6 +131,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
 internal val SPLIT_WIPE_HANDLE_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
@@ -1167,7 +1168,7 @@ internal fun PhototoolsLookCompareBarHost(
             host.auroraWeather.resetCinematicLook()
             if (snackbarHostState != null && previous != CinematicLookSettings.DEFAULT) {
                 val msg = ctx.getString(R.string.world_phototools_reset_look_undo)
-                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                 val _ = snackbarScope.launch {
                     val _ = showUndoSnackbar(snackbarHostState, msg, undoLabel) {
                         host.auroraWeather.updateCinematicLook(previous)
