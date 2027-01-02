@@ -38,7 +38,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
@@ -214,6 +217,7 @@ internal fun DesktopWorkspaceShell(
     }
 
     val isPspXmb = state.layout.navChrome == NavChrome.PSP_XMB
+    val isPipBoy = state.layout.navChrome == NavChrome.PIP_BOY
     val scaffold: @Composable () -> Unit = {
         ShellScaffoldFrame(
             state = state,
@@ -245,6 +249,18 @@ internal fun DesktopWorkspaceShell(
                 ),
             )
             scaffold()
+        }
+    } else if (isPipBoy) {
+        val rawCrtStatus = LocalCrtStatus.current
+        val crtEnabled = LocalCrtEffectsEnabled.current
+        val baseCrtStatus = if (rawCrtStatus == CrtStatus.ON && !crtEnabled) CrtStatus.OFF else rawCrtStatus
+        val shellCrtStatus = resolvePipBoyShellCrtStatus(
+            baseStatus = baseCrtStatus,
+            selectedDestination = state.selectedDestination,
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            scaffold()
+            CrtScanlineOverlay(enabled = shellCrtStatus == CrtStatus.ON)
         }
     } else {
         scaffold()

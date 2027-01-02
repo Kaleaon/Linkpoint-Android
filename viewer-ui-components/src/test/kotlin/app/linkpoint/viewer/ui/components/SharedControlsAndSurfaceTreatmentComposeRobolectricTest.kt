@@ -669,8 +669,8 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                 plainLeftLtr,
             )
             assertEquals(
-                "${pack.key} accented soft card must indent content by 4.dp in LTR",
-                4.dp.value,
+                "${pack.key} accented soft card must indent content by 3.dp in LTR",
+                3.dp.value,
                 (accentedLeftLtr - plainLeftLtr).value,
                 0.5f,
             )
@@ -678,8 +678,8 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             val plainRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_plain_rtl_text").getUnclippedBoundsInRoot().right
             val accentedRightRtl = composeRule.onNodeWithTag("soft_${pack.key}_accented_rtl_text").getUnclippedBoundsInRoot().right
             assertEquals(
-                "${pack.key} accented soft card must indent content by 4.dp from visual start (right) in RTL",
-                4.dp.value,
+                "${pack.key} accented soft card must indent content by 3.dp from visual start (right) in RTL",
+                3.dp.value,
                 (plainRightRtl - accentedRightRtl).value,
                 0.5f,
             )

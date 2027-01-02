@@ -420,14 +420,16 @@ val LocalLinkpointWindowClass = compositionLocalOf<LinkpointWindowClass?> { null
  * Pure orientation-aware classifier mapping window dimensions, foldable [posture], and font scale
  * into a [LinkpointWindowClass].
  *
- * - Wide rail activates at `>= 720dp` (aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]), except
- *   on book-posture foldables below `840dp` where wide rail is deferred so the leading pane keeps
- *   the full left half beside the vertical hinge.
+ * - Wide rail activates at `>= 840dp` (`BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP` /
+ *   `WIDE_SPLIT_MIN_WIDTH_DP`) on flat and book-posture viewports so 600-839dp flat foldables and
+ *   narrow book foldables keep full horizontal width for two-pane splits; separating tabletop
+ *   postures always suppress the wide rail.
  * - Tablet HUD activates at `>= 800dp`; compact phone HUD applies below `600dp`.
- * - Split layouts activate for separating `TABLETOP`/`BOOK` postures, portrait tablets
- *   (`>= 768dp` wide and `>= 900dp` tall, routing to [SplitCockpitMode.PORTRAIT_STACKED] when
- *   available width is below `840dp`), and landscape/square tablets (`>= 840dp` wide and
- *   `>= 480dp` tall).
+ * - Split layouts activate for separating `TABLETOP`/`BOOK` postures, Desktop Floaters
+ *   (`>= 1440dp` when enabled), portrait tablets (`>= 768dp` wide and `>= 900dp` tall, routing to
+ *   [SplitCockpitMode.PORTRAIT_STACKED] when available width is below `840dp`), and flat
+ *   medium/wide viewports (`>= 600dp` wide and `>= 480dp` tall, routing to
+ *   [SplitCockpitMode.WIDE_HORIZONTAL]).
  * - Header actions stay expanded on wide and portrait-tablet viewports (`>= 720dp`) unless
  *   `effectiveFontScale(fontScale, largeTypeEnabled) > 1.3f`.
  */
@@ -463,6 +465,8 @@ fun classifyLinkpointWindowClass(
 
         isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
 
+        !isCompactHeight && safeWidth >= TWO_PANE_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
+
         else -> SplitCockpitMode.NONE
     }
     val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled)
@@ -470,7 +474,10 @@ fun classifyLinkpointWindowClass(
     val useWideRail = shouldUseWideNavChrome(availWidthDp = safeWidth, posture = posture)
     val useTabletHud = safeWidth >= TABLET_HUD_MIN_WIDTH_DP && !isCompactHeight
     val splitAllowed = splitMode != SplitCockpitMode.NONE
-    val collapseHeaderActions = !useWideRail || effectiveScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD
+    val expandedHeaderEligible = !posture.isTabletop &&
+        (!posture.isBook || safeWidth >= BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) &&
+        safeWidth >= WIDE_RAIL_MIN_WIDTH_DP
+    val collapseHeaderActions = !expandedHeaderEligible || effectiveScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD
     val adaptiveSheetTier = when {
         safeWidth < COMPACT_PHONE_MAX_WIDTH_DP -> AdaptiveSheetTier.COMPACT
         safeWidth < DESKTOP_SHEET_MIN_WIDTH_DP -> AdaptiveSheetTier.TABLET
@@ -564,18 +571,16 @@ fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (posture.isOcc
  * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
  *
  * Separating tabletop foldables (`posture.isTabletop`) always suppress the wide rail so vertical
- * chrome never crosses the horizontal hinge. Flat viewports switch to the wide rail at
- * [WIDE_RAIL_MIN_WIDTH_DP] (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]).
- * Book-posture foldables below [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact
- * bottom navigation so the leading split pane keeps the full left half beside the vertical hinge.
+ * chrome never crosses the horizontal hinge. Flat and book-posture viewports defer the wide rail
+ * below [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) so 600-839dp flat foldables and narrow book
+ * foldables keep full horizontal width for their two-pane splits.
  */
 fun shouldUseWideNavChrome(
     availWidthDp: Float,
     posture: WindowPostureState,
 ): Boolean = when {
     posture.isTabletop -> false
-    posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP -> false
-    else -> availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
+    else -> availWidthDp >= BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP
 }
 
 /**
@@ -585,7 +590,8 @@ fun shouldUseWideNavChrome(
  *
  * Compact-height and portrait-tablet checks are derived from [LinkpointWindowClass] (window-level
  * dimensions from `LocalWindowInfo`), while flat [SplitCockpitMode.WIDE_HORIZONTAL] eligibility is
- * gated by [containerWidthDp] `>= 840dp` so wide navigation rails never squeeze side-by-side panes.
+ * gated by [containerWidthDp] `>= 600dp` ([TWO_PANE_MIN_WIDTH_DP]), preserving
+ * [SplitCockpitMode.PORTRAIT_STACKED] for portrait tablets whose post-rail width is below `840dp`.
  */
 fun resolveSplitCockpitMode(
     windowClass: LinkpointWindowClass,
@@ -606,6 +612,8 @@ fun resolveSplitCockpitMode(
         !isCompactHeight && safeContainerWidth >= WIDE_SPLIT_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
 
         windowClass.isPortraitTablet -> SplitCockpitMode.PORTRAIT_STACKED
+
+        !isCompactHeight && safeContainerWidth >= TWO_PANE_MIN_WIDTH_DP -> SplitCockpitMode.WIDE_HORIZONTAL
 
         else -> SplitCockpitMode.NONE
     }
@@ -1209,8 +1217,10 @@ data class WideHorizontalSplitGeometry(
  *
  * Computes the secondary pane width as [preferredSecondaryFraction] (`36%`) of the unobstructed
  * post-rail span (`containerWidthDp - dividerWidthDp - trailingRailWidthDp - floatingStartInsetDp`),
- * clamping it between [minSecondaryWidthDp] (`320dp`) and `min(maxSecondaryWidthDp,
- * unobstructedSpan * maxSecondaryViewportFraction)` (`min(420dp, 50% of span)`).
+ * clamping it between the active secondary floor (`240dp` [compactMinSecondaryWidthDp] when
+ * post-rail width `containerWidthDp - floatingStartInsetDp < 840dp`, or [minSecondaryWidthDp]
+ * `320dp` at `>= 840dp`) and `min(maxSecondaryWidthDp, unobstructedSpan *
+ * maxSecondaryViewportFraction)` (`min(420dp, 50% of span)`).
  *
  * Guards all inputs against zero, negative, out-of-range, or non-finite values so callers never
  * divide by zero or emit invalid Compose constraints.
@@ -1224,6 +1234,7 @@ fun resolveWideHorizontalSplitGeometry(
     minSecondaryWidthDp: Float = ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP,
     maxSecondaryWidthDp: Float = ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
     maxSecondaryViewportFraction: Float = ADAPTIVE_SPLIT_MAX_VIEWPORT_FRACTION,
+    compactMinSecondaryWidthDp: Float = BOOK_MIN_PANE_WIDTH_DP,
 ): WideHorizontalSplitGeometry {
     val safePreferred = if (preferredSecondaryFraction.isFinite()) {
         preferredSecondaryFraction.coerceIn(0f, 1f)
@@ -1262,6 +1273,7 @@ fun resolveWideHorizontalSplitGeometry(
     } else {
         0f
     }
+    val postRailWidthDp = (containerWidthDp - safeStartInset).coerceAtLeast(0f)
     val unobstructedSpan = availablePaneSpan - safeStartInset
     val safeMaxFraction = if (maxSecondaryViewportFraction.isFinite()) {
         maxSecondaryViewportFraction.coerceIn(0f, 1f)
@@ -1273,14 +1285,24 @@ fun resolveWideHorizontalSplitGeometry(
     } else {
         ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP
     }
-    val safeMaxWidth = if (maxSecondaryWidthDp.isFinite()) {
-        maxSecondaryWidthDp.coerceAtLeast(safeMinWidth)
+    val safeCompactMinWidth = if (compactMinSecondaryWidthDp.isFinite()) {
+        compactMinSecondaryWidthDp.coerceAtLeast(0f)
     } else {
-        maxOf(ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP, safeMinWidth)
+        BOOK_MIN_PANE_WIDTH_DP
+    }
+    val effectiveMinWidth = if (postRailWidthDp < WIDE_SPLIT_MIN_WIDTH_DP) {
+        minOf(safeMinWidth, safeCompactMinWidth)
+    } else {
+        safeMinWidth
+    }
+    val safeMaxWidth = if (maxSecondaryWidthDp.isFinite()) {
+        maxSecondaryWidthDp.coerceAtLeast(effectiveMinWidth)
+    } else {
+        maxOf(ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP, effectiveMinWidth)
     }
     val maxByViewport = unobstructedSpan * safeMaxFraction
     val upperBound = minOf(safeMaxWidth, maxByViewport)
-    val lowerBound = minOf(safeMinWidth, upperBound)
+    val lowerBound = minOf(effectiveMinWidth, upperBound)
     val secondaryWidthDp = (unobstructedSpan * safePreferred).coerceIn(lowerBound, upperBound)
     val unobstructedPrimaryWidthDp = (unobstructedSpan - secondaryWidthDp).coerceAtLeast(0f)
     val primaryWidthDp = safeStartInset + unobstructedPrimaryWidthDp

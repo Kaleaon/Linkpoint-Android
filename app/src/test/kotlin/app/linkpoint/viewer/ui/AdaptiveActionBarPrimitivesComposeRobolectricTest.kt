@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
@@ -54,11 +55,14 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
@@ -922,5 +926,128 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertTrue("Selected inline toggle action must remain clickable", toggled)
+    }
+
+    private fun collectRoundedTactileBevels(node: SemanticsNode): List<RoundedTactileBevelElement> {
+        val out = mutableListOf<RoundedTactileBevelElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is RoundedTactileBevelElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    private fun collectSharpRetroBevels(node: SemanticsNode): List<Bevel3DFrameElement> {
+        val out = mutableListOf<Bevel3DFrameElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is Bevel3DFrameElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun skeuomorphAdaptiveHeaderActionBarAppliesAndSuppressesRoundedTactileBevel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SKEUOMORPH) {
+                AdaptiveHeaderActionBar(
+                    title = { Text("Local Chat", maxLines = 1) },
+                    modifier = Modifier.testTag("skeuo_action_bar_chrome"),
+                    applyHeaderChrome = true,
+                )
+                AdaptiveHeaderActionBar(
+                    title = { Text("No Chrome", maxLines = 1) },
+                    modifier = Modifier.testTag("skeuo_action_bar_no_chrome"),
+                    applyHeaderChrome = false,
+                )
+                AdaptiveHeaderActionBar(
+                    title = { Text("No Decorators", maxLines = 1) },
+                    modifier = Modifier.testTag("skeuo_action_bar_no_decorators"),
+                    applyHeaderChrome = true,
+                    showHeaderDecorators = false,
+                )
+                AdaptiveHeaderActionBar(
+                    title = { Text("No Background", maxLines = 1) },
+                    modifier = Modifier.testTag("skeuo_action_bar_no_bg"),
+                    applyHeaderChrome = true,
+                    showHeaderContainerBackground = false,
+                )
+            }
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SKEUOMORPH,
+                highContrastOverride = true,
+            ) {
+                AdaptiveHeaderActionBar(
+                    title = { Text("High Contrast", maxLines = 1) },
+                    modifier = Modifier.testTag("skeuo_action_bar_hc"),
+                    applyHeaderChrome = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chromeNode = composeRule.onNodeWithTag("skeuo_action_bar_chrome", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val roundedBevels = collectRoundedTactileBevels(chromeNode)
+        assertEquals(1, roundedBevels.size)
+        val bevel = roundedBevels.single()
+        assertEquals(0.dp, bevel.cornerRadius)
+        assertEquals(0.dp, bevel.bottomCornerRadius)
+        assertTrue("Skeuomorph adaptive action bar tactile bevel must be raised", bevel.raised)
+        assertFalse("Skeuomorph adaptive action bar must not draw a competing rim", bevel.drawRim)
+        assertTrue("Skeuomorph adaptive action bar must omit bottom edge when flat", bevel.omitBottomEdgeWhenFlat)
+        assertTrue(
+            "Skeuomorph adaptive action bar must not attach sharp retro Bevel3DFrameElement",
+            collectSharpRetroBevels(chromeNode).isEmpty(),
+        )
+
+        for (tag in listOf(
+            "skeuo_action_bar_no_chrome",
+            "skeuo_action_bar_no_decorators",
+            "skeuo_action_bar_no_bg",
+            "skeuo_action_bar_hc",
+        )) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected zero RoundedTactileBevelElements on $tag",
+                collectRoundedTactileBevels(node).isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun win95AdaptiveHeaderActionBarPreservesSharpRetroBevelWithoutRoundedTactileBevel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                AdaptiveHeaderActionBar(
+                    title = { Text("Win95 Chat", maxLines = 1) },
+                    modifier = Modifier.testTag("win95_action_bar_chrome"),
+                    applyHeaderChrome = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("win95_action_bar_chrome", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "Expected sharp retro Bevel3DFrameElement on win95_action_bar_chrome",
+            collectSharpRetroBevels(node).isNotEmpty(),
+        )
+        assertTrue(
+            "Expected zero RoundedTactileBevelElements on win95_action_bar_chrome",
+            collectRoundedTactileBevels(node).isEmpty(),
+        )
     }
 }

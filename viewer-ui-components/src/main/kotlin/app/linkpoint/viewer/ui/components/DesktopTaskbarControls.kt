@@ -198,7 +198,7 @@ fun resolveDesktopTaskbarControlContentColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     applyGlossTreatment: Boolean,
-    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    minRatio: Double,
 ): Color {
     if (!applyGlossTreatment) {
         return ColorContrast.bestOnColor(
@@ -408,6 +408,7 @@ fun DesktopTaskbarWindowPill(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
@@ -670,6 +671,7 @@ fun DesktopTaskbarToggleButton(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
