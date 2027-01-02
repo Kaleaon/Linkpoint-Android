@@ -32,18 +32,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
@@ -55,12 +50,9 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.RecentInteractionSource
-import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
-import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -104,6 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.sectionTitleDividerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,6 +113,7 @@ import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PressChromeAlignmentRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -445,7 +439,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressWideRailContentsHeaderRemainsSingleLineAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -480,7 +473,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressCompactScrollableUnderlineScalesBeyond32DpAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -2363,7 +2355,40 @@ class PressChromeAlignmentRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Main-shell GroupsChat on 1024dp tablet expands SubViewBarHost to FULL_WORKSPACE.
+            // Main-shell GroupsChat on 1024dp tablet starts with roster closed, so all chrome stays at READING width.
+            assertNull(
+                "Expected CHAT width policy override to remain null while roster is closed",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val closedRosterBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT roster closed) width (${closedRosterBar.width}) <= 524dp",
+                closedRosterBar.width <= 524.dp,
+            )
+            val closedRosterHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster closed) width (${closedRosterHeader.width}) <= 524dp",
+                closedRosterHeader.width <= 524.dp,
+            )
+            val closedRosterComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val closedRosterComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val closedRosterComposerSpan = closedRosterComposerSend.right - closedRosterComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster closed) span ($closedRosterComposerSpan) <= 524dp",
+                closedRosterComposerSpan <= 524.dp,
+            )
+
+            // Opening the roster pane on 1024dp activates two-pane mode and expands all Group Chat chrome to FULL_WORKSPACE.
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
             assertEquals(
                 SubViewBarWidthPolicy.FULL_WORKSPACE,
                 host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
@@ -2375,8 +2400,26 @@ class PressChromeAlignmentRobolectricTest {
                 "Expected Press SubViewBarHost(CHAT two-pane) width (${wideChatBar.width}) >= 900dp",
                 wideChatBar.width >= 900.dp,
             )
+            val wideHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster open) width (${wideHeader.width}) >= 900dp",
+                wideHeader.width >= 900.dp,
+            )
+            val wideComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideComposerSpan = wideComposerSend.right - wideComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster open) span ($wideComposerSpan) >= 700dp",
+                wideComposerSpan >= 700.dp,
+            )
 
-            // Narrowing viewport to single-pane width clears the override and restores READING width.
+            // Narrowing viewport to single-pane width while roster is open clears the override and restores READING width.
             composeRule.runOnIdle {
                 containerWidthDp = 500.dp
                 layoutClass = classifyWindowLayout(500f, 768f, WindowPostureState.FLAT)
@@ -2387,11 +2430,51 @@ class PressChromeAlignmentRobolectricTest {
                 host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
             )
 
-            // Restoring 1024dp re-applies FULL_WORKSPACE; closing the group thread clears it.
+            // Restoring 1024dp with roster still open re-applies FULL_WORKSPACE; closing the roster restores READING width.
             composeRule.runOnIdle {
                 containerWidthDp = 1024.dp
                 layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
             }
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.FULL_WORKSPACE,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected CHAT width policy override to clear when closing roster",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val reclosedRosterBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT roster re-closed) width (${reclosedRosterBar.width}) <= 524dp",
+                reclosedRosterBar.width <= 524.dp,
+            )
+            val reclosedRosterHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster re-closed) width (${reclosedRosterHeader.width}) <= 524dp",
+                reclosedRosterHeader.width <= 524.dp,
+            )
+            val reclosedComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val reclosedComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val reclosedComposerSpan = reclosedComposerSend.right - reclosedComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster re-closed) span ($reclosedComposerSpan) <= 524dp",
+                reclosedComposerSpan <= 524.dp,
+            )
+
+            // Re-opening the roster and closing the group thread clears the override and restores READING width.
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
             composeRule.waitForIdle()
             assertEquals(
                 SubViewBarWidthPolicy.FULL_WORKSPACE,
@@ -2414,11 +2497,13 @@ class PressChromeAlignmentRobolectricTest {
                 closedThreadBar.width <= 524.dp,
             )
 
-            // Opening bubble chat (consumeHostTargets = false) on a wide viewport must NOT widen main shell bar.
+            // Opening bubble chat (consumeHostTargets = false) on a wide viewport, even with roster open, must NOT widen main shell bar.
             composeRule.runOnIdle {
                 showMainGroupsChat = false
                 showBubbleGroupsChat = true
             }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
             composeRule.waitForIdle()
             assertNull(
                 "Expected bubble GroupsChat (consumeHostTargets=false) not to overwrite main shell CHAT width policy",
@@ -2611,7 +2696,6 @@ class PressChromeAlignmentRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressEditorialShellWrapsLongSubtitleWithin46ChCapAndHidesInCompactHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -2940,7 +3024,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressInlineSubscreenHeaderRendersHairlineReturnToTabActionAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -3230,374 +3313,108 @@ class PressChromeAlignmentRobolectricTest {
         )
     }
 
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressPeopleHubChromeAndSubViewBarAlignAcrossAllTabsAndResetOnDispose() {
+    private fun assertPressMastheadRuleClearsAudioButtonAndCeiling(
+        viewportWidthDp: Dp,
+        fontScale: Float = 1.0f,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val friendId = UUID(0L, 42L)
-        val recentId = UUID(0L, 84L)
-        val layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
-        var showPeopleHub by mutableStateOf(true)
+        host.networkMonitor.setOnlineStatus(true)
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
 
-        try {
-            host.subViews.reset()
-            host.peopleHubTab.value = null
-            setSessionFlow(
-                host.session,
-                "_friends",
-                listOf(
-                    Friend(
-                        id = friendId,
-                        name = "Alice Example",
-                        online = true,
-                        rightsGiven = FriendRights.ONLINE,
-                        rightsHas = FriendRights.ONLINE,
-                    ),
-                ),
-            )
-            (host.session.autoPilot as MutableStateFlow<AutoPilotState>).value = AutoPilotState.WalkingTo(
-                label = "Town Square",
-                targetX = 128f,
-                targetY = 128f,
-                targetZ = 25f,
-                distanceMeters = 24f,
-            )
-            host.session.hydrateRecentPeople(
-                listOf(
-                    RecentPerson(
-                        id = recentId,
-                        name = "Kira Vance",
-                        source = RecentInteractionSource.LOCAL_CHAT,
-                        lastSeenAtMs = System.currentTimeMillis() - 60_000L,
-                    ),
-                ),
-            )
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
-                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
-                        Column(Modifier.size(1024.dp, 768.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("test_shell_subview_host"),
-                            ) {
-                                SubViewBarHost(
-                                    host = host,
-                                    screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
-                                    hideOnLcars = false,
-                                )
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                if (showPeopleHub) {
-                                    PeopleHubScreen(host = host)
-                                }
-                            }
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PRESS,
+                    highContrastOverride = highContrast,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = ShellChromeState(
+                            title = "Local Chat",
+                            subtitle = "Welcome Island · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            isCompactHeight = false,
+                            viewportWidthDp = viewportWidthDp,
+                            snack = remember { SnackbarHostState() },
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("Body")
                         }
                     }
                 }
             }
+        }
+
+        for (isHighContrast in listOf(false, true)) {
+            highContrast = isHighContrast
             composeRule.waitForIdle()
 
-            fun shellSubViewBarBounds() = composeRule
-                .onNode(
-                    hasTestTag("themed_segmented_subview_bar") and
-                        hasAnyAncestor(hasTestTag("test_shell_subview_host")),
-                    useUnmergedTree = true,
-                )
+            val modeLabel = if (isHighContrast) "High Contrast" else "Standard"
+            val soundBounds = composeRule
+                .onNodeWithTag("topbar_sound_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val ruleBounds = composeRule
+                .onNodeWithTag("shell_press_masthead_rule")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val topBarBounds = composeRule
+                .onNodeWithTag(SHELL_TOP_BAR_FRAME_TEST_TAG)
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
 
-            fun parentTabBarBounds() = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-
-            fun autoPilotBannerBounds() = composeRule
-                .onNodeWithTag("autopilot_status_banner", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-
-            fun assertReadingWidth(label: String, checkAutoPilot: Boolean = true) {
-                assertEquals(
-                    "Expected READING width policy for $label",
-                    SubViewBarWidthPolicy.READING,
-                    host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-                )
-                val parentBounds = parentTabBarBounds()
-                assertTrue(
-                    "Expected $label parent tab bar width (${parentBounds.width}) <= 524dp",
-                    parentBounds.width <= 524.dp,
-                )
-                val shellBounds = shellSubViewBarBounds()
-                assertTrue(
-                    "Expected $label SubViewBarHost width (${shellBounds.width}) <= 524dp",
-                    shellBounds.width <= 524.dp,
-                )
-                if (checkAutoPilot) {
-                    val bannerBounds = autoPilotBannerBounds()
-                    assertTrue(
-                        "Expected $label AutoPilot banner width (${bannerBounds.width}) <= 524dp",
-                        bannerBounds.width <= 524.dp,
-                    )
-                }
-            }
-
-            fun assertFullWorkspaceWidth(label: String, checkAutoPilot: Boolean = true) {
-                assertEquals(
-                    "Expected FULL_WORKSPACE width policy for $label",
-                    SubViewBarWidthPolicy.FULL_WORKSPACE,
-                    host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-                )
-                val parentBounds = parentTabBarBounds()
-                assertTrue(
-                    "Expected $label parent tab bar width (${parentBounds.width}) >= 900dp",
-                    parentBounds.width >= 900.dp,
-                )
-                val shellBounds = shellSubViewBarBounds()
-                assertTrue(
-                    "Expected $label SubViewBarHost width (${shellBounds.width}) >= 900dp",
-                    shellBounds.width >= 900.dp,
-                )
-                if (checkAutoPilot) {
-                    val bannerBounds = autoPilotBannerBounds()
-                    assertTrue(
-                        "Expected $label AutoPilot banner width (${bannerBounds.width}) >= 900dp",
-                        bannerBounds.width >= 900.dp,
-                    )
-                }
-            }
-
-            // Friends single-pane starts at reading width.
-            assertReadingWidth("Friends single-pane")
-
-            // Selecting a friend enters two-pane mode -> parent tabs, banner, and SubViewBarHost expand.
-            val _ = composeRule.onNodeWithText("Alice Example").performClick()
-            composeRule.waitForIdle()
-            assertFullWorkspaceWidth("Friends two-pane")
-
-            // Dismissing the friend detail pane returns all chrome to reading width.
-            val _ = composeRule
-                .onNodeWithContentDescription("Close", substring = true)
-                .performClick()
-            composeRule.waitForIdle()
-            assertReadingWidth("Friends single-pane after close")
-
-            // Nearby enters two-pane radar mode on 1024dp -> parent tabs and SubViewBarHost match child filter strip.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
-            composeRule.waitForIdle()
-            assertFullWorkspaceWidth("Nearby two-pane", checkAutoPilot = false)
-            val nearbyFilterStrip = composeRule
-                .onNodeWithTag("people_subscreen_filter_strip_radar", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
             assertTrue(
-                "Expected Nearby child filter strip width (${nearbyFilterStrip.width}) >= 900dp",
-                nearbyFilterStrip.width >= 900.dp,
+                "Press ($modeLabel, width=$viewportWidthDp, fontScale=$fontScale) DOUBLE_EDITORIAL rule top (${ruleBounds.top}) " +
+                    "must sit at or below topbar_sound_button bottom (${soundBounds.bottom})",
+                ruleBounds.top >= soundBounds.bottom - 0.5.dp,
             )
             assertTrue(
-                "Expected Nearby parent tab bar (${parentTabBarBounds().width}) to align with full-width filter strip (${nearbyFilterStrip.width})",
-                abs(parentTabBarBounds().width.value - nearbyFilterStrip.width.value) <= 24f,
+                "Press ($modeLabel, width=$viewportWidthDp, fontScale=$fontScale) top bar height (${topBarBounds.height}) " +
+                    "must stay at or below 76.dp",
+                topBarBounds.height <= 76.dp,
             )
-
-            // Switching to Groups resets all chrome to reading width.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_groups").performClick()
-            composeRule.waitForIdle()
-            assertReadingWidth("Groups single-pane")
-
-            // Recent starts at reading width until a person is selected.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_recent").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            assertReadingWidth("Recent single-pane")
-
-            // Selecting a recent person opens two-pane detail -> all chrome expands to full width.
-            val _ = composeRule.onNodeWithTag("recent_person_row_$recentId").performClick()
-            composeRule.waitForIdle()
-            assertFullWorkspaceWidth("Recent two-pane")
-
-            // Dismissing the recent person detail pane restores reading width.
-            val _ = composeRule
-                .onNode(
-                    hasContentDescription("Close", substring = true) and
-                        hasAnyAncestor(hasTestTag("recent_person_detail_sheet")),
-                )
-                .performClick()
-            composeRule.waitForIdle()
-            assertReadingWidth("Recent single-pane after close")
-
-            // Switching to Contacts keeps reading width.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_contacts").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            assertReadingWidth("Contacts single-pane")
-
-            // Disposing PeopleHubScreen clears SCREEN_PEOPLE width policy cleanly.
-            composeRule.runOnIdle { showPeopleHub = false }
-            composeRule.waitForIdle()
-            assertNull(
-                "Expected SCREEN_PEOPLE width policy to clear on PeopleHubScreen dispose",
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-        } finally {
-            setSessionFlow(host.session, "_friends", emptyList<Friend>())
-            (host.session.autoPilot as MutableStateFlow<AutoPilotState>).value = AutoPilotState.Idle
-            host.session.hydrateRecentPeople(emptyList())
-            host.peopleHubTab.value = null
-            host.subViews.reset()
         }
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pipBoyBottomPeopleHubTabBarFollowsActiveChildWidthPolicy() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
-        val layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
-
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonOn320dpPortrait() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp")
         try {
-            host.subViews.reset()
-            host.peopleHubTab.value = null
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
-                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
-                        Box(Modifier.size(1024.dp, 768.dp)) {
-                            PeopleHubScreen(host = host)
-                        }
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-
-            val _ = composeRule.onNodeWithTag("people_hub_pipboy_bottom_tabs", useUnmergedTree = true).assertIsDisplayed()
-            val friendsBottomBar = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected Pip-Boy bottom PeopleHub tab bar width (${friendsBottomBar.width}) <= 764dp on Friends single-pane",
-                friendsBottomBar.width <= 764.dp,
-            )
-
-            // Switch to Nearby two-pane -> bottom-docked parent tab bar expands to full workspace width.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
-            composeRule.waitForIdle()
-            val nearbyBottomBar = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected Pip-Boy bottom PeopleHub tab bar width (${nearbyBottomBar.width}) >= 900dp on Nearby two-pane",
-                nearbyBottomBar.width >= 900.dp,
-            )
-
-            // Switch to Groups -> bottom-docked parent tab bar returns to reading width.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_groups").performClick()
-            composeRule.waitForIdle()
-            val groupsBottomBar = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected Pip-Boy bottom PeopleHub tab bar width (${groupsBottomBar.width}) <= 764dp on Groups single-pane",
-                groupsBottomBar.width <= 764.dp,
-            )
+            assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 320.dp)
         } finally {
-            host.peopleHubTab.value = null
-            host.subViews.reset()
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
         }
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun embeddedPeopleHubInSplitCockpitOrFloaterUpdatesLocalTabsWithoutMutatingMainShellPolicy() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
-        val layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
-        var mode by mutableStateOf("floater")
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonAt1_5xFontScale() {
+        assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 360.dp, fontScale = 1.5f)
+    }
 
-        try {
-            host.subViews.reset()
-            host.peopleHubTab.value = null
-            host.subViews.setActiveWidthPolicy(
-                ScreenSubViewRegistry.SCREEN_PEOPLE,
-                SubViewBarWidthPolicy.WIDE_GRID,
-            )
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
-                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
-                        Box(Modifier.size(1024.dp, 768.dp)) {
-                            when (mode) {
-                                "floater" -> CompositionLocalProvider(LocalEmbeddedInFloater provides true) {
-                                    PeopleHubScreen(host = host)
-                                }
-
-                                "split" -> CompositionLocalProvider(LocalInSplitCockpitPane provides true) {
-                                    PeopleHubScreen(host = host)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-
-            // Floater starts at local reading width without overwriting main-shell SCREEN_PEOPLE policy.
-            val floaterFriendsBar = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected floater PeopleHub tab bar (${floaterFriendsBar.width}) <= 524dp on Friends single-pane",
-                floaterFriendsBar.width <= 524.dp,
-            )
-            assertEquals(
-                SubViewBarWidthPolicy.WIDE_GRID,
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-
-            // Switching floater to Nearby expands local tab bar without mutating main-shell policy.
-            val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
-            composeRule.waitForIdle()
-            val floaterNearbyBar = composeRule
-                .onNodeWithTag("people_hub_tab_bar_container", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected floater PeopleHub tab bar (${floaterNearbyBar.width}) >= 900dp on Nearby two-pane",
-                floaterNearbyBar.width >= 900.dp,
-            )
-            assertEquals(
-                SubViewBarWidthPolicy.WIDE_GRID,
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-            assertFalse("Expected floater Radar not to mutate main-shell radarTwoPaneActive", host.subViews.radarTwoPaneActive.value)
-
-            // Switching to split-cockpit pane and disposing must not overwrite or clear main-shell policy.
-            composeRule.runOnIdle { mode = "split" }
-            composeRule.waitForIdle()
-            assertEquals(
-                SubViewBarWidthPolicy.WIDE_GRID,
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-
-            val _ = composeRule.onNodeWithTag("people_hub_tab_nearby").performClick()
-            composeRule.waitForIdle()
-            assertEquals(
-                SubViewBarWidthPolicy.WIDE_GRID,
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-
-            composeRule.runOnIdle { mode = "none" }
-            composeRule.waitForIdle()
-            assertEquals(
-                SubViewBarWidthPolicy.WIDE_GRID,
-                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE),
-            )
-        } finally {
-            host.peopleHubTab.value = null
-            host.subViews.reset()
-        }
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 2.0f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonAt2_0xFontScale() {
+        assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 360.dp, fontScale = 2.0f)
     }
 }

@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -57,7 +60,18 @@ data class ThemedInlineStatusBannerColors(
     val contentColor: Color,
 )
 
-private const val TONAL_SEMANTIC_BANNER_BLEND_FRACTION = 0.16f
+object ThemedInlineStatusBannerDefaults {
+    val ICON_SIZE: Dp = 18.dp
+    const val TONAL_SEMANTIC_BANNER_BLEND_FRACTION: Float = 0.16f
+}
+
+fun resolveThemedInlineStatusBannerLiveRegionMode(
+    tone: StatusBadgeTone,
+): LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
+    LiveRegionMode.Assertive
+} else {
+    LiveRegionMode.Polite
+}
 
 private fun resolveTonalInlineStatusBannerBaseSurface(
     cs: ColorScheme,
@@ -75,7 +89,7 @@ private fun resolveTonalInlineStatusBannerSemanticFill(
 ): Color = AccessibleControlsDefaults.resolveTintedSurfaceColors(
     parentSurface = baseSurface,
     tintSource = accent,
-    blendFraction = TONAL_SEMANTIC_BANNER_BLEND_FRACTION,
+    blendFraction = ThemedInlineStatusBannerDefaults.TONAL_SEMANTIC_BANNER_BLEND_FRACTION,
     rawText = rawText,
     rawIcon = accent,
     rawBorder = accent,
@@ -403,8 +417,9 @@ fun resolveThemedInlineStatusBannerStyle(
  * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [title] (optionally
  * marked as a programmatic heading via [markTitleAsHeading]), bounded [messageMaxLines] (ellipsized
  * when bounded), [leadingContent] (replacing [icon] for inline progress loaders), [trailingAction]
- * (for inline refresh or clear buttons), and [bottomAction] (for full-width retry or override
- * buttons) slots.
+ * (for inline refresh or clear buttons), [bottomAction] (for full-width retry or override
+ * buttons), and [adaptiveActions] (placing actions inline on wide viewports and stacking them in
+ * a wrapping bottom row when [isCompactActionBarSpace] is true) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -414,11 +429,7 @@ fun ThemedInlineStatusBanner(
     icon: ImageVector? = LinkpointIcons.Status.BadgeAlert,
     leadingContent: (@Composable () -> Unit)? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    liveRegionMode: LiveRegionMode? = if (tone == StatusBadgeTone.ERROR) {
-        LiveRegionMode.Assertive
-    } else {
-        LiveRegionMode.Polite
-    },
+    liveRegionMode: LiveRegionMode? = resolveThemedInlineStatusBannerLiveRegionMode(tone),
     liveRegionAnnouncement: String? = null,
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
@@ -428,6 +439,7 @@ fun ThemedInlineStatusBanner(
     messageMaxLines: Int = Int.MAX_VALUE,
     titleModifier: Modifier = Modifier,
     messageModifier: Modifier = Modifier,
+    adaptiveActions: (@Composable FlowRowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -439,11 +451,6 @@ fun ThemedInlineStatusBanner(
         look = look,
         colorScheme = cs,
         linkpointColors = lp,
-    )
-    val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
-        densityTokens = densityTokens,
-        hasTrailingAction = trailingAction != null,
-        hasBottomAction = bottomAction != null,
     )
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(
@@ -486,17 +493,29 @@ fun ThemedInlineStatusBanner(
             colorScheme = innerCs,
             surfaceStyle = surfaceStyle,
         )
-        CompositionLocalProvider(LocalContentColor provides foreground.contentColor) {
+        val messageOverflow = if (messageMaxLines < Int.MAX_VALUE) {
+            TextOverflow.Ellipsis
+        } else {
+            TextOverflow.Clip
+        }
+        val bannerBody: @Composable (Boolean) -> Unit = { stackAdaptiveActions ->
+            val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
+                densityTokens = densityTokens,
+                hasTrailingAction = trailingAction != null || (adaptiveActions != null && !stackAdaptiveActions),
+                hasBottomAction = bottomAction != null || (adaptiveActions != null && stackAdaptiveActions),
+            )
+            val actionSpacing = innerLook.densityTokens.listSpacing
+            val actionRowVerticalSpacing = (actionSpacing / 2).coerceAtLeast(4.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPad, vertical = verticalPad),
-                verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(actionSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(innerLook.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                 ) {
                     if (leadingContent != null) {
                         leadingContent()
@@ -505,13 +524,8 @@ fun ThemedInlineStatusBanner(
                             imageVector = icon,
                             contentDescription = null,
                             tint = foreground.iconTint,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(ThemedInlineStatusBannerDefaults.ICON_SIZE),
                         )
-                    }
-                    val messageOverflow = if (messageMaxLines < Int.MAX_VALUE) {
-                        TextOverflow.Ellipsis
-                    } else {
-                        TextOverflow.Clip
                     }
                     if (title != null) {
                         Column(
@@ -546,9 +560,41 @@ fun ThemedInlineStatusBanner(
                             modifier = Modifier.weight(1f).then(messageModifier),
                         )
                     }
+                    if (adaptiveActions != null && !stackAdaptiveActions) {
+                        ThemedFlowActionRow(
+                            fillMaxWidth = false,
+                            horizontalSpacing = actionSpacing,
+                            verticalSpacing = actionRowVerticalSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            content = adaptiveActions,
+                        )
+                    }
                     trailingAction?.invoke()
                 }
+                if (adaptiveActions != null && stackAdaptiveActions) {
+                    ThemedFlowActionRow(
+                        fillMaxWidth = true,
+                        horizontalSpacing = actionSpacing,
+                        verticalSpacing = actionRowVerticalSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        content = adaptiveActions,
+                    )
+                }
                 bottomAction?.invoke()
+            }
+        }
+        CompositionLocalProvider(LocalContentColor provides foreground.contentColor) {
+            if (adaptiveActions != null) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompact = isCompactActionBarSpace(
+                        maxWidth = maxWidth,
+                        fontScale = currentEffectiveFontScale(),
+                    )
+                    bannerBody(isCompact)
+                }
+            } else {
+                bannerBody(false)
             }
         }
     }

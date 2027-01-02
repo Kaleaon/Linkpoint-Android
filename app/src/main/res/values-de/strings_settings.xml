@@ -1033,6 +1033,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Alle auf der Parzelle können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Nur Gruppenmitglieder können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar-Gesten- und Anhänge-Sounds sind auf dieser Parzelle stummgeschaltet.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Alle</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Gruppe</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Aus</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar-Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Diese Region unterstützt keine Avatar-Sound-Beschränkungen für Parzellen.</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -1364,6 +1372,7 @@
     <string name="sound_ui_copy_uuid_cd">Klang-UUID kopieren</string>
     <string name="sound_ui_event_alert">Welt-Hinweis</string>
     <string name="sound_ui_event_chat_message">Chat-Nachricht</string>
+    <string name="sound_ui_event_chat_typing">Tippen im Chat in der Nähe</string>
     <string name="sound_ui_event_conference_chat_message">Konferenzchat</string>
     <string name="sound_ui_event_friend_offline">Freund offline</string>
     <string name="sound_ui_event_friend_online">Freund online</string>

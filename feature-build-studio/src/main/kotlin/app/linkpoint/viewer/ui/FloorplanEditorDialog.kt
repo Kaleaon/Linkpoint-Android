@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -611,10 +613,26 @@ private fun FloorplanInspectorPane(
             "Height %1\$sm",
             LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
         )
+        val heightDecreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_height_dec_cd",
+            "Decrease wall height",
+        )
+        val heightIncreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_height_inc_cd",
+            "Increase wall height",
+        )
         val thicknessLabel = viewerStringResource(
             "world_build_floorplan_wall_thickness",
             "Thick %1\$sm",
             LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
+        )
+        val thicknessDecreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_thickness_dec_cd",
+            "Decrease wall thickness",
+        )
+        val thicknessIncreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_thickness_inc_cd",
+            "Increase wall thickness",
         )
         if (stackSteppers) {
             Column(
@@ -625,6 +643,8 @@ private fun FloorplanInspectorPane(
                     label = heightLabel,
                     decreaseTag = "floorplan_height_dec",
                     increaseTag = "floorplan_height_inc",
+                    decreaseContentDescription = heightDecreaseCd,
+                    increaseContentDescription = heightIncreaseCd,
                     onDecrease = onDecreaseWallHeight,
                     onIncrease = onIncreaseWallHeight,
                     modifier = Modifier.fillMaxWidth(),
@@ -633,6 +653,8 @@ private fun FloorplanInspectorPane(
                     label = thicknessLabel,
                     decreaseTag = "floorplan_thickness_dec",
                     increaseTag = "floorplan_thickness_inc",
+                    decreaseContentDescription = thicknessDecreaseCd,
+                    increaseContentDescription = thicknessIncreaseCd,
                     onDecrease = onDecreaseWallThickness,
                     onIncrease = onIncreaseWallThickness,
                     modifier = Modifier.fillMaxWidth(),
@@ -647,6 +669,8 @@ private fun FloorplanInspectorPane(
                     label = heightLabel,
                     decreaseTag = "floorplan_height_dec",
                     increaseTag = "floorplan_height_inc",
+                    decreaseContentDescription = heightDecreaseCd,
+                    increaseContentDescription = heightIncreaseCd,
                     onDecrease = onDecreaseWallHeight,
                     onIncrease = onIncreaseWallHeight,
                 )
@@ -654,6 +678,8 @@ private fun FloorplanInspectorPane(
                     label = thicknessLabel,
                     decreaseTag = "floorplan_thickness_dec",
                     increaseTag = "floorplan_thickness_inc",
+                    decreaseContentDescription = thicknessDecreaseCd,
+                    increaseContentDescription = thicknessIncreaseCd,
                     onDecrease = onDecreaseWallThickness,
                     onIncrease = onIncreaseWallThickness,
                 )
@@ -741,6 +767,9 @@ private fun FloorplanToolSelector(
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        modifier = Modifier
+            .selectableGroup()
+            .testTag("floorplan_tool_group"),
     ) {
         FloorplanToolChip(
             label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
@@ -792,6 +821,7 @@ private fun FloorplanToolChip(
         label = label,
         icon = icon,
         selected = selected,
+        role = Role.RadioButton,
         onClick = onClick,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -807,6 +837,8 @@ private fun FloorplanStepperControl(
     label: String,
     decreaseTag: String,
     increaseTag: String,
+    decreaseContentDescription: String,
+    increaseContentDescription: String,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     modifier: Modifier = Modifier,
@@ -835,6 +867,7 @@ private fun FloorplanStepperControl(
                     ThemedChip(
                         label = "-",
                         icon = LinkpointIcons.Action.Decrease,
+                        contentDescription = decreaseContentDescription,
                         onClick = onDecrease,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -843,6 +876,7 @@ private fun FloorplanStepperControl(
                     ThemedChip(
                         label = "+",
                         icon = LinkpointIcons.Action.Add,
+                        contentDescription = increaseContentDescription,
                         onClick = onIncrease,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -858,6 +892,7 @@ private fun FloorplanStepperControl(
                 ThemedChip(
                     label = "-",
                     icon = LinkpointIcons.Action.Decrease,
+                    contentDescription = decreaseContentDescription,
                     onClick = onDecrease,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -873,6 +908,7 @@ private fun FloorplanStepperControl(
                 ThemedChip(
                     label = "+",
                     icon = LinkpointIcons.Action.Add,
+                    contentDescription = increaseContentDescription,
                     onClick = onIncrease,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -913,8 +949,6 @@ private fun FloorplanPreflightCard(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("floorplan_budget_summary"),
             )
             Text(
@@ -928,8 +962,7 @@ private fun FloorplanPreflightCard(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("floorplan_dimensions_summary"),
             )
 
             val warnings = buildPreflightMessages(mode = mode, compilation = compilation, preflight = preflight)
