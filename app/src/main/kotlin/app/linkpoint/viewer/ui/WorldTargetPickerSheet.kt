@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -69,12 +70,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.sqrt
 
 internal const val DEFAULT_TARGET_PICKER_RADIUS_METERS: Float = 64f
-private const val TARGET_PICKER_POLL_INTERVAL_MS: Long = 1_000L
+internal const val TARGET_PICKER_POLL_INTERVAL_MS: Long = AREA_SEARCH_FALLBACK_POLL_MS
 private const val TARGET_PICKER_MAX_RESULTS: Int = 60
 
 /** Category filter pills for [WorldTargetPickerSheet]. */
@@ -179,6 +182,65 @@ internal fun resolveLiveTargetPickHit(
 }
 
 /**
+ * Intersects [friends] with [visibleAvatarIds] so unrelated friend list mutations do not change
+ * the emitted [Set] or trigger recompositions.
+ */
+internal fun filterFriendIdsForVisibleAvatars(
+    friends: List<Friend>,
+    visibleAvatarIds: Set<UUID>,
+): Set<UUID> {
+    if (visibleAvatarIds.isEmpty() || friends.isEmpty()) return emptySet()
+    val result = HashSet<UUID>(minOf(friends.size, visibleAvatarIds.size))
+    for (friend in friends) {
+        if (friend.id in visibleAvatarIds) {
+            result.add(friend.id)
+        }
+    }
+    return result
+}
+
+/**
+ * Decorates up-to-60 base target picker entries with scoped metadata while preserving the exact
+ * display name fallback order (`knownNames` -> `objectProperties` -> `objectPropertiesFor` ->
+ * hover text -> `"Resident #$localId"` / `"Object #$localId"`) and `isFriend` flags.
+ */
+internal fun decorateTargetPickerEntries(
+    baseEntries: List<TargetPickerEntry>,
+    scopedKnownNames: Map<UUID, String>,
+    scopedObjectProperties: Map<UUID, ObjectInspectInfo>,
+    visibleFriendIds: Set<UUID>,
+    fallbackNameLookup: (UUID) -> String? = { null },
+    fallbackInspectLookup: (Long, UUID?) -> ObjectInspectInfo? = { _, _ -> null },
+): List<TargetPickerEntry> {
+    if (baseEntries.isEmpty()) return emptyList()
+    return baseEntries.map { entry ->
+        val fullId = entry.fullId
+        val knownName = fullId?.let { id ->
+            scopedKnownNames[id]?.takeIf { it.isNotBlank() }
+                ?: fallbackNameLookup(id)?.takeIf { it.isNotBlank() }
+        }
+        val inspectInfo = if (!entry.isAvatar) {
+            fullId?.let { scopedObjectProperties[it] }
+                ?: fallbackInspectLookup(entry.localId, fullId)
+        } else {
+            null
+        }
+        val resolvedName = knownName
+            ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
+            ?: entry.displayName
+        val isFriend = entry.isAvatar && fullId != null && fullId in visibleFriendIds
+        if (resolvedName == entry.displayName && isFriend == entry.isFriend) {
+            entry
+        } else {
+            entry.copy(
+                displayName = resolvedName,
+                isFriend = isFriend,
+            )
+        }
+    }
+}
+
+/**
  * In-world `Pick a target` modal sheet hosted inside `WorldModalToolSheetHost` so mobile and
  * tablet users can select nearby avatars and objects without leaving the 3D viewport.
  */
@@ -192,14 +254,11 @@ internal fun WorldTargetPickerSheet(
     embeddedInSheet: Boolean = false,
 ) {
     val session = host.session
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val objectProperties by session.objectProperties.collectAsStateWithLifecycle()
-    val friends by session.friends.collectAsStateWithLifecycle()
     val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val structuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val structuralRevision by rememberCoalescedState(session.scene.structuralRevision, AREA_SEARCH_DEBOUNCE_MS)
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
@@ -222,9 +281,7 @@ internal fun WorldTargetPickerSheet(
         }
     }
 
-    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
-
-    val entries by produceState<List<TargetPickerEntry>>(
+    val baseEntries by produceState<List<TargetPickerEntry>>(
         initialValue = emptyList(),
         keys = arrayOf(
             effectiveFilter,
@@ -232,9 +289,6 @@ internal fun WorldTargetPickerSheet(
             refPos,
             structuralRevision,
             sceneVersionTick,
-            knownNames,
-            objectProperties,
-            friendIds,
             privacyShield.isActive,
             rlvaEnabled,
             rlvaRestrictions,
@@ -247,17 +301,45 @@ internal fun WorldTargetPickerSheet(
                 referencePos = refPos,
                 filter = effectiveFilter,
                 selfId = session.selfId,
-                friendIds = friendIds,
-                nameLookup = { session.knownName(it) },
-                inspectLookup = { localId, fullId ->
-                    fullId?.let { objectProperties[it] } ?: session.objectPropertiesFor(localId, fullId)
-                },
                 canShowNearby = canShowNearby,
                 canShowHoverText = { fullId ->
                     !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowHoverTextForObject(fullId, isHud = false))
                 },
             )
         }
+    }
+
+    val visibleFullIds = remember(baseEntries) {
+        baseEntries.mapNotNullTo(HashSet()) { it.fullId }
+    }
+    val visibleAvatarIds = remember(baseEntries) {
+        baseEntries.mapNotNullTo(HashSet()) { entry ->
+            if (entry.isAvatar) entry.fullId else null
+        }
+    }
+    val scopedKnownNames by rememberScopedMapState(session.knownNames, visibleFullIds)
+    val scopedObjectProperties by rememberScopedMapState(session.objectProperties, visibleFullIds)
+    val initialVisibleFriendIds = remember(session.friends, visibleAvatarIds) {
+        filterFriendIdsForVisibleAvatars(session.friends.value, visibleAvatarIds)
+    }
+    val visibleFriendIdsFlow = remember(session.friends, visibleAvatarIds) {
+        session.friends
+            .map { friends -> filterFriendIdsForVisibleAvatars(friends, visibleAvatarIds) }
+            .distinctUntilChanged()
+    }
+    val visibleFriendIds by visibleFriendIdsFlow.collectAsStateWithLifecycle(
+        initialValue = initialVisibleFriendIds,
+    )
+
+    val entries = remember(session, baseEntries, scopedKnownNames, scopedObjectProperties, visibleFriendIds) {
+        decorateTargetPickerEntries(
+            baseEntries = baseEntries,
+            scopedKnownNames = scopedKnownNames,
+            scopedObjectProperties = scopedObjectProperties,
+            visibleFriendIds = visibleFriendIds,
+            fallbackNameLookup = { session.knownName(it) },
+            fallbackInspectLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+        )
     }
 
     WorldTargetPickerSheetContent(

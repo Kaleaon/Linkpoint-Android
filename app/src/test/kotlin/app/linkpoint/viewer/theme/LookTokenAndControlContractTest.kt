@@ -9956,6 +9956,17 @@ class LookTokenAndControlContractTest {
     fun metroCardStyleFlatResolvesBorderlessCardPolicyAndWorkflowCardStylesAcrossAll64Palettes() {
         val metroPack = LayoutPacks.METRO
         assertEquals("Expected 64 palettes in Palettes.ALL", 64, Palettes.ALL.size)
+        assertEquals(Color(0xFF000000), OledVoidTokens.BG)
+        assertTrue(
+            "OledVoidTokens.SURF_LOW must achieve >= 1.09:1 contrast against pure black",
+            ColorContrast.contrastRatio(OledVoidTokens.SURF_LOW, OledVoidTokens.BG) >= 1.09,
+        )
+        assertTrue(
+            "OledVoidTokens must preserve strict monotonic luminance ordering BG < SURF_LOW < SURF < SURF2",
+            ColorContrast.relativeLuminance(OledVoidTokens.BG) < ColorContrast.relativeLuminance(OledVoidTokens.SURF_LOW) &&
+                ColorContrast.relativeLuminance(OledVoidTokens.SURF_LOW) < ColorContrast.relativeLuminance(OledVoidTokens.SURF) &&
+                ColorContrast.relativeLuminance(OledVoidTokens.SURF) < ColorContrast.relativeLuminance(OledVoidTokens.SURF2),
+        )
 
         for (palette in Palettes.ALL) {
             val scheme = buildLinkpointColorScheme(palette, metroPack)
@@ -9969,16 +9980,61 @@ class LookTokenAndControlContractTest {
             )
             val tag = "${palette.key}/metro"
 
+            assertEquals("$tag void surfaceContainerLow", OledVoidTokens.SURF_LOW, scheme.surfaceContainerLow)
             assertEquals("$tag card style", CardStyle.FLAT, look.look.card)
             assertEquals("$tag cardShape", RectangleShape, look.cardShape)
             assertEquals("$tag tileShape", RectangleShape, look.tileShape)
-            assertNull("$tag cardBorder must be null for CardStyle.FLAT", look.cardBorder)
-            assertNull("$tag panelBorder must be null for CardStyle.FLAT", look.panelBorder)
+            assertNull("$tag cardBorder must be null for standard CardStyle.FLAT", look.cardBorder)
+            assertNull("$tag panelBorder must be null for standard CardStyle.FLAT", look.panelBorder)
             assertEquals("$tag cardShadowElevation", 0.dp, look.cardShadowElevation)
             assertEquals("$tag cardTonalElevation", 0.dp, look.cardTonalElevation)
             assertEquals("$tag cardAccentBarWidth", 4.dp, look.cardAccentBarWidth)
             assertEquals("$tag cardTopRuleWidth", 0.dp, look.cardTopRuleWidth)
             assertEquals("$tag cardBottomRuleWidth", 0.dp, look.cardBottomRuleWidth)
+
+            val hcScheme = buildLinkpointColorScheme(palette, metroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, metroPack, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = metroPack,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                highContrast = true,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            val hcTag = "$tag/hc"
+            val hcCardBorder = requireNotNull(hcLook.cardBorder) {
+                "$hcTag cardBorder must be non-null for high-contrast CardStyle.FLAT"
+            }
+            assertEquals("$hcTag cardBorder width", 2.dp, hcCardBorder.width)
+            val hcCardBorderColor = requireNotNull((hcCardBorder.brush as? SolidColor)?.value) {
+                "$hcTag cardBorder brush must be SolidColor"
+            }
+            assertMinContrast(
+                "$hcTag cardBorder on cardSurface",
+                hcCardBorderColor,
+                hcLook.cardSurface,
+                hcLook.chromeFloor,
+            )
+            val hcPanelBorder = requireNotNull(hcLook.panelBorder) {
+                "$hcTag panelBorder must be non-null for high-contrast CardStyle.FLAT"
+            }
+            assertEquals("$hcTag panelBorder width", 2.dp, hcPanelBorder.width)
+            val hcPanelBorderColor = requireNotNull((hcPanelBorder.brush as? SolidColor)?.value) {
+                "$hcTag panelBorder brush must be SolidColor"
+            }
+            assertMinContrast(
+                "$hcTag panelBorder on panelSurface",
+                hcPanelBorderColor,
+                hcLook.panelSurface,
+                hcLook.chromeFloor,
+            )
+            assertMinContrast(
+                "$hcTag panelBorder on cardSurface",
+                hcPanelBorderColor,
+                hcLook.cardSurface,
+                hcLook.chromeFloor,
+            )
 
             for (glassEnabled in listOf(false, true)) {
                 val defaultPolicy = resolveThemedCardSurfacePolicy(
@@ -9990,6 +10046,17 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag glass=$glassEnabled surfaceColor", look.cardSurface, defaultPolicy.surfaceColor)
                 assertEquals("$tag glass=$glassEnabled tonalElevation", 0.dp, defaultPolicy.tonalElevation)
                 assertEquals("$tag glass=$glassEnabled shadowElevation", 0.dp, defaultPolicy.shadowElevation)
+
+                val hcDefaultPolicy = resolveThemedCardSurfacePolicy(
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    glassEnabled = glassEnabled,
+                )
+                assertEquals(
+                    "$hcTag glass=$glassEnabled default card policy must preserve 2.dp high-contrast border",
+                    hcCardBorder,
+                    hcDefaultPolicy.surfaceBorder,
+                )
 
                 val explicitBorder = BorderStroke(1.dp, scheme.primary)
                 val routedPolicy = resolveThemedCardSurfacePolicy(

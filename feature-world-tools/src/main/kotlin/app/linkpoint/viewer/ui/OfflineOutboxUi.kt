@@ -63,6 +63,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1003,6 +1005,9 @@ fun OfflineOutboxNotecardDialog(
     onDismiss: () -> Unit,
     onSave: (title: String, description: String, body: String, onError: (String) -> Unit) -> Unit,
 ) {
+    val hostWindowHeightDp = rememberWindowHeightDp()
+    val hostImeVisible = rememberImeVisible()
+    val effectiveFontScale = currentEffectiveFontScale()
     var title by rememberSaveable(initialTitle) { mutableStateOf(initialTitle) }
     var description by rememberSaveable(initialDescription) { mutableStateOf(initialDescription) }
     var body by rememberSaveable(initialBody) { mutableStateOf(initialBody) }
@@ -1080,6 +1085,15 @@ fun OfflineOutboxNotecardDialog(
             } else {
                 null
             }
+            val editorLineBounds = resolveAdaptiveEditorLineBounds(
+                windowHeightDp = hostWindowHeightDp,
+                isImeVisible = hostImeVisible || rememberImeVisible(),
+                effectiveFontScale = effectiveFontScale,
+                standardMinLines = 5,
+                standardMaxLines = 10,
+                compactMinLines = 3,
+                compactMaxLines = 6,
+            )
             ThemedTextField(
                 value = body,
                 onValueChange = {
@@ -1088,8 +1102,8 @@ fun OfflineOutboxNotecardDialog(
                 },
                 label = { Text(stringResource(FeatureWorldToolsR.string.offline_outbox_notecard_body_label)) },
                 isError = isOverLimit,
-                minLines = 5,
-                maxLines = 10,
+                minLines = editorLineBounds.minLines,
+                maxLines = editorLineBounds.maxLines,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointFieldError(limitError)

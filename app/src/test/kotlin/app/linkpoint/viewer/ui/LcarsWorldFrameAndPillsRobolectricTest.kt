@@ -58,6 +58,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -65,9 +66,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
-import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
-import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeTextLayoutKey
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
@@ -786,7 +785,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
     @Test
     fun lcarsRailBaseHeaderHeight_reservesMergedHeaderInFitRailMetrics() {
-        val expectedMergedHeight = LCARS_RAIL_MERGED_BADGE_HEIGHT +
+        val expectedMergedHeight = LcarsChromeTokens.Default.railMergedBadgeHeight +
             SHELL_COMPACT_RAIL_HEADER_STACK_GAP +
             SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
         val mergedHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail = true)
@@ -962,7 +961,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         val triggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
         assertTrue(
             "Merged LCARS 47 badge under 2.0x + Large Type must expand past 20dp (was ${badgeBounds.height})",
-            badgeBounds.height > LCARS_RAIL_MERGED_BADGE_HEIGHT,
+            badgeBounds.height > LcarsChromeTokens.Default.railMergedBadgeHeight,
         )
         assertTrue(
             "Merged LCARS header trigger must preserve 48dp minimum touch target (was ${triggerBounds.height})",
@@ -1024,7 +1023,8 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertEquals(22f * (LCARS_ELBOW_LABEL_MAX_FONT_SCALE / 2.0f), largeType20.lineHeight.value, 0.01f)
         assertTrue(
             "Effective scaled line height at Large Type 2.0x must fit within 42.dp inner terminator box",
-            largeType20.lineHeight.value * 2.0f <= (LCARS_TERMINATOR_MAX_HEIGHT - LCARS_TERMINATOR_VERTICAL_PADDING * 2).value,
+            largeType20.lineHeight.value * 2.0f <=
+                (LcarsChromeTokens.Default.terminatorMaxHeight - LcarsChromeTokens.Default.terminatorVerticalPadding * 2).value,
         )
 
         val unspecifiedStyle = TextStyle(fontSize = TextUnit.Unspecified, lineHeight = TextUnit.Unspecified)
@@ -2376,6 +2376,75 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             ),
         )
 
+        // Density-scaled token parameters scale world top/bottom bar heights and clamp invalid values safely.
+        val compactTokens = LookResolver.lcarsTokensFor(LayoutPacks.LCARS.copy(densityProfile = DensityProfile.COMPACT))
+        val comfortableTokens = LookResolver.lcarsTokensFor(LayoutPacks.LCARS.copy(densityProfile = DensityProfile.COMFORTABLE))
+        val compactTop2x = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = 48.dp,
+            panelGap = 4.dp,
+            isCompactHeight = false,
+            effectiveFontScale = 2.0f,
+            topBarVerticalPadding = compactTokens.worldTopBarVerticalPadding,
+        )
+        val comfortableTop2x = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = 48.dp,
+            panelGap = 4.dp,
+            isCompactHeight = false,
+            effectiveFontScale = 2.0f,
+            topBarVerticalPadding = comfortableTokens.worldTopBarVerticalPadding,
+        )
+        assertTrue("COMPACT top bar ($compactTop2x) < STANDARD ($topBar2x)", compactTop2x < topBar2x)
+        assertTrue("STANDARD top bar ($topBar2x) < COMFORTABLE ($comfortableTop2x)", topBar2x < comfortableTop2x)
+        assertEquals(
+            50.dp,
+            resolveLcarsWorldTopBarHeight(
+                toolbarHeight = 48.dp,
+                panelGap = 4.dp,
+                isCompactHeight = false,
+                effectiveFontScale = 2.0f,
+                topBarVerticalPadding = (-10).dp,
+            ),
+        )
+        assertEquals(
+            50.dp,
+            resolveLcarsWorldTopBarHeight(
+                toolbarHeight = 48.dp,
+                panelGap = 4.dp,
+                isCompactHeight = false,
+                effectiveFontScale = 2.0f,
+                topBarVerticalPadding = Float.NaN.dp,
+            ),
+        )
+
+        val compactBottom2x = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = 48.dp,
+            effectiveFontScale = 2.0f,
+            tabIconSize = compactTokens.compactNavTabIconSize,
+        )
+        val comfortableBottom2x = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = 48.dp,
+            effectiveFontScale = 2.0f,
+            tabIconSize = comfortableTokens.compactNavTabIconSize,
+        )
+        assertTrue("COMPACT bottom bar ($compactBottom2x) < STANDARD ($bottomBar2x)", compactBottom2x < bottomBar2x)
+        assertTrue("STANDARD bottom bar ($bottomBar2x) < COMFORTABLE ($comfortableBottom2x)", bottomBar2x < comfortableBottom2x)
+        assertEquals(
+            52.dp,
+            resolveLcarsWorldBottomBarHeight(
+                dockBarHeight = 48.dp,
+                effectiveFontScale = 2.0f,
+                tabIconSize = (-8).dp,
+            ),
+        )
+        assertEquals(
+            52.dp,
+            resolveLcarsWorldBottomBarHeight(
+                dockBarHeight = 48.dp,
+                effectiveFontScale = 2.0f,
+                tabIconSize = Float.NaN.dp,
+            ),
+        )
+
         // Boundary 360x762 at 1.75x collapses top bar into bottom bar in World mode and keeps top bar when IME hides bottom bar.
         val phone360Policy = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = false, windowWidthDp = 360.dp)
         val world360x762At175x = resolveLcarsWorldChromePolicy(
@@ -2449,7 +2518,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             panelGap = 4.dp,
             effectiveFontScale = 1.0f,
         )
-        assertEquals((8 * 2 + LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP + 4).dp, base1x)
+        assertEquals(16.dp + LcarsChromeTokens.Default.worldBadgeBaseTextWidth + 4.dp, base1x)
 
         val largeType13x = resolveLcarsWorldBadgeReservedWidth(
             badgeHorizontalPadding = 8.dp,
@@ -2495,7 +2564,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             effectiveFontScale = Float.NaN,
             measuredLabelWidth = (-10).dp,
         )
-        assertEquals(LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp, sanitized)
+        assertEquals(LcarsChromeTokens.Default.worldBadgeBaseTextWidth, sanitized)
 
         // Compact 360dp folds balance at both 1.0x and 1.3x when badge width is reserved.
         assertTrue(
@@ -3726,7 +3795,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             val expectedStartPad = LookResolver.resolveRoundedCapHorizontalInset(
                 cornerRadius = lcarsLayout.cornerMedium,
                 containerHeight = badgeBounds.height,
-                verticalPadding = LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING,
+                verticalPadding = LcarsChromeTokens.Default.railMergedBadgeVerticalPadding,
             ).value.coerceAtLeast(4f)
             val centeredLeftDp = expectedStartPad + ((badgeWidthDp - expectedStartPad - 4f - textWidthDp) / 2f).coerceAtLeast(0f)
             assertTrue(
@@ -3875,10 +3944,12 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                     val elbowLabelBounds = composeRule
                         .onNodeWithTag("shell_lcars_elbow_label", useUnmergedTree = true)
                         .getUnclippedBoundsInRoot()
+                    val elbowHorizontalPad =
+                        LookResolver.lcarsTokensFor(LayoutPacks.LCARS).elbowLabelHorizontalPadding.value
                     val elbowEffectiveSpineWidthDp =
-                        elbowLabelBounds.width.value + (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2)
+                        elbowLabelBounds.width.value + (elbowHorizontalPad * 2f)
                     val elbowSpineRightDp =
-                        elbowLabelBounds.right.value + LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP
+                        elbowLabelBounds.right.value + elbowHorizontalPad
                     assertEquals(
                         "[$dest $label] Elbow vertical spine width (${elbowEffectiveSpineWidthDp}dp) must match start rail width (${railBounds.width})",
                         railBounds.width.value,
@@ -4130,9 +4201,10 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                     "47-OK terminator text height ($terminatorTextHeightDp) must fit inside bounds (${terminatorBounds.height}) at ${scale}x",
                     terminatorTextHeightDp <= terminatorBounds.height + 0.5.dp,
                 )
+                val terminatorMaxHeight = LcarsChromeTokens.Default.terminatorMaxHeight
                 assertTrue(
-                    "47-OK terminator height (${terminatorBounds.height}) must not exceed LCARS_TERMINATOR_MAX_HEIGHT ($LCARS_TERMINATOR_MAX_HEIGHT)",
-                    terminatorBounds.height <= LCARS_TERMINATOR_MAX_HEIGHT + 0.5.dp,
+                    "47-OK terminator height (${terminatorBounds.height}) must not exceed terminatorMaxHeight ($terminatorMaxHeight)",
+                    terminatorBounds.height <= terminatorMaxHeight + 0.5.dp,
                 )
                 assertTrue(
                     "47-OK terminator bottom (${terminatorBounds.bottom}) must stay inside rail bottom (${railBounds.bottom})",

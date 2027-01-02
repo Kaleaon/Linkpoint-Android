@@ -18,8 +18,12 @@ import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearCompanionKeys
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -79,6 +83,7 @@ import java.io.File
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
 class WearTileAndComplicationTest {
@@ -909,7 +914,7 @@ class WearTileAndComplicationTest {
         assertEquals(48, wearableDefaults.getInt("minTouchTargetDp"))
 
         val drawablesArray = registry.getJSONArray("androidSystemDrawables")
-        assertEquals(16, drawablesArray.length())
+        assertEquals(42, drawablesArray.length())
 
         val expectedWearDrawables = setOf(
             "ic_wear_complication_presence",
@@ -934,6 +939,125 @@ class WearTileAndComplicationTest {
             val resId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
             assertTrue("Expected compiled Android drawable resource for $resourceName", resId != 0)
         }
+    }
+
+    @Test
+    fun `all wear and non-launcher app vector drawables are registered and mirror in RTL when required`() {
+        val repoRoot = resolveRepoRoot()
+        val registryFile = File(repoRoot, "app/src/main/design-tokens/icon-registry.v1.json")
+        assertTrue("Missing icon-registry.v1.json at ${registryFile.absolutePath}", registryFile.isFile)
+
+        val registry = JSONObject(registryFile.readText(Charsets.UTF_8))
+        val iconsArray = registry.getJSONArray("icons")
+        val mirrorInRtlByKey = mutableMapOf<String, Boolean>()
+        for (i in 0 until iconsArray.length()) {
+            val icon = iconsArray.getJSONObject(i)
+            val mirrorInRtl = icon.optJSONObject("strokeGuidance")?.optBoolean("mirrorInRtl", false) ?: false
+            mirrorInRtlByKey[icon.getString("key")] = mirrorInRtl
+        }
+
+        val drawablesArray = registry.getJSONArray("androidSystemDrawables")
+        val registryByResource = mutableMapOf<String, JSONObject>()
+        for (i in 0 until drawablesArray.length()) {
+            val entry = drawablesArray.getJSONObject(i)
+            registryByResource[entry.getString("resourceName")] = entry
+        }
+
+        val wearDrawableDir = File(repoRoot, "wear/src/main/res/drawable")
+        val appDrawableDir = File(repoRoot, "app/src/main/res/drawable")
+        val wearXmlFiles = wearDrawableDir
+            .listFiles { file -> file.isFile && file.name.startsWith("ic_wear_") && file.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        val appXmlFiles = appDrawableDir
+            .listFiles { file ->
+                file.isFile &&
+                    file.name.startsWith("ic_") &&
+                    !file.name.startsWith("ic_launcher") &&
+                    file.name.endsWith(".xml")
+            }
+            ?.sortedBy { it.name }
+            .orEmpty()
+
+        assertTrue("Expected Wear ic_wear_*.xml drawables in ${wearDrawableDir.absolutePath}", wearXmlFiles.isNotEmpty())
+        assertTrue("Expected non-launcher app ic_*.xml drawables in ${appDrawableDir.absolutePath}", appXmlFiles.isNotEmpty())
+
+        // Wear drawables added after upstream linkpoint-design#378 (PR #8827); remove each entry once registered upstream.
+        val pendingUpstreamWearDrawables = setOf(
+            "ic_wear_local_chat",
+            "ic_wear_reply",
+            "ic_wear_stop",
+            "ic_wear_timer",
+        )
+        val wearResourceNames = wearXmlFiles.map { it.nameWithoutExtension }.toSet()
+        for (pending in pendingUpstreamWearDrawables) {
+            assertTrue(
+                "Pending upstream drawable $pending no longer exists on disk; remove from pendingUpstreamWearDrawables",
+                pending in wearResourceNames,
+            )
+            assertFalse(
+                "Pending upstream drawable $pending is now registered in icon-registry.v1.json; remove from pendingUpstreamWearDrawables",
+                pending in registryByResource,
+            )
+        }
+
+        val scannedFiles = wearXmlFiles + appXmlFiles
+        val unregistered = mutableListOf<String>()
+        val missingAutoMirrored = mutableListOf<String>()
+        val verifiedRtlMirrored = mutableSetOf<String>()
+        val documentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }
+        val androidNs = "http://schemas.android.com/apk/res/android"
+
+        for (file in scannedFiles) {
+            val resourceName = file.nameWithoutExtension
+            val entry = registryByResource[resourceName]
+            if (entry == null) {
+                if (resourceName !in pendingUpstreamWearDrawables) {
+                    unregistered += resourceName
+                }
+                continue
+            }
+
+            assertEquals(
+                "Registry fileName mismatch for $resourceName",
+                file.name,
+                entry.getString("fileName"),
+            )
+
+            val specRef = entry.optString("specReference", "")
+            val iconKey = specRef.substringAfter("icon-registry.v1.json#", missingDelimiterValue = "")
+            if (iconKey.isNotEmpty() && mirrorInRtlByKey[iconKey] == true) {
+                val document = documentBuilderFactory.newDocumentBuilder().parse(file)
+                val root = document.documentElement
+                val autoMirrored = root.getAttributeNS(androidNs, "autoMirrored")
+                if (root.tagName != "vector" || autoMirrored != "true") {
+                    missingAutoMirrored += "$resourceName ($iconKey)"
+                } else {
+                    verifiedRtlMirrored += resourceName
+                }
+            }
+        }
+
+        assertTrue(
+            "Unregistered Wear/app XML drawables missing from icon-registry.v1.json androidSystemDrawables: $unregistered",
+            unregistered.isEmpty(),
+        )
+        assertTrue(
+            "XML drawables mapped to mirrorInRtl=true icons missing android:autoMirrored=\"true\": $missingAutoMirrored",
+            missingAutoMirrored.isEmpty(),
+        )
+        val requiredWearRtlDrawables = setOf(
+            "ic_wear_volume_on",
+            "ic_wear_volume_off",
+            "ic_wear_chat",
+            "ic_wear_complication_im",
+        )
+        assertTrue(
+            "Expected directional Wear drawables $requiredWearRtlDrawables to be verified as RTL-mirrored, verified=$verifiedRtlMirrored",
+            verifiedRtlMirrored.containsAll(requiredWearRtlDrawables),
+        )
     }
 
     private fun collectImageResourceIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
@@ -1009,6 +1133,113 @@ class WearTileAndComplicationTest {
             "Expected 'Stale · Updated 12m ago' in stale tile, got $staleTexts",
             staleTexts.contains("Stale · Updated 12m ago"),
         )
+    }
+
+    @Test
+    fun `disconnect presence update clears all seven session-scoped companion caches and preserves watch-local settings`() {
+        WearPresenceStore.tileUpdateDispatcher = {}
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        WearPresenceStore.update(
+            context,
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 4,
+                unreadImCount = 2,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.setLocalUiAudioMuted(context, true)
+        WearPresenceStore.setOffWristAwayEnabled(context, true)
+
+        WearPresenceStore.updateUnreadIms(
+            context,
+            WearImUnreadSnapshot(
+                connected = true,
+                threads = listOf(WearImPreview("11111111-1111-1111-1111-111111111111", "Alice", "Hello", 2, 10_000L)),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateNearbyRadar(
+            context,
+            WearRadarSnapshot(
+                connected = true,
+                avatars = listOf(WearNearbyAvatar("av-1", "Bob", 6.0)),
+                totalCount = 1,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updatePendingOffers(
+            context,
+            WearOffersSnapshot(
+                connected = true,
+                offers = listOf(WearPendingOfferItem("offer-1", WearOfferKind.LURE, "Alice", "Join me")),
+                totalCount = 1,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateRoutines(
+            context,
+            WearRoutinesSnapshot(
+                connected = true,
+                routines = listOf(WearQuickRoutineItem(id = "r1", name = "Arrive Home", summary = "2 steps")),
+                runState = WearRoutineRunState.RUNNING,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateSavedOutfits(
+            context,
+            WearOutfitsSnapshot(
+                connected = true,
+                activeOutfitId = "o1",
+                activeOutfitTitle = "Casual",
+                outfits = listOf(WearSavedOutfitItem("o1", "Casual")),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateLocalChat(
+            context,
+            WearLocalChatSnapshot(
+                connected = true,
+                messages = listOf(WearLocalChatMessage(1L, "Alice", "Hi there", 10_000L)),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateActiveGestures(
+            context,
+            WearGesturesSnapshot(
+                connected = true,
+                gestures = listOf(WearGestureItem("g1", "Wave", "/wave")),
+                updatedAtMs = 10_000L,
+            ),
+        )
+
+        // Receiving a disconnected presence snapshot clears all seven session-scoped companion caches in memory.
+        WearPresenceStore.update(context, WearPresenceSnapshot.OFFLINE.copy(updatedAtMs = 11_000L))
+        assertEquals(WearImUnreadSnapshot.EMPTY, WearPresenceStore.unreadIms.value)
+        assertEquals(WearRadarSnapshot.EMPTY, WearPresenceStore.nearbyRadar.value)
+        assertEquals(WearOffersSnapshot.EMPTY, WearPresenceStore.pendingOffers.value)
+        assertEquals(WearRoutinesSnapshot.EMPTY, WearPresenceStore.routines.value)
+        assertEquals(WearOutfitsSnapshot.EMPTY, WearPresenceStore.savedOutfits.value)
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearPresenceStore.localChat.value)
+        assertEquals(WearGesturesSnapshot.EMPTY, WearPresenceStore.activeGestures.value)
+        assertTrue(WearPresenceStore.localUiAudioMuted.value)
+        assertTrue(WearPresenceStore.offWristAwayEnabled.value)
+
+        // Simulate cold process restart and verify all seven cleared caches persisted to SharedPreferences
+        // while watch-local settings stayed intact.
+        WearPresenceStore.resetForTesting()
+        val _ = WearPresenceStore.read(context)
+        assertEquals(WearImUnreadSnapshot.EMPTY, WearPresenceStore.unreadIms.value)
+        assertEquals(WearRadarSnapshot.EMPTY, WearPresenceStore.nearbyRadar.value)
+        assertEquals(WearOffersSnapshot.EMPTY, WearPresenceStore.pendingOffers.value)
+        assertEquals(WearRoutinesSnapshot.EMPTY, WearPresenceStore.routines.value)
+        assertEquals(WearOutfitsSnapshot.EMPTY, WearPresenceStore.savedOutfits.value)
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearPresenceStore.localChat.value)
+        assertEquals(WearGesturesSnapshot.EMPTY, WearPresenceStore.activeGestures.value)
+        assertTrue(WearPresenceStore.localUiAudioMuted.value)
+        assertTrue(WearPresenceStore.offWristAwayEnabled.value)
     }
 
     private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }

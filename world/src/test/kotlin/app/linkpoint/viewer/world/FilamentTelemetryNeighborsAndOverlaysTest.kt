@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.net.Http
@@ -16,6 +17,8 @@ import app.linkpoint.viewer.world.gles.GlesOverlayBufferOps
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesRenderMetadataOverlayRenderer
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.shared.FpsWindowRollover
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.RenderMetadataColorRgba
 import app.linkpoint.viewer.world.shared.RenderMetadataLineBatch
 import app.linkpoint.viewer.world.shared.RenderMetadataOverlayFramePlan
@@ -32,6 +35,8 @@ import org.junit.Test
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.util.UUID
+import kotlin.math.cos
+import kotlin.math.sin
 
 class FilamentTelemetryNeighborsAndOverlaysTest {
 
@@ -640,5 +645,271 @@ class FilamentTelemetryNeighborsAndOverlaysTest {
         assertEquals(101_500, acc.offscreenTriangleCount)
         assertEquals(acc.mainPassDrawCalls + acc.offscreenDrawCalls, acc.drawCalls)
         assertEquals(acc.mainPassTriangleCount + acc.offscreenTriangleCount, acc.triangleCount)
+    }
+
+    @Test
+    fun nonSyncCameraRotationRefreshesDrawLoadAtMostOncePerStatsRolloverWindow() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, 15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, -15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val drawnResidentIds = listOf(100L)
+        val staticResidentIds = listOf(200L)
+        val visibleIds = hashSetOf(100L)
+        val northPose = CameraPose(
+            eye = Vec3(0f, 0f, 25f),
+            center = Vec3(0f, 10f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        var lastSignature = computeFilamentCameraDrawLoadSignature(
+            camX = northPose.eye.x,
+            camY = northPose.eye.y,
+            camZ = northPose.eye.z,
+            targetX = northPose.center.x,
+            targetY = northPose.center.y,
+            targetZ = northPose.center.z,
+            fovDegrees = 60f,
+        )
+        var hasSnapshot = true
+        var recomputeCount = 0
+        var cachedMainCalls = 5
+        var cachedMainTris = 1_000
+        var cachedOffscreenCalls = 2
+        var cachedOffscreenTris = 400
+        val telemetry = FramePacingTelemetry(
+            windowSize = 64,
+            drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
+        )
+
+        var fpsClockNanos = 1_000_000_000L
+        var frames = 0
+        val frameStepNanos = (FpsWindowRollover.WINDOW_THRESHOLD_NANOS + 59L) / 60L
+        var rolloverCount = 0
+        var lastRolloverSnapshot: FramePacingTelemetry.Snapshot? = null
+
+        // Simulate 60 non-sync frames orbiting smoothly from +Y (north) to -Y (south).
+        for (i in 1..60) {
+            val frameTimeNanos = fpsClockNanos + i * frameStepNanos
+            val angleRad = (Math.PI * i) / 60.0
+            val pose = CameraPose(
+                eye = Vec3(0f, 0f, 25f),
+                center = Vec3((10.0 * sin(angleRad)).toFloat(), (10.0 * cos(angleRad)).toFloat(), 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            )
+            // Non-sync frames record cached counters in O(1) without scanning the scene.
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = frameStepNanos,
+                deadlineMissed = false,
+                syncNanos = 0L,
+                avatarSkinNanos = 0L,
+                uiNanos = 0L,
+                swapNanos = 0L,
+                drawCalls = cachedMainCalls,
+                triangleCount = cachedMainTris,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                offscreenDrawCalls = cachedOffscreenCalls,
+                offscreenTriangleCount = cachedOffscreenTris,
+            )
+            frames++
+
+            val sample = FpsWindowRollover.evaluate(
+                frames = frames,
+                fpsClockNanos = fpsClockNanos,
+                frameTimeNanos = frameTimeNanos,
+            )
+            if (sample != null) {
+                rolloverCount++
+                val culler = FrustumCuller.fromCamera(
+                    pose = pose,
+                    aspect = 16f / 9f,
+                    near = 0.25f,
+                    far = 128f,
+                )
+                val refreshed = refreshVisibleDrawLoadIfCameraChanged(
+                    pose = pose,
+                    fovDegrees = 60f,
+                    lastCameraSignature = lastSignature,
+                    hasVisibleCandidateSnapshot = hasSnapshot,
+                    scene = scene,
+                    drawnResidentIds = drawnResidentIds,
+                    staticResidentIds = staticResidentIds,
+                    culler = culler,
+                    outVisibleIds = visibleIds,
+                    onSignatureUpdated = { lastSignature = it },
+                    onSnapshotEstablished = { hasSnapshot = true },
+                    recomputeDrawnLoadMetrics = {
+                        recomputeCount++
+                        cachedMainCalls = if (200L in visibleIds) 12 else 0
+                        cachedMainTris = if (200L in visibleIds) 3_600 else 0
+                        cachedOffscreenCalls = if (200L in visibleIds) 4 else 0
+                        cachedOffscreenTris = if (200L in visibleIds) 1_200 else 0
+                    },
+                )
+                assertTrue(refreshed)
+                telemetry.recordDrawLoad(
+                    drawCalls = cachedMainCalls,
+                    triangleCount = cachedMainTris,
+                    offscreenDrawCalls = cachedOffscreenCalls,
+                    offscreenTriangleCount = cachedOffscreenTris,
+                )
+                lastRolloverSnapshot = telemetry.snapshot(frameTimeNanos)
+                frames = 0
+                fpsClockNanos = frameTimeNanos
+            } else {
+                // Between rollovers, no frustum scan or metric recomputation has occurred.
+                assertEquals(0, recomputeCount)
+            }
+        }
+
+        assertEquals(1, rolloverCount)
+        assertEquals(1, recomputeCount)
+        assertEquals(setOf(200L), visibleIds)
+        val published = requireNotNull(lastRolloverSnapshot)
+        assertEquals(12, published.mainPassDrawCalls)
+        assertEquals(3_600, published.mainPassTriangleCount)
+        assertEquals(4, published.offscreenDrawCalls)
+        assertEquals(1_200, published.offscreenTriangleCount)
+        assertEquals(16, published.drawCalls)
+        assertEquals(4_800, published.triangleCount)
+    }
+
+    @Test
+    fun diagnosticsSnapshotRefreshesDrawLoadImmediatelyAfterCameraRotationAndSkipsWhenStationary() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, 15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, -15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        // Include an unrelated occluded-hysteresis ID (999L) to ensure non-resident entries are preserved.
+        val visibleIds = hashSetOf(100L, 999L)
+        val northPose = CameraPose(
+            eye = Vec3(0f, 0f, 25f),
+            center = Vec3(0f, 10f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val southPose = CameraPose(
+            eye = Vec3(0f, 0f, 25f),
+            center = Vec3(0f, -10f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val southCuller = FrustumCuller.fromCamera(
+            pose = southPose,
+            aspect = 16f / 9f,
+            near = 0.25f,
+            far = 128f,
+        )
+        var lastSignature = computeFilamentCameraDrawLoadSignature(
+            camX = northPose.eye.x,
+            camY = northPose.eye.y,
+            camZ = northPose.eye.z,
+            targetX = northPose.center.x,
+            targetY = northPose.center.y,
+            targetZ = northPose.center.z,
+            fovDegrees = 60f,
+        )
+        var hasSnapshot = true
+        var recomputeCount = 0
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
+        )
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 0L,
+            avatarSkinNanos = 0L,
+            uiNanos = 0L,
+            swapNanos = 0L,
+            drawCalls = 5,
+            triangleCount = 1_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            offscreenDrawCalls = 2,
+            offscreenTriangleCount = 400,
+        )
+
+        // Immediate diagnostics capture after rotating south refreshes draw load before snapshot().
+        val firstRefresh = refreshVisibleDrawLoadIfCameraChanged(
+            pose = southPose,
+            fovDegrees = 60f,
+            lastCameraSignature = lastSignature,
+            hasVisibleCandidateSnapshot = hasSnapshot,
+            scene = scene,
+            drawnResidentIds = listOf(100L),
+            staticResidentIds = listOf(200L),
+            culler = southCuller,
+            outVisibleIds = visibleIds,
+            onSignatureUpdated = { lastSignature = it },
+            onSnapshotEstablished = { hasSnapshot = true },
+            recomputeDrawnLoadMetrics = {
+                recomputeCount++
+                telemetry.recordDrawLoad(
+                    drawCalls = 18,
+                    triangleCount = 5_400,
+                    offscreenDrawCalls = 6,
+                    offscreenTriangleCount = 1_800,
+                )
+            },
+        )
+        assertTrue(firstRefresh)
+        assertEquals(1, recomputeCount)
+        assertEquals(setOf(200L, 999L), visibleIds)
+        val diagSnap = telemetry.snapshot(nowNanos = 500_000_000L)
+        assertEquals(18, diagSnap.mainPassDrawCalls)
+        assertEquals(5_400, diagSnap.mainPassTriangleCount)
+        assertEquals(6, diagSnap.offscreenDrawCalls)
+        assertEquals(1_800, diagSnap.offscreenTriangleCount)
+        assertEquals(24, diagSnap.drawCalls)
+        assertEquals(7_200, diagSnap.triangleCount)
+
+        // Second diagnostics capture at the same camera pose skips rescanning in O(1).
+        val secondRefresh = refreshVisibleDrawLoadIfCameraChanged(
+            pose = southPose,
+            fovDegrees = 60f,
+            lastCameraSignature = lastSignature,
+            hasVisibleCandidateSnapshot = hasSnapshot,
+            scene = scene,
+            drawnResidentIds = listOf(100L),
+            staticResidentIds = listOf(200L),
+            culler = southCuller,
+            outVisibleIds = visibleIds,
+            onSignatureUpdated = { lastSignature = it },
+            onSnapshotEstablished = { hasSnapshot = true },
+            recomputeDrawnLoadMetrics = { recomputeCount++ },
+        )
+        assertFalse(secondRefresh)
+        assertEquals(1, recomputeCount)
     }
 }

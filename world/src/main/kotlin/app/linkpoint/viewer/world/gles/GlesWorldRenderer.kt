@@ -897,12 +897,16 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
+    internal val scratchBatchReplacedKeys = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
+    internal val scratchBatchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
+    internal val scratchExtraAttachmentKeys = ArrayList<app.linkpoint.viewer.world.shared.RegionObjectKey>(8)
     internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
+    internal var lastAvatarSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false
