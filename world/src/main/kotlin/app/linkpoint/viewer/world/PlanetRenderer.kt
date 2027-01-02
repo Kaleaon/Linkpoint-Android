@@ -279,7 +279,8 @@ object PlanetRendererConfig {
             // OpenGL ES renderers, so the planet view renders without them there.
             postProcessingEnabled = postProcessingSupported,
             antiAliasingEnabled = !reducedQuality && postProcessingSupported,
-            temporalDitheringEnabled = bufferAndDithering.dithering == FilamentDithering.TEMPORAL,
+            temporalDitheringEnabled = bufferAndDithering.dithering == FilamentDithering.TEMPORAL &&
+                !resolutionProfile.spatialUpscalingActive,
             capTo30Fps = capTo30Fps,
             hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
         )
@@ -351,6 +352,7 @@ object PlanetRendererConfig {
         pictureInPictureMode: Boolean = false,
         dynamicResolutionSupported: Boolean = true,
         effectiveBatterySaver: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): WorldRenderOptimization.RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
         dynamicResolutionEnabled = settings.dynamicResolutionEnabled,
         drawDistanceMeters = settings.drawDistanceMeters,
@@ -358,6 +360,7 @@ object PlanetRendererConfig {
         batterySaverEnabled = settings.batterySaverEnabled || osPowerSaveMode || effectiveBatterySaver,
         pictureInPictureMode = pictureInPictureMode,
         thermalTier = thermalTier,
+        deviceTier = deviceTier,
         dynamicResolutionSupported = dynamicResolutionSupported,
     )
 
@@ -828,8 +831,10 @@ class PlanetRenderer(
                 pictureInPictureMode = inPip,
                 dynamicResolutionSupported = postProcessingSupported,
                 effectiveBatterySaver = effectiveBatterySaver,
+                deviceTier = deviceTier,
             )
         }
+        val spatialUpscalingActive = resProfile.spatialUpscalingActive
         val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
         val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
             settings = settings,
@@ -838,7 +843,7 @@ class PlanetRenderer(
             postProcessingActive = nextProfile.postProcessingEnabled,
             motionVectorsSupported = motionVectorsSupported,
             dynamicResolutionActive = resProfile.enabled,
-            fsrUpscalingActive = false,
+            fsrUpscalingActive = spatialUpscalingActive,
             deviceTier = deviceTier,
             fxaaSupported = postProcessingSupported,
             postProcessingSupported = postProcessingSupported,
@@ -867,17 +872,21 @@ class PlanetRenderer(
         appliedColorGradingProfile = colorGradingProfile
 
         view.isPostProcessingEnabled = nextProfile.postProcessingEnabled
-        val effectiveDithering = if (colorGradingProfile.temporalDitheringEnabled && nextProfile.temporalDitheringEnabled) {
-            FilamentDithering.TEMPORAL
-        } else {
-            FilamentDithering.NONE
-        }
+        val effectiveDithering = WorldRenderOptimization.resolveViewDithering(
+            viewQualityDithering = if (nextProfile.temporalDitheringEnabled) {
+                FilamentDithering.TEMPORAL
+            } else {
+                FilamentDithering.NONE
+            },
+            colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+            spatialUpscalingActive = spatialUpscalingActive,
+        )
         applyFilamentViewBufferAndDithering(
             view = view,
             hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
             dithering = effectiveDithering,
         )
-        view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
+        view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled && !spatialUpscalingActive) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE
@@ -913,7 +922,8 @@ class PlanetRenderer(
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.homogeneousScaling = resProfile.homogeneousScaling
-        dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        dynResOptions.quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()
+        dynResOptions.sharpness = resProfile.upscalingSharpness
         view.dynamicResolutionOptions = dynResOptions
     }
 
