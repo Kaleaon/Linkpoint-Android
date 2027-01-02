@@ -108,12 +108,17 @@ object WearCompanionTestTags {
     const val IM_THREAD_PREVIEW_CARD = "wear_im_thread_preview_card"
     const val IM_DICTATE_CHIP = "wear_im_dictate_chip"
     const val IM_DICTATE_UNAVAILABLE_TEXT = "wear_im_dictate_unavailable_text"
+    const val IM_MARK_READ_CHIP = "wear_im_mark_read_chip"
     const val IM_CANNED_CHIP_PREFIX = "wear_im_canned_"
 
     const val RADAR_LIST = "wear_radar_list"
     const val RADAR_OFFLINE_BANNER = "wear_radar_offline_banner"
     const val RADAR_EMPTY_TEXT = "wear_radar_empty_text"
     const val RADAR_ITEM_PREFIX = "wear_radar_item_"
+    const val RADAR_ACTION_SHEET = "wear_radar_action_sheet"
+    const val RADAR_OFFER_TELEPORT_CHIP = "wear_radar_offer_teleport_chip"
+    const val RADAR_SEND_IM_CHIP = "wear_radar_send_im_chip"
+    const val RADAR_ACTION_CANCEL_CHIP = "wear_radar_action_cancel_chip"
 
     const val ROUTINES_LIST = "wear_routines_list"
     const val ROUTINES_OFFLINE_BANNER = "wear_routines_offline_banner"
@@ -125,7 +130,9 @@ object WearCompanionTestTags {
     const val CAMERA_LIST = "wear_camera_list"
     const val CAMERA_OFFLINE_BANNER = "wear_camera_offline_banner"
     const val CAMERA_STATUS_CARD = "wear_camera_status_card"
+    const val CAMERA_ACTIVE_PRESET_TEXT = "wear_camera_active_preset_text"
     const val CAMERA_SHUTTER_CHIP = "wear_camera_shutter_chip"
+    const val CAMERA_CYCLE_PRESET_CHIP = "wear_camera_cycle_preset_chip"
     const val CAMERA_TIMER_CHIP = "wear_camera_timer_chip"
 
     const val OFFERS_LIST = "wear_offers_list"
@@ -165,7 +172,9 @@ object WearCompanionTestTags {
 
 private const val SENT_FEEDBACK_DURATION_MS = 2_500L
 private const val IM_THREAD_ARG_PEER_ID = "peerId"
-private const val IM_THREAD_ROUTE_PATTERN = "im/thread/{$IM_THREAD_ARG_PEER_ID}"
+private const val IM_THREAD_ARG_PEER_NAME = "peerName"
+private const val IM_THREAD_ROUTE_PATTERN =
+    "im/thread/{$IM_THREAD_ARG_PEER_ID}?$IM_THREAD_ARG_PEER_NAME={$IM_THREAD_ARG_PEER_NAME}"
 
 private fun WearDestination.toRoute(): String = when (this) {
     WearDestination.OVERVIEW -> "overview"
@@ -179,7 +188,15 @@ private fun WearDestination.toRoute(): String = when (this) {
     WearDestination.OUTFITS -> "outfits"
 }
 
-private fun imThreadRoute(peerId: String): String = "im/thread/${Uri.encode(peerId)}"
+private fun imThreadRoute(peerId: String, peerName: String? = null): String {
+    val encodedId = Uri.encode(peerId)
+    val cleanName = peerName?.trim()?.takeIf { it.isNotEmpty() }
+    return if (cleanName != null) {
+        "im/thread/$encodedId?$IM_THREAD_ARG_PEER_NAME=${Uri.encode(cleanName)}"
+    } else {
+        "im/thread/$encodedId"
+    }
+}
 
 @Composable
 private fun WearDestinationScaffold(
@@ -541,9 +558,17 @@ fun WearCompanionScreen(
 
                 composable(
                     route = IM_THREAD_ROUTE_PATTERN,
-                    arguments = listOf(navArgument(IM_THREAD_ARG_PEER_ID) { type = NavType.StringType }),
+                    arguments = listOf(
+                        navArgument(IM_THREAD_ARG_PEER_ID) { type = NavType.StringType },
+                        navArgument(IM_THREAD_ARG_PEER_NAME) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
                 ) { backStackEntry ->
                     val peerId = backStackEntry.arguments?.getString(IM_THREAD_ARG_PEER_ID).orEmpty()
+                    val peerName = backStackEntry.arguments?.getString(IM_THREAD_ARG_PEER_NAME)
                     WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearImThreadScreen(
                             isConnected = norm.connected,
@@ -553,6 +578,8 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onSendReply = ::dispatchCommand,
+                            fallbackPeerName = peerName,
+                            onMarkThreadRead = ::dispatchCommand,
                         )
                     }
                 }
@@ -563,6 +590,14 @@ fun WearCompanionScreen(
                             isConnected = norm.connected,
                             radar = nearbyRadar,
                             listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onOfferTeleport = ::dispatchCommand,
+                            onOpenIm = { peerId, peerName ->
+                                navController.navigate(imThreadRoute(peerId = peerId, peerName = peerName)) {
+                                    launchSingleTop = true
+                                }
+                            },
                         )
                     }
                 }
@@ -590,6 +625,7 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onCapture = ::dispatchCommand,
+                            onCyclePreset = { dispatchCommand(WearCommand.CycleCameraPreset) },
                         )
                     }
                 }

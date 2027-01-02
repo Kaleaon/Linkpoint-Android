@@ -466,7 +466,7 @@ object CustomThemeCodec {
                 put("bg", OledVoidTokens.BG_HEX)
                 put("surf", OledVoidTokens.SURF_HEX)
                 put("surf2", OledVoidTokens.SURF2_HEX)
-                put("surfaceContainerLow", colorToHex(OledVoidTokens.SURF_LOW))
+                put("surfaceContainerLow", OledVoidTokens.SURF_LOW_HEX)
                 put("surfaceContainer", OledVoidTokens.SURF_HEX)
                 put("surfaceContainerHigh", OledVoidTokens.SURF2_HEX)
                 if (lightPalette) {

@@ -231,6 +231,7 @@ internal class ViewerSessionBuildStudioDelegate(
     override suspend fun flushMaterialUpdates(): Boolean = with(session) { flushMaterialUpdatesImpl() }
     override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = with(session) { commitFacesMaterialEdit(objectId, listOf(side), material) }
     override suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = with(session) { commitFacesMaterialEditImpl(objectId, sides, material) }
+    override suspend fun commitFacesMaterialEditBatch(targets: Collection<Pair<UUID, Int>>, material: GltfMaterial): Int = with(session) { commitFacesMaterialEditBatchImpl(targets, material) }
     override suspend fun commitLegacyFaceMaterials(localId: Long, faceIndices: Collection<Int>, material: app.linkpoint.core.scene.LegacyMaterial?, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher?): Boolean = with(session) { commitLegacyFaceMaterialsImpl(localId, faceIndices, material, legacyMaterialFetcher) }
     override suspend fun commitLegacyFaceMaterialsBatch(entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher?): Boolean = with(session) { commitLegacyFaceMaterialsBatchImpl(entries, legacyMaterialFetcher) }
 }

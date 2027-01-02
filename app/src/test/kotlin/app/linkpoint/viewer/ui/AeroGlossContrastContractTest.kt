@@ -386,11 +386,66 @@ class AeroGlossContrastContractTest {
                     )
                 }
 
-                // Verify outer rim contrast contract holds against opaque base
-                val outerRim = resolveFrutigerAeroOuterRimColor(look.cardContrastSurface, liveGloss.accent)
-                val outerRimRatio = ColorContrast.contrastRatio(outerRim, look.cardContrastSurface.copy(alpha = 1f))
-                if (outerRimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
-                    failures += "$tag outerRim vs cardContrastSurface ${"%.2f".format(outerRimRatio)}:1 < 3.0:1"
+                // Verify outer rim contrast contract holds against full opaque gloss envelope
+                val outerRim = resolveFrutigerAeroOuterRimColor(
+                    base = look.cardContrastSurface,
+                    accent = liveGloss.accent,
+                    highlight = liveGloss.highlight,
+                )
+                val cardEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+                    base = look.cardContrastSurface,
+                    highlight = liveGloss.highlight,
+                    alpha = 1f,
+                )
+                for (surface in cardEnvelope) {
+                    val outerRimRatio = ColorContrast.contrastRatio(outerRim, surface)
+                    if (outerRimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag outerRim vs cardEnvelope ${"%.2f".format(outerRimRatio)}:1 < 3.0:1"
+                        break
+                    }
+                }
+
+                // Verify cardBorder, panelBorder, and viewportOverlayBorder against gloss envelopes
+                val specularCardEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+                    base = look.cardContrastSurface,
+                    highlight = ColorContrast.specularHighlightFor(cs, extra),
+                    alpha = 1f,
+                )
+                val cardBorderColor = (look.cardBorder?.brush as? SolidColor)?.value
+                if (cardBorderColor != null) {
+                    val minCardBorderRatio = specularCardEnvelope.minOf {
+                        ColorContrast.contrastRatio(cardBorderColor, it)
+                    }
+                    if (minCardBorderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag cardBorder vs glossCardEnvelope ${"%.2f".format(minCardBorderRatio)}:1 < 3.0:1"
+                    }
+                }
+                val panelEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+                    base = look.panelSurface,
+                    highlight = ColorContrast.specularHighlightFor(cs, extra),
+                    alpha = look.panelSurface.alpha,
+                )
+                val panelBorderColor = (look.panelBorder?.brush as? SolidColor)?.value
+                if (panelBorderColor == null) {
+                    failures += "$tag panelBorder must be non-null SolidColor for GLOSS"
+                } else {
+                    val minPanelBorderRatio = panelEnvelope.minOf {
+                        ColorContrast.contrastRatio(panelBorderColor, it)
+                    }
+                    if (minPanelBorderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag panelBorder vs panelEnvelope ${"%.2f".format(minPanelBorderRatio)}:1 < 3.0:1"
+                    }
+                }
+                val viewportOverlayBorderColor = (look.viewportOverlayBorder?.brush as? SolidColor)?.value
+                if (viewportOverlayBorderColor == null) {
+                    failures += "$tag viewportOverlayBorder must be non-null SolidColor for GLOSS"
+                } else {
+                    val minOverlayBorderRatio = panelEnvelope.minOf {
+                        ColorContrast.contrastRatio(viewportOverlayBorderColor, it)
+                    }
+                    if (minOverlayBorderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag viewportOverlayBorder vs panelEnvelope ${"%.2f".format(minOverlayBorderRatio)}:1 < 3.0:1"
+                    }
                 }
 
                 // Primary & tonal buttons against live shader highlight and extra.specularHighlight
@@ -1448,23 +1503,19 @@ class AeroGlossContrastContractTest {
                         assertEquals("$tag opaque fallback effectiveBase alpha", 1f, orb.glossWeights.effectiveBase.alpha, 0.0001f)
                     }
 
-                    val opaqueBase = orb.glossWeights.effectiveBase.copy(alpha = 1f)
-                    val glossedSurface = ColorContrast.aeroGlossCompositedSurface(
-                        base = opaqueBase,
+                    val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+                        base = orb.glossWeights.effectiveBase,
                         highlight = orb.orbHighlight,
+                        alpha = orb.glossWeights.effectiveBase.alpha,
                     )
-                    val baseRatio = ColorContrast.contrastRatio(orb.iconTint, opaqueBase)
-                    val glossedRatio = ColorContrast.contrastRatio(orb.iconTint, glossedSurface)
-                    val rimRatio = ColorContrast.contrastRatio(orb.glossWeights.outerRimColor, opaqueBase)
+                    val minIconRatio = envelope.minOf { ColorContrast.contrastRatio(orb.iconTint, it) }
+                    val minRimRatio = envelope.minOf { ColorContrast.contrastRatio(orb.glossWeights.outerRimColor, it) }
 
-                    if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
-                        failures += "$tag iconTint vs base ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                    if (minIconRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag iconTint vs aeroGlossCompositeEnvelope ${"%.2f".format(minIconRatio)}:1 < 4.5:1"
                     }
-                    if (glossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
-                        failures += "$tag iconTint vs glossed ${"%.2f".format(glossedRatio)}:1 < 4.5:1"
-                    }
-                    if (rimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
-                        failures += "$tag outerRimColor vs base ${"%.2f".format(rimRatio)}:1 < 3.0:1"
+                    if (minRimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag outerRimColor vs aeroGlossCompositeEnvelope ${"%.2f".format(minRimRatio)}:1 < 3.0:1"
                     }
                 }
 
@@ -1497,6 +1548,46 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "FrutigerAeroStartOrb calibrated gloss contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frutigerAeroRailTopBarAndDockOuterRimsPassCompositeEnvelopeAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val gloss = resolveFrutigerAeroGlossColors(cs, extra)
+            val chromeStates = listOf(
+                "rail(0.86)" to resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = true),
+                "topBarOrDock(0.88)" to resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled = true),
+                "activeRailPill(0.88)" to resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, glassEnabled = true),
+                "railOpaque(1.0)" to resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = false),
+            )
+            for ((label, base) in chromeStates) {
+                val rim = resolveFrutigerAeroOuterRimColor(
+                    base = base,
+                    accent = gloss.accent,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                    highlight = gloss.highlight,
+                )
+                val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+                    base = base,
+                    highlight = gloss.highlight,
+                    alpha = base.alpha,
+                )
+                val minRatio = envelope.minOf { ColorContrast.contrastRatio(rim, it) }
+                if (minRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "${palette.key} $label outerRim vs aeroGlossCompositeEnvelope ${"%.2f".format(minRatio)}:1 < 3.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frutiger Aero rail/topBar/dock outer rim contrast failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1826,24 +1826,30 @@ fun EepSaveToInventoryDialog(
                 .worldTextInputFocus(host.worldInput)
                 .testTag("eep_asset_name_input"),
         )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-        ) {
-            listOf(
-                Triple(0, FeatureWorldToolsR.string.enum_eep_tab_day_cycle, "eep_save_target_day_cycle"),
-                Triple(1, FeatureWorldToolsR.string.enum_eep_tab_sky, "eep_save_target_sky"),
-                Triple(2, FeatureWorldToolsR.string.enum_eep_tab_water, "eep_save_target_water"),
-            ).forEach { (idx, labelRes, tag) ->
-                ThemedChip(
-                    selected = saveTargetIndex == idx,
-                    onClick = { onSelectSaveTarget(idx) },
-                    label = { Text(stringResource(labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(tag),
-                )
-            }
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = 0,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_day_cycle),
+                    testTag = "eep_save_target_day_cycle",
+                ),
+                ThemedSegmentedOption(
+                    value = 1,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_sky),
+                    testTag = "eep_save_target_sky",
+                ),
+                ThemedSegmentedOption(
+                    value = 2,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_water),
+                    testTag = "eep_save_target_water",
+                ),
+            ),
+            selectedValue = saveTargetIndex,
+            onSelect = onSelectSaveTarget,
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
     }
 }
 
