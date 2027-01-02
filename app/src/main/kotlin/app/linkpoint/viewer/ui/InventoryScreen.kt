@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -979,6 +980,7 @@ fun InventoryScreen(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
             onBack = handleInventoryBack,
+            backSound = if (mutationBusy) null else UiInteractionSound.BUTTON_TAP,
             modifier = Modifier.fillMaxSize(),
         ) {
             InventoryScreenBodyHost(
