@@ -665,15 +665,24 @@ class AlphaWearableStackingSaveTest {
                 )
             }
 
-            val saved = session.saveWearableAsCopy(
-                wearableType = WearableType.ALPHA,
-                wearable = LLWearable.createDefault(WearableType.ALPHA, "Concurrent Overflow Alpha"),
-                newName = "Concurrent Overflow Alpha",
-                replaceExistingLayer = false,
-            )
+            val error = try {
+                val _ = session.saveWearableAsCopy(
+                    wearableType = WearableType.ALPHA,
+                    wearable = LLWearable.createDefault(WearableType.ALPHA, "Concurrent Overflow Alpha"),
+                    newName = "Concurrent Overflow Alpha",
+                    replaceExistingLayer = false,
+                )
+                fail("Expected IllegalStateException when concurrent wear fills the 60-wearable cap during upload")
+                error("unreachable")
+            } catch (e: IllegalStateException) {
+                e
+            }
             responder.join()
 
-            assertEquals(uploadedAlphaItemId, saved.itemId)
+            assertTrue(
+                "Thrown cap error should mention 60-wearable limit, got: ${error.message}",
+                error.message?.contains("60") == true,
+            )
             assertTrue(
                 "Uploaded copy item must be preserved in inventory",
                 session.inventory.value.findItem(uploadedAlphaItemId) != null,
@@ -695,7 +704,10 @@ class AlphaWearableStackingSaveTest {
                 }
             }
             val syncState = session.appearanceSyncState.value as? AppearanceSyncState.Failed
-            assertTrue("Sync state should record persisted copy failure", syncState != null && syncState.persisted)
+            assertTrue(
+                "Sync state should record non-retryable persisted copy failure",
+                syncState != null && syncState.persisted && !syncState.retryable,
+            )
         } finally {
             session.logout()
             scope.cancel()
