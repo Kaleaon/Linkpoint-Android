@@ -48,7 +48,9 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -598,34 +600,33 @@ private fun KeywordChipEditorSection(
                 color = cs.onSurfaceVariant,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
-                accessibilityLabel = heading,
-                placeholder = { Text(placeholder) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCommitDraft() }),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag(inputTestTag),
-            )
-            ThemedButton(
-                onClick = onCommitDraft,
-                enabled = draft.isNotBlank(),
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag(addButtonTestTag),
-            ) {
-                Text(stringResource(FeatureSocialR.string.group_notif_keyword_add_action))
-            }
-        }
+        AdaptiveInputActionRow(
+            horizontalSpacing = density.listSpacing,
+            input = { fieldModifier ->
+                ThemedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    accessibilityLabel = heading,
+                    placeholder = { Text(placeholder) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onCommitDraft() }),
+                    modifier = fieldModifier.testTag(inputTestTag),
+                )
+            },
+            action = { buttonModifier ->
+                ThemedButton(
+                    onClick = onCommitDraft,
+                    enabled = draft.isNotBlank(),
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag(addButtonTestTag),
+                ) {
+                    Text(stringResource(FeatureSocialR.string.group_notif_keyword_add_action))
+                }
+            },
+        )
         if (chips.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -766,29 +767,28 @@ private fun GroupQuietHoursCard(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = quietStartInput,
-                        onValueChange = onQuietStartInputChange,
-                        label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_start_label)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("group_notif_quiet_start_input"),
-                    )
-                    ThemedTextField(
-                        value = quietEndInput,
-                        onValueChange = onQuietEndInputChange,
-                        label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_end_label)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("group_notif_quiet_end_input"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = quietStartInput,
+                            onValueChange = onQuietStartInputChange,
+                            label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_start_label)) },
+                            singleLine = true,
+                            modifier = fieldModifier.testTag("group_notif_quiet_start_input"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = quietEndInput,
+                            onValueChange = onQuietEndInputChange,
+                            label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_end_label)) },
+                            singleLine = true,
+                            modifier = fieldModifier.testTag("group_notif_quiet_end_input"),
+                        )
+                    },
+                )
             }
 
             val daySpecs = listOf(
