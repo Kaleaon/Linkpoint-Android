@@ -21,6 +21,20 @@ internal const val WORLD_AVATAR_SKIN_DISTANCE = 48f
 internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
 
 /**
+ * Extended `engine.flushAndWait` budget used during `WorldRenderer.destroy()` on software OpenGL ES
+ * renderers (e.g. SwiftShader on Android emulators, where `postProcessingSupported == false`),
+ * where flushing a full scene frame routinely exceeds 1.2s. Kept strictly below Android's 5s ANR
+ * threshold so teardown still degrades safely if the driver stalls.
+ */
+internal const val WORLD_SOFTWARE_DESTROY_FLUSH_TIMEOUT_NS = 4_000_000_000L
+
+internal fun resolveWorldDestroyFlushTimeoutNanos(
+    postProcessingSupported: Boolean,
+    hardwareTimeoutNanos: Long = WorldRenderer.DESTROY_FLUSH_TIMEOUT_NS,
+    softwareTimeoutNanos: Long = WORLD_SOFTWARE_DESTROY_FLUSH_TIMEOUT_NS,
+): Long = if (postProcessingSupported) hardwareTimeoutNanos else maxOf(hardwareTimeoutNanos, softwareTimeoutNanos)
+
+/**
  * Resolves the live self avatar in [scene] by [selfId] via [SceneStore.findByFullId], returning
  * `null` if [selfId] is absent or maps to a non-avatar object.
  */

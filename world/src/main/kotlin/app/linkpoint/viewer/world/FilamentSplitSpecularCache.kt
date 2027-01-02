@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -71,6 +72,13 @@ internal open class FilamentSplitSpecularCacheBase<T>(
      * texture via deferred destruction.
      */
     fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached GPU split-specular textures whose [SplitSpecularKey] references any
+     * synthetic Local Texture UUID, invoking [onBeforeDestroyTexture] and disposing each evicted
+     * GPU texture via deferred destruction.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     /**
      * Flushes all cached synthetic specular textures during active rendering (texture cache

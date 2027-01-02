@@ -268,7 +268,7 @@ class GyroCameraControllerTest {
 
     @Test
     fun worldScreenSuspendsHandheldGyroDuringViewfinderLockPipAnd360Capture() {
-        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui", "collectWorldEngineHostState") +
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui", "WorldScreenState") +
             "\n" + loadPackage("app", "app.linkpoint.viewer.ui", "WorldEngineLifecycleEffects")
         val gateStart = worldSrc.indexOf("val phototoolsGyroViewfinderActive")
         assertTrue("WorldScreen must compute phototoolsGyroViewfinderActive", gateStart >= 0)

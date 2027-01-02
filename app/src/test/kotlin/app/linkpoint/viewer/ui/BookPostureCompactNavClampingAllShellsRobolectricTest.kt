@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -101,6 +102,7 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         isWide: Boolean,
         viewportWidthDp: Dp,
         selected: NavDestination = NavDestination.WORLD,
+        desktopChrome: DesktopChromeState = DesktopChromeState(),
     ): ShellChromeState = ShellChromeState(
         title = "Ahern Welcome Hub",
         subtitle = "128, 128, 25",
@@ -120,6 +122,7 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         packGeometry = LpLayoutModel.geometryFor(pack.key),
+        desktopChrome = desktopChrome,
     )
 
     private fun buildCenteredBookPosture(
@@ -393,6 +396,11 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
     }
 
     @Test
+    fun win95ClassicShell_wideBook840Rtl_hidesClockTrayAndClampsStartMenuToLeadingPane() {
+        verifyWin95BookTaskbar(viewportWidthInt = 840, layoutDirection = LayoutDirection.Rtl)
+    }
+
+    @Test
     fun win95ClassicShell_wideBook960Rtl_keepsTaskbarAndStartButtonClearOfHinge() {
         verifyWin95BookTaskbar(viewportWidthInt = 960, layoutDirection = LayoutDirection.Rtl)
     }
@@ -432,6 +440,7 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
                             pack = pack,
                             isWide = isWide,
                             viewportWidthDp = viewportWidthInt.dp,
+                            desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
                         ),
                     ) {
                         Box(Modifier.fillMaxSize())
@@ -452,8 +461,12 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
             layoutDirection = layoutDirection,
         )
 
-        val startBounds = composeRule.onNodeWithTag("win95_start_button", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
+        // Leading pane (412dp on 840dp, 472dp on 960dp) is below the 600dp effective width threshold,
+        // so the trailing clock tray must stay unmounted inside the clamped taskbar.
+        composeRule.onNodeWithTag("win95_taskbar_clock_tray", useUnmergedTree = true).assertDoesNotExist()
+
+        val startNode = composeRule.onNodeWithTag("win95_start_button", useUnmergedTree = true)
+        val startBounds = startNode.getUnclippedBoundsInRoot()
         assertInsideLeadingBookPane(
             label = "Win95 ${viewportWidthInt}dp ($layoutDirection) win95_start_button",
             bounds = startBounds,
@@ -464,6 +477,36 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
         )
         assertTrue("Win95 Start button must be >= 48dp tall", startBounds.height.value >= 47.5f)
         assertTrue("Win95 Start button must be >= 48dp wide", startBounds.width.value >= 47.5f)
+
+        // Opening Start menu must stay strictly inside the leading book pane clear of the vertical hinge.
+        val _ = startNode.performClick()
+        composeRule.waitForIdle()
+        val popupNode = composeRule.onNodeWithTag("win95_start_menu_popup")
+        val _ = popupNode.assertIsDisplayed()
+        val popupBounds = popupNode.getUnclippedBoundsInRoot()
+        val projectedPopupBounds = if (layoutDirection == LayoutDirection.Ltr) {
+            DpRect(
+                left = startBounds.left,
+                top = startBounds.top - popupBounds.height,
+                right = startBounds.left + popupBounds.width,
+                bottom = startBounds.top,
+            )
+        } else {
+            DpRect(
+                left = startBounds.right - popupBounds.width,
+                top = startBounds.top - popupBounds.height,
+                right = startBounds.right,
+                bottom = startBounds.top,
+            )
+        }
+        assertInsideLeadingBookPane(
+            label = "Win95 ${viewportWidthInt}dp ($layoutDirection) win95_start_menu_popup",
+            bounds = projectedPopupBounds,
+            viewportWidthDp = viewportWidthInt.toFloat(),
+            hingeLeftDp = hingeLeftDp,
+            hingeRightDp = hingeRightDp,
+            layoutDirection = layoutDirection,
+        )
     }
 
     @Test

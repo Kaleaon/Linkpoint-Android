@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -983,48 +985,36 @@ internal fun GamepadActionWheelContent(
             contentAlignment = Alignment.Center,
         ) {
             val effectiveFontScale = currentEffectiveFontScale()
-            val geometry = computeRadialPieGeometry(
+            val metrics = computeActionWheelRingMetrics(
                 viewportWidthDp = maxWidth.value,
                 viewportHeightDp = maxHeight.value,
-                fontScale = effectiveFontScale,
+                effectiveFontScale = effectiveFontScale,
+                density = density,
             )
-            val availableDiameterDp = minOf(
-                maxWidth.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
-                maxHeight.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f - 72f,
-            ).coerceAtLeast(geometry.ringDiameterDp.value)
-            val ringDiameterDp = availableDiameterDp.coerceIn(
-                geometry.ringDiameterDp.value,
-                maxOf(geometry.ringDiameterDp.value, 304f),
-            ).dp
-            val outerRadiusDp = ringDiameterDp * 0.5f
-            val innerRadiusDp = (outerRadiusDp * 0.32f).coerceIn(42.dp, 48.dp)
-            val hubDiameterDp = (innerRadiusDp * 1.6f).coerceIn(48.dp, 76.dp)
-            val sliceWidthDp = ((outerRadiusDp - innerRadiusDp) * 0.72f).coerceIn(56.dp, 72.dp)
-            val sliceHeightDp = 48.dp
-
-            val outerRadiusPx = with(density) { outerRadiusDp.toPx() }
-            val innerRadiusPx = with(density) { innerRadiusDp.toPx() }
-            val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
-            val sliceWidthPx = with(density) { sliceWidthDp.toPx() }
-            val hubDiameterPx = with(density) { hubDiameterDp.toPx() }
-            val minDiagonalRadiusPx =
-                ((hubDiameterPx + sliceWidthPx) * 0.5f) / 0.7071f + with(density) { 2.dp.toPx() }
-            val maxLabelRadiusPx = (outerRadiusPx - sliceWidthPx * 0.5f).coerceAtLeast(midRadiusPx)
-            val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
+            val ringDiameterDp = metrics.ringDiameterDp
+            val outerRadiusDp = metrics.outerRadiusDp
+            val hubDiameterDp = metrics.hubDiameterDp
+            val sliceWidthDp = metrics.sliceWidthDp
+            val sliceHeightDp = metrics.sliceHeightDp
+            val outerRadiusPx = metrics.outerRadiusPx
+            val innerRadiusPx = metrics.innerRadiusPx
+            val labelRadiusPx = metrics.labelRadiusPx
             val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
             val trackedSliceLabelStyle = if (look.radialHudChrome.tightSliceLabelTracking) {
                 baseSliceLabelStyle.copy(letterSpacing = 0.sp)
             } else {
                 baseSliceLabelStyle
             }
-            val compactSliceLabelStyle = if (ringDiameterDp < 280.dp) {
+            val compactSliceLabelStyle = if (metrics.labelFontScaleMultiplier < 1f) {
                 trackedSliceLabelStyle.copy(
-                    fontSize = trackedSliceLabelStyle.fontSize * 0.86f,
-                    lineHeight = trackedSliceLabelStyle.lineHeight * 0.86f,
+                    fontSize = trackedSliceLabelStyle.fontSize * metrics.labelFontScaleMultiplier,
+                    lineHeight = trackedSliceLabelStyle.lineHeight * metrics.labelFontScaleMultiplier,
                 )
             } else {
                 trackedSliceLabelStyle
             }
+            val sliceContentPaddingDp = metrics.sliceContentPaddingDp
+            val sliceIconSizeDp = metrics.sliceIconSizeDp
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1246,7 +1236,7 @@ internal fun GamepadActionWheelContent(
                                 .testTag("gamepad_action_wheel_slice_$i"),
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                modifier = Modifier.fillMaxSize().padding(sliceContentPaddingDp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1254,19 +1244,17 @@ internal fun GamepadActionWheelContent(
                                     imageVector = slice.icon,
                                     contentDescription = null,
                                     tint = inkColor,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(sliceIconSizeDp),
                                 )
-                                if (effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) {
-                                    Text(
-                                        text = slice.label,
-                                        style = compactSliceLabelStyle,
-                                        fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
-                                        color = inkColor,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
+                                Text(
+                                    text = slice.label,
+                                    style = compactSliceLabelStyle,
+                                    fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
+                                    color = inkColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
@@ -1411,4 +1399,111 @@ private fun GamepadActionWheelHintPill(
             )
         }
     }
+}
+
+private data class ActionWheelRingMetrics(
+    val ringDiameterDp: Dp,
+    val outerRadiusDp: Dp,
+    val hubDiameterDp: Dp,
+    val sliceWidthDp: Dp,
+    val sliceHeightDp: Dp,
+    val outerRadiusPx: Float,
+    val innerRadiusPx: Float,
+    val labelRadiusPx: Float,
+    val labelFontScaleMultiplier: Float,
+    val sliceContentPaddingDp: Dp,
+    val sliceIconSizeDp: Dp,
+)
+
+private fun computeActionWheelRingMetrics(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    effectiveFontScale: Float,
+    density: Density,
+): ActionWheelRingMetrics {
+    val clampedFontScale = effectiveFontScale.coerceIn(1.0f, 2.0f)
+    val isLargeFontScale = effectiveFontScale > 1.25f
+    val geometry = computeRadialPieGeometry(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        fontScale = effectiveFontScale,
+    )
+    val hintPillAllowanceDp = if (isLargeFontScale) {
+        RADIAL_PIE_MORE_PILL_GAP_DP.value + RADIAL_PIE_MORE_PILL_HEIGHT_DP.value * clampedFontScale
+    } else {
+        72f
+    }
+    val availableDiameterDp = minOf(
+        viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
+        viewportHeightDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f - hintPillAllowanceDp,
+    ).coerceAtLeast(geometry.ringDiameterDp.value)
+    val maxRingDiameterDp = maxOf(
+        geometry.ringDiameterDp.value,
+        304f * geometry.scaleFactor.coerceAtLeast(1.0f),
+    )
+    val ringDiameterDp = availableDiameterDp.coerceIn(
+        geometry.ringDiameterDp.value,
+        maxRingDiameterDp,
+    ).dp
+    val outerRadiusDp = ringDiameterDp * 0.5f
+    val innerRadiusDp = (outerRadiusDp * 0.32f).coerceIn(42.dp, 48.dp)
+    val hubDiameterDp = (innerRadiusDp * 1.6f).coerceIn(48.dp, 76.dp)
+    val baseSliceWidthDp = ((outerRadiusDp - innerRadiusDp) * 0.72f).coerceIn(56.dp, 72.dp)
+    val maxNonOverlappingSliceDp = minOf(
+        (0.7071f * outerRadiusDp.value - 2f) / 1.3536f,
+        (0.7071f * outerRadiusDp.value - hubDiameterDp.value * 0.5f - 2f) / 0.8536f,
+    ).coerceAtLeast(48f)
+    val sliceWidthDp = if (isLargeFontScale || geometry.scaleFactor > 1.0f) {
+        maxOf(baseSliceWidthDp.value, geometry.sliceTargetDp.value)
+            .coerceIn(48f, maxNonOverlappingSliceDp)
+            .dp
+    } else {
+        baseSliceWidthDp
+    }
+    val sliceHeightDp = if (isLargeFontScale || geometry.scaleFactor > 1.0f) {
+        maxOf(48f, geometry.sliceTargetDp.value)
+            .coerceIn(48f, maxNonOverlappingSliceDp)
+            .dp
+    } else {
+        48.dp
+    }
+
+    val outerRadiusPx = with(density) { outerRadiusDp.toPx() }
+    val innerRadiusPx = with(density) { innerRadiusDp.toPx() }
+    val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
+    val sliceWidthPx = with(density) { sliceWidthDp.toPx() }
+    val sliceHeightPx = with(density) { sliceHeightDp.toPx() }
+    val maxSliceExtentPx = maxOf(sliceWidthPx, sliceHeightPx)
+    val hubDiameterPx = with(density) { hubDiameterDp.toPx() }
+    val clearancePx = with(density) { 2.dp.toPx() }
+    val minHubDiagonalRadiusPx =
+        ((hubDiameterPx + maxSliceExtentPx) * 0.5f) / 0.7071f + clearancePx
+    val minAdjacentSliceRadiusPx =
+        (maxSliceExtentPx + clearancePx) / 0.7071f
+    val minDiagonalRadiusPx = maxOf(minHubDiagonalRadiusPx, minAdjacentSliceRadiusPx)
+    val maxLabelRadiusPx = (outerRadiusPx - maxSliceExtentPx * 0.5f).coerceAtLeast(midRadiusPx)
+    val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
+    val labelFontScaleMultiplier = when {
+        isLargeFontScale -> {
+            val maxEffectiveVisualScale = (sliceWidthDp.value / 62f).coerceIn(0.86f, 1.35f)
+            (maxEffectiveVisualScale / effectiveFontScale).coerceAtMost(1f)
+        }
+
+        ringDiameterDp < 280.dp -> 0.86f
+
+        else -> 1f
+    }
+    return ActionWheelRingMetrics(
+        ringDiameterDp = ringDiameterDp,
+        outerRadiusDp = outerRadiusDp,
+        hubDiameterDp = hubDiameterDp,
+        sliceWidthDp = sliceWidthDp,
+        sliceHeightDp = sliceHeightDp,
+        outerRadiusPx = outerRadiusPx,
+        innerRadiusPx = innerRadiusPx,
+        labelRadiusPx = labelRadiusPx,
+        labelFontScaleMultiplier = labelFontScaleMultiplier,
+        sliceContentPaddingDp = if (isLargeFontScale) 1.dp else 2.dp,
+        sliceIconSizeDp = if (isLargeFontScale) 14.dp else 16.dp,
+    )
 }
