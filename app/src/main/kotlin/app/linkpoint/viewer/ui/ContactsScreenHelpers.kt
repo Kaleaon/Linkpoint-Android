@@ -400,6 +400,7 @@ internal fun ContactEditorCreatePicker(
                     )
                     ThemedSurface(
                         onClick = { onSelectCandidate(candidate) },
+                        selected = isSelected,
                         role = ThemedSurfaceRole.CARD,
                         containerColor = requestedContainerColor,
                         borderColor = if (isSelected) contentCs.primary else null,

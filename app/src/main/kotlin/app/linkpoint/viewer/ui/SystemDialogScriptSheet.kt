@@ -189,6 +189,7 @@ internal fun ScriptDialogSheetContent(
                         }
                     },
                     shape = look.chipShape,
+                    selected = activeRecording != null,
                     role = ThemedSurfaceRole.CARD,
                     containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,

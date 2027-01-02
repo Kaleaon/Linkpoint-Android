@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class TeleportLandmarkMetadata(
     val health: MapTiles.RegionHealth,
@@ -249,7 +250,7 @@ internal fun TeleportScreen(
         canTeleportLocation = host.session.rlva.canTeleportLocation(),
     )
     val landmarkTeleportAllowed = !rlvaEnabled || host.session.rlva.canTeleportLandmark()
-    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
 
     LaunchedEffect(isConnected) {
@@ -483,7 +484,7 @@ internal fun TeleportScreen(
                             }
                         ) {
                             statusIsError = !ok
-                            statusMessage = if (ok) homeSetSuccessUiText else homeSetFailedUiText
+                            statusMessage = resolveSetHomeStatusUiText(ok, host, homeSetSuccessUiText, homeSetFailedUiText)
                         }
                     },
                     onOpenKeypad = { showKeypad = true },
@@ -743,6 +744,20 @@ internal fun TeleportScreen(
             onDismiss = { showKeypad = false },
         )
     }
+}
+
+private fun resolveSetHomeStatusUiText(
+    ok: Boolean,
+    host: ViewerHost,
+    successText: UiText,
+    failedText: UiText,
+): UiText = when {
+    ok -> successText
+
+    host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+        UiText.StringResource(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+    else -> failedText
 }
 
 @Composable

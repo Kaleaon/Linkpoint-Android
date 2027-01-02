@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -30,7 +29,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -53,7 +51,6 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
@@ -65,12 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
-import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -481,82 +474,61 @@ fun SoundExplorerSection(
                     }
                 }
 
-                val entryLook = LocalLinkpointLook.current
-                val entryCs = MaterialTheme.colorScheme
-                val requestedEntryContainerColor = if (isExpanded) {
-                    entryCs.themedSurfaceTint(entryCs.surfaceVariant, alpha = 0.45f)
-                } else {
-                    entryCs.surface
-                }
-                val resolvedEntryContainerColor = resolveThemedSurfaceContainerColor(
-                    look = entryLook,
-                    colorScheme = entryCs,
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = requestedEntryContainerColor,
-                    parentTonalTier = LocalTonalContainerTier.current,
-                )
-                ThemedAccordionBodyContainer(
-                    containerColor = requestedEntryContainerColor,
-                    shape = entryLook.tileShape,
-                    boxedContentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { contentPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(contentPadding),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Row(
+                ThemedAccordionSection(
+                    title = entry.label,
+                    summary = metadataLine,
+                    expanded = isExpanded,
+                    onToggle = { expandedEntryId = if (isExpanded) null else entry.id },
+                    icon = LinkpointIcons.Media.AudioEqualizer,
+                    onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
+                    expandedStateLabel = expandedStateLabel,
+                    collapsedStateLabel = collapsedStateLabel,
+                    sound = UiInteractionSound.SELECTION_TICK,
+                    modifier = Modifier.testTag("sound_explorer_row_${entry.id}"),
+                    headerAccessory = {
+                        ThemedIconButton(
+                            onClick = {
+                                if (isPreviewing) {
+                                    onStopLocally()
+                                } else {
+                                    onPlayLocally(entry.soundId)
+                                }
+                            },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .themedAudioClickable(
-                                    role = Role.Button,
-                                    shape = LocalLinkpointLook.current.tileShape,
-                                    onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
-                                    sound = UiInteractionSound.SELECTION_TICK,
-                                ) {
-                                    expandedEntryId = if (isExpanded) null else entry.id
-                                }
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = if (isExpanded) expandedStateLabel else collapsedStateLabel
-                                }
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
-                                .testTag("sound_explorer_row_${entry.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .defaultMinSize(48.dp, 48.dp)
+                                .testTag("sound_explorer_quick_preview_${entry.id}"),
+                            // ui-audio-quiet: sound explorer preview button avoids masking the previewed sound
+                            playInteractionSound = false,
                         ) {
                             Icon(
-                                imageVector = LinkpointIcons.Media.AudioEqualizer,
-                                contentDescription = null,
-                                tint = if (entry.active) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (entry.active) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = metadataLine,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isBlacklisted) {
-                                        MaterialTheme.colorScheme.error
+                                imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                contentDescription = stringResource(
+                                    if (isPreviewing) {
+                                        FeatureWorldToolsR.string.world_sound_explorer_stop_locally
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        FeatureWorldToolsR.string.world_sound_explorer_play_locally
                                     },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            ThemedIconButton(
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    ThemedAccordionBodyContainer(
+                        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            alpha = 0.45f,
+                        ),
+                        shape = LocalLinkpointLook.current.tileShape,
+                    ) { bodyPadding ->
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bodyPadding)
+                                .testTag("sound_explorer_actions_${entry.id}"),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            ThemedButton(
                                 onClick = {
                                     if (isPreviewing) {
                                         onStopLocally()
@@ -564,15 +536,32 @@ fun SoundExplorerSection(
                                         onPlayLocally(entry.soundId)
                                     }
                                 },
+                                checked = isPreviewing,
+                                variant = if (isPreviewing) {
+                                    ThemedButtonVariant.PRIMARY
+                                } else {
+                                    ThemedButtonVariant.OUTLINED
+                                },
                                 modifier = Modifier
-                                    .defaultMinSize(48.dp, 48.dp)
-                                    .testTag("sound_explorer_quick_preview_${entry.id}"),
-                                // ui-audio-quiet: sound explorer preview button avoids masking the previewed sound
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag(
+                                        if (isPreviewing) {
+                                            "sound_explorer_stop_local_${entry.id}"
+                                        } else {
+                                            "sound_explorer_play_local_${entry.id}"
+                                        },
+                                    ),
+                                // ui-audio-quiet: sound explorer local play button avoids masking the played sound
                                 playInteractionSound = false,
                             ) {
                                 Icon(
                                     imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                                    contentDescription = stringResource(
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(
+                                    stringResource(
                                         if (isPreviewing) {
                                             FeatureWorldToolsR.string.world_sound_explorer_stop_locally
                                         } else {
@@ -581,170 +570,107 @@ fun SoundExplorerSection(
                                     ),
                                 )
                             }
-                        }
 
-                        if (isExpanded) {
-                            val expandedHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
-                                look = entryLook,
-                                defaultHorizontal = density.cardPadding,
-                                containerColor = resolvedEntryContainerColor,
-                            )
-                            FlowRow(
+                            ThemedButton(
+                                onClick = { onLookAt(entry) },
+                                variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        start = expandedHorizontalPadding,
-                                        end = expandedHorizontalPadding,
-                                        bottom = density.cardPadding,
-                                    )
-                                    .testTag("sound_explorer_actions_${entry.id}"),
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sound_explorer_look_at_${entry.id}"),
                             ) {
-                                ThemedButton(
-                                    onClick = {
-                                        if (isPreviewing) {
-                                            onStopLocally()
-                                        } else {
-                                            onPlayLocally(entry.soundId)
-                                        }
-                                    },
-                                    checked = isPreviewing,
-                                    variant = if (isPreviewing) {
-                                        ThemedButtonVariant.PRIMARY
-                                    } else {
-                                        ThemedButtonVariant.OUTLINED
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag(
-                                            if (isPreviewing) {
-                                                "sound_explorer_stop_local_${entry.id}"
-                                            } else {
-                                                "sound_explorer_play_local_${entry.id}"
-                                            },
-                                        ),
-                                    // ui-audio-quiet: sound explorer local play button avoids masking the played sound
-                                    playInteractionSound = false,
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(
-                                        stringResource(
-                                            if (isPreviewing) {
-                                                FeatureWorldToolsR.string.world_sound_explorer_stop_locally
-                                            } else {
-                                                FeatureWorldToolsR.string.world_sound_explorer_play_locally
-                                            },
-                                        ),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = LinkpointIcons.World.FocusCamera,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_look_at))
+                            }
 
+                            ThemedButton(
+                                onClick = { onStopSound(entry.soundId) },
+                                enabled = entry.active,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sound_explorer_stop_${entry.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Media.Stop,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(ViewerResourceBridge.stringResByName("world_sound_explorer_stop", "Stop")))
+                            }
+
+                            ThemedButton(
+                                onClick = { onBlacklistTemporary(entry) },
+                                enabled = isValidBlacklistTarget && !isBlacklisted,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sound_explorer_blacklist_temp_${entry.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.BlockBan,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_blacklist_temp))
+                            }
+
+                            ThemedButton(
+                                onClick = { onBlacklistPermanent(entry) },
+                                enabled = isValidBlacklistTarget && !isPermanentBlacklisted,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sound_explorer_blacklist_perm_${entry.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.BlockBan,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_blacklist_perm))
+                            }
+
+                            val muteTarget = entry.objectId ?: entry.ownerId
+                            if (muteTarget != null) {
                                 ThemedButton(
-                                    onClick = { onLookAt(entry) },
+                                    onClick = { onMuteSource(entry) },
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_explorer_look_at_${entry.id}"),
+                                        .testTag("sound_explorer_mute_source_${entry.id}"),
                                 ) {
                                     Icon(
-                                        imageVector = LinkpointIcons.World.FocusCamera,
+                                        imageVector = LinkpointIcons.Media.VolumeMuted,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_look_at))
+                                    Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_mute_source))
                                 }
+                            }
 
-                                ThemedButton(
-                                    onClick = { onStopSound(entry.soundId) },
-                                    enabled = entry.active,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_explorer_stop_${entry.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Media.Stop,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("world_sound_explorer_stop", "Stop")))
-                                }
-
-                                ThemedButton(
-                                    onClick = { onBlacklistTemporary(entry) },
-                                    enabled = isValidBlacklistTarget && !isBlacklisted,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_explorer_blacklist_temp_${entry.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.BlockBan,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_blacklist_temp))
-                                }
-
-                                ThemedButton(
-                                    onClick = { onBlacklistPermanent(entry) },
-                                    enabled = isValidBlacklistTarget && !isPermanentBlacklisted,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_explorer_blacklist_perm_${entry.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.BlockBan,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_blacklist_perm))
-                                }
-
-                                val muteTarget = entry.objectId ?: entry.ownerId
-                                if (muteTarget != null) {
-                                    ThemedButton(
-                                        onClick = { onMuteSource(entry) },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("sound_explorer_mute_source_${entry.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Media.VolumeMuted,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                        Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_mute_source))
-                                    }
-                                }
-
-                                ThemedButton(
-                                    onClick = { onCopySoundUuid(entry.soundId) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_explorer_copy_uuid_${entry.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Copy,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_copy_uuid))
-                                }
+                            ThemedButton(
+                                onClick = { onCopySoundUuid(entry.soundId) },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("sound_explorer_copy_uuid_${entry.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(FeatureWorldToolsR.string.world_sound_explorer_copy_uuid))
                             }
                         }
                     }

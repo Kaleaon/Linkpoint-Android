@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,13 +21,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,17 +48,14 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
-import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -384,80 +377,38 @@ fun ReportAbuseDialog(
 
             // Category selector
             ThemedSectionTitle(stringResource(R.string.report_abuse_category_label))
-            Box(modifier = Modifier.fillMaxWidth()) {
-                val canSelectCategory = !isSubmitting && submittedResult == null
-                ThemedSurface(
-                    onClick = { categoryMenuOpen = true },
-                    enabled = canSelectCategory,
-                    containerColor = contentCs.surfaceContainerHigh,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    borderColor = if (selectedCategory != null) contentCs.primary else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canSelectCategory)
-                        .linkpointExpandableSemantics(
-                            expanded = categoryMenuOpen,
-                            role = Role.DropdownList,
-                        )
-                        .testTag("report_abuse_category_selector"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                                    look = LocalLinkpointLook.current,
-                                    defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
-                                ),
-                                vertical = LocalLinkpointDensity.current.cardPadding,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = selectedCategory?.let { stringResource(it.labelRes()) }
-                                ?: stringResource(R.string.report_abuse_category_placeholder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (selectedCategory != null) contentCs.onSurface else contentCs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                            contentDescription = null,
-                            tint = contentCs.onSurfaceVariant,
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = categoryMenuOpen,
-                    onDismissRequest = { categoryMenuOpen = false },
-                    modifier = Modifier
-                        .adaptiveViewportMaxHeight(
-                            viewportFraction = 0.45f,
-                            fallbackMaxHeight = 320.dp,
-                        )
-                        .testTag("report_abuse_category_menu"),
-                ) {
-                    AbuseReportCategory.entries.forEach { cat ->
-                        ThemedDropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(cat.labelRes()),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            },
-                            onClick = {
-                                selectedCategory = cat
-                                categoryMenuOpen = false
-                                errorMessage = null
-                                persistDossierDraft(cat, summary, details, attachScreenshot)
-                            },
-                            modifier = Modifier.testTag("report_abuse_category_${cat.id}"),
-                        )
-                    }
+            val canSelectCategory = !isSubmitting && submittedResult == null
+            ThemedDropdownSelector(
+                label = stringResource(R.string.report_abuse_category_label),
+                selectedValue = selectedCategory?.let { stringResource(it.labelRes()) }
+                    ?: stringResource(R.string.report_abuse_category_placeholder),
+                expanded = categoryMenuOpen,
+                onExpandedChange = { categoryMenuOpen = it },
+                enabled = canSelectCategory,
+                modifier = Modifier.testTag("report_abuse_category_selector"),
+                menuModifier = Modifier
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.45f,
+                        fallbackMaxHeight = 320.dp,
+                    )
+                    .testTag("report_abuse_category_menu"),
+            ) {
+                AbuseReportCategory.entries.forEach { cat ->
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(cat.labelRes()),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        onClick = {
+                            selectedCategory = cat
+                            categoryMenuOpen = false
+                            errorMessage = null
+                            persistDossierDraft(cat, summary, details, attachScreenshot)
+                        },
+                        modifier = Modifier.testTag("report_abuse_category_${cat.id}"),
+                    )
                 }
             }
 

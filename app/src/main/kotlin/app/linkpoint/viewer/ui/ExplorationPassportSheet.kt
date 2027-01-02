@@ -154,6 +154,7 @@ internal fun WorldMapRouteGuidancePill(
             )
             if (passportBadgePercent != null) {
                 ThemedSurface(
+                    onClick = onOpenPassport,
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = innerCs.secondaryContainer,
@@ -163,7 +164,6 @@ internal fun WorldMapRouteGuidancePill(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .semantics { contentDescription = openPassportCd }
-                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onOpenPassport)
                         .testTag("world_map_route_guidance_passport_badge"),
                 ) {
                     Row(

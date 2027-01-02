@@ -382,6 +382,7 @@ fun <T> ProfileSelectableEntryList(
                 )
                 ThemedSurface(
                     onClick = { onSelect(item) },
+                    selected = isSelected(item),
                     role = ThemedSurfaceRole.CARD,
                     containerColor = requestedContainerColor,
                     modifier = Modifier

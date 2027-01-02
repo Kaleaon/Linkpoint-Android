@@ -337,6 +337,7 @@ fun BodyShapeMorphBlenderCard(
                                     onSelectTarget(item)
                                 },
                                 enabled = !isSyncInProgress,
+                                selected = selected,
                                 role = ThemedSurfaceRole.TILE,
                                 borderColor = if (selected) cs.primary else null,
                                 contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),

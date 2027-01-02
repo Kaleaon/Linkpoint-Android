@@ -903,6 +903,7 @@ private fun InstantMessageInboxCard(
     ThemedSurface(
         onClick = onSelectReply,
         enabled = !item.isOutgoing,
+        selected = isSelectedReplyTarget,
         role = ThemedSurfaceRole.CARD,
         containerColor = requestedContainerColor,
         borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
