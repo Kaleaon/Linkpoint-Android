@@ -1115,6 +1115,7 @@ class LookTokenAndControlContractPart4Test : LookTokenAndControlContractTestBase
                     assertEquals(isTitlebarChrome, chrome.isTitlebarChrome)
                     assertEquals(pack.navChrome == NavChrome.STARGATE_COMMAND, chrome.isStargateTacticalFrame)
                     assertEquals(pack.navChrome == NavChrome.CYBERPUNK, chrome.isCyberpunkCornerTicksFrame)
+                    assertEquals(pack.navChrome == NavChrome.PIP_BOY, chrome.isPipBoyBracketsFrame)
                     assertEquals(pack.shadowPolicy, chrome.shadowPolicy)
                     assertEquals(wc.titleBarHeight, chrome.titleBarHeight)
                     assertEquals(wc.headerStyle, chrome.headerStyle)

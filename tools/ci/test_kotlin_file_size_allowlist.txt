@@ -27,7 +27,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopCameraHudComposeRobolectricTe
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopChromeModelTest.kt:5281
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopFloatersComposeRobolectricTest.kt:3564
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHostTest.kt:5027
-app/src/test/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrameChromeComposeRobolectricTest.kt:6248
+app/src/test/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrameChromeComposeRobolectricTest.kt:6380
 app/src/test/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffoldComposeRobolectricTest.kt:3695
 app/src/test/kotlin/app/linkpoint/viewer/ui/FrostedHostScopeAndInkContrastTest.kt:3395
 app/src/test/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsTierComposeRobolectricTest.kt:2029
@@ -82,7 +82,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/components/HingeSafeModalFrameCompos
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt:4119
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceOverlaysContractTest.kt:3652
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedToolPanelStyleTest.kt:3172
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/Win95ControlBevelComposeRobolectricTest.kt:4060
+app/src/test/kotlin/app/linkpoint/viewer/ui/components/Win95ControlBevelComposeRobolectricTest.kt:4079
 app/src/test/kotlin/app/linkpoint/viewer/world/DesktopMousePipelineTest.kt:2772
 app/src/test/kotlin/app/linkpoint/viewer/world/LitShaderContractTest.kt:2071
 app/src/test/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRendererTest.kt:3675
@@ -144,7 +144,7 @@ viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedModalChr
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/world/GlesEngineTest.kt:2119
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTest.kt:2101
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3446
-viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2366
+viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2461
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
 viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3409
 viewer-host/src/test/kotlin/app/linkpoint/viewer/world/FilamentVulkanBackendTest.kt:2393

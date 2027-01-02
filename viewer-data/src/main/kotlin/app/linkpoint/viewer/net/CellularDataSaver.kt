@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.image.TextureConcurrencyLimits
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
+
 /**
  * User-configurable activation policy for Linkpoint's adaptive cellular data saver.
  */
@@ -43,8 +47,18 @@ enum class CellularDataSaverPreset(
     val pauseParcelAudio: Boolean,
     /** Optional outbound WebRTC voice audio bitrate cap in bps (`null` = unconstrained). */
     val maxVoiceBitrateBps: Int?,
+    /** Maximum concurrent world texture J2K decodes while this preset is active. */
+    val textureMaxConcurrent: Int,
+    /** Maximum concurrent avatar texture J2K decodes while this preset is active. */
+    val textureMaxAvatarConcurrent: Int,
+    /** Maximum concurrent predictive preload texture HTTP downloads while this preset is active. */
+    val textureMaxPreloadConcurrent: Int,
+    /** Maximum concurrent texture HTTP downloads while this preset is active. */
+    val textureMaxHttpConcurrent: Int,
+    /** Maximum concurrent predictive preload texture J2K decodes while this preset is active. */
+    val textureMaxPreloadDecodeConcurrent: Int = TextureFetcher.DEFAULT_MAX_PRELOAD_DECODE_CONCURRENT,
 ) {
-    /** Balanced clarity and cellular savings: 512 px textures, moderate mesh throttling, paused parcel audio. */
+    /** Balanced clarity and cellular savings: 512 px textures, moderate mesh/texture throttling, paused parcel audio. */
     BALANCED(
         key = "balanced",
         maxTextureDimension = 512,
@@ -53,9 +67,14 @@ enum class CellularDataSaverPreset(
         meshMaxDecodeConcurrent = 2,
         pauseParcelAudio = true,
         maxVoiceBitrateBps = null,
+        textureMaxConcurrent = 2,
+        textureMaxAvatarConcurrent = 2,
+        textureMaxPreloadConcurrent = 1,
+        textureMaxHttpConcurrent = 5,
+        textureMaxPreloadDecodeConcurrent = 1,
     ),
 
-    /** Strict cellular savings: 256 px textures, tighter mesh throttling, paused parcel audio, 24 kbps voice cap. */
+    /** Strict cellular savings: 256 px textures, tighter mesh/texture throttling, paused parcel audio, 24 kbps voice cap. */
     STRICT(
         key = "strict",
         maxTextureDimension = 256,
@@ -64,9 +83,14 @@ enum class CellularDataSaverPreset(
         meshMaxDecodeConcurrent = 1,
         pauseParcelAudio = true,
         maxVoiceBitrateBps = 24_000,
+        textureMaxConcurrent = 1,
+        textureMaxAvatarConcurrent = 1,
+        textureMaxPreloadConcurrent = 1,
+        textureMaxHttpConcurrent = 3,
+        textureMaxPreloadDecodeConcurrent = 1,
     ),
 
-    /** Ultra / cool savings: 128 px textures, single-stream mesh fetching, paused parcel audio, 16 kbps voice cap. */
+    /** Ultra / cool savings: 128 px textures, single-stream mesh/texture fetching, paused parcel audio, 16 kbps voice cap. */
     ULTRA(
         key = "ultra",
         maxTextureDimension = 128,
@@ -75,8 +99,22 @@ enum class CellularDataSaverPreset(
         meshMaxDecodeConcurrent = 1,
         pauseParcelAudio = true,
         maxVoiceBitrateBps = 16_000,
+        textureMaxConcurrent = 1,
+        textureMaxAvatarConcurrent = 1,
+        textureMaxPreloadConcurrent = 1,
+        textureMaxHttpConcurrent = 2,
+        textureMaxPreloadDecodeConcurrent = 1,
     ),
     ;
+
+    /** Returns this preset's texture HTTP and decode concurrency ceilings as [TextureConcurrencyLimits]. */
+    fun toTextureConcurrencyLimits(): TextureConcurrencyLimits = TextureConcurrencyLimits(
+        maxConcurrent = textureMaxConcurrent,
+        maxAvatarConcurrent = textureMaxAvatarConcurrent,
+        maxPreloadConcurrent = textureMaxPreloadConcurrent,
+        maxHttpConcurrent = textureMaxHttpConcurrent,
+        maxPreloadDecodeConcurrent = textureMaxPreloadDecodeConcurrent,
+    )
 
     companion object {
         val DEFAULT: CellularDataSaverPreset = BALANCED
@@ -97,6 +135,11 @@ data class ResolvedCellularDataSaverRuntime(
     val meshMaxDecodeConcurrent: Int,
     val parcelAudioGated: Boolean,
     val maxVoiceBitrateBps: Int?,
+    val textureMaxConcurrent: Int = TextureMemoryTier.STANDARD.maxConcurrent,
+    val textureMaxAvatarConcurrent: Int = TextureMemoryTier.STANDARD.maxAvatarConcurrent,
+    val textureMaxPreloadConcurrent: Int = TextureMemoryTier.STANDARD.maxPreloadConcurrent,
+    val textureMaxHttpConcurrent: Int = TextureMemoryTier.STANDARD.maxHttpConcurrent,
+    val textureMaxPreloadDecodeConcurrent: Int = TextureFetcher.DEFAULT_MAX_PRELOAD_DECODE_CONCURRENT,
 )
 
 /**
@@ -297,6 +340,78 @@ object CellularDataSaverPolicy {
         CellularDataSaverPreset.ULTRA -> CellularDataSaverPreset.ULTRA
     }
 
+    /**
+     * Clamps world texture decode concurrency while data saver is active without ever raising
+     * above [baseTierMaxConcurrent], and restores [baseTierMaxConcurrent] when inactive.
+     */
+    fun effectiveTextureMaxConcurrent(
+        baseTierMaxConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxConcurrent.coerceAtLeast(1), preset.textureMaxConcurrent)
+    } else {
+        baseTierMaxConcurrent.coerceAtLeast(1)
+    }
+
+    /**
+     * Clamps avatar texture decode concurrency while data saver is active without ever raising
+     * above [baseTierMaxAvatarConcurrent], and restores [baseTierMaxAvatarConcurrent] when inactive.
+     */
+    fun effectiveTextureMaxAvatarConcurrent(
+        baseTierMaxAvatarConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxAvatarConcurrent.coerceAtLeast(1), preset.textureMaxAvatarConcurrent)
+    } else {
+        baseTierMaxAvatarConcurrent.coerceAtLeast(1)
+    }
+
+    /**
+     * Clamps predictive preload texture HTTP concurrency while data saver is active without ever
+     * raising above [baseTierMaxPreloadConcurrent], and restores [baseTierMaxPreloadConcurrent]
+     * when inactive.
+     */
+    fun effectiveTextureMaxPreloadConcurrent(
+        baseTierMaxPreloadConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxPreloadConcurrent.coerceAtLeast(1), preset.textureMaxPreloadConcurrent)
+    } else {
+        baseTierMaxPreloadConcurrent.coerceAtLeast(1)
+    }
+
+    /**
+     * Clamps texture HTTP concurrency while data saver is active without ever raising above
+     * [baseTierMaxHttpConcurrent], and restores [baseTierMaxHttpConcurrent] when inactive.
+     */
+    fun effectiveTextureMaxHttpConcurrent(
+        baseTierMaxHttpConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxHttpConcurrent.coerceAtLeast(1), preset.textureMaxHttpConcurrent)
+    } else {
+        baseTierMaxHttpConcurrent.coerceAtLeast(1)
+    }
+
+    /**
+     * Clamps predictive preload texture decode concurrency while data saver is active without ever
+     * raising above [baseTierMaxPreloadDecodeConcurrent], and restores
+     * [baseTierMaxPreloadDecodeConcurrent] when inactive.
+     */
+    fun effectiveTextureMaxPreloadDecodeConcurrent(
+        baseTierMaxPreloadDecodeConcurrent: Int,
+        saverActive: Boolean,
+        preset: CellularDataSaverPreset,
+    ): Int = if (saverActive) {
+        minOf(baseTierMaxPreloadDecodeConcurrent.coerceAtLeast(1), preset.textureMaxPreloadDecodeConcurrent)
+    } else {
+        baseTierMaxPreloadDecodeConcurrent.coerceAtLeast(1)
+    }
+
     /** Resolves all coordinated runtime limits in a single pure call without mutating saved prefs. */
     fun resolveRuntime(
         savedMaxTextureDimension: Int,
@@ -305,6 +420,11 @@ object CellularDataSaverPolicy {
         baseMeshMaxDecodeConcurrent: Int,
         saverActive: Boolean,
         preset: CellularDataSaverPreset,
+        baseTextureMaxConcurrent: Int = TextureMemoryTier.STANDARD.maxConcurrent,
+        baseTextureMaxAvatarConcurrent: Int = TextureMemoryTier.STANDARD.maxAvatarConcurrent,
+        baseTextureMaxPreloadConcurrent: Int = TextureMemoryTier.STANDARD.maxPreloadConcurrent,
+        baseTextureMaxHttpConcurrent: Int = TextureMemoryTier.STANDARD.maxHttpConcurrent,
+        baseTextureMaxPreloadDecodeConcurrent: Int = TextureFetcher.DEFAULT_MAX_PRELOAD_DECODE_CONCURRENT,
     ): ResolvedCellularDataSaverRuntime = ResolvedCellularDataSaverRuntime(
         saverActive = saverActive,
         effectivePreset = preset,
@@ -333,6 +453,31 @@ object CellularDataSaverPolicy {
             preset = preset,
         ),
         maxVoiceBitrateBps = effectiveVoiceMaxBitrateBps(
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        textureMaxConcurrent = effectiveTextureMaxConcurrent(
+            baseTierMaxConcurrent = baseTextureMaxConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        textureMaxAvatarConcurrent = effectiveTextureMaxAvatarConcurrent(
+            baseTierMaxAvatarConcurrent = baseTextureMaxAvatarConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        textureMaxPreloadConcurrent = effectiveTextureMaxPreloadConcurrent(
+            baseTierMaxPreloadConcurrent = baseTextureMaxPreloadConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        textureMaxHttpConcurrent = effectiveTextureMaxHttpConcurrent(
+            baseTierMaxHttpConcurrent = baseTextureMaxHttpConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        ),
+        textureMaxPreloadDecodeConcurrent = effectiveTextureMaxPreloadDecodeConcurrent(
+            baseTierMaxPreloadDecodeConcurrent = baseTextureMaxPreloadDecodeConcurrent,
             saverActive = saverActive,
             preset = preset,
         ),

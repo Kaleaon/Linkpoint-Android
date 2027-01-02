@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -85,9 +86,8 @@ fun ScriptDialogHistoryList(
 
                         ScriptDialogHistoryOutcome.SUPERSEDED -> stringResource(FeatureWorldToolsR.string.script_dialog_history_outcome_superseded)
                     }
-                    ThemedSurface(
+                    ThemedCard(
                         shape = look.cardShape,
-                        role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerHigh,
                         contentColor = cs.onSurface,
                         modifier = Modifier
@@ -96,7 +96,6 @@ fun ScriptDialogHistoryList(
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.padding(look.densityTokens.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                         ) {
                             Row(

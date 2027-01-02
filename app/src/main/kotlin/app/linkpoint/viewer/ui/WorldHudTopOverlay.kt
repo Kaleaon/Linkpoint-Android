@@ -994,6 +994,7 @@ private fun WorldScreenState.WorldHudTopCenterBannerHost(
                 active2dDragGuide = active2dDragGuide,
                 topBannerBoundsDp = topBannerBoundsDp,
                 dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                movementPadScale = hudOverlayLayout.movementPadScale,
                 hudScale = hudOverlayLayout.topEssentialsScale,
                 onHeightChanged = { topBannerHeightPx = it },
                 host = host,

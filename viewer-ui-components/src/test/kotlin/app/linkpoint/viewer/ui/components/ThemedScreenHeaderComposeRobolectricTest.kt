@@ -310,6 +310,13 @@ class ThemedScreenHeaderComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("titlebar_subtitle", useUnmergedTree = true).assertIsDisplayed()
     }
 
+    private fun bevelElementsForTag(tag: String): List<Bevel3DFrameElement> = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+        .assertIsDisplayed()
+        .fetchSemanticsNode()
+        .layoutInfo
+        .getModifierInfo()
+        .mapNotNull { it.modifier as? Bevel3DFrameElement }
+
     @Test
     fun winampHeadRendersRaisedBevelAndSunkenLedSubtitleWell() {
         var resolvedUseRaisedBevel = false
@@ -335,6 +342,10 @@ class ThemedScreenHeaderComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue("Winamp screen header must enable raised bevel chrome", resolvedUseRaisedBevel)
+        val headerBevels = bevelElementsForTag("winamp_header_root")
+        assertEquals("winamp_header_root must attach exactly one Bevel3DFrameElement", 1, headerBevels.size)
+        assertFalse("winamp_header_root Bevel3DFrameElement must be raised (sunken == false)", headerBevels.single().sunken)
+
         val titleNode = composeRule.onNodeWithTag("winamp_title", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -342,8 +353,10 @@ class ThemedScreenHeaderComposeRobolectricTest {
             "Winamp title must preserve TalkBack heading semantics",
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading).matches(titleNode),
         )
-        val _ = composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true)
-            .assertIsDisplayed()
+        val ledWellBevels = bevelElementsForTag("themed_screen_header_led_subtitle_well")
+        assertEquals("themed_screen_header_led_subtitle_well must attach exactly one Bevel3DFrameElement", 1, ledWellBevels.size)
+        assertTrue("themed_screen_header_led_subtitle_well Bevel3DFrameElement must be sunken (sunken == true)", ledWellBevels.single().sunken)
+
         val _ = composeRule.onNodeWithTag("winamp_subtitle", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextEquals("Chat substitutions")
@@ -382,6 +395,7 @@ class ThemedScreenHeaderComposeRobolectricTest {
                 ThemedScreenHeader(
                     title = "World",
                     subtitle = "ONLINE",
+                    modifier = Modifier.testTag("winamp_header_root"),
                     titleTestTag = "winamp_shell_title",
                     subtitleTestTag = "winamp_shell_subtitle",
                     showContainerBackground = false,
@@ -392,6 +406,11 @@ class ThemedScreenHeaderComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val headerBevels = bevelElementsForTag("winamp_header_root")
+        assertTrue(
+            "winamp_header_root must attach no Bevel3DFrameElement when showHeadDecorators is false",
+            headerBevels.isEmpty(),
+        )
         val _ = composeRule.onNodeWithTag("winamp_shell_title", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("winamp_shell_subtitle", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true).assertDoesNotExist()
