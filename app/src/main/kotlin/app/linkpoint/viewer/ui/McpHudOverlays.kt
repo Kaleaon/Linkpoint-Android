@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import kotlinx.coroutines.delay
 
 /**
@@ -398,7 +399,7 @@ fun McpApprovalOverlayCard(
             .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
         accentColor = approvalAccent,
-        borderOverride = look.borderStroke(color = approvalAccent, width = look.hudOverlayBorderWidth),
+        borderOverride = resolveViewportOverlayAccentBorder(look, approvalAccent, width = look.hudOverlayBorderWidth),
         showTopStrip = true,
     ) {
         Column(

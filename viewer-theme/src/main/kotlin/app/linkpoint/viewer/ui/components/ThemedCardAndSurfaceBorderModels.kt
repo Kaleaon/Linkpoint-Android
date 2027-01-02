@@ -198,6 +198,23 @@ fun shouldSuppressSurfaceRoleBorder(
     }
 }
 
+/**
+ * Resolves an accent [BorderStroke] for a floating viewport overlay banner from [look], [color],
+ * and [width]. Returns `null` for borderless [CardStyle.TONAL] packs when
+ * [ResolvedLook.viewportOverlayBorder] is `null` (normal contrast), while preserving a
+ * contrast-checked [ResolvedLook.borderStroke] in high contrast, explicit tonal overrides, and all
+ * non-tonal packs.
+ */
+fun resolveViewportOverlayAccentBorder(
+    look: ResolvedLook,
+    color: Color,
+    width: Dp = look.controlBorderWidth,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.viewportOverlayBorder == null) {
+    null
+} else {
+    look.borderStroke(color = color, width = width)
+}
+
 fun resolveThemedCardAccentBarColor(
     look: ResolvedLook,
     accentBarColor: Color? = null,

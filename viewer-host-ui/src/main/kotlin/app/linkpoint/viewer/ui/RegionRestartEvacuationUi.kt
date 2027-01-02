@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import kotlinx.coroutines.delay
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -228,7 +229,7 @@ fun RegionRestartCountdownBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.surfaceContainerHigh,
-        border = look.borderStroke(color = cs.error),
+        border = resolveViewportOverlayAccentBorder(look, cs.error),
         modifier = modifier
             .fillMaxWidth()
             .testTag("region_restart_countdown_banner"),

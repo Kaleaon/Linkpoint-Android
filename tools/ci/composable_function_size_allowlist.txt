@@ -66,7 +66,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPi
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
-app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 555
+app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 552
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 597
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensHost.kt::VisualLensHost 525
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCaptureDialog 695
