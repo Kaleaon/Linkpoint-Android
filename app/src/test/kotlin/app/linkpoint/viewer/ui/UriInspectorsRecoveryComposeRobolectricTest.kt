@@ -49,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose tests verifying:
@@ -414,7 +415,7 @@ class UriInspectorsRecoveryComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("uri_group_inspector_join_error").assertIsDisplayed()
             val _ = composeRule
-                .onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable))
+                .onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
                 .assertIsDisplayed()
             host.dismissGroupInspector()
         }

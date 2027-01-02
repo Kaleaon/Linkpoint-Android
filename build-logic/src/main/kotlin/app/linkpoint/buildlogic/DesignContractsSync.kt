@@ -765,6 +765,7 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
         SkinContractsVerifier.verify(
             skinContractsFile = skinContractsFile.get().asFile,
             canonicalTokensFile = canonicalSnapshot,
+            skinContractsV2File = skinContractsV2File.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
             verifyUpstreamRemote = verifyRemote,
         )

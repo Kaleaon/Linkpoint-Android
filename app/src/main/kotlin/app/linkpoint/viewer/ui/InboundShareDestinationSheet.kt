@@ -58,6 +58,8 @@ import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Pure JVM-testable conversation row displayed inside [InboundShareDestinationSheet]. */
 internal sealed class ShareConversationDestination {
@@ -164,8 +166,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val residentFallback = stringResource(R.string.notif_fallback_resident)
-    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
+    val residentFallback = stringResource(UiComponentsR.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(FeatureSocialR.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,
@@ -292,7 +294,7 @@ internal fun InboundShareDestinationSheetContent(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ShareDestinationRow(
-                    title = stringResource(R.string.inbound_share_dest_local_chat),
+                    title = stringResource(FeatureSocialR.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
                     badgeBackground = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     badgeBorder = contentCs.primary,
@@ -331,7 +333,7 @@ internal fun InboundShareDestinationSheetContent(
                         }
                         val badgeTextColor = if (isGroup) contentCs.primary else contentCs.secondary
                         val subtitle = if (isGroup) {
-                            stringResource(R.string.inbound_share_dest_group_chat)
+                            stringResource(FeatureSocialR.string.inbound_share_dest_group_chat)
                         } else {
                             stringResource(R.string.inbound_share_dest_private_im)
                         }

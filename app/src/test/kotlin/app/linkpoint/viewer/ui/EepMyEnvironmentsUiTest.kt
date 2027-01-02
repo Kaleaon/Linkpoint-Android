@@ -26,7 +26,7 @@ class EepMyEnvironmentsUiTest {
     fun inventoryActionSheetRendersSettingsApplyActionsAndParcelConfirm() {
         val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui") + loadPackage("app", "app.linkpoint.viewer.ui")
 
-        assertTrue("Inventory filter chips must include InventoryAssetFilter.SETTINGS", infoSrc.contains("InventoryAssetFilter.SETTINGS to R.string.inventory_filter_settings"))
+        assertTrue("Inventory filter chips must include InventoryAssetFilter.SETTINGS", infoSrc.contains("InventoryAssetFilter.SETTINGS to FeatureInventoryR.string.inventory_filter_settings"))
         assertTrue("InventoryActionBottomSheet must handle InventoryActionLogic.ASSET_SETTINGS", infoSrc.contains("InventoryActionLogic.ASSET_SETTINGS ->"))
         assertTrue("Must offer Apply Only to Myself", infoSrc.contains("inventory_sheet_settings_apply_local"))
         assertTrue("Must offer Apply to Parcel", infoSrc.contains("inventory_sheet_settings_apply_parcel"))
