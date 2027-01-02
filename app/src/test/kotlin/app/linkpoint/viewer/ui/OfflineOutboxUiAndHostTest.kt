@@ -1008,6 +1008,72 @@ class OfflineOutboxUiAndHostTest {
     }
 
     @Test
+    fun outboxItemCardRendersBuildLinksetLimitAndDistanceExceededErrors() {
+        val limitItem = OfflineOutboxItem(
+            id = "build-linkset-limit-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_LINKSET_LIMIT_EXCEEDED,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p5",
+                projectName = "Mega Tower",
+                pfsFilePath = "/tmp/mega.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val distanceItem = OfflineOutboxItem(
+            id = "build-linkset-distance-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_LINKSET_DISTANCE_EXCEEDED,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p6",
+                projectName = "Long Bridge",
+                pfsFilePath = "/tmp/long.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                Column {
+                    OfflineOutboxItemCard(
+                        item = limitItem,
+                        selectable = false,
+                        selected = false,
+                        enabled = true,
+                        onToggleSelected = null,
+                        onEdit = {},
+                        onDiscard = {},
+                        onRetry = null,
+                    )
+                    OfflineOutboxItemCard(
+                        item = distanceItem,
+                        selectable = false,
+                        selected = false,
+                        enabled = true,
+                        onToggleSelected = null,
+                        onEdit = {},
+                        onDiscard = {},
+                        onRetry = null,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-limit-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_linkset_limit_exceeded))
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-distance-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_linkset_distance_exceeded))
+    }
+
+    @Test
     fun updatePendingOutboxStudioBuildPersistsAllowInPlaceAndClearsProvenanceOnlyOnRegionChange() {
         host.prefs.gridKey = Grid.AGNI.key
         host.prefs.rememberedName = "Alice Resident"

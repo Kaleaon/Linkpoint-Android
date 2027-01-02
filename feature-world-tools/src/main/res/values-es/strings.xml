@@ -783,6 +783,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">No se pudo leer el archivo .pfs en cola.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">Las actualizaciones en el lugar de prims activos requieren aprobación. Abre Editar para permitirlas y vuelve a intentarlo.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronización interrumpida. Reintenta para reanudar sin duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">Un conjunto enlazado de esta construcción supera la distancia máxima de 54 m. Divide el conjunto enlazado en el Estudio de Construcción y vuelve a ponerlo en cola.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">Un conjunto enlazado de esta construcción supera el límite de 255 prims. Divide el conjunto enlazado en el Estudio de Construcción y vuelve a ponerlo en cola.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Los permisos de parcela, impacto de terreno o RLVa bloquearon esta construcción.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">No estás en la región objetivo para esta construcción.</string>
     <string name="offline_outbox_sync_error_generic">Error al sincronizar. Inténtalo de nuevo cuando la conexión sea estable.</string>

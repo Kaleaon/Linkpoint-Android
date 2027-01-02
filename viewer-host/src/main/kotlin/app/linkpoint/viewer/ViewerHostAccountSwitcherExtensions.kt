@@ -10,6 +10,7 @@ import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildManifestProvenance
 import app.linkpoint.core.scene.StudioPlanCodec
+import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
@@ -643,7 +644,9 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             ?: StudioBuildManifestProvenance.UntrustedExternal
         val preflight = coordinator.evaluatePreflight(project, provenance = manifestProvenance)
         if (!preflight.canRez) {
-            return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
+            return StudioBuildSyncGatewayResult.Failed(
+                code = mapStudioPlanPreflightBlockersToFailureCode(preflight.blockers),
+            )
         }
         val quoteSummary = if (payload.uploadBundledAssets) {
             val quote = coordinator.quoteAssetUploads(project, provenance = manifestProvenance)
@@ -673,6 +676,18 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
     }
 }
 
+internal fun mapStudioPlanPreflightBlockersToFailureCode(
+    blockers: List<StudioPlanPreflightBlocker>,
+): OfflineOutboxSyncFailureCode = when {
+    blockers.any { it is StudioPlanPreflightBlocker.LinksetLimitExceeded } ->
+        OfflineOutboxSyncFailureCode.BUILD_LINKSET_LIMIT_EXCEEDED
+
+    blockers.any { it is StudioPlanPreflightBlocker.LinksetDistanceExceeded } ->
+        OfflineOutboxSyncFailureCode.BUILD_LINKSET_DISTANCE_EXCEEDED
+
+    else -> OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED
+}
+
 internal fun mapStudioPlanRezOutcomeToGatewayResult(
     outcome: StudioPlanRezOutcome,
 ): StudioBuildSyncGatewayResult {
@@ -692,10 +707,10 @@ internal fun mapStudioPlanRezOutcomeToGatewayResult(
 
         is StudioPlanRezOutcome.Blocked -> {
             val feeBlocker = outcome.preflight.blockers
-                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
+                .filterIsInstance<StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
                 .firstOrNull()
             val inPlaceBlocker = outcome.preflight.blockers
-                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+                .filterIsInstance<StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
                 .firstOrNull()
             when {
                 feeBlocker != null -> StudioBuildSyncGatewayResult.Failed(
@@ -712,7 +727,7 @@ internal fun mapStudioPlanRezOutcomeToGatewayResult(
                 )
 
                 else -> StudioBuildSyncGatewayResult.Failed(
-                    code = OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED,
+                    code = mapStudioPlanPreflightBlockersToFailureCode(outcome.preflight.blockers),
                     persistedProjectId = persistedProjectId,
                     persistedManifestProvenanceToken = persistedToken,
                 )
