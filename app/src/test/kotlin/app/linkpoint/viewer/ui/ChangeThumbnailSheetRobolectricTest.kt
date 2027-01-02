@@ -465,6 +465,10 @@ class ChangeThumbnailSheetRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("inventory_sheet_header_thumbnail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val changeThumbRow = composeRule.onNodeWithTag("inventory_sheet_change_thumbnail")
         val _ = changeThumbRow.performScrollTo()
         val _ = changeThumbRow.assertIsDisplayed()

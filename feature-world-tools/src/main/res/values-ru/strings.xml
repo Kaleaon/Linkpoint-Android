@@ -1339,6 +1339,7 @@
     <string name="shell_root_grid_host">Хост грида: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Телепортироваться по SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
+    <string name="social_conference_plan_meetup">Запланировать встречу</string>
     <string name="social_conference_selected_hint">Выберите 2 или более жителей</string>
     <string name="social_conference_start">Начать конференцию</string>
     <string name="social_conference_start_count">Начать конференцию (%1$d)</string>

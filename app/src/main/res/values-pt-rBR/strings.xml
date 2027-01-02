@@ -512,6 +512,7 @@
     <string name="im_merchant_templates_new_heading">Novo modelo de resposta</string>
     <string name="im_merchant_templates_toggle_cd">Alternar modelos de resposta do vendedor</string>
     <string name="im_merchant_templates_update_action">Salvar alterações</string>
+    <string name="im_offline_recipient_banner">%1$s está offline. As mensagens serão armazenadas para entrega posterior (até 25 mensagens offline).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d imagem maior que %2$d MB foi ignorada.</item>
         <item quantity="many">%1$d imagens acima do limite de %2$d MB foram ignoradas.</item>
