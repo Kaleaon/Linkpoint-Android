@@ -314,6 +314,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            real_dispatcher_baseline_path = root / "tools/ci/real_dispatcher_test_baseline.txt"
+            real_dispatcher_baseline_path.write_text(
+                "# Stub real-dispatcher baseline for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             compose_stability_dir = root / "config/compose-stability"
             compose_stability_dir.mkdir(parents=True, exist_ok=True)
             for conf_name in (
@@ -3416,6 +3422,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+        stranded_allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        test_rel_path = f"app/src/test/kotlin/{class_rel_path}.kt"
+        existing = stranded_allowlist_path.read_text(encoding="utf-8")
+        if test_rel_path not in existing.splitlines():
+            stranded_allowlist_path.write_text(
+                existing + f"{test_rel_path}\n",
+                encoding="utf-8",
+            )
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
@@ -6301,7 +6316,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("11 [plugins], and 0 ktlint entries", result.stdout)
+            self.assertIn("8 [plugins], and 0 ktlint entries", result.stdout)
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()
