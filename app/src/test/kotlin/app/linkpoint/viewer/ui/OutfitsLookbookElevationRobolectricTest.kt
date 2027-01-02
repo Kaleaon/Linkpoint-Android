@@ -37,7 +37,6 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -53,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -311,8 +311,8 @@ class OutfitsLookbookElevationRobolectricTest {
             composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertDoesNotExist()
 
             // Scroll to the diagnostics toggle below worn groups and expand it.
-            val expandedState = app.getString(R.string.a11y_state_expanded)
-            val collapsedState = app.getString(R.string.a11y_state_collapsed)
+            val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+            val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
             val _ = composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag("outfits_diagnostics_toggle"))
             composeRule.waitForIdle()

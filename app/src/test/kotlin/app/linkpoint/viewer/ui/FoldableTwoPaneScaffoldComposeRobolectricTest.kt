@@ -64,7 +64,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
@@ -93,6 +92,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Dynamic foldable posture transition tests verifying that [FoldableTwoPaneScaffold],
@@ -101,6 +101,7 @@ import kotlin.math.roundToInt
  * `BOOK`, `TABLETOP`, and `sidePaneVisible` transitions.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -3133,7 +3134,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3148,7 +3148,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeTransmitsStaticXmbSilkWaveBackdropWhenGlassDisabledUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3165,7 +3164,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeFallsBackToOpaqueInHighContrastUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3181,7 +3179,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeRemainsOpaqueUnderDefaultPack() {
         assertHingeBackdropVisibility(
@@ -3196,7 +3193,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_bookHingeTransmitsXmbSilkWaveBackdropUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3211,7 +3207,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_bookHingeTransmitsStaticXmbSilkWaveBackdropWhenGlassDisabledUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3228,7 +3223,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_bookHingeFallsBackToOpaqueInHighContrastUnderPspXmb() {
         assertHingeBackdropVisibility(
@@ -3244,7 +3238,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_bookHingeRemainsOpaqueUnderDefaultPack() {
         assertHingeBackdropVisibility(
@@ -3405,7 +3398,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeUsesResolvedDividerColorUnderTerminal() {
         assertNonWorldSplitTabletopHingeDividerColor(
@@ -3415,7 +3407,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun nonWorldSplitHost_tabletopHingeUsesResolvedDividerColorInHighContrast() {
         assertNonWorldSplitTabletopHingeDividerColor(
@@ -3425,7 +3416,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun loginScreen_bookHingeUsesResolvedDividerColorUnderTerminal() {
@@ -3436,7 +3426,6 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun loginScreen_bookHingeUsesResolvedDividerColorInHighContrast() {
@@ -3645,7 +3634,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         val collapsedToggleSemantics = composeRule.onNodeWithTag("non_world_side_pane_toggle").fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             collapsedToggleSemantics.config[SemanticsProperties.StateDescription],
         )
         assertEquals(48f, collapsedToggle.width.value, 1f)

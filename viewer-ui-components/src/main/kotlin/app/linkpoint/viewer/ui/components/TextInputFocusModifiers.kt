@@ -16,7 +16,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
  * focus handoffs with a reference counter.
  */
-fun Modifier.worldTextInputFocus(worldInput: TextInputFocusController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+@JvmOverloads
+fun Modifier.worldTextInputFocus(
+    worldInput: TextInputFocusController,
+    enabled: Boolean = true,
+): Modifier = this then WorldTextInputFocusElement(
+    worldInput = worldInput,
+    enabled = enabled,
+)
 
 /**
  * Automatically tracks focus on a Compose text input against [LocalWorldInputController] and
@@ -92,37 +99,55 @@ private class SoftKeyTextInputFocusNode(
 
 private data class WorldTextInputFocusElement(
     val worldInput: TextInputFocusController,
+    val enabled: Boolean,
 ) : ModifierNodeElement<WorldTextInputFocusNode>() {
 
-    override fun create(): WorldTextInputFocusNode = WorldTextInputFocusNode(worldInput = worldInput)
+    override fun create(): WorldTextInputFocusNode = WorldTextInputFocusNode(
+        worldInput = worldInput,
+        enabled = enabled,
+    )
 
     override fun update(node: WorldTextInputFocusNode) {
-        node.update(worldInput = worldInput)
+        node.update(
+            worldInput = worldInput,
+            enabled = enabled,
+        )
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "worldTextInputFocus"
         properties["worldInput"] = worldInput
+        properties["enabled"] = enabled
     }
 }
 
 private class WorldTextInputFocusNode(
     private var worldInput: TextInputFocusController,
+    private var enabled: Boolean,
 ) : Modifier.Node(),
     FocusEventModifierNode {
 
     private var handle: WorldTextInputFocusHandle = WorldTextInputFocusHandle(worldInput)
     private var lastFocused: Boolean = false
 
-    fun update(worldInput: TextInputFocusController) {
-        if (this.worldInput !== worldInput) {
-            val wasFocused = lastFocused
+    fun update(
+        worldInput: TextInputFocusController,
+        enabled: Boolean,
+    ) {
+        val worldInputChanged = this.worldInput !== worldInput
+        val enabledChanged = this.enabled != enabled
+        if (worldInputChanged) {
             handle.onDispose()
             this.worldInput = worldInput
             handle = WorldTextInputFocusHandle(worldInput)
-            if (wasFocused && isAttached) {
-                handle.onFocusChanged(true)
+        }
+        this.enabled = enabled
+        if (!enabled) {
+            if (enabledChanged) {
+                handle.onFocusChanged(false)
             }
+        } else if ((worldInputChanged || enabledChanged) && lastFocused && isAttached) {
+            handle.onFocusChanged(true)
         }
     }
 
@@ -130,7 +155,7 @@ private class WorldTextInputFocusNode(
         // hasFocus (not isFocused): this modifier may sit on a container whose
         // descendant text field holds the actual focus target.
         lastFocused = focusState.hasFocus
-        handle.onFocusChanged(focusState.hasFocus)
+        handle.onFocusChanged(enabled && focusState.hasFocus)
     }
 
     override fun onDetach() {

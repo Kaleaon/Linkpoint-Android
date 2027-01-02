@@ -70,6 +70,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -77,8 +78,10 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EstateAdminTabsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1248,7 +1251,7 @@ class EstateAdminTabsComposeRobolectricTest {
             ),
         )
 
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
         val appliedMsg = app.getString(R.string.world_estate_status_applied_estate_settings)
         val genericErrorMsg = app.getString(R.string.core_error_generic)
         val statuses = mutableListOf<String>()
@@ -1339,7 +1342,7 @@ class EstateAdminTabsComposeRobolectricTest {
                         host = app.host,
                         isConnected = true,
                         canManageEstate = true,
-                        disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable),
+                        disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
                         onStatus = {},
                     )
                 }

@@ -25,12 +25,15 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -517,7 +521,7 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
             assertFalse(wornAttachment.id in app.host.session.wornAttachmentIds.value)
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
                 .assertIsDisplayed()
-                .assertTextContains(app.getString(R.string.outfits_item_detached, wornAttachment.name), substring = true)
+                .assertTextContains(app.getString(FeatureInventoryR.string.outfits_item_detached, wornAttachment.name), substring = true)
             assertTrue(app.host.session.wornAttachmentIds.value.size == AttachmentOccupancySnapshot.MAX_ATTACHMENTS - 1)
         } finally {
             app.host.session.clearRlvaRestrictions()
@@ -573,6 +577,179 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
             setWornAttachmentIds(app.host.session, emptySet())
             setSessionFlow(app.host.session, "_inventory", InventoryState())
             detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun inventoryDetailDropHandlesBodyHudTemporaryAndMissingSceneObjects() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val (circuitScope, circuit) = attachTestCircuit(session)
+        val selfId = session.selfId!!
+        val selfLocalId = 701L
+        val bodyLocalId = 702L
+        val hudLocalId = 703L
+        val tempLocalId = 704L
+
+        val bodyAttachment = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsFolderId,
+            name = "Field Lantern",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Body attachment",
+            assetId = UUID.randomUUID(),
+        )
+        val hudAttachment = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsFolderId,
+            name = "Radar HUD",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "HUD attachment",
+            assetId = UUID.randomUUID(),
+        )
+        val tempAttachment = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsFolderId,
+            name = "Temp Demo Prop",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Temporary attachment",
+            assetId = UUID.randomUUID(),
+        )
+        val missingSceneAttachment = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsFolderId,
+            name = "Unloaded Sword",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Not loaded in scene",
+            assetId = UUID.randomUUID(),
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                objectsFolderId to listOf(bodyAttachment, hudAttachment, tempAttachment, missingSceneAttachment),
+            ),
+            loaded = setOf(rootId, objectsFolderId),
+        )
+        session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId))
+        session.scene.putForTest(
+            SimObject(
+                localId = bodyLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = bodyAttachment.id,
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = hudLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = hudAttachment.id,
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = tempLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 2,
+                attachItemId = tempAttachment.id,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState()
+        try {
+            setSessionFlow(session, "_inventory", inv)
+            setWornAttachmentIds(
+                session,
+                setOf(bodyAttachment.id, hudAttachment.id, tempAttachment.id, missingSceneAttachment.id),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        selectionState = selectionState,
+                    ) {
+                        Text("Primary")
+                    }
+                }
+            }
+
+            // Live body attachment: Drop is enabled and drops immediately with status banner.
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(bodyAttachment) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(
+                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(bodyAttachment.name)),
+                    substring = true,
+                )
+
+            // Live HUD attachment: Drop opens DropHudConfirmDialog and drops after confirmation.
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(hudAttachment) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_drop_hud_confirm")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(
+                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(hudAttachment.name)),
+                    substring = true,
+                )
+
+            // Temporary attachment: Detach is shown, Drop is hidden.
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(tempAttachment) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_detach").assertIsDisplayed().assertIsEnabled()
+            composeRule.onNodeWithTag("detail_inventory_action_drop").assertDoesNotExist()
+
+            // Missing live scene object: Detach is enabled, Drop is disabled with scene unavailable reason.
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(missingSceneAttachment) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_detach").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop").assertIsDisplayed().assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_drop_disabled_reason").assertIsDisplayed()
+        } finally {
+            session.scene.clear()
+            setWornAttachmentIds(session, emptySet())
+            setSessionFlow(session, "_inventory", InventoryState())
+            detachTestCircuit(session, circuitScope, circuit)
         }
     }
 }

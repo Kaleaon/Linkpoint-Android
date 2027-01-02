@@ -12,8 +12,6 @@ val isImportBuild = isImportBuild(project)
 val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
-val hasWorldTestFixtures =
-    !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
 val hasViewerDataTestFixtures =
@@ -47,9 +45,6 @@ dependencies {
     if (hasFeatureSocialTestSources) {
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
-        }
-        if (hasWorldTestFixtures) {
-            testImplementation(testFixtures(project(":world")))
         }
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -17,7 +18,7 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
  * Resolved hinge-safe framing policy for a 2D World HUD cluster across `BOOK` and `TABLETOP`
  * foldable postures.
  */
-internal data class WorldHudClusterHingePolicy(
+data class WorldHudClusterHingePolicy(
     val verticalAnchor: HingeSafeOverlayVerticalAnchor,
     val horizontalAnchor: HingeSafeOverlayHorizontalAnchor,
     val defaultPaneTestTag: String,
@@ -39,7 +40,7 @@ private fun isStartAligned(alignment: Alignment): Boolean = alignment == Alignme
  *   [Hud2dClusterId.MOVEMENT_PAD] or [Hud2dClusterId.ACTION_CLUSTER] target the leading book pane;
  *   end-aligned and centered clusters target the trailing book pane.
  */
-internal fun resolveWorldHudClusterHingePolicy(
+fun resolveWorldHudClusterHingePolicy(
     clusterId: Hud2dClusterId,
     defaultAlignment: Alignment,
 ): WorldHudClusterHingePolicy {
@@ -149,6 +150,11 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
         viewportHeightDp = metrics.maxHeight.value,
     )
     val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
+    DisposableEffect(clusterId) {
+        onDispose {
+            clearHud2dClusterSize(clusterId)
+        }
+    }
 
     with(boxScope) {
         HingeSafeOverlayFrame(
@@ -211,7 +217,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
  * Pure, JVM-testable hinge-safe framing policy for customizable Left, Right, and Bottom HUD
  * toolbar docks across `BOOK` and `TABLETOP` foldable postures.
  */
-internal fun resolveWorldHudToolbarDockHingePolicy(
+fun resolveWorldHudToolbarDockHingePolicy(
     edge: HudToolbarDockEdge,
 ): WorldHudClusterHingePolicy = when (edge) {
     HudToolbarDockEdge.LEFT -> WorldHudClusterHingePolicy(
