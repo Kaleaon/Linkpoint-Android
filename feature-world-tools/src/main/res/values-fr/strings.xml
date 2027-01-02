@@ -118,7 +118,7 @@
     <string name="combat_settings_hps_regen_label">Régénération de santé HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">Saisissez une durée d’invulnérabilité entre 0 et 300 secondes.</string>
     <string name="combat_settings_invuln_time_label">Durée d’invulnérabilité (0–300 s)</string>
-    <string name="combat_settings_legacy_fallback_banner">La capacité Combat 2.0 n’est pas disponible dans cette région. Seul « Activer le combat » est appliqué via les paramètres régionaux hérités.</string>
+    <string name="combat_settings_legacy_fallback_banner">Les paramètres Combat 2.0 ne sont pas pris en charge dans cette région. Seule l’option Activer le combat est disponible ici.</string>
     <string name="combat_settings_on_death_home">Téléporter à la maison</string>
     <string name="combat_settings_on_death_label">À la mort</string>
     <string name="combat_settings_on_death_stay">Rester sur place</string>
@@ -442,14 +442,14 @@
     <string name="eep_admin_confirm_reset_region_title">Réinitialiser l\'environnement de la région ?</string>
     <string name="eep_admin_default_name">Environnement par défaut</string>
     <string name="eep_admin_disabled_disconnected">Connectez-vous à une région pour gérer les environnements EEP partagés.</string>
-    <string name="eep_admin_disabled_no_capability">Ce simulateur n\'annonce pas la capacité ExtEnvironment.</string>
+    <string name="eep_admin_disabled_no_capability">Cette région ne prend pas en charge les paramètres d’environnement partagé. Réessayez dans une région où les environnements partagés sont activés.</string>
     <string name="eep_admin_disabled_parcel_permission">Vous n\'avez pas l\'autorisation de modifier l\'environnement de cette parcelle.</string>
     <string name="eep_admin_disabled_region_disallows_override">Cette région n\'autorise pas les propriétaires de parcelles à remplacer l\'environnement de la région.</string>
     <string name="eep_admin_disabled_rlva">Les modifications d\'environnement sont restreintes par RLVa.</string>
     <string name="eep_admin_error_apply_failed">Échec de l\'application de la ressource d\'environnement.</string>
     <string name="eep_admin_error_override_failed">Échec de la mise à jour du paramètre de remplacement de parcelle.</string>
     <string name="eep_admin_error_reset_failed">Échec de la réinitialisation de l\'environnement partagé.</string>
-    <string name="eep_admin_meta_day_length_ext">Durée du jour : %1$s · Source : ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">Durée du jour : %1$s · Source : Environnement partagé</string>
     <string name="eep_admin_meta_default_source">Source : par défaut du simulateur</string>
     <string name="eep_admin_meta_local_override_note">Un remplacement local du ciel personnel est actif.</string>
     <string name="eep_admin_parcel_name_fallback">Environnement personnalisé de la parcelle</string>

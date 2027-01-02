@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -633,40 +634,40 @@ fun InventoryItemTagEditorDialog(
                         .linkpointPoliteStatus()
                         .testTag("inventory_tag_editor_count"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedTextField(
-                        value = tagInput,
-                        onValueChange = { raw ->
-                            tagInput = raw.take(InventoryItemTagEntry.MAX_TAG_LENGTH)
-                        },
-                        enabled = tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(
-                            onDone = { val _ = commitDraftTag() },
-                        ),
-                        label = { Text(stringResource(FeatureInventoryR.string.inventory_tags_input_label)) },
-                        placeholder = { Text(stringResource(FeatureInventoryR.string.inventory_tags_input_placeholder)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_tag_editor_input"),
-                    )
-                    ThemedButton(
-                        onClick = { val _ = commitDraftTag() },
-                        enabled = canAddTag,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_tag_editor_add"),
-                    ) {
-                        Text(stringResource(FeatureInventoryR.string.inventory_tags_add_button))
-                    }
-                }
+                AdaptiveInputActionRow(
+                    horizontalSpacing = density.listSpacing,
+                    input = { fieldModifier ->
+                        ThemedTextField(
+                            value = tagInput,
+                            onValueChange = { raw ->
+                                tagInput = raw.take(InventoryItemTagEntry.MAX_TAG_LENGTH)
+                            },
+                            enabled = tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = { val _ = commitDraftTag() },
+                            ),
+                            label = { Text(stringResource(FeatureInventoryR.string.inventory_tags_input_label)) },
+                            placeholder = { Text(stringResource(FeatureInventoryR.string.inventory_tags_input_placeholder)) },
+                            modifier = fieldModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_tag_editor_input"),
+                        )
+                    },
+                    action = { buttonModifier ->
+                        ThemedButton(
+                            onClick = { val _ = commitDraftTag() },
+                            enabled = canAddTag,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = buttonModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_tag_editor_add"),
+                        ) {
+                            Text(stringResource(FeatureInventoryR.string.inventory_tags_add_button))
+                        }
+                    },
+                )
                 if (tags.isNotEmpty()) {
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),

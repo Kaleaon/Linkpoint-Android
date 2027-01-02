@@ -114,7 +114,7 @@
     <string name="combat_settings_hps_regen_label">Health Regen HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">Enter an invulnerability time between 0 and 300 seconds.</string>
     <string name="combat_settings_invuln_time_label">Invulnerability Time (0–300 s)</string>
-    <string name="combat_settings_legacy_fallback_banner">Combat 2.0 capability unavailable on this region. Only Enable Combat is applied via legacy region settings.</string>
+    <string name="combat_settings_legacy_fallback_banner">Combat 2.0 settings are not supported in this region. Only Enable Combat is available here.</string>
     <string name="combat_settings_on_death_home">Teleport Home</string>
     <string name="combat_settings_on_death_label">On Death</string>
     <string name="combat_settings_on_death_stay">Stay in Place</string>
@@ -431,14 +431,14 @@
     <string name="eep_admin_confirm_reset_region_title">Reset Region Environment?</string>
     <string name="eep_admin_default_name">Default Environment</string>
     <string name="eep_admin_disabled_disconnected">Connect to a region to manage shared EEP environments.</string>
-    <string name="eep_admin_disabled_no_capability">This simulator does not advertise the ExtEnvironment capability.</string>
+    <string name="eep_admin_disabled_no_capability">This region does not support shared environment settings. Try again in a region with shared environments enabled.</string>
     <string name="eep_admin_disabled_parcel_permission">You do not have permission to change this parcel\'s environment.</string>
     <string name="eep_admin_disabled_region_disallows_override">This region does not allow parcel owners to override the region environment.</string>
     <string name="eep_admin_disabled_rlva">Environment changes are restricted by RLVa.</string>
     <string name="eep_admin_error_apply_failed">Failed to apply environment asset.</string>
     <string name="eep_admin_error_override_failed">Failed to update parcel override setting.</string>
     <string name="eep_admin_error_reset_failed">Failed to reset shared environment.</string>
-    <string name="eep_admin_meta_day_length_ext">Day Length: %1$s · Source: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">Day Length: %1$s · Source: Shared Environment</string>
     <string name="eep_admin_meta_default_source">Source: Simulator Default</string>
     <string name="eep_admin_meta_local_override_note">Local personal sky override is currently active.</string>
     <string name="eep_admin_parcel_name_fallback">Custom Parcel Environment</string>
