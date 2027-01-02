@@ -12,6 +12,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
@@ -1160,6 +1161,7 @@ internal class ViewerHostChatDomainImpl(
             runtime._effectiveCellularDataSaverPreset.value = thermalState.effectivePreset
 
             val baseStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTierState.value)
+            val baseTextureTier = TextureMemoryTier.fromDeviceTier(deviceTierState.value)
             val resolved = CellularDataSaverPolicy.resolveRuntime(
                 savedMaxTextureDimension = prefs.maxTextureDimension,
                 savedPredictivePreloading = prefs.predictiveTexturePreloading,
@@ -1167,8 +1169,19 @@ internal class ViewerHostChatDomainImpl(
                 baseMeshMaxDecodeConcurrent = baseStreamingTier.meshMaxDecodeConcurrent,
                 saverActive = thermalState.effectiveSaverActive,
                 preset = thermalState.effectivePreset,
+                baseTextureMaxConcurrent = baseTextureTier.maxConcurrent,
+                baseTextureMaxAvatarConcurrent = baseTextureTier.maxAvatarConcurrent,
+                baseTextureMaxPreloadConcurrent = baseTextureTier.maxPreloadConcurrent,
+                baseTextureMaxHttpConcurrent = baseTextureTier.maxHttpConcurrent,
             )
             applyRuntimeMaxTextureDimension(resolved.maxTextureDimension)
+            textures.updateDataSaverConcurrencyCeiling(
+                if (resolved.saverActive) {
+                    resolved.effectivePreset.toTextureConcurrencyLimits()
+                } else {
+                    null
+                },
+            )
             meshes.updateRuntimeConcurrencyLimits(
                 maxConcurrent = resolved.meshMaxConcurrent,
                 maxDecodeConcurrent = resolved.meshMaxDecodeConcurrent,
