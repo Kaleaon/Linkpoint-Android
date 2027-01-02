@@ -1,11 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.test.platform.app.InstrumentationRegistry
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
@@ -28,10 +43,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SharedMediaFilterTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -223,6 +242,110 @@ class SharedMediaFilterTest {
 
         composeRule.onNodeWithTag("media_filter_always_block").performClick()
         assertEquals(MediaDomainDecision.ALWAYS_BLOCK, chosenDecision)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun mediaFilterConsentDialogLongDomainPansWithDpadAndEscapesVerticallyAt2xFontScale() {
+        val longDomain = "very-long-streaming-audio-subdomain.region-relay-cluster.example.org"
+        val prompt =
+            MediaFilterPromptRequest(
+                domain = longDomain,
+                url = "https://$longDomain/stream.mp3",
+                source = MediaFilterSource.PARCEL_MUSIC,
+                parcelKey = "parcel-dpad-2x",
+            )
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MediaFilterConsentDialog(
+                        prompt = prompt,
+                        onDecision = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val domainNode = composeRule.onNodeWithTag("media_filter_prompt_domain")
+            val _ = domainNode.assertIsDisplayed().assert(isFocusable())
+
+            val scrollNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                    hasAnyAncestor(hasTestTag("media_filter_prompt_domain")),
+            )
+            val initialRange = scrollNode.fetchSemanticsNode()
+                .config[SemanticsProperties.HorizontalScrollAxisRange]
+            assertTrue("Expected clipped long domain to be horizontally scrollable", initialRange.maxValue() > 0f)
+            assertEquals(0f, initialRange.value(), 0.01f)
+
+            val _ = domainNode.requestFocus().performKeyInput {
+                pressKey(Key.DirectionRight)
+                pressKey(Key.DirectionRight)
+            }
+            composeRule.waitForIdle()
+
+            val pannedRight = scrollNode.fetchSemanticsNode()
+                .config[SemanticsProperties.HorizontalScrollAxisRange].value()
+            assertTrue("Expected DirectionRight to pan domain text, offset=$pannedRight", pannedRight > 0f)
+
+            val _ = domainNode.performKeyInput {
+                pressKey(Key.DirectionLeft)
+            }
+            composeRule.waitForIdle()
+
+            val pannedLeft = scrollNode.fetchSemanticsNode()
+                .config[SemanticsProperties.HorizontalScrollAxisRange].value()
+            assertTrue(
+                "Expected DirectionLeft to pan back ($pannedLeft < $pannedRight)",
+                pannedLeft < pannedRight,
+            )
+
+            // Vertical D-pad must pass through to the consent buttons without a focus trap.
+            val _ = domainNode.performKeyInput {
+                pressKey(Key.DirectionDown)
+            }
+            composeRule.waitForIdle()
+            val _ = domainNode.assertIsNotFocused()
+            val _ = composeRule.onNodeWithTag("media_filter_always_allow").assertIsFocused()
+        } finally {
+            InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun mediaFilterConsentDialogShortDomainStaysNonFocusableAt2xFontScale() {
+        val prompt =
+            MediaFilterPromptRequest(
+                domain = "a.io",
+                url = "https://a.io/stream.mp3",
+                source = MediaFilterSource.PARCEL_MUSIC,
+                parcelKey = "parcel-short-2x",
+            )
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MediaFilterConsentDialog(
+                        prompt = prompt,
+                        onDecision = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("media_filter_prompt_domain")
+                .assertIsDisplayed()
+                .assert(isNotFocusable())
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test

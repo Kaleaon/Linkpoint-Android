@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
@@ -157,6 +159,31 @@ internal fun EepTrackSelectorStrip(
         compact = true,
         minTouchTargetHeight = 48.dp,
         containerTestTag = "eep_track_selector",
+    )
+}
+
+internal data class EepDayCycleTrackFill(
+    val flatFillColor: Color?,
+    val gradientStops: List<Color>,
+)
+
+internal fun resolveEepDayCycleTrackFill(
+    colorScheme: ColorScheme,
+    useFlatWireframeChrome: Boolean = false,
+): EepDayCycleTrackFill = if (useFlatWireframeChrome) {
+    val opaqueFill = colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+    EepDayCycleTrackFill(
+        flatFillColor = opaqueFill,
+        gradientStops = listOf(opaqueFill, opaqueFill),
+    )
+} else {
+    EepDayCycleTrackFill(
+        flatFillColor = null,
+        gradientStops = listOf(
+            colorScheme.surfaceContainerLowest,
+            colorScheme.surfaceContainerHighest,
+            colorScheme.surfaceContainerLowest,
+        ),
     )
 }
 
@@ -383,6 +410,11 @@ internal fun EepDayCycleTimelineCard(
                     }
                     .testTag("eep_day_timeline_track"),
             ) {
+                val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+                val trackFill = resolveEepDayCycleTrackFill(
+                    colorScheme = cs,
+                    useFlatWireframeChrome = useFlatWireframeChrome,
+                )
                 val trackBorderColor = look.wireframeInactiveBorderColor(cs)
                 val trackBorderWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
                 val playheadStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
@@ -395,18 +427,22 @@ internal fun EepDayCycleTimelineCard(
                 ) {
                     val barHeight = 16.dp.toPx()
                     val barTop = (size.height - barHeight) / 2f
-                    val trackBrush = Brush.horizontalGradient(
-                        colors = listOf(
-                            cs.surfaceContainerLowest,
-                            cs.surfaceContainerHighest,
-                            cs.surfaceContainerLowest,
-                        ),
-                    )
-                    drawRect(
-                        brush = trackBrush,
-                        topLeft = Offset(0f, barTop),
-                        size = Size(size.width, barHeight),
-                    )
+                    if (trackFill.flatFillColor != null) {
+                        drawRect(
+                            color = trackFill.flatFillColor,
+                            topLeft = Offset(0f, barTop),
+                            size = Size(size.width, barHeight),
+                        )
+                    } else {
+                        val trackBrush = Brush.horizontalGradient(
+                            colors = trackFill.gradientStops,
+                        )
+                        drawRect(
+                            brush = trackBrush,
+                            topLeft = Offset(0f, barTop),
+                            size = Size(size.width, barHeight),
+                        )
+                    }
                     drawRect(
                         color = trackBorderColor,
                         topLeft = Offset(0f, barTop),

@@ -609,7 +609,6 @@ fun FriendsScreen(
                     }
                 }
 
-                val activeFriend = selectedFriend
                 val detailPaneWidth = computeAdaptiveSidePaneWidth(
                     containerWidth = availableWidth,
                     fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
@@ -617,7 +616,7 @@ fun FriendsScreen(
                     maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
                     minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
                 )
-                val friendPaneTitle = activeFriend?.let { friend ->
+                val friendPaneTitle = selectedFriend?.let { friend ->
                     ContactSets.resolve(
                         contactSetState,
                         friend.id,
@@ -627,7 +626,7 @@ fun FriendsScreen(
                 val density = LocalLinkpointDensity.current
                 MovableListDetailContainer(
                     useTwoPane = isExpanded,
-                    showDetail = activeFriend != null,
+                    showDetail = selectedFriend != null,
                     onDismissDetail = { selectedFriendId = null },
                     detailSheetTitle = friendPaneTitle,
                     layoutKey = isExpanded,
@@ -645,6 +644,7 @@ fun FriendsScreen(
                     ),
                     wrapExpandedEmptyListInResponsiveContainer = true,
                     expandedEmptyListContentModifier = Modifier.testTag("friends_screen_content"),
+                    sheetScrollableBody = false,
                     primaryContent = friendListColumn,
                     detailContent = { detailMod ->
                         selectedFriend?.let { friend ->

@@ -92,6 +92,11 @@ class CheckContractProvenanceTest(unittest.TestCase):
             catalog_doc["name"] = "tampered"
             catalog_path.write_text(json.dumps(catalog_doc), encoding="utf-8")
 
+            allowlist_path = root / "app/src/test/resources/android-overlay-allowlist.json"
+            allowlist_doc = json.loads(allowlist_path.read_text(encoding="utf-8"))
+            allowlist_doc["name"] = "tampered-allowlist"
+            allowlist_path.write_text(json.dumps(allowlist_doc), encoding="utf-8")
+
             icons_path = root / "app/src/main/design-tokens/icon-registry.v1.json"
             icon_doc = json.loads(icons_path.read_text(encoding="utf-8"))
             icon_doc["sourceCommit"] = "not-a-sha"
@@ -102,6 +107,7 @@ class CheckContractProvenanceTest(unittest.TestCase):
             self.assertTrue(any("skin-contracts.v2.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("declutter-contracts.v1.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("screen-catalog.json: contentHash mismatch" in e for e in errors), errors)
+            self.assertTrue(any("android-overlay-allowlist.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("icon-registry.v1.json: sourceCommit must be a 40-character" in e for e in errors), errors)
 
     def test_local_design_repo_accepts_main_ancestor_and_rejects_unmerged_branch_commit(self) -> None:

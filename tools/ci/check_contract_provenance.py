@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify provenance and hash integrity of all seven mirrored design contracts.
+"""Verify provenance and hash integrity of all eight mirrored design contracts.
 
 Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/canonical-tokens.json
@@ -7,6 +7,7 @@ Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/skin-contracts.v1.json
   - app/src/main/design-tokens/skin-contracts.v2.json
   - app/src/test/resources/screen-catalog.json
+  - app/src/test/resources/android-overlay-allowlist.json
   - app/src/test/resources/navigation/navigation-taxonomy.v1.json
   - app/src/test/resources/navigation/declutter-contracts.v1.json
 
@@ -54,6 +55,7 @@ CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
     ("app/src/main/design-tokens/skin-contracts.v1.json", True, "compact_sorted"),
     ("app/src/main/design-tokens/skin-contracts.v2.json", True, "compact_sorted"),
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
+    ("app/src/test/resources/android-overlay-allowlist.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/navigation-taxonomy.v1.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/declutter-contracts.v1.json", True, "compact_sorted"),
 )
