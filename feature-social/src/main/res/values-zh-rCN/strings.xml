@@ -654,6 +654,46 @@
     <string name="social_logs_sync_dm_summary">在会话内存中合并近期 Second Life 一对一即时消息而不写入本地日志</string>
     <string name="social_logs_sync_dm_title">同步服务器私信历史</string>
     <string name="social_logs_unknown_error">未知错误</string>
+    <string name="social_meetup_availability_overlap">在线重叠时段</string>
+    <string name="social_meetup_best_windows_title">最佳重叠时段</string>
+    <string name="social_meetup_confidence_high">高可信度</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="other">低可信度（%1$d 个样本）</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">中等可信度</string>
+    <string name="social_meetup_empty_history_notice">尚无本地在线历史记录。好友上线后将在此显示重叠模式，您仍可在下方手动选择时间。</string>
+    <string name="social_meetup_filter_all_days">全部日期</string>
+    <string name="social_meetup_filter_weekdays">工作日</string>
+    <string name="social_meetup_filter_weekends">周末</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="other">%1$s · %2$d 位好友</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">本地 %1$s，SLT %2$s，%4$d 位好友中通常有 %3$d 人在线</string>
+    <string name="social_meetup_invite_after_arrival">到达后邀请好友</string>
+    <string name="social_meetup_invite_copied_feedback">已将 SLT 邀请复制到剪贴板。</string>
+    <string name="social_meetup_invite_sent_feedback">已发送 SLT 邀请并复制到剪贴板。</string>
+    <string name="social_meetup_kit_none">无</string>
+    <string name="social_meetup_legend_low">低</string>
+    <string name="social_meetup_legend_peak">高峰</string>
+    <string name="social_meetup_look_preset_value">视觉预设：%1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="other">初步估算 · %1$d 个样本</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">装扮：%1$s</string>
+    <string name="social_meetup_pick_look_preset_title">选择视觉预设</string>
+    <string name="social_meetup_pick_outfit_title">选择装扮</string>
+    <string name="social_meetup_plan_title">计划聚会</string>
+    <string name="social_meetup_ready_kit_title">活动准备包</string>
+    <string name="social_meetup_schedule_action">安排聚会</string>
+    <string name="social_meetup_scheduled_feedback">已安排附带活动准备包的聚会提醒。</string>
+    <string name="social_meetup_send_slt_invite">发送 SLT 邀请</string>
+    <string name="social_meetup_slt_hour_suffix">SLT时间 %1$s</string>
+    <string name="social_meetup_title_label">聚会标题</string>
+    <string name="social_meetup_tracking_disabled_notice">本地在线历史已关闭。请在通知设置中开启以查看重叠时段，或在下方手动选择时间。</string>
+    <string name="social_meetup_usually_online_badge">%2$d 人中通常有 %1$d 人在线</string>
+    <string name="social_meetup_venue_label">地点或 SLURL</string>
+    <string name="social_meetup_venue_placeholder">区域名称或 secondlife:// 链接</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %4$d 人中 %3$d 人 · %5$s</string>
     <plurals name="social_people_friend_rez_day_in_days">
         <item quantity="other">%1$d 天后诞生日</item>
     </plurals>

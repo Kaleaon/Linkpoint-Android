@@ -656,6 +656,7 @@ fun NotificationAlertsAndTonesPanel(
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceHistoryEnabled by host.friendPresenceHistoryEnabled.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val friendOnlineState = UiSoundRowEffectiveState.resolve(
@@ -1238,19 +1239,43 @@ fun NotificationAlertsAndTonesPanel(
             ioDispatcher = ioDispatcher,
         )
         ThemedHorizontalDivider()
-        FriendPresenceAlertsSubsection(
+        NotificationAlertsFriendPresenceSection(
+            host = host,
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
             soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
-            onToastChange = host::setFriendPresenceToast,
-            onLocalChatChange = host::setFriendPresenceLocalChat,
-            onSoundChange = host::setFriendPresenceSound,
-            testTagPrefix = "sound_notif_friend_presence",
             soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
+            historyEnabled = friendPresenceHistoryEnabled,
+            testTagPrefix = "sound_notif_friend_presence",
         )
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
+}
+
+@Composable
+private fun NotificationAlertsFriendPresenceSection(
+    host: ViewerHost,
+    toastEnabled: Boolean,
+    localChatEnabled: Boolean,
+    soundEnabled: Boolean,
+    soundSummary: String?,
+    historyEnabled: Boolean,
+    testTagPrefix: String,
+) {
+    FriendPresenceAlertsSubsection(
+        toastEnabled = toastEnabled,
+        localChatEnabled = localChatEnabled,
+        soundEnabled = soundEnabled,
+        onToastChange = host::setFriendPresenceToast,
+        onLocalChatChange = host::setFriendPresenceLocalChat,
+        onSoundChange = host::setFriendPresenceSound,
+        testTagPrefix = testTagPrefix,
+        soundSummary = soundSummary,
+        historyEnabled = historyEnabled,
+        onHistoryEnabledChange = host::setFriendPresenceHistoryEnabled,
+        onClearHistory = host::clearFriendPresenceHistory,
+    )
 }
 
 @Composable
