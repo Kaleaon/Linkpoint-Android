@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -58,8 +62,11 @@ import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.usesFlatThemedAccordionBody
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -344,17 +351,18 @@ fun AoDanceDeckPane(
                 // Opt-in pending invite banner
                 val pendingInvite = syncedDance.pendingInvite
                 if (pendingInvite != null && !syncedDance.isActive) {
-                    ThemedSurface(
+                    ThemedAccordionBodyContainer(
                         shape = LocalLinkpointLook.current.tileShape,
                         containerColor = frostedCs.surfaceContainerHigh,
+                        boxedContentPadding = PaddingValues(tokens.compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ao_dance_pending_invite"),
-                    ) {
+                    ) { contentPadding ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(tokens.compactSpacing),
+                                .padding(contentPadding),
                             verticalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
                         ) {
                             Text(
@@ -442,6 +450,7 @@ fun AoDanceDeckPane(
                 )
             } else {
                 val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                val isFlatAccordionBody = usesFlatThemedAccordionBody(LocalLinkpointLook.current)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(tokens.microSpacing),
@@ -449,16 +458,35 @@ fun AoDanceDeckPane(
                     danceDeck.queue.forEachIndexed { index, dance ->
                         val isPlaying = danceDeck.activePlayingAssetId == dance.assetId
                         val isPreviewing = activePreviewAnimId == dance.assetId
-                        ThemedSurface(
-                            shape = LocalLinkpointLook.current.tileShape,
+                        val look = LocalLinkpointLook.current
+                        val rowInteractionSource = remember(dance.assetId) { MutableInteractionSource() }
+                        val rowBevelRaised = rememberBevelRaised(
+                            look = look,
+                            interactionSource = rowInteractionSource,
+                            selectedOrActive = isPlaying,
+                        )
+                        ThemedAccordionBodyContainer(
+                            shape = look.tileShape,
                             containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
                             contentColor = if (isPlaying) playingColors.content else cs.onSurface,
-                            useDefaultBorder = isPlaying || isPreviewing,
+                            borderColor = when {
+                                isPlaying -> cs.primary
+                                isPreviewing -> cs.tertiary
+                                else -> null
+                            },
+                            bevelRaised = rowBevelRaised,
+                            boxedContentPadding = PaddingValues(
+                                start = tokens.listSpacing,
+                                end = 2.dp,
+                                top = LocalLinkpointDensity.current.microSpacing,
+                                bottom = LocalLinkpointDensity.current.microSpacing,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("ao_dance_row_${dance.assetId}"),
-                        ) {
+                        ) { contentPadding ->
                             val innerCs = MaterialTheme.colorScheme
+                            val playingContentColor = if (isFlatAccordionBody) innerCs.primary else playingColors.content
                             AdaptiveCompactEntityHeader(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -466,9 +494,10 @@ fun AoDanceDeckPane(
                                     .themedAudioClickable(
                                         drawBorder = false,
                                         role = Role.Button,
+                                        interactionSource = rowInteractionSource,
                                         onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
                                     ) { onPlayDanceNow(dance.assetId) }
-                                    .padding(start = tokens.listSpacing, end = 2.dp, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
+                                    .padding(contentPadding)
                                     .testTag("ao_dance_play_${dance.assetId}"),
                                 horizontalSpacing = tokens.compactSpacing,
                                 verticalSpacing = 2.dp,
@@ -476,7 +505,7 @@ fun AoDanceDeckPane(
                                     Icon(
                                         imageVector = LinkpointIcons.Media.Play,
                                         contentDescription = null,
-                                        tint = if (isPlaying) playingColors.content else innerCs.onSurfaceVariant,
+                                        tint = if (isPlaying) playingContentColor else innerCs.onSurfaceVariant,
                                     )
                                 },
                                 title = {
@@ -496,7 +525,7 @@ fun AoDanceDeckPane(
                                         else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_status_queued)
                                     }
                                     val statusColor = when {
-                                        isPlaying -> playingColors.content
+                                        isPlaying -> playingContentColor
                                         isPreviewing -> innerCs.tertiary
                                         else -> innerCs.onSurfaceVariant
                                     }
@@ -579,6 +608,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
     val cs = MaterialTheme.colorScheme
     val initial = participant.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "—"
     ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHigh,
         useDefaultBorder = true,

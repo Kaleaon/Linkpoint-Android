@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -498,17 +500,17 @@ internal fun LocalAndAttachedLightsBlock(
     } else {
         null
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
+        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_local_attached_lights_card"),
-    ) {
+    ) { contentPadding ->
         val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -717,6 +719,8 @@ internal fun stereoPreviewSummaryText(
     StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
 
     StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
+
+    StereoPreviewSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_openxr_stereo_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load")
 
     StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
         "settings_graphics_openxr_stereo_summary_active",

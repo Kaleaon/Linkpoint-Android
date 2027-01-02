@@ -58,9 +58,9 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlinx.coroutines.CoroutineScope
@@ -106,6 +106,7 @@ internal fun PhototoolsLookTabContent(
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
     val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
     val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
+    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
@@ -639,41 +640,14 @@ internal fun PhototoolsLookTabContent(
                 },
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.world_phototools_scene_lights_title))
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_graphics_render_attached_lights_title),
-                summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
-                checked = renderAttachedLights,
-                onCheckedChange = host::setRenderAttachedLights,
-                modifier = Modifier.testTag("phototools_render_attached_lights_toggle"),
-            )
-            val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
-            val autoLabel = stringResource(R.string.settings_graphics_max_local_lights_auto)
-            val offLabel = stringResource(R.string.settings_graphics_max_local_lights_off)
-            ThemedLabeledSlider(
-                label = stringResource(R.string.settings_graphics_max_local_lights_label),
-                summary = stringResource(R.string.settings_graphics_max_local_lights_summary),
-                value = clampedMaxLocalLights.toFloat(),
-                onValueChange = { host.setMaxLocalLights(it.roundToInt()) },
-                valueRange = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat()..RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
-                steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
-                unit = SliderValueUnit.INTEGER,
-                valueFormatter = { v ->
-                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
-                        else -> LocaleFormatters.formatInteger(mapped)
-                    }
-                },
-                titleAccessory = {
-                    ThemedChip(
-                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
-                        onClick = { host.setMaxLocalLights(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
-                        label = { Text(autoLabel) },
-                        modifier = Modifier.testTag("phototools_max_local_lights_auto_chip"),
-                    )
-                },
-                sliderModifier = Modifier.testTag("phototools_max_local_lights_slider"),
+            PhototoolsSceneLightsSection(
+                renderAttachedLights = renderAttachedLights,
+                maxLocalLights = maxLocalLights,
+                effectsBudgetTier = effectsBudgetTier,
+                controlCap = controlCap,
+                governorBudget = governorBudget,
+                onRenderAttachedLightsChange = host::setRenderAttachedLights,
+                onMaxLocalLightsChange = host::setMaxLocalLights,
             )
         }
     }
@@ -693,6 +667,91 @@ internal fun PhototoolsLookTabContent(
 }
 
 @Composable
+private fun PhototoolsSceneLightsSection(
+    renderAttachedLights: Boolean,
+    maxLocalLights: Int,
+    effectsBudgetTier: EffectsBudgetTier,
+    controlCap: GraphicsControlCapabilities,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
+    onRenderAttachedLightsChange: (Boolean) -> Unit,
+    onMaxLocalLightsChange: (Int) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_phototools_scene_lights_title))
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_graphics_render_attached_lights_title),
+        summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
+        checked = renderAttachedLights,
+        onCheckedChange = onRenderAttachedLightsChange,
+        modifier = Modifier.testTag("phototools_render_attached_lights_toggle"),
+    )
+    val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
+    val autoLabel = stringResource(R.string.settings_graphics_max_local_lights_auto)
+    val offLabel = stringResource(R.string.settings_graphics_max_local_lights_off)
+    val localLightsState = controlCap.resolveLocalLightsControlState(
+        effectsBudgetTier = effectsBudgetTier,
+        userMaxLocalLights = clampedMaxLocalLights,
+        localLightScale = governorBudget.localLightScale,
+    )
+    val currentMaxLocalLightsTargetLabel = when (clampedMaxLocalLights) {
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+        else -> LocaleFormatters.formatInteger(clampedMaxLocalLights)
+    }
+    val maxLocalLightsBadgeLabel = localLightsState.badgeKey?.localizedLabel()
+    val maxLocalLightsEffectiveLabel = if (localLightsState.isCapped) {
+        stringResource(
+            R.string.settings_graphics_slider_effective_value,
+            currentMaxLocalLightsTargetLabel,
+            LocaleFormatters.formatInteger(localLightsState.effectiveMaxLocalLights),
+        )
+    } else {
+        null
+    }
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_graphics_max_local_lights_label),
+        summary = stringResource(R.string.settings_graphics_max_local_lights_summary),
+        value = clampedMaxLocalLights.toFloat(),
+        onValueChange = { onMaxLocalLightsChange(it.roundToInt()) },
+        valueRange = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat()..RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
+        steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v ->
+            val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())
+            if (mapped == clampedMaxLocalLights && maxLocalLightsEffectiveLabel != null) {
+                maxLocalLightsEffectiveLabel
+            } else {
+                when (mapped) {
+                    RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                    RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                    else -> LocaleFormatters.formatInteger(mapped)
+                }
+            }
+        },
+        titleAccessory = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                maxLocalLightsBadgeLabel?.let { badgeLabel ->
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        mergeSemantics = true,
+                        modifier = Modifier.testTag("phototools_max_local_lights_cap_badge"),
+                    )
+                }
+                ThemedChip(
+                    selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                    onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                    label = { Text(autoLabel) },
+                    modifier = Modifier.testTag("phototools_max_local_lights_auto_chip"),
+                )
+            }
+        },
+        sliderModifier = Modifier.testTag("phototools_max_local_lights_slider"),
+    )
+}
+
+@Composable
 private fun PhototoolsQualityOverridesAccordion(
     host: ViewerHost,
     drawDistanceMeters: Float,
@@ -707,6 +766,7 @@ private fun PhototoolsQualityOverridesAccordion(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     val clampedDrawDistance = drawDistanceMeters.coerceIn(
         RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -735,12 +795,21 @@ private fun PhototoolsQualityOverridesAccordion(
         modifier = Modifier.testTag("phototools_accordion_look_quality"),
     ) {
         val resetLabel = stringResource(R.string.world_quick_prefs_edit_reset)
-        val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = clampedDrawDistance,
+        val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = clampedDrawDistance,
             drawDistanceScale = governorBudget.drawDistanceScale,
         )
         val drawDistanceScaledDown = effectiveDrawDistance < clampedDrawDistance - 0.5f
         val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+        val drawDistanceEffectiveLabel = if (drawDistanceScaledDown) {
+            stringResource(
+                R.string.settings_graphics_slider_effective_value,
+                "${LocaleFormatters.formatInteger(clampedDrawDistance.roundToInt())} m",
+                "${LocaleFormatters.formatInteger(effectiveDrawDistance.roundToInt())} m",
+            )
+        } else {
+            null
+        }
         ThemedLabeledSlider(
             label = stringResource(R.string.settings_graphics_draw_distance_label),
             value = clampedDrawDistance,
@@ -758,7 +827,13 @@ private fun PhototoolsQualityOverridesAccordion(
             valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
             steps = PHOTOTOOLS_DRAW_DISTANCE_STEPS,
             unit = SliderValueUnit.METERS,
-            valueFormatter = { v -> "${LocaleFormatters.formatInteger(v.roundToInt())} m" },
+            valueFormatter = { v ->
+                if (drawDistanceEffectiveLabel != null && abs(v - clampedDrawDistance) < 0.5f) {
+                    drawDistanceEffectiveLabel
+                } else {
+                    "${LocaleFormatters.formatInteger(v.roundToInt())} m"
+                }
+            },
             titleAccessory = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
@@ -780,12 +855,21 @@ private fun PhototoolsQualityOverridesAccordion(
             },
             sliderModifier = Modifier.testTag("phototools_draw_distance_slider"),
         )
-        val effectiveLodFactor = WorldRenderOptimization.resolveEffectiveLodFactor(
-            userLodFactor = clampedLodFactor,
+        val effectiveLodFactor = controlCap.effectiveLodFactor(
+            rawLodFactor = clampedLodFactor,
             lodScaleMultiplier = governorBudget.lodScaleMultiplier,
         )
         val lodScaledDown = effectiveLodFactor < clampedLodFactor - 0.01f
         val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
+        val lodEffectiveLabel = if (lodScaledDown) {
+            stringResource(
+                R.string.settings_graphics_slider_effective_value,
+                LocaleFormatters.formatMultiplier(clampedLodFactor),
+                LocaleFormatters.formatMultiplier(effectiveLodFactor),
+            )
+        } else {
+            null
+        }
         ThemedLabeledSlider(
             label = stringResource(R.string.world_quick_prefs_catalog_item_mesh_lod_factor),
             value = clampedLodFactor,
@@ -797,7 +881,13 @@ private fun PhototoolsQualityOverridesAccordion(
             valueRange = RenderSettingBounds.MIN_LOD_FACTOR..RenderSettingBounds.MAX_LOD_FACTOR,
             steps = PHOTOTOOLS_LOD_FACTOR_STEPS,
             unit = SliderValueUnit.MULTIPLIER,
-            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v) },
+            valueFormatter = { v ->
+                if (lodEffectiveLabel != null && abs(v - clampedLodFactor) < 0.01f) {
+                    lodEffectiveLabel
+                } else {
+                    LocaleFormatters.formatMultiplier(v)
+                }
+            },
             titleAccessory = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
@@ -850,11 +940,18 @@ private fun PhototoolsQualityOverridesAccordion(
                 modifier = Modifier.selectableGroup(),
                 horizontalSpacing = 6.dp,
             ) {
-                val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
+                val spatialUpscalingActive = controlCap.isFilamentSpatialUpscalingActive(dynamicResolution)
+                val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
+                    rawMode = antiAliasingMode,
+                    spatialUpscalingActive = spatialUpscalingActive,
+                )
                 for (mode in AntiAliasingMode.entries) {
                     ThemedChip(
                         selected = effectiveAaMode == mode,
-                        enabled = controlCap.isAntiAliasingModeEnabled(mode),
+                        enabled = controlCap.isAntiAliasingModeEnabled(
+                            mode = mode,
+                            spatialUpscalingActive = spatialUpscalingActive,
+                        ),
                         onClick = { host.setAntiAliasingMode(mode) },
                         label = { Text(stringResource(mode.shortLabelRes)) },
                         modifier = Modifier.testTag("phototools_aa_${mode.key}"),

@@ -31,7 +31,7 @@ enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 typealias PanelLeadingBadge = ToolPanelLeadingBadge
 
-enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE }
+enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE, PIP_BOY_TELEMETRY_RULE }
 
 enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
@@ -202,6 +202,7 @@ fun panelChromeStyle(
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         ScreenHeaderDividerStyle.ART_DECO_RULE -> PanelDividerStyle.ART_DECO_RULE
         ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> PanelDividerStyle.STARGATE_TACTICAL_RULE
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> PanelDividerStyle.PIP_BOY_TELEMETRY_RULE
         ScreenHeaderDividerStyle.NONE -> PanelDividerStyle.NONE
         ScreenHeaderDividerStyle.SINGLE -> PanelDividerStyle.SINGLE
     }

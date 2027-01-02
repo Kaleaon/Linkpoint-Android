@@ -43,6 +43,7 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -255,9 +256,11 @@ fun McpHudKillSwitchChip(
     onOpenCenter: () -> Unit,
     modifier: Modifier = Modifier,
     minSize: Dp = 48.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
-    val effectiveMinSize = minSize.coerceAtLeast(48.dp)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val effectiveMinSize = maxOf(minSize, computeScaledTouchTargetDp(scale = clampedScale))
     val labels = rememberMcpHudAnnouncementLabels()
     var killSwitchAlert by remember { mutableStateOf("") }
     var pendingStatus by remember { mutableStateOf("") }
@@ -316,6 +319,7 @@ fun McpHudKillSwitchChip(
                 stringResource(R.string.my_environments_active_badge)
             },
             accent = cs.error,
+            scale = clampedScale,
             onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
             modifier = Modifier
                 .widthIn(min = effectiveMinSize)

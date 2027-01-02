@@ -399,6 +399,7 @@ fun RegionRestartLandmarkPicker(
         Box(modifier = Modifier.fillMaxWidth()) {
             ThemedSurface(
                 onClick = { expanded = !expanded },
+                selected = expanded,
                 role = ThemedSurfaceRole.TILE,
                 shape = look.inputShape,
                 modifier = Modifier

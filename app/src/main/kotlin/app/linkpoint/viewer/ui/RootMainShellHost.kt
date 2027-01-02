@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun RootMainZenShellHost(
@@ -157,6 +158,7 @@ internal fun RootMainChromeShellHost(
     hasOpenModal: Boolean,
     hasOpenModalState: State<Boolean>,
     hasOpenWorldOverlay: Boolean,
+    suppressWorldFloatingOverlays: Boolean = false,
     desktopMenuBarActivationNonce: Int,
     subscreenHeaderController: ShellSubscreenHeaderController,
     onSetDesktopTaskbarActive: (Boolean) -> Unit,
@@ -433,6 +435,7 @@ internal fun RootMainChromeShellHost(
                 shellHeight = shellHeight,
                 splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
                 isSplitCockpitOpen = isSplitCockpitOpen,
+                suppressWorldFloatingOverlays = suppressWorldFloatingOverlays,
                 content = { activeContent(destination, false, onToggleZenMode) },
             )
         }
@@ -675,10 +678,13 @@ internal fun RootMainGlobalModalOverlays(
             onAddLandmark = {
                 onDismissParcelStatusSheet()
                 val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
-                val message = if (createdId != null) {
-                    overlayContext.getString(R.string.parcel_action_landmark_saved)
-                } else {
-                    overlayContext.getString(R.string.parcel_action_landmark_failed)
+                val message = when {
+                    createdId != null -> overlayContext.getString(R.string.parcel_action_landmark_saved)
+
+                    host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+                        overlayContext.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+                    else -> overlayContext.getString(R.string.parcel_action_landmark_failed)
                 }
                 val _ = overlayScope.launch {
                     val _ = snack.showSnackbar(message)
@@ -738,7 +744,11 @@ private fun ParcelStatusQuickSheetOverlay(
     onAddLandmark: () -> Unit,
 ) {
     val agentPosition = host.session.agentPosition
-    val hideLocation = parcelStatus.hideLocation
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideLocation = remember(parcelStatus.hideLocation, rlvaEnabled, rlvaRestrictions) {
+        parcelStatus.hideLocation || (rlvaEnabled && !host.session.rlva.canShowLocation())
+    }
     val initialCoords = remember(agentPosition, hideLocation) {
         if (hideLocation) null else agentPosition.value?.toRoundedCoordinates()
     }
@@ -750,8 +760,8 @@ private fun ParcelStatusQuickSheetOverlay(
         }
     }
     val roundedCoords by coordsFlow.collectAsStateWithLifecycle(initialValue = initialCoords)
-    val sheetSnapshot = remember(parcelStatus, roundedCoords) {
-        parcelStatus.copy(coordinates = roundedCoords)
+    val sheetSnapshot = remember(parcelStatus, roundedCoords, hideLocation) {
+        parcelStatus.copy(coordinates = roundedCoords, hideLocation = hideLocation)
     }
     ParcelStatusQuickSheet(
         snapshot = sheetSnapshot,

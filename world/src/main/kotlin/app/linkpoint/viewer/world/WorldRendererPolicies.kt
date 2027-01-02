@@ -779,6 +779,7 @@ class PreparedStaticCandidateCache<V> {
         val hasPreviewMip: Boolean,
         val hasUnresolvedPbrMaterial: Boolean,
         val hasUnresolvedLegacyMaterial: Boolean,
+        val usesSecondaryMaterialMaps: Boolean = true,
         var dirty: Boolean = false,
     )
 
@@ -813,8 +814,10 @@ class PreparedStaticCandidateCache<V> {
         if (cachedFp.meshLod != fingerprint.meshLod) return null
         if (cachedFp.castShadows != fingerprint.castShadows) return null
         if (cachedFp.targetDim != fingerprint.targetDim) return null
-        if (cachedFp.allowSecondaryMaps != fingerprint.allowSecondaryMaps) return null
-        if (cachedFp.secondaryTargetMaxDimension != fingerprint.secondaryTargetMaxDimension) return null
+        if (entry.usesSecondaryMaterialMaps) {
+            if (cachedFp.allowSecondaryMaps != fingerprint.allowSecondaryMaps) return null
+            if (cachedFp.secondaryTargetMaxDimension != fingerprint.secondaryTargetMaxDimension) return null
+        }
         if (cachedFp.allowLitBlend != fingerprint.allowLitBlend) return null
         if (cachedFp.allowTwoPassBlend != fingerprint.allowTwoPassBlend) return null
         if (cachedFp.localProbeId != fingerprint.localProbeId) return null
@@ -832,6 +835,7 @@ class PreparedStaticCandidateCache<V> {
         hasPreviewMip: Boolean,
         hasUnresolvedPbrMaterial: Boolean,
         hasUnresolvedLegacyMaterial: Boolean,
+        usesSecondaryMaterialMaps: Boolean = true,
     ) {
         val prev = entries[localId]
         if (prev != null) {
@@ -844,6 +848,7 @@ class PreparedStaticCandidateCache<V> {
             hasPreviewMip = hasPreviewMip,
             hasUnresolvedPbrMaterial = hasUnresolvedPbrMaterial,
             hasUnresolvedLegacyMaterial = hasUnresolvedLegacyMaterial,
+            usesSecondaryMaterialMaps = usesSecondaryMaterialMaps,
             dirty = false,
         )
         entries[localId] = entry
@@ -893,6 +898,21 @@ class PreparedStaticCandidateCache<V> {
         val prev = entries.remove(localId) ?: return false
         unlinkTextures(localId, prev.referencedTextures)
         return true
+    }
+
+    fun removeWhere(predicate: (V) -> Boolean): Int {
+        if (entries.isEmpty()) return 0
+        var removed = 0
+        val it = entries.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (predicate(e.value.value)) {
+                unlinkTextures(e.key, e.value.referencedTextures)
+                it.remove()
+                removed++
+            }
+        }
+        return removed
     }
 
     fun clear() {
@@ -946,6 +966,23 @@ class StaticInstanceDirtyBatchCoordinator<B : StaticInstanceDirtyBatch> {
         }
         batch.transformsDirty = true
         batch.boundsDirty = true
+    }
+
+    fun removeDirtyBatchesWhere(predicate: (B) -> Boolean) {
+        if (dirtyBatches.isEmpty()) return
+        var writeIdx = 0
+        for (i in dirtyBatches.indices) {
+            val batch = dirtyBatches[i]
+            if (predicate(batch)) {
+                batch.transformsDirty = false
+                batch.boundsDirty = false
+            } else {
+                dirtyBatches[writeIdx++] = batch
+            }
+        }
+        while (dirtyBatches.size > writeIdx) {
+            val _ = dirtyBatches.removeAt(dirtyBatches.size - 1)
+        }
     }
 
     fun stageMemberTransform(
