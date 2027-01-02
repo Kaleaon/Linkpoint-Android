@@ -851,11 +851,14 @@ internal class WorldRendererHudDelegate(
         with(host) {
             val powerState = displayPowerMonitor.telemetry.value.powerState
             val thermalThrottling = powerState.thermalThrottling ||
-                appliedThermalTier != ThermalHeadroomTier.NORMAL
+                appliedThermalTier == ThermalHeadroomTier.THROTTLED
+            val thermalPreThrottle = !thermalThrottling &&
+                appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE
             return currentBudget.toFilamentPowerLoadPolicy(
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = thermalThrottling,
                 gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalPreThrottle = thermalPreThrottle,
             )
         }
     }

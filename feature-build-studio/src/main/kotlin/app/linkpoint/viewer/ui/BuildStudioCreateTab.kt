@@ -272,6 +272,17 @@ fun BuildStudioCreateTab(
             )
             if (gridSettings != null && onUpdateGridSettings != null) {
                 ThemedChip(
+                    label = stringResource(BuildStudioR.string.world_build_studio_filter_by_surrounding_chip),
+                    icon = LinkpointIcons.Action.SelectChecked,
+                    checked = gridSettings.selectBySurrounding,
+                    onClick = {
+                        onUpdateGridSettings { it.copy(selectBySurrounding = !it.selectBySurrounding) }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_filter_by_surrounding_chip"),
+                )
+                ThemedChip(
                     label = stringResource(BuildStudioR.string.world_build_studio_filter_my_objects_chip),
                     icon = LinkpointIcons.Avatar.Profile,
                     checked = gridSettings.selectOwnedOnly,

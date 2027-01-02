@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
     <string name="account_scope_grid_subtitle">%1$s · Изменения применяются только к этому аккаунту</string>
     <string name="account_scope_reset_action">Сбросить для этого аккаунта</string>
+    <string name="account_scope_reset_confirm_action">Сбросить</string>
+    <string name="account_scope_reset_confirm_message">Сбросить эти настройки к значениям по умолчанию для %1$s в %2$s? Другие аккаунты на этом устройстве не будут затронуты.</string>
+    <string name="account_scope_reset_confirm_title">Сбросить настройки аккаунта?</string>
     <string name="account_scope_saved_for">Сохранено для %1$s</string>
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
@@ -555,6 +558,9 @@
     <string name="buy_linden_configure_billing">Настроить оплату</string>
     <string name="buy_linden_confirm_cta">Купить %1$s сейчас</string>
     <string name="buy_linden_current_balance_label">Текущий баланс</string>
+    <string name="buy_linden_error_purchase_failed">Не удалось завершить покупку валюты.</string>
+    <string name="buy_linden_error_quote_failed">Не удалось получить актуальный расчёт.</string>
+    <string name="buy_linden_error_service_unavailable">Служба валюты недоступна.</string>
     <string name="buy_linden_estimated_cost_label">Ориентировочная стоимость</string>
     <string name="buy_linden_exact_chip">Точно (%1$s)</string>
     <string name="buy_linden_fetching_quote">Получение котировки…</string>
@@ -2737,6 +2743,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Выкл. — сохраняет фиксированную экспозицию камеры для текущего окружения</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Плавно адаптирует экспозицию камеры между яркой улицей и затенёнными помещениями</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Приостановлено при активной экономии заряда для снижения нагрузки на шину GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Отключено на ограниченных устройствах, чтобы не превышать пропускную способность памяти GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Приостановлено в режиме экономии регулятора кадров для защиты плавности.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Ограничено 4x при термосмягчении для поддержания стабильной температуры GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
@@ -2773,6 +2784,7 @@
     <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
     <string name="settings_graphics_badge_low_battery">Низкий заряд</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Термосмягчение</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
     <string name="settings_graphics_bloom_strength_summary_on">Настраивает интенсивность свечения в OpenGL ES и Filament</string>
@@ -2781,6 +2793,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Выкл. — всегда рендерит в исходном разрешении экрана</string>
     <string name="settings_graphics_dynamic_res_summary_on">Автоматически снижает масштаб рендеринга GPU в тяжёлых сценах для плавного FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Автоматически включено при термосмягчении (масштаб ограничен %1$d%%) для поддержания стабильной температуры</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
         <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
@@ -3460,6 +3473,8 @@
     <string name="social_profile_display_name_empty_error">Отображаемое имя не может быть пустым.</string>
     <string name="social_profile_display_name_input_label">Отображаемое имя (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Отображаемое имя не может содержать переносы строк или управляющие символы.</string>
+    <string name="social_profile_display_name_reset">Сбросить</string>
+    <string name="social_profile_display_name_resetting">Сброс…</string>
     <string name="social_profile_display_name_save">Обновить имя</string>
     <string name="social_profile_display_name_saving">Обновление…</string>
     <string name="social_profile_display_name_too_long_error">Отображаемое имя должно содержать не более 31 символа.</string>
@@ -3710,6 +3725,8 @@
     <string name="social_rlva_hub_title">Центр безопасности RLVa</string>
     <string name="social_rlva_last_blocked_preview">Последняя блокировка: %1$s от %2$s</string>
     <string name="social_rlva_log_clear">Очистить журнал</string>
+    <string name="social_rlva_log_clear_confirm_message">Все записанные в этой сессии записи журнала аудита команд RLVa будут удалены безвозвратно.</string>
+    <string name="social_rlva_log_clear_confirm_title">Очистить журнал команд RLVa?</string>
     <string name="social_rlva_log_empty">В этой сессии команды RLVa ещё не записывались.</string>
     <string name="social_rlva_log_owner_trusted">Владелец в доверенных</string>
     <string name="social_rlva_log_status_applied">Применено</string>

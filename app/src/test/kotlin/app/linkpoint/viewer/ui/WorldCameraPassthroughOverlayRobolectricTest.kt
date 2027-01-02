@@ -12,8 +12,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -86,8 +88,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-port")
 class WorldCameraPassthroughOverlayRobolectricTest {
     @get:Rule
@@ -745,6 +749,8 @@ class WorldCameraPassthroughOverlayRobolectricTest {
     fun hardwareEscapeDismissesPassthroughOverlay() {
         var exitCount = 0
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldCameraPassthroughOverlay(
                     state = CameraPassthroughState(

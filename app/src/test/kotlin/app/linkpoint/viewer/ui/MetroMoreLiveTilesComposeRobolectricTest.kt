@@ -89,6 +89,7 @@ import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MetroMoreLiveTilesComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -967,7 +968,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp")
     fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisAndEqualizeRowHeightsOnCompactPhone360dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -999,7 +999,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisAndEqualizeRowsOnTablet1024dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1038,7 +1037,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisInTabletTwoPaneSplit() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1461,7 +1459,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun metroMoreLiveTilesExposeButtonSemanticsSingleAudioTapAndHoverFeedback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

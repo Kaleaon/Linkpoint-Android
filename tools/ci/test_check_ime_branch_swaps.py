@@ -1035,6 +1035,190 @@ fun SafeSearchAndInlineForms(
         )
         self.assertEqual(findings, [])
 
+    def test_detects_expanded_ime_predicates_in_if_else_and_complementary_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ExpandedImeIfScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+) {
+    if (imeOpen) {
+        CompactInventoryBody()
+    } else {
+        FullInventoryBody()
+    }
+
+    if (imeActive) {
+        ActiveImeComposer()
+    }
+    if (!imeActive) {
+        IdleComposer()
+    }
+
+    if (imeBottomPx > 0) {
+        Column { ContactsList() }
+    } else {
+        Box { ContactsList() }
+    }
+
+    if (imeBottomInsetPx > 0) {
+        CompactTranscript()
+    } else {
+        FullTranscript()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/ExpandedImeIfScreen.kt"
+        )
+        self.assertEqual(len(findings), 4)
+        self.assertEqual(
+            [f.kind for f in findings],
+            ["if-else", "complementary-if", "if-else", "if-else"],
+        )
+        self.assertEqual(
+            [f.condition for f in findings],
+            [
+                "imeOpen",
+                "imeActive / !imeActive",
+                "imeBottomPx > 0",
+                "imeBottomInsetPx > 0",
+            ],
+        )
+
+    def test_detects_subject_and_subjectless_when_branch_swaps_without_any_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun WhenOnlyImeScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+    items: List<String>,
+) {
+    when (imeOpen) {
+        true -> Column {
+            items.forEach { entry ->
+                Row { Text(entry) }
+            }
+        }
+        false -> Box {
+            FullHeader()
+            items.forEach { entry ->
+                Row { Text(entry) }
+            }
+        }
+    }
+
+    when (imeActive) {
+        true -> {
+            CompactActivePane()
+        }
+        false -> {
+            ExpandedIdlePane()
+        }
+    }
+
+    when {
+        imeBottomPx > 0 -> CompactContactsPane()
+        else -> ExpandedContactsPane()
+    }
+
+    when {
+        imeBottomInsetPx > 0 -> {
+            CompactInsetPane()
+        }
+        else -> {
+            FullInsetPane()
+        }
+    }
+}
+"""
+        self.assertNotIn("if", source)
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/WhenOnlyImeScreen.kt"
+        )
+        self.assertEqual(len(findings), 4)
+        self.assertEqual([f.kind for f in findings], ["when", "when", "when", "when"])
+        self.assertEqual(
+            [f.condition for f in findings],
+            ["imeOpen", "imeActive", "imeBottomPx > 0", "imeBottomInsetPx > 0"],
+        )
+
+    def test_allows_movable_content_of_guarded_when_and_ignores_value_context_and_non_ui_when(
+        self,
+    ) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun SafeWhenScreen(
+    imeOpen: Boolean,
+    imeActive: Boolean,
+    imeBottomPx: Int,
+    imeBottomInsetPx: Int,
+    body: @Composable () -> Unit,
+) {
+    val latestBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf { latestBody() }
+    }
+    val movableSlot = rememberMovableSlot {
+        ThemedTextField(value = "", onValueChange = {})
+    }
+
+    val bottomPadding = when {
+        imeBottomInsetPx > 0 -> PaddingValues(0.dp)
+        imeBottomPx > 0 -> PaddingValues(4.dp)
+        else -> PaddingValues(16.dp)
+    }
+
+    val label = when (imeOpen) {
+        true -> "Open"
+        false -> "Closed"
+    }
+
+    when (imeOpen) {
+        true -> Column { movableBody() }
+        false -> Box { movableBody() }
+    }
+
+    when {
+        imeActive -> {
+            Column { movableSlot() }
+        }
+        else -> {
+            Row { movableSlot() }
+        }
+    }
+
+    Text(label)
+}
+
+fun resolveClearance(
+    imeActive: Boolean,
+    imeBottomPx: Float,
+    imeBottomInsetPx: Int,
+): Int {
+    val isImeOpen = imeActive || imeBottomPx > 0f
+    return when {
+        isImeOpen -> 0
+        imeBottomInsetPx > 0 -> 4
+        else -> 16
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/SafeWhenScreen.kt"
+        )
+        self.assertEqual(findings, [])
+
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")

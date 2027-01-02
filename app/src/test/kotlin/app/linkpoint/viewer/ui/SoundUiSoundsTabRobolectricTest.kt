@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatTypingSoundOn
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.setLindenSalesMinThreshold
@@ -780,6 +781,68 @@ class SoundUiSoundsTabRobolectricTest {
                 listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF),
                 emittedSounds,
             )
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
+
+    @Test
+    fun chatTypingSoundRowSyncsMuteStateAndPersistsCustomUuid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    chatSoundsOn = true,
+                    mutedUiSoundEffects = setOf(UiSoundEffect.CHAT_TYPING),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_sounds_search"))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("Nearby chat typing")
+            composeRule.waitForIdle()
+
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_chat_typing"))
+            composeRule.waitForIdle()
+
+            val eventSwitch = composeRule.onNodeWithTag("sound_ui_event_switch_chat_typing")
+            val _ = eventSwitch.assertIsOff().performClick()
+            composeRule.waitForIdle()
+            val _ = eventSwitch.assertIsOn()
+            assertTrue(app.host.audioSettings.value.chatTypingSoundOn)
+            assertTrue(app.host.prefs.chatTypingSoundOn)
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_chat_typing").performClick()
+            composeRule.waitForIdle()
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_manual_uuid_toggle_chat_typing"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_manual_uuid_toggle_chat_typing").performClick()
+            composeRule.waitForIdle()
+
+            val validUuid = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+            val uuidField = composeRule.onNodeWithTag("sound_ui_event_uuid_chat_typing")
+            uuidField.performTextInput(validUuid.toString())
+            composeRule.waitForIdle()
+
+            assertEquals(validUuid, app.host.audioSettings.value.customSoundUuidFor(UiSoundEffect.CHAT_TYPING))
+            val reloaded = AudioSettings.load(app.host.prefs)
+            assertTrue(reloaded.chatTypingSoundOn)
+            assertEquals(validUuid, reloaded.customSoundUuidFor(UiSoundEffect.CHAT_TYPING))
         } finally {
             app.host.setAudio { originalSettings }
         }

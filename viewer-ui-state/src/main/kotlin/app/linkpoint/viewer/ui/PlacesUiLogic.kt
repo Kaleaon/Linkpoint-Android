@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.LandmarkFolderTree
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.PlacesInventorySnapshot
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -18,12 +19,106 @@ import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import kotlinx.coroutines.CancellationException
+import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 
+enum class WebSearchCategory(val secondLifeCollection: String) {
+    ALL("all"),
+    PLACES("places"),
+    EVENTS("events"),
+    GROUPS("groups"),
+    PEOPLE("people"),
+    LAND("land"),
+    CLASSIFIEDS("classifieds"),
+}
+
 object PlacesUiLogic {
+    private const val SECOND_LIFE_SEARCH_HOST = "search.secondlife.com"
+
     fun destinationsUrlForGrid(grid: Grid): String = selectHttpsSplashUrl(grid.destinationsUrl)
+
+    fun searchUrlForGrid(grid: Grid): String = selectHttpsSplashUrl(grid.searchUrl)
+
+    fun buildWebSearchUrl(
+        baseUrl: String,
+        query: String = "",
+        category: WebSearchCategory = WebSearchCategory.ALL,
+        includeGeneral: Boolean = true,
+        includeModerate: Boolean = true,
+        includeAdult: Boolean = false,
+        accountMaturity: MaturityRating? = null,
+    ): String {
+        val sanitizedBase = selectHttpsSplashUrl(baseUrl)
+        if (sanitizedBase.isEmpty()) return ""
+
+        val moderateAllowed = accountMaturity?.allows(MaturityRating.MODERATE) ?: true
+        val adultAllowed = accountMaturity?.allows(MaturityRating.ADULT) ?: true
+        val effModerate = includeModerate && moderateAllowed
+        val effAdult = includeAdult && adultAllowed
+        val effGeneral = if (!includeGeneral && !effModerate && !effAdult) true else includeGeneral
+        val maturityParam = buildString {
+            if (effGeneral) append('g')
+            if (effModerate) append('m')
+            if (effAdult) append('a')
+        }
+
+        val trimmedQuery = query.trim()
+        val encodedQuery = if (trimmedQuery.isNotEmpty()) {
+            URLEncoder.encode(trimmedQuery, StandardCharsets.UTF_8.name())
+        } else {
+            ""
+        }
+
+        val built = when {
+            sanitizedBase.contains("[QUERY]") ||
+                sanitizedBase.contains("[COLLECTION]") ||
+                sanitizedBase.contains("[MATURITY]") -> {
+                sanitizedBase
+                    .replace("[QUERY]", encodedQuery)
+                    .replace("[COLLECTION]", category.secondLifeCollection)
+                    .replace("[MATURITY]", maturityParam)
+            }
+
+            isSecondLifeSearchHost(sanitizedBase) -> {
+                val params = buildList {
+                    if (encodedQuery.isNotEmpty()) {
+                        add("query_term=$encodedQuery")
+                    }
+                    add("collection_chosen=${category.secondLifeCollection}")
+                    add("maturity=$maturityParam")
+                }
+                appendQueryParams(sanitizedBase, params)
+            }
+
+            trimmedQuery.isNotEmpty() -> appendQueryParams(sanitizedBase, listOf("q=$encodedQuery"))
+
+            else -> sanitizedBase
+        }
+
+        return selectHttpsSplashUrl(built)
+    }
+
+    private fun isSecondLifeSearchHost(url: String): Boolean {
+        val host = runCatching { URI(url).host }.getOrNull() ?: return false
+        return host.equals(SECOND_LIFE_SEARCH_HOST, ignoreCase = true)
+    }
+
+    private fun appendQueryParams(baseUrl: String, params: List<String>): String {
+        if (params.isEmpty()) return baseUrl
+        val hashIndex = baseUrl.indexOf('#')
+        val beforeFragment = if (hashIndex >= 0) baseUrl.substring(0, hashIndex) else baseUrl
+        val fragment = if (hashIndex >= 0) baseUrl.substring(hashIndex) else ""
+        val separator = when {
+            !beforeFragment.contains('?') -> "?"
+            beforeFragment.endsWith("?") || beforeFragment.endsWith("&") -> ""
+            else -> "&"
+        }
+        return beforeFragment + separator + params.joinToString("&") + fragment
+    }
 
     fun destinationsUrlForSubView(
         baseUrl: String,

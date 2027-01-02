@@ -51,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -61,6 +62,7 @@ import java.util.UUID
  * - Bottom sheets keep pinned footer CTAs strictly inside the 360dp viewport while inner lists scroll.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w840dp-h768dp-land")
 class LandscapeScrollAndSheetLayoutRobolectricTest {
     @get:Rule

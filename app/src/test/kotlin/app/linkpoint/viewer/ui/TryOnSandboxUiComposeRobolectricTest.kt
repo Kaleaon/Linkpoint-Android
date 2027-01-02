@@ -9,6 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,6 +28,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
+import app.linkpoint.core.TryOnAttachmentRecord
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
@@ -35,6 +40,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -476,6 +482,152 @@ class TryOnSandboxUiComposeRobolectricTest {
         }
         val flow = field.get(host.session) as MutableStateFlow<ConnectionState>
         flow.value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setOutfitMutationBusy(host: ViewerHost, busy: Boolean) {
+        val field = ViewerSession::class.java.getDeclaredField("_isOutfitMutationBusy").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<Boolean>
+        flow.value = busy
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setActiveOutfitOperationFolderId(host: ViewerHost, folderId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("_activeOutfitOperationFolderId").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<UUID?>
+        flow.value = folderId
+    }
+
+    @Test
+    fun diffBottomSheetUsesNeutralPoliteNoticeWhenNotErrorAndAssertiveWhenError() {
+        var isError by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnDiffBottomSheet(
+                    state = sampleState(
+                        lastNotice = UiText.DynamicString("Demo items synced"),
+                    ).copy(lastNoticeIsError = isError),
+                    onDismiss = {},
+                    onRevert = {},
+                    onKeep = {},
+                    onToggleAttachment = {},
+                    onToggleWearable = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_diff_notice_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        composeRule.runOnIdle {
+            isError = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_diff_notice_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+    }
+
+    @Test
+    fun diffRowTogglesDisableWhenRevertingDisconnectedOrOutfitMutationBusy() {
+        val host = createHost("try_on_diff_toggle_guards")
+        try {
+            val baselineHairId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+            val baselineAlphaId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+            val initialSample = sampleState()
+            val baseState = initialSample.copy(
+                baseline = initialSample.baseline.copy(
+                    attachmentsByItemId = mapOf(
+                        baselineHairId to TryOnAttachmentRecord(
+                            itemId = baselineHairId,
+                            name = "Default Hair",
+                            pointId = 2,
+                            pointLabel = "Skull",
+                        ),
+                    ),
+                    wearablesBySlot = mapOf(
+                        WearableType.ALPHA to listOf(
+                            WornWearable(
+                                wearableType = WearableType.ALPHA,
+                                itemId = baselineAlphaId,
+                                name = "Default Alpha",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            setConnectionState(host, ConnectionState.CONNECTED)
+            setTryOnSession(host, baseState)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    TryOnSandboxBannerHost(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand diff sheet
+            val _ = composeRule.onNodeWithTag("try_on_bar_title", useUnmergedTree = true).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("try_on_diff_sheet", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val attachmentTag = "try_on_diff_attachment_toggle_2"
+            val wearableTag = "try_on_diff_wearable_toggle_${WearableType.ALPHA.code}"
+
+            // Enabled when connected, idle, and not reverting
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsEnabled()
+
+            // Disabled while reverting
+            val currentSession = host.tryOnSession.value ?: baseState
+            setTryOnSession(host, currentSession.copy(isReverting = true))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsNotEnabled()
+
+            // Re-enabled once revert finishes
+            setTryOnSession(host, currentSession.copy(isReverting = false))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsEnabled()
+
+            // Disabled while disconnected
+            setConnectionState(host, ConnectionState.DISCONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsNotEnabled()
+
+            // Re-connected, then disabled while isOutfitMutationBusy is true
+            setConnectionState(host, ConnectionState.CONNECTED)
+            setOutfitMutationBusy(host, true)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsNotEnabled()
+
+            // Disabled while activeOutfitOperationFolderId is non-null
+            setOutfitMutationBusy(host, false)
+            setActiveOutfitOperationFolderId(host, UUID.fromString("80000000-0000-4000-8000-000000000001"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsNotEnabled()
+
+            // Re-enabled once all guards clear
+            setActiveOutfitOperationFolderId(host, null)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(attachmentTag).assertIsEnabled()
+            val _ = composeRule.onNodeWithTag(wearableTag).assertIsEnabled()
+        } finally {
+            host.close()
+        }
     }
 
     @Test

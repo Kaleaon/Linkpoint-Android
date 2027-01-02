@@ -433,6 +433,13 @@
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>
+    <string name="grid_search_web_category_all">全部</string>
+    <string name="grid_search_web_category_land">土地</string>
+    <string name="grid_search_web_empty_body">%1$s 未提供网页搜索链接。请切换到“地点”搜索网格目录。</string>
+    <string name="grid_search_web_empty_title">无网页搜索</string>
+    <string name="grid_search_web_input_placeholder">搜索 %1$s…</string>
+    <string name="grid_search_web_reload_cd">重新加载网页搜索</string>
+    <string name="grid_search_web_webview_cd">%1$s 网页搜索</string>
     <string name="hop_itinerary_cross_grid_body">%1$s 的目标网格为 %2$s，与当前网格 (%3$s) 不同。仍要传送吗？</string>
     <string name="hop_itinerary_cross_grid_confirm">仍要传送</string>
     <string name="hop_itinerary_cross_grid_title">跨网格站点警告</string>

@@ -86,6 +86,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MacAquaChromeAndGeometryRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -536,9 +537,11 @@ class MacAquaChromeAndGeometryRobolectricTest {
 
         for (tag in listOf("aqua_btn_primary", "aqua_btn_tonal")) {
             val node = composeRule.onNodeWithTag(tag)
-            val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("$tag width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
-            assertTrue("$tag height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
+            val touchBounds = node.fetchSemanticsNode().touchBoundsInRoot
+            val touchWidth = with(composeRule.density) { touchBounds.width.toDp() }
+            val touchHeight = with(composeRule.density) { touchBounds.height.toDp() }
+            assertTrue("$tag touch width $touchWidth must be >= 48.dp", touchWidth >= 48.dp)
+            assertTrue("$tag touch height $touchHeight must be >= 48.dp", touchHeight >= 48.dp)
 
             val mods = collectModifierNamesAndStrings(node.fetchSemanticsNode())
             assertTrue(
@@ -1456,7 +1459,6 @@ class MacAquaChromeAndGeometryRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun macAquaCompactDockOverflowGutterUsesSurfaceContainerHighAtFontScale150() {
         val aquaPinstripe = Palettes.ALL.first { it.key == "aqua_pinstripe" }
         val scheme = buildLinkpointColorScheme(aquaPinstripe, LayoutPacks.MAC_AQUA)

@@ -475,9 +475,7 @@ private fun GlesWorldRenderer.syncEnvironmentAndReflectionVolumes(
                 ),
                 softwareRendererCaps.maxTerrainChunksPerFrame,
             )
-        val terrainThermalThrottling =
-            displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
-                appliedThermalTier != ThermalHeadroomTier.NORMAL
+        val terrainThermalThrottling = effectiveThermalThrottling
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
             pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
@@ -1053,12 +1051,11 @@ internal fun GlesWorldRenderer.patchActiveMovingTransforms(nowNanos: Long, skipI
 internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
-    val powerState = displayPowerMonitor.telemetry.value.powerState
     val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
         requestedAnisotropyLevel = anisotropyLevel,
         batterySaverEnabled = effectiveBatterySaver,
-        thermalTier = powerState.thermalTier,
-        thermalThrottling = powerState.thermalThrottling,
+        thermalTier = appliedThermalTier,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
         conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
         gpuOverloaded = framePacing.isGpuOverloaded,

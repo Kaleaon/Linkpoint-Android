@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.tools.ActiveGesture
@@ -93,7 +94,6 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.WorldRenderEngine
-import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -644,8 +644,9 @@ internal fun GamepadActionWheelOverlay(
     onToggleTool: (ActiveWorldTool) -> Unit,
     modifier: Modifier = Modifier,
     horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
-    wearOutfitFolder: suspend (UUID) -> Unit = { folderId ->
-        val _ = host.session.wearOutfitFolderResult(
+    wearOutfitFolder: (suspend (UUID) -> Unit)? = null,
+    wearOutfitFolderResult: suspend (UUID) -> OutfitActionResult = { folderId ->
+        host.session.wearOutfitFolderResult(
             folderId = folderId,
             replace = true,
         )
@@ -655,11 +656,13 @@ internal fun GamepadActionWheelOverlay(
     val session = host.session
     val strings = rememberActionWheelStrings()
     val scope = rememberCoroutineScope()
+    val actionDispatcher = rememberWorldActionResultDispatcher(scope = scope)
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
 
     val latestOnToggleTool by rememberUpdatedState(onToggleTool)
     val latestWearOutfitFolder by rememberUpdatedState(wearOutfitFolder)
+    val latestWearOutfitFolderResult by rememberUpdatedState(wearOutfitFolderResult)
     val latestStrings by rememberUpdatedState(strings)
     val latestPerformHaptic by rememberUpdatedState(performHaptic)
     val latestPerformUiAudio by rememberUpdatedState(performUiAudio)
@@ -668,7 +671,7 @@ internal fun GamepadActionWheelOverlay(
         host,
         session,
         renderer,
-        scope,
+        actionDispatcher,
     ) {
         { slice ->
             if (!slice.enabled) {
@@ -692,14 +695,26 @@ internal fun GamepadActionWheelOverlay(
                     }
 
                     is ActionWheelSliceTarget.PlayGesture -> {
-                        session.playGesture(target.gesture)
                         host.worldInput.closeActionWheel()
+                        actionDispatcher.dispatchPlayGesture(
+                            host = host,
+                            gesture = target.gesture,
+                            requireConnected = true,
+                            playAction = { session.playGesture(it) },
+                        )
                     }
 
                     is ActionWheelSliceTarget.WearOutfit -> {
                         host.worldInput.closeActionWheel()
-                        scope.launch {
-                            latestWearOutfitFolder(target.folderId)
+                        val customWearOutfitFolder = latestWearOutfitFolder
+                        if (customWearOutfitFolder != null) {
+                            actionDispatcher.dispatchSuspendAction {
+                                customWearOutfitFolder(target.folderId)
+                            }
+                        } else {
+                            actionDispatcher.dispatchOutfitAction {
+                                latestWearOutfitFolderResult(target.folderId)
+                            }
                         }
                     }
 
@@ -719,13 +734,17 @@ internal fun GamepadActionWheelOverlay(
                     }
 
                     is ActionWheelSliceTarget.TeleportLandmark -> {
-                        session.teleportToLandmark(target.assetId, target.name)
                         host.worldInput.closeActionWheel()
+                        actionDispatcher.dispatchAction(requireConnectedSession = session) {
+                            session.teleportToLandmark(target.assetId, target.name)
+                        }
                     }
 
                     ActionWheelSliceTarget.TeleportHome -> {
-                        session.teleportHome()
                         host.worldInput.closeActionWheel()
+                        actionDispatcher.dispatchAction(requireConnectedSession = session) {
+                            session.teleportHome()
+                        }
                     }
 
                     is ActionWheelSliceTarget.ToggleTool -> {
@@ -744,18 +763,17 @@ internal fun GamepadActionWheelOverlay(
                     }
 
                     ActionWheelSliceTarget.ToggleSitStand -> {
-                        if (session.isSeated.value) {
-                            session.standUp()
+                        val sitTargetId = if (session.isSeated.value || session.isGroundSitting.value) {
+                            null
                         } else {
                             val hit = renderer.pickCenter()
-                            val sitTargetId = hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
-                            if (sitTargetId != null) {
-                                session.sitOn(sitTargetId)
-                            } else {
-                                val _ = session.sitOnGround()
-                            }
+                            hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
                         }
                         host.worldInput.closeActionWheel()
+                        actionDispatcher.dispatchSitOrStand(
+                            session = session,
+                            sitTargetId = sitTargetId,
+                        )
                     }
 
                     ActionWheelSliceTarget.ToggleAudioMute -> {

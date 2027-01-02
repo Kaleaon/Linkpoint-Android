@@ -177,7 +177,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         batterySaverEnabled = effectiveBatterySaver,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
-        thermalThrottling = isThermalThrottling,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
     )
     val frameEffectsBudget = resolveEffectsBudget()
@@ -241,7 +241,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         renderTerrain = shadowRenderTerrain,
         sunCascadeReduction = currentBudget.sunCascadeReduction,
         gpuOverloaded = framePacing.isGpuOverloaded,
-        thermalThrottling = isThermalThrottling,
+        thermalThrottling = effectiveThermalThrottling,
         deviceTier = deviceTier,
         structuralVersion = session.scene.structuralVersion,
         hasDynamicSceneMotion = sunShadowSceneMotionDirty,
@@ -532,11 +532,15 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     studioOverride: Boolean,
     godRaysStrength: Float,
 ): OffscreenPassFramePlan {
-    val thermalThrottling = isThermalThrottling
+    val thermalThrottling = effectiveThermalThrottling
+    val thermalPreThrottle = isThermalPreThrottle
     val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
     val powerPolicy = FilamentPowerLoadPolicy(
         batterySaverEnabled = effectiveBatterySaver,
+        gpuOverloaded = framePacing.isGpuOverloaded,
         thermalThrottling = thermalThrottling,
+        conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val sunEligibility = env.evaluateSunShadowRedrawEligibility(
         depthProgram = sunShadowDepthProgram,
@@ -589,6 +593,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
                     thermalThrottling = thermalThrottling,
+                    thermalPreThrottle = thermalPreThrottle,
                 )
         val structuralVer = reflectionCacheVersion()
         val precheckW = if (lastMonoRenderWidth > 0) lastMonoRenderWidth else viewportWidth
@@ -728,6 +733,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
                 thermalThrottling = thermalThrottling,
+                thermalPreThrottle = thermalPreThrottle,
             )
     }
 
@@ -799,9 +805,19 @@ private fun GlesWorldRenderer.renderMonoFramePass(
             forceImmediate = forceScaleUpdate,
         )
     val thermalThrottling = effectiveThermalThrottling
+    val thermalPreThrottle = isThermalPreThrottle
     val postProcessingSupported =
         isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
     val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
+        isGlesOptionalPostAllowed(
+            batterySaverEnabled = effectiveBatterySaver,
+            deviceTier = deviceTier,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            thermalPreThrottle = thermalPreThrottle,
+        ) && !pictureInPictureMode
+    val allowCoreAntiAliasing = softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
             deviceTier = deviceTier,
@@ -839,6 +855,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         deviceTier = deviceTier,
         allowOptionalPostFx = currentBudget.allowOptionalPostFx,
         gpuOverloaded = framePacing.isGpuOverloaded,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
     val depthTexUnsupported = post?.isDepthTexUnsupported == true
@@ -873,7 +890,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         dofActive = dofRequested,
         depthTextureRequired = depthTextureRequiredForPost,
         isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
-        allowOptionalPost = allowOptionalPost,
+        allowOptionalPost = allowCoreAntiAliasing,
         msaaUnsupported = post?.isMsaaUnsupported == true,
         es2EglMsaaSamples = glContext.eglConfigSamples,
         preferHdrColorTarget = hdrColorTargetRequested,
@@ -896,6 +913,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         visionSphereActive = wantVisionSphereDepth,
         postProcessingSupported = postProcessingSupported,
         fxaaActive = aaPlan.useFxaa,
+        allowCoreAntiAliasing = allowCoreAntiAliasing,
     )
     val wantOffscreenPost = postBloomProgram != null && hasPostCompositeInputs
     val allowOptionalPostPasses = wantOffscreenPost && allowOptionalPost
@@ -927,6 +945,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         allowOptionalPostFx = currentBudget.allowOptionalPostFx,
         gpuOverloaded = framePacing.isGpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val wantGodRays = shouldDrawGlesGodRays(
         allowScreenSpaceOverlays = !activeFrameEffectiveStereoActive,
@@ -940,6 +959,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         allowOptionalPostFx = currentBudget.allowOptionalPostFx,
         gpuOverloaded = framePacing.isGpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val wantGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
         isEs3 = isEs3,
@@ -954,6 +974,7 @@ private fun GlesWorldRenderer.renderMonoFramePass(
         allowOptionalPostFx = currentBudget.allowOptionalPostFx,
         gpuOverloaded = framePacing.isGpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     )
     val wantOffscreenScene =
         wantOffscreenPost || aaPlan.requiresOffscreenScene || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth

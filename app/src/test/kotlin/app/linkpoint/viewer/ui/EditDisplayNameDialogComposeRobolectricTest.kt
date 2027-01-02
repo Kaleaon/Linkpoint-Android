@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -132,5 +133,146 @@ class EditDisplayNameDialogComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertTrue("Dialog should be dismissible after failure", dismissed)
+    }
+
+    @Test
+    fun displayNameResetButtonSubmitsEmptyPayloadDuringCooldownAndFallsBackToLegacyFullName() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionState(host.session, ConnectionState.CONNECTED)
+
+        val agentId = UUID.randomUUID()
+        val submitted = mutableListOf<String>()
+        var updatedName: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EditDisplayNameDialog(
+                    host = host,
+                    currentAvatarName = AvatarName(
+                        agentId = agentId,
+                        username = "luna.resident",
+                        displayName = "Luna ★",
+                        legacyFirstName = "Luna",
+                        legacyLastName = "Resident",
+                        isDisplayNameDefault = false,
+                        nextUpdateMs = System.currentTimeMillis() + 5L * 86_400_000L,
+                    ),
+                    onUpdated = { updatedName = it },
+                    onDismiss = {},
+                    submitDisplayName = { name ->
+                        submitted += name
+                        SetDisplayNameResult.Accepted(
+                            AvatarName(
+                                agentId = agentId,
+                                username = "luna.resident",
+                                displayName = "",
+                                legacyFirstName = "Luna",
+                                legacyLastName = "Resident",
+                                isDisplayNameDefault = true,
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resetLabel = app.getString(UiComponentsR.string.social_profile_display_name_reset)
+        val _ = composeRule.onNodeWithText(resetLabel).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_display_name_reset_btn")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(""), submitted)
+        assertEquals("Luna Resident", updatedName)
+    }
+
+    @Test
+    fun displayNameResetButtonDisabledWhenDisplayNameIsAlreadyDefault() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionState(host.session, ConnectionState.CONNECTED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EditDisplayNameDialog(
+                    host = host,
+                    currentAvatarName = AvatarName(
+                        agentId = UUID.randomUUID(),
+                        username = "luna.resident",
+                        displayName = "Luna",
+                        legacyFirstName = "Luna",
+                        legacyLastName = "Resident",
+                        isDisplayNameDefault = true,
+                    ),
+                    onUpdated = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_display_name_reset_btn")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun displayNameResetFailureResetsSubmittingAndKeepsDialogDismissible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionState(host.session, ConnectionState.CONNECTED)
+
+        var updatedName: String? = null
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EditDisplayNameDialog(
+                    host = host,
+                    currentAvatarName = AvatarName(
+                        agentId = UUID.randomUUID(),
+                        username = "luna.resident",
+                        displayName = "Luna ★",
+                        legacyFirstName = "Luna",
+                        legacyLastName = "Resident",
+                        isDisplayNameDefault = false,
+                    ),
+                    onUpdated = { updatedName = it },
+                    onDismiss = { dismissed = true },
+                    submitDisplayName = { throw IOException("SetDisplayName reset HTTP 503 raw-reset-leak") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resetLabel = app.getString(UiComponentsR.string.social_profile_display_name_reset)
+        val resettingLabel = app.getString(UiComponentsR.string.social_profile_display_name_resetting)
+        val cancelLabel = app.getString(R.string.social_info_cancel)
+
+        val _ = composeRule.onNodeWithTag("profile_display_name_reset_btn")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(null, updatedName)
+        assertFalse(dismissed)
+        val _ = composeRule.onNodeWithTag("profile_display_name_reset_btn").assertIsEnabled()
+        val _ = composeRule.onNodeWithText(resetLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(resettingLabel).assertDoesNotExist()
+        val networkError = composeRule.onNodeWithTag("profile_display_name_input")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.Error)
+        assertNotNull("Expected serverError to be populated on reset IOException", networkError)
+        assertTrue("Expected non-blank serverError", networkError!!.isNotBlank())
+        assertFalse("serverError must not leak raw exception details", networkError.contains("raw-reset-leak"))
+
+        val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Dialog should be dismissible after reset failure", dismissed)
     }
 }

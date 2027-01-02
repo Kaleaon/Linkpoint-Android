@@ -10,8 +10,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -35,9 +38,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h800dp-port")
 class AdaptiveTwoColumnGridComposeTest {
     @get:Rule
@@ -53,8 +58,10 @@ class AdaptiveTwoColumnGridComposeTest {
         val identities = mutableMapOf<Int, Any>()
         val disposed = mutableListOf<Int>()
         val selected = mutableListOf<Int>()
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(baseDensity.density, fontScale = fontScale.floatValue),
@@ -83,6 +90,9 @@ class AdaptiveTwoColumnGridComposeTest {
         assertEquals(first.getUnclippedBoundsInRoot().top, focused.getUnclippedBoundsInRoot().top)
         assertEquals(first.getUnclippedBoundsInRoot().width, last.getUnclippedBoundsInRoot().width)
         val original = composeRule.runOnIdle { identities.toMap() }
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val _ = focused.requestFocus().assertIsFocused()
 
         // Fold/split-pane resize places the same focused item on the next row.

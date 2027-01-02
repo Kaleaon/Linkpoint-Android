@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.scene.AvatarComplexity
@@ -227,6 +228,7 @@ data class DeviceTierDefaults(
     val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
     val maxActiveNeighborRegions: Int = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
     val maxNeighborObjectsPerRegion: Int = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+    val soundStudioMaxDurationSec: Float = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
 ) {
     /**
      * Resolve effective neighbor world storage limits for this device tier, applying Battery Saver
@@ -571,6 +573,8 @@ data class DeviceTierDefaults(
         const val HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION: Int = 320
         const val MIN_NEIGHBOR_OBJECTS_PER_REGION: Int = 16
         const val BATTERY_SAVER_NEIGHBOR_OBJECT_SCALE: Float = 0.5f
+        const val CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC: Float = 60.0f
+        const val DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC: Float = MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -851,6 +855,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = CONSTRAINED_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = CONSTRAINED_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -1018,6 +1023,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -1185,6 +1191,7 @@ data class DeviceTierDefaults(
             maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS,
             maxNeighborObjectsPerRegion = HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION,
+            soundStudioMaxDurationSec = DEFAULT_SOUND_STUDIO_MAX_DURATION_SEC,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

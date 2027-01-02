@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdDate
 import app.linkpoint.core.model.AvatarName
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.DisplayNameValidationResult
 import app.linkpoint.core.model.DisplayNameValidator
@@ -310,6 +311,73 @@ class DisplayNameAndGroupsTest {
             DisplayNameValidationResult.Invalid(DisplayNameValidationResult.Reason.INVALID_CHARACTERS),
             DisplayNameValidator.validate("Luna\nStarlight"),
         )
+    }
+
+    @Test
+    fun setDisplayNameAllowsEmptyResetPayloadAndRejectsWhitespaceOnly() = runTest {
+        val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val resetAvatar = AvatarName(
+            agentId = agentId,
+            username = "luna.resident",
+            displayName = "Luna",
+            legacyFirstName = "Luna",
+            legacyLastName = "Resident",
+            isDisplayNameDefault = true,
+        )
+        val postedPayloads = CopyOnWriteArrayList<String>()
+        lateinit var session: ViewerSession
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                postedPayloads += body.toString(Charsets.UTF_8)
+                val _ = session.setDisplayNameWait?.complete(SetDisplayNameResult.Accepted(resetAvatar))
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            session = createTestViewerSession(http, scope)
+            session._state.value = ConnectionState.CONNECTED
+            session.agentIdBacking = agentId
+            session._capabilities.value = mapOf("SetDisplayName" to "https://sim.example/cap/set-display-name")
+            session.displayNameCache.putConfirmed(
+                AvatarName(
+                    agentId = agentId,
+                    username = "luna.resident",
+                    displayName = "Luna ★",
+                    legacyFirstName = "Luna",
+                    legacyLastName = "Resident",
+                    isDisplayNameDefault = false,
+                ),
+            )
+
+            // Whitespace-only input must remain rejected without posting to the capability.
+            val whitespaceResult = session.setDisplayName("   ")
+            assertTrue(whitespaceResult is SetDisplayNameResult.Rejected)
+            assertTrue(postedPayloads.isEmpty())
+
+            // Exact empty string "" is a valid reset request and posts [oldName, ""].
+            val resetResult = session.setDisplayName("")
+            assertEquals(SetDisplayNameResult.Accepted(resetAvatar), resetResult)
+            assertEquals(1, postedPayloads.size)
+            val parsed = Llsd.parseXml(postedPayloads.single()) as Map<*, *>
+            assertEquals(listOf("Luna ★", ""), parsed["display_name"])
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

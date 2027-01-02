@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
     <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
     <string name="account_scope_reset_action">Reset for this account</string>
+    <string name="account_scope_reset_confirm_action">Reset</string>
+    <string name="account_scope_reset_confirm_message">Reset these settings to defaults for %1$s on %2$s? Other accounts on this device won\'t be affected.</string>
+    <string name="account_scope_reset_confirm_title">Reset account settings?</string>
     <string name="account_scope_saved_for">Saved for %1$s</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
@@ -543,6 +546,9 @@
     <string name="buy_linden_configure_billing">Configure Billing</string>
     <string name="buy_linden_confirm_cta">Buy %1$s Now</string>
     <string name="buy_linden_current_balance_label">Current balance</string>
+    <string name="buy_linden_error_purchase_failed">Currency purchase failed.</string>
+    <string name="buy_linden_error_quote_failed">Could not fetch a live quote.</string>
+    <string name="buy_linden_error_service_unavailable">Currency service is unavailable.</string>
     <string name="buy_linden_estimated_cost_label">Estimated cost</string>
     <string name="buy_linden_exact_chip">Exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Fetching Quote…</string>
@@ -2551,6 +2557,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Off — keeps camera exposure fixed to the current environment</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Paused while Battery Saver is active to reduce GPU bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Disabled on constrained devices to stay within GPU memory bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Paused while thermal protection is active to reduce GPU heat.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Capped at 4x during thermal step-down to keep GPU temperatures steady.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Match World</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.</string>
@@ -2587,6 +2598,7 @@
     <string name="settings_graphics_badge_high_end_tier">High-End tier</string>
     <string name="settings_graphics_badge_low_battery">Low battery</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermal step-down</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Managed by Android Game Mode (Battery)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Managed by system power saver</string>
     <string name="settings_graphics_bloom_strength_summary_on">Adjusts bloom intensity across OpenGL ES &amp; Filament</string>
@@ -2595,6 +2607,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Auto-enabled during thermal step-down (capped at %1$d%% scale) to keep temperatures steady</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Capped at %1$s (%2$d local light) while Battery Saver is active. Saved preference is preserved.</item>
         <item quantity="other">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</item>
@@ -3212,6 +3225,8 @@
     <string name="social_profile_display_name_empty_error">Display name cannot be empty.</string>
     <string name="social_profile_display_name_input_label">Display Name (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Display name cannot contain line breaks or control characters.</string>
+    <string name="social_profile_display_name_reset">Reset</string>
+    <string name="social_profile_display_name_resetting">Resetting…</string>
     <string name="social_profile_display_name_save">Update Name</string>
     <string name="social_profile_display_name_saving">Updating…</string>
     <string name="social_profile_display_name_too_long_error">Display name must be 31 characters or fewer.</string>
@@ -3459,6 +3474,8 @@
     <string name="social_rlva_hub_title">RLVa Safety Hub</string>
     <string name="social_rlva_last_blocked_preview">Last blocked: %1$s from %2$s</string>
     <string name="social_rlva_log_clear">Clear Log</string>
+    <string name="social_rlva_log_clear_confirm_message">This permanently removes all recorded RLVa command audit entries for this session.</string>
+    <string name="social_rlva_log_clear_confirm_title">Clear RLVa command log?</string>
     <string name="social_rlva_log_empty">No RLVa commands recorded yet in this session.</string>
     <string name="social_rlva_log_entry_meta" translatable="false">%1$s · %2$s</string>
     <string name="social_rlva_log_owner_trusted">Owner trusted</string>

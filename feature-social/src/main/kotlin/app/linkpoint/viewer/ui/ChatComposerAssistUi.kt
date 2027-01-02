@@ -456,39 +456,39 @@ fun rememberChatComposerAssistController(
         }
     }
 
+    val actionDispatcher = rememberWorldActionResultDispatcher()
+
     val onPlayGestureTrigger: (GestureTriggerSuggestion) -> Unit = { suggestion ->
-        val _ = runCatching { host.session.playGesture(suggestion.gesture) }
-        val usedAtMs = System.currentTimeMillis()
-        host.scope.launch(GestureSoundboardIo.dispatcher) {
-            val _ = host.gestureSoundboardStore.recordUsage(
-                accountScope = accountScope,
-                gestureId = suggestion.gesture.itemId,
-                usedAtMs = usedAtMs,
-            )
-        }
-        if (fieldValue.composition == null) {
-            val query = ChatGestureTriggerMatcher.extractTriggerQuery(
-                text = fieldValue.text,
-                cursorPosition = fieldValue.selection.end,
-                selectionStart = fieldValue.selection.start,
-                activeGestures = activeGestures,
-            )
-            if (query != null) {
-                val (updatedText, updatedCursor) = ChatGestureTriggerMatcher.removeTriggerToken(
-                    text = fieldValue.text,
-                    query = query,
-                )
-                recallIndex = null
-                savedDraft = null
-                autoReplace.replaceFieldValue(
-                    TextFieldValue(
-                        text = updatedText,
-                        selection = TextRange(updatedCursor),
-                        composition = null,
-                    ),
-                )
-            }
-        }
+        actionDispatcher.dispatchPlayGesture(
+            host = host,
+            gesture = suggestion.gesture,
+            accountScope = accountScope,
+            onSuccess = {
+                if (fieldValue.composition == null) {
+                    val query = ChatGestureTriggerMatcher.extractTriggerQuery(
+                        text = fieldValue.text,
+                        cursorPosition = fieldValue.selection.end,
+                        selectionStart = fieldValue.selection.start,
+                        activeGestures = activeGestures,
+                    )
+                    if (query != null) {
+                        val (updatedText, updatedCursor) = ChatGestureTriggerMatcher.removeTriggerToken(
+                            text = fieldValue.text,
+                            query = query,
+                        )
+                        recallIndex = null
+                        savedDraft = null
+                        autoReplace.replaceFieldValue(
+                            TextFieldValue(
+                                text = updatedText,
+                                selection = TextRange(updatedCursor),
+                                composition = null,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
     }
 
     val onSelectSlashCommand: (ChatSlashCommandSuggestion) -> Unit = { suggestion ->

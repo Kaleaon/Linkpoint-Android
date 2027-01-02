@@ -467,10 +467,9 @@ internal fun DesktopMenuButtonsRow(
             val _ = runCatching { headerFocusRequesters[target].requestFocus() }
         }
     }
-
     LaunchedEffect(navState.restoreFocusToMenuIndex) {
-        val target = navState.restoreFocusToMenuIndex
-        if (target != null && target in headerFocusRequesters.indices) {
+        navState.restoreFocusToMenuIndex?.takeIf { it in headerFocusRequesters.indices }?.let { target ->
+            val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
             val _ = runCatching { headerFocusRequesters[target].requestFocus() }
             navState = DesktopMenuNavigationReducer.clearFocusRestoration(navState)
         }
@@ -620,7 +619,7 @@ internal fun DesktopMenuButtonsRow(
                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = triggerVerticalPadding),
                         focusRequester = headerFocusRequesters[index],
                         onFocused = {
-                            if (navState.focusedMenuIndex != index) {
+                            if (navState.openMenu == null && navState.focusedMenuIndex != index) {
                                 navState = navState.copy(focusedMenuIndex = index)
                             }
                         },
@@ -674,6 +673,7 @@ internal fun DesktopMenuButtonsRow(
                     ThemedDropdownMenu(
                         expanded = isOpen,
                         onDismissRequest = {
+                            if (navState.openMenu != menuId) return@ThemedDropdownMenu
                             navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = false)
                             desktopChrome.onReleaseMenuFocus()
                         },

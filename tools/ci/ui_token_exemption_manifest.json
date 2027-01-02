@@ -139,9 +139,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
-    "WearAccessibilityPrimitives.kt",
-    "components/AccessibleToggleAndMenuControls.kt",
-    "components/ConfirmDestructiveDialog.kt"
+    "WearAccessibilityPrimitives.kt"
   ],
   "docked_sheet_and_canonical_shell_files": [
     "CanonicalPackShells.kt",
@@ -249,11 +247,26 @@
     "components/SkinNativeControlPalettes.kt": 3
   },
   "brutalist_ui_wash_exempt_canvas_overlays": {
+    "Hud2dSnapGridOverlay.kt": {
+      "line_ranges": [
+        [
+          337,
+          337
+        ]
+      ],
+      "rationale": "L337: Hud2dSnapGridContrastColors.keepOutBandFill default translucent fill for the 2D HUD snap grid overlay drawn over the live 3D viewport."
+    },
     "HudOverlayLayoutControls.kt": {
       "functions": [
         "HudOverlayLayoutPreview"
       ],
       "rationale": "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
+    },
+    "HudPrecisionLoupeOverlay.kt": {
+      "functions": [
+        "HudPrecisionLoupeOverlay"
+      ],
+      "rationale": "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
     },
     "ProjectedWorldLabelOverlaySupport.kt": {
       "functions": [
@@ -269,6 +282,25 @@
         ]
       ],
       "rationale": "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
+    },
+    "WorldMinimapOverlay.kt": {
+      "functions": [
+        "WorldMinimapRadarCanvas"
+      ],
+      "rationale": "WorldMinimapRadarCanvas: 2D world minimap parcel for-sale and auction overlay fills drawn over live terrain; partial alpha keeps underlying terrain and parcel lines legible."
+    },
+    "WorldMinimapRadarRendering.kt": {
+      "functions": [
+        "resolveMinimapRadarContrastColors"
+      ],
+      "rationale": "resolveMinimapRadarContrastColors: 2D world minimap camera FOV cone translucent fill drawn over live terrain; partial alpha keeps underlying terrain and avatars legible."
     }
+  },
+  "raw_modal_surface_container_high_allowlist": {
+    "AltMonitorSheet.kt": "Legacy nested card/composer raw surfaceContainerHigh fills inside AltMonitorSheet (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "AppearanceEditorSupport.kt": "Legacy bordered texture preview swatch using conditional surfaceContainerHigh/surfaceContainerLow (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "BlockedListScreen.kt": "Legacy selected-suggestion highlight rows inside BlockedListScreen dialog list (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "LslScriptEditorDialog.kt": "Read-only lock badge rendered inside surfaceContainerLowest code pane rather than directly on the dialog surface.",
+    "LslScriptRevisionHistorySheet.kt": "Legacy revision target badge inside RevisionRowItem card (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove)."
   }
 }

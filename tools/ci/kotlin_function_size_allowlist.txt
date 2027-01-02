@@ -9,7 +9,7 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt::resolveStringRes 1285
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1345
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1340
 build-logic/src/main/kotlin/app/linkpoint/buildlogic/SkinContractsVerifier.kt::runSelfTests 611
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionCapabilitiesAndEventsHandler.kt::startCaps 573
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionLegacyBakeTransferHandler.kt::performLegacyBake 555
@@ -24,7 +24,7 @@ core/src/main/kotlin/app/linkpoint/core/sim/LocalGridUdpDispatcher.kt::handlePac
 core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processCommandHelper 510
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 613
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 686
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 693
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 517
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 509

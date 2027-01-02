@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -1117,7 +1118,46 @@ fun LoginFormCard(
                 working = state.working,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
             )
+            LoginOfflineBuildStudioButton(
+                working = state.working,
+                onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
+            )
         } else {
+            val windowClass = currentLinkpointWindowClass()
+            val defaultSecondaryExpanded = !windowClass.isCompactPhone && !windowClass.isCompactHeight
+            var secondaryOptionsExpanded by rememberSaveable { mutableStateOf(defaultSecondaryExpanded) }
+            val qrContext = LocalContext.current
+            var qrScanNotice by rememberSaveable { mutableStateOf<String?>(null) }
+            val pendingDisconnectedPass by host.pendingDisconnectedPassPayload.collectAsStateWithLifecycle()
+            LaunchedEffect(pendingDisconnectedPass) {
+                when (val pending = pendingDisconnectedPass) {
+                    is PairingPayload.ResidentPass -> {
+                        qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_pass_signin_hint)
+                    }
+
+                    is PairingPayload.GroupInvite -> {
+                        qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_group_signin_hint)
+                    }
+
+                    is PairingPayload.PaymentRequest -> {
+                        qrScanNotice = qrContext.getString(
+                            FeatureSettingsR.string.shell_login_qr_pay_signin_hint,
+                            pending.amountLinden,
+                        )
+                    }
+
+                    else -> Unit
+                }
+            }
+            val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
+            val hasCustomStartError = state.customStartMode && state.customStartInput.isNotBlank() && state.selectedDest == null
+            val needsSecondaryAttention = hasCustomStartError || !qrScanNotice.isNullOrBlank() || pendingHostLocalRegion != null
+            LaunchedEffect(state.saveProfileFeedbackToken) {
+                if (state.saveProfileFeedbackMessage != null && !secondaryOptionsExpanded) {
+                    secondaryOptionsExpanded = true
+                }
+            }
+
             LoginGridSelectorField(
                 grid = state.grid,
                 presetGrids = state.presetGrids,
@@ -1130,6 +1170,7 @@ fun LoginFormCard(
                 onDeleteCustomGrid = callbacks.onDeleteCustomGrid,
                 onRequestAddCustomGrid = callbacks.onRequestAddCustomGrid,
                 onRefreshGridHealth = callbacks.onRefreshGridHealth,
+                showAddCustomGridAction = false,
             )
 
             LoginSavedAccountsSection(
@@ -1241,44 +1282,12 @@ fun LoginFormCard(
                 nameFocusRequester = nameFocusRequester,
                 mfaFocusRequester = state.mfaFocusRequester,
                 onFieldFocusChanged = onFieldFocusChanged,
+                showUseSavedCredentialButton = false,
             )
 
-            LoginStartLocationSection(
-                host = host,
-                start = state.start,
-                customStartMode = state.customStartMode,
-                customStartInput = state.customStartInput,
-                selectedDest = state.selectedDest,
-                selectedFavoriteName = state.selectedFavoriteName,
-                favoriteOptions = state.favoriteOptions,
-                recentOptions = state.recentOptions,
-                startMenu = state.startMenu,
-                working = state.working,
-                onStartMenuChange = callbacks.onStartMenuChange,
-                onSelectPresetStart = callbacks.onSelectPresetStart,
-                onSelectFavorite = callbacks.onSelectFavorite,
-                onSelectRecent = callbacks.onSelectRecent,
-                onSelectCustomMode = callbacks.onSelectCustomMode,
-                onCustomStartInputChange = callbacks.onCustomStartInputChange,
-                onApplyScannedSlurl = callbacks.onApplyScannedSlurl,
-                onConfirmScannedLocalRegion = callbacks.onConfirmScannedLocalRegion,
-                customStartFocusRequester = state.customStartFocusRequester,
-                canSubmit = canSubmit,
-                onSubmitLogin = submitLogin,
-                onCustomStartFocusChanged = { isFocused ->
-                    onFieldFocusChanged(LoginCredentialFocusField.CUSTOM_START, isFocused)
-                },
-            )
-
-            LoginRememberAndTosSection(
+            LoginTermsAndLocalStatusSection(
                 grid = state.grid,
                 working = state.working,
-                rememberMe = state.rememberMe,
-                onRememberMeChange = callbacks.onRememberMeChange,
-                savePassword = state.savePassword,
-                onSavePasswordChange = callbacks.onSavePasswordChange,
-                hasSavedPasswordForAccount = state.hasSavedPasswordForAccount,
-                onClearSavedPassword = callbacks.onClearSavedPassword,
                 requiresTos = requiresTos,
                 tosAccepted = state.tosAccepted,
                 onTosAcceptedChange = callbacks.onTosAcceptedChange,
@@ -1305,9 +1314,70 @@ fun LoginFormCard(
                 onSaveProfile = callbacks.onSaveProfile,
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
-                onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
                 onRequestCreateAccount = callbacks.onRequestCreateAccount,
                 createAccountFocusRequester = state.createAccountFocusRequester,
+                showSaveProfile = false,
+                secondaryOptionsSlot = {
+                    LoginSecondaryOptionsDisclosure(
+                        expanded = secondaryOptionsExpanded,
+                        onExpandedChange = { secondaryOptionsExpanded = it },
+                        needsAttention = needsSecondaryAttention,
+                    ) {
+                        LoginAddCustomGridAction(
+                            enabled = !state.working,
+                            onClick = callbacks.onRequestAddCustomGrid,
+                        )
+                        LoginUseSavedCredentialButton(
+                            working = state.working,
+                            credentialManagerLoading = state.credentialManagerLoading,
+                            onRequestCredentialManager = callbacks.onRequestCredentialManager,
+                        )
+                        LoginStartLocationSection(
+                            host = host,
+                            start = state.start,
+                            customStartMode = state.customStartMode,
+                            customStartInput = state.customStartInput,
+                            selectedDest = state.selectedDest,
+                            selectedFavoriteName = state.selectedFavoriteName,
+                            favoriteOptions = state.favoriteOptions,
+                            recentOptions = state.recentOptions,
+                            startMenu = state.startMenu,
+                            working = state.working,
+                            onStartMenuChange = callbacks.onStartMenuChange,
+                            onSelectPresetStart = callbacks.onSelectPresetStart,
+                            onSelectFavorite = callbacks.onSelectFavorite,
+                            onSelectRecent = callbacks.onSelectRecent,
+                            onSelectCustomMode = callbacks.onSelectCustomMode,
+                            onCustomStartInputChange = callbacks.onCustomStartInputChange,
+                            onApplyScannedSlurl = callbacks.onApplyScannedSlurl,
+                            onConfirmScannedLocalRegion = callbacks.onConfirmScannedLocalRegion,
+                            customStartFocusRequester = state.customStartFocusRequester,
+                            canSubmit = canSubmit,
+                            onSubmitLogin = submitLogin,
+                            onCustomStartFocusChanged = { isFocused ->
+                                onFieldFocusChanged(LoginCredentialFocusField.CUSTOM_START, isFocused)
+                            },
+                            externalQrScanNotice = qrScanNotice,
+                            onQrScanNoticeChange = { qrScanNotice = it },
+                        )
+                        LoginRememberOptionsSection(
+                            working = state.working,
+                            rememberMe = state.rememberMe,
+                            onRememberMeChange = callbacks.onRememberMeChange,
+                            savePassword = state.savePassword,
+                            onSavePasswordChange = callbacks.onSavePasswordChange,
+                            hasSavedPasswordForAccount = state.hasSavedPasswordForAccount,
+                            onClearSavedPassword = callbacks.onClearSavedPassword,
+                        )
+                        LoginSaveProfileSection(
+                            working = state.working,
+                            saveProfileFeedbackMessage = state.saveProfileFeedbackMessage,
+                            saveProfileFeedbackIsError = state.saveProfileFeedbackIsError,
+                            saveProfileFeedbackToken = state.saveProfileFeedbackToken,
+                            onSaveProfile = callbacks.onSaveProfile,
+                        )
+                    }
+                },
             )
         }
     }

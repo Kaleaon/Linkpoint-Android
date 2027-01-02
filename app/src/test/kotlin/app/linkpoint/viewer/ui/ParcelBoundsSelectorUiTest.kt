@@ -87,6 +87,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParcelBoundsSelectorUiTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -614,7 +615,6 @@ class ParcelBoundsSelectorUiTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "+de")
     fun compact360DpComfortableDensityAnd2xFontScaleWrapParcelZoomBarWithoutResetEllipsis() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

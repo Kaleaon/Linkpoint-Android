@@ -11,10 +11,13 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Http
@@ -27,6 +30,8 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -119,6 +124,7 @@ class AgentWearablesAndCofSyncTest {
         aisPostResponse: ((String, String?) -> HttpResponse)? = null,
         aisPatchResponse: ((String, String?) -> HttpResponse)? = null,
         aisDeleteResponse: ((String) -> HttpResponse)? = null,
+        includeSsa: Boolean = false,
     ): Http = object : Http {
         private var cofFetchCount = 0
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
@@ -148,8 +154,16 @@ class AgentWearablesAndCofSyncTest {
                     val caps = LinkedHashMap<String, String>().apply {
                         put("FetchInventoryDescendents2", "https://sim.test/inv")
                         if (includeAis) put("InventoryAPIv3", "https://sim.test/ais")
+                        if (includeSsa) put("UpdateAvatarAppearance", "https://sim.test/appearance")
                     }
                     HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                }
+
+                url == "https://sim.test/appearance" -> {
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("success" to true, "cof_version" to 2)).toByteArray(),
+                    )
                 }
 
                 url == "https://sim.test/inv" -> {
@@ -1668,6 +1682,9 @@ class AgentWearablesAndCofSyncTest {
     fun wearOutfitFolderResultFailsWhenCofLoadFails(): Unit = runBlocking {
         FakeSim().use { sim ->
             installDefaultShapeResponder(sim, shapeAssetId)
+            val existingAttachmentItemId = UUID.fromString("11111111-0000-4000-8000-000000000108")
+            val existingGestureItemId = UUID.fromString("11111111-0000-4000-8000-000000000109")
+            val existingGestureAssetId = UUID.fromString("22222222-0000-4000-8000-000000000109")
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = createTestViewerSession(
@@ -1680,7 +1697,12 @@ class AgentWearablesAndCofSyncTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(buildLogin(sim))
+                val notices = session.notices.recordIn(scope)
+                session.connect(
+                    buildLogin(sim).copy(
+                        activeGestures = listOf(existingGestureItemId to existingGestureAssetId),
+                    ),
+                )
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 sim.inject(
@@ -1698,10 +1720,35 @@ class AgentWearablesAndCofSyncTest {
                     ),
                 )
                 val _ = session.wornWearables.awaitState(what = "5 initial wearables") { it.size == 5 }
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
+                val _ = session.activeGestures.awaitState(what = "initial active gesture") { list ->
+                    list.any { it.itemId == existingGestureItemId }
+                }
+                val selfLocalId = 8101L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 8102L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1,
+                        attachItemId = existingAttachmentItemId,
+                    ),
+                )
                 session.fetchInventoryFolder(outfitFolderId)
                 val _ = session.inventory.awaitState(what = "outfit folder loaded") { inv ->
                     outfitFolderId in inv.loaded
                 }
+
+                val wearablesBefore = session.wornWearables.value
+                val gesturesBefore = session.activeGestures.value.map { it.itemId }
+                val packetsBefore = sim.received.size
 
                 val result = session.wearOutfitFolderResult(outfitFolderId, replace = true)
                 assertTrue("Expected Failed result when COF load fails, got $result", result is OutfitActionResult.Failed)
@@ -1709,6 +1756,12 @@ class AgentWearablesAndCofSyncTest {
                 assertTrue(result.noticeAlreadyEmitted)
                 val reason = (result as OutfitActionResult.Failed).reason
                 assertTrue("Expected failure reason to name outfit folder, got: $reason", reason.contains("Cyberpunk Streetwear"))
+                val errNotice = notices.awaitStateValue(what = "COF load failure notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE)
+                    }
+                }
+                assertEquals(reason, errNotice.text)
                 assertFalse(
                     "Must not log success system message on COF load failure",
                     session.chat.value.any { it.text.contains("Applied outfit") },
@@ -1717,7 +1770,168 @@ class AgentWearablesAndCofSyncTest {
                     "Expected failure system message to be logged",
                     session.chat.value.any { it.text == reason },
                 )
+                assertEquals("Worn wearables must remain unchanged on COF load failure", wearablesBefore, session.wornWearables.value)
+                assertEquals(
+                    "Active gestures must remain unchanged on COF load failure",
+                    gesturesBefore,
+                    session.activeGestures.value.map { it.itemId },
+                )
+                assertEquals(
+                    "Live scene attachments must remain unchanged on COF load failure",
+                    listOf(existingAttachmentItemId),
+                    session.scene.bodyAttachmentsOf(selfLocalId).mapNotNull { it.attachItemId },
+                )
+                val newPackets = sim.received.drop(packetsBefore)
+                assertTrue("Must not send AgentSetAppearance on COF load failure", Msg.AgentSetAppearance !in newPackets)
+                assertTrue("Must not send AgentIsNowWearing on COF load failure", Msg.AgentIsNowWearing !in newPackets)
+                assertTrue("Must not send ObjectDetach on COF load failure", Msg.ObjectDetach !in newPackets)
+                assertTrue("Must not send RezMultipleAttachmentsFromInv on COF load failure", Msg.RezMultipleAttachmentsFromInv !in newPackets)
+                assertTrue("Must not send RemoveInventoryItem on COF load failure", Msg.RemoveInventoryItem !in newPackets)
+                assertTrue("Must not send ActivateGestures on COF load failure", Msg.ActivateGestures !in newPackets)
+                assertTrue("Must not send DeactivateGestures on COF load failure", Msg.DeactivateGestures !in newPackets)
                 assertFalse(session.wearOutfitFolder(outfitFolderId, replace = true))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun removeOutfitFolderResultFailsClosedWhenCofLoadFails(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val removeFolderId = UUID.fromString("00000000-0000-4000-8000-000000000709")
+            val shirtLinkId = UUID.fromString("44444444-0000-4000-8000-000000000709")
+            val existingAttachmentItemId = UUID.fromString("11111111-0000-4000-8000-000000000709")
+            val existingGestureItemId = UUID.fromString("11111111-0000-4000-8000-000000000710")
+            val existingGestureAssetId = UUID.fromString("22222222-0000-4000-8000-000000000710")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(removeFolderId, myOutfitsId, "Fail Closed Remove Outfit", -1, 1),
+                activeGestures = listOf(existingGestureItemId to existingGestureAssetId),
+            )
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    calls = calls,
+                    failCofFetch = true,
+                    extraFolderItemsProvider = { folderId ->
+                        if (folderId == removeFolderId) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to shirtLinkId,
+                                    "parent_id" to removeFolderId,
+                                    "name" to "Base Shirt",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "linked_id" to shirtItemId,
+                                ),
+                                mapOf(
+                                    "item_id" to existingAttachmentItemId,
+                                    "parent_id" to removeFolderId,
+                                    "name" to "Wristband",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "desc" to "",
+                                    "asset_id" to UUID.fromString("22222222-0000-4000-8000-000000000709"),
+                                ),
+                                mapOf(
+                                    "item_id" to existingGestureItemId,
+                                    "parent_id" to removeFolderId,
+                                    "name" to "Wave",
+                                    "type" to ViewerSession.AT_GESTURE,
+                                    "inv_type" to 20,
+                                    "flags" to 0,
+                                    "desc" to "",
+                                    "asset_id" to existingGestureAssetId,
+                                ),
+                            )
+                        } else {
+                            null
+                        }
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Base Shirt"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "5 initial wearables") { it.size == 5 }
+                val _ = session.activeGestures.awaitState(what = "initial active gesture") { list ->
+                    list.any { it.itemId == existingGestureItemId }
+                }
+                val selfLocalId = 8201L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 8202L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1,
+                        attachItemId = existingAttachmentItemId,
+                    ),
+                )
+                session.fetchInventoryFolder(removeFolderId)
+                val _ = session.inventory.awaitState(what = "remove folder loaded") { inv ->
+                    removeFolderId in inv.loaded
+                }
+
+                val wearablesBefore = session.wornWearables.value
+                val gesturesBefore = session.activeGestures.value.map { it.itemId }
+                val packetsBefore = sim.received.size
+
+                val result = session.removeOutfitFolderResult(removeFolderId)
+                assertTrue("Expected Failed result when COF load fails, got $result", result is OutfitActionResult.Failed)
+                assertFalse(result.isSuccess)
+                assertTrue(result.noticeAlreadyEmitted)
+                val reason = (result as OutfitActionResult.Failed).reason
+                assertTrue("Expected failure reason to name folder, got: $reason", reason.contains("Fail Closed Remove Outfit"))
+                val errNotice = notices.awaitStateValue(what = "COF load failure notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE)
+                    }
+                }
+                assertEquals(reason, errNotice.text)
+                assertEquals("Worn wearables must remain unchanged", wearablesBefore, session.wornWearables.value)
+                assertEquals("Active gestures must remain unchanged", gesturesBefore, session.activeGestures.value.map { it.itemId })
+                assertEquals(
+                    "Live scene attachments must remain unchanged",
+                    listOf(existingAttachmentItemId),
+                    session.scene.bodyAttachmentsOf(selfLocalId).mapNotNull { it.attachItemId },
+                )
+                val newPackets = sim.received.drop(packetsBefore)
+                assertTrue("Must not send AgentIsNowWearing", Msg.AgentIsNowWearing !in newPackets)
+                assertTrue("Must not send AgentSetAppearance", Msg.AgentSetAppearance !in newPackets)
+                assertTrue("Must not send ObjectDetach", Msg.ObjectDetach !in newPackets)
+                assertTrue("Must not send DeactivateGestures", Msg.DeactivateGestures !in newPackets)
+                assertTrue("Must not send RemoveInventoryItem", Msg.RemoveInventoryItem !in newPackets)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -2650,12 +2864,13 @@ class AgentWearablesAndCofSyncTest {
             failDelete = AtomicBoolean(true),
         )
 
-        val ok = harness.coordinator.syncAddItems(
+        val outcome = harness.coordinator.syncAddItems(
             itemsToLink = listOf(newJacket),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
         )
 
-        assertFalse("syncAddItems must return false when deferred stale AT_LINK_FOLDER delete fails", ok)
+        assertFalse("syncAddItems must return false when deferred stale AT_LINK_FOLDER delete fails", outcome.succeeded)
+        assertTrue("syncAddItems must report serverStateChanged when new links were created before deferred delete failed", outcome.serverStateChanged)
         assertEquals(
             "Must create both AT_LINK and replacement AT_LINK_FOLDER before deleting stale AT_LINK_FOLDER",
             listOf(
@@ -2713,7 +2928,7 @@ class AgentWearablesAndCofSyncTest {
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(activeOutfitFolder),
             onCofMutated = { mutatedCount++ },
-        )
+        ).succeeded
 
         assertTrue(ok)
         assertTrue("Same-target Replace must not delete existing matching AT_LINK_FOLDER", harness.deletedIds.isEmpty())
@@ -2776,7 +2991,7 @@ class AgentWearablesAndCofSyncTest {
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(targetOutfitFolder),
             onCofMutated = { mutatedCount++ },
-        )
+        ).succeeded
 
         assertTrue(ok)
         assertEquals(
@@ -2829,7 +3044,7 @@ class AgentWearablesAndCofSyncTest {
         val ok = harness.coordinator.syncAddItems(
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Clear,
-        )
+        ).succeeded
 
         assertTrue(ok)
         assertEquals(setOf(linkAId.toString(), linkBId.toString()), harness.deletedIds.toSet())
@@ -2863,12 +3078,13 @@ class AgentWearablesAndCofSyncTest {
             createLinksHandler = { _, _ -> throw AisHttpException(500, "AIS create links failed") },
         )
 
-        val ok = harness.coordinator.syncAddItems(
+        val outcome = harness.coordinator.syncAddItems(
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
         )
 
-        assertFalse("syncAddItems must return false when replacement AT_LINK_FOLDER creation fails", ok)
+        assertFalse("syncAddItems must return false when replacement AT_LINK_FOLDER creation fails", outcome.succeeded)
+        assertFalse("syncAddItems must report serverStateChanged = false when replacement creation fails with zero writes", outcome.serverStateChanged)
         assertTrue(
             "Old AT_LINK_FOLDER must not be deleted when replacement creation fails",
             harness.deletedIds.isEmpty(),
@@ -2927,7 +3143,7 @@ class AgentWearablesAndCofSyncTest {
         val ok = harness.coordinator.syncAddItems(
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
-        )
+        ).succeeded
 
         assertTrue("syncAddItems must succeed when refresh confirms replacement AT_LINK_FOLDER", ok)
         assertEquals(
@@ -2981,7 +3197,7 @@ class AgentWearablesAndCofSyncTest {
         val ok = harness.coordinator.syncAddItems(
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
-        )
+        ).succeeded
 
         assertFalse("syncAddItems must return false when refresh does not confirm replacement AT_LINK_FOLDER", ok)
         assertTrue("Old AT_LINK_FOLDER must not be deleted when refresh fails to confirm replacement", harness.deletedIds.isEmpty())
@@ -3165,6 +3381,473 @@ class AgentWearablesAndCofSyncTest {
                     .filter { it.assetType == ViewerSession.AT_LINK_FOLDER }
                 assertEquals(listOf(oldBaseLinkId), cofFolderLinks.map { it.id })
                 assertEquals(oldOutfitId, session.inventory.value.activeBaseOutfitFolderId(cofId))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderPartialCofFailureStillSyncsLayerOrderAndTriggersSsaBake(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            installDefaultShapeResponder(sim, shapeAssetId)
+            val stackedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+            val stalePantsItemId = UUID.fromString("11111111-0000-4000-8000-000000000901")
+            val stalePantsAssetId = UUID.fromString("22222222-0000-4000-8000-000000000901")
+            val shirt2ItemId = UUID.fromString("11111111-0000-4000-8000-000000000902")
+            val shirt2AssetId = UUID.fromString("22222222-0000-4000-8000-000000000902")
+            val keptShirtLinkId = UUID.fromString("33333333-0000-4000-8000-000000000901")
+            val stalePantsLinkId = UUID.fromString("33333333-0000-4000-8000-000000000902")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val signal = TestSignal()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(stackedOutfitId, myOutfitsId, "Stacked Partial Outfit", 47, 1),
+            )
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    includeSsa = true,
+                    calls = calls,
+                    signal = signal,
+                    cofItemsProvider = {
+                        listOf(
+                            mapOf(
+                                "item_id" to keptShirtLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Classic Shirt",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "",
+                                "linked_id" to shirtItemId,
+                            ),
+                            mapOf(
+                                "item_id" to stalePantsLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Stale Pants",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.PANTS.code,
+                                "desc" to "",
+                                "linked_id" to stalePantsItemId,
+                            ),
+                        )
+                    },
+                    extraFolderItemsProvider = { folderId ->
+                        when (folderId) {
+                            stackedOutfitId -> listOf(
+                                mapOf(
+                                    "item_id" to shirtItemId,
+                                    "parent_id" to stackedOutfitId,
+                                    "name" to "Classic Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirtAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to shirt2ItemId,
+                                    "parent_id" to stackedOutfitId,
+                                    "name" to "Outer Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirt2AssetId,
+                                ),
+                            )
+
+                            else -> null
+                        }
+                    },
+                    aisDeleteResponse = { url ->
+                        if (url.endsWith("/item/$stalePantsLinkId")) {
+                            HttpResponse(403, ByteArray(0))
+                        } else {
+                            HttpResponse(200, ByteArray(0))
+                        }
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "SSA + AIS caps") { caps ->
+                    if (caps["InventoryAPIv3"] != null && caps["UpdateAvatarAppearance"] != null) caps else null
+                }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Classic Shirt"),
+                            WornWearable(WearableType.PANTS, stalePantsItemId, stalePantsAssetId, "Stale Pants"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "6 initial wearables") { it.size == 6 }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(stackedOutfitId)
+                val _ = session.inventory.awaitState(what = "COF and stacked outfit loaded") { inv ->
+                    cofId in inv.loaded && stackedOutfitId in inv.loaded
+                }
+                calls.clear()
+
+                val result = session.wearOutfitFolderResult(stackedOutfitId, replace = true)
+                assertTrue("Expected Failed result when stale link removal fails, got $result", result is OutfitActionResult.Failed)
+                assertTrue(
+                    "syncStackableLayerOrders must still patch kept shirt link after partial COF failure",
+                    calls.any { it.method == "PATCH" && it.url.endsWith("/item/$keptShirtLinkId") },
+                )
+                signal.awaitCondition(what = "UpdateAvatarAppearance SSA bake after partial COF failure") {
+                    calls.any { it.url == "https://sim.test/appearance" }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun revertTryOnSessionPartialCofFailureStillSyncsLayerOrderAndTriggersSsaBake(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            installDefaultShapeResponder(sim, shapeAssetId)
+            val tryOnShirtItemId = UUID.fromString("11111111-0000-4000-8000-000000000911")
+            val tryOnShirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000911")
+            val baseShirt2ItemId = UUID.fromString("11111111-0000-4000-8000-000000000912")
+            val baseShirt2AssetId = UUID.fromString("22222222-0000-4000-8000-000000000912")
+            val keptShirtLinkId = UUID.fromString("33333333-0000-4000-8000-000000000911")
+            val tryOnShirtLinkId = UUID.fromString("33333333-0000-4000-8000-000000000912")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val signal = TestSignal()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    includeSsa = true,
+                    calls = calls,
+                    signal = signal,
+                    cofItemsProvider = {
+                        listOf(
+                            mapOf(
+                                "item_id" to keptShirtLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Classic Shirt",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "",
+                                "linked_id" to shirtItemId,
+                            ),
+                            mapOf(
+                                "item_id" to tryOnShirtLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Demo Shirt",
+                                "type" to ViewerSession.AT_LINK,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "",
+                                "linked_id" to tryOnShirtItemId,
+                            ),
+                        )
+                    },
+                    extraFolderItemsProvider = { folderId ->
+                        when (folderId) {
+                            clothingFolderId -> listOf(
+                                mapOf(
+                                    "item_id" to shirtItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Classic Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to shirtAssetId,
+                                ),
+                                mapOf(
+                                    "item_id" to baseShirt2ItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Baseline Outer Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "asset_id" to baseShirt2AssetId,
+                                ),
+                            )
+
+                            else -> null
+                        }
+                    },
+                    aisDeleteResponse = { url ->
+                        if (url.endsWith("/item/$tryOnShirtLinkId")) {
+                            HttpResponse(403, ByteArray(0))
+                        } else {
+                            HttpResponse(200, ByteArray(0))
+                        }
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "SSA + AIS caps") { caps ->
+                    if (caps["InventoryAPIv3"] != null && caps["UpdateAvatarAppearance"] != null) caps else null
+                }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Classic Shirt"),
+                            WornWearable(WearableType.SHIRT, tryOnShirtItemId, tryOnShirtAssetId, "Demo Shirt"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "2 shirts worn") {
+                    it[WearableType.SHIRT]?.size == 2
+                }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(clothingFolderId)
+                val _ = session.inventory.awaitState(what = "COF and clothing loaded") { inv ->
+                    cofId in inv.loaded && clothingFolderId in inv.loaded
+                }
+                calls.clear()
+
+                val baseline = TryOnOutfitSnapshot(
+                    capturedAtMs = 1_000L,
+                    baseOutfitFolderId = null,
+                    cofTargetIds = setOf(shirtItemId, baseShirt2ItemId),
+                    wearableOrderDescriptions = emptyMap(),
+                    wearablesBySlot = mapOf(
+                        WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
+                        WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId)),
+                        WearableType.HAIR to listOf(WornWearable(WearableType.HAIR, hairItemId, hairAssetId)),
+                        WearableType.EYES to listOf(WornWearable(WearableType.EYES, eyesItemId, eyesAssetId)),
+                        WearableType.SHIRT to listOf(
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Classic Shirt"),
+                            WornWearable(WearableType.SHIRT, baseShirt2ItemId, baseShirt2AssetId, "Baseline Outer Shirt"),
+                        ),
+                    ),
+                    attachmentsByItemId = emptyMap(),
+                )
+                val result = session.revertToTryOnSnapshotResult(baseline)
+                assertNotNull("Expected failureMessage on partial COF revert failure", result.failureMessage)
+                assertFalse("Partial COF revert must not report isFullRevert", result.isFullRevert)
+                assertTrue(
+                    "syncStackableLayerOrders must still patch kept shirt link after partial try-on revert",
+                    calls.any { it.method == "PATCH" && it.url.endsWith("/item/$keptShirtLinkId") },
+                )
+                signal.awaitCondition(what = "UpdateAvatarAppearance SSA bake after partial try-on revert") {
+                    calls.any { it.url == "https://sim.test/appearance" }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun removeOutfitFolderPartialCofFailureStillSyncsLayerOrderAndTriggersSsaBake(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val removeFolderId = UUID.fromString("00000000-0000-4000-8000-000000000921")
+            val shirt2ItemId = UUID.fromString("11111111-0000-4000-8000-000000000922")
+            val shirt2AssetId = UUID.fromString("22222222-0000-4000-8000-000000000922")
+            val shirt1LinkId = UUID.fromString("33333333-0000-4000-8000-000000000921")
+            val shirt2LinkId = UUID.fromString("33333333-0000-4000-8000-000000000922")
+            val baseOutfitLinkId = UUID.fromString("33333333-0000-4000-8000-000000000923")
+            val folderItemLinkId = UUID.fromString("44444444-0000-4000-8000-000000000921")
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val signal = TestSignal()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val login = buildLogin(sim).copy(
+                inventorySkeleton = skeleton() + InventoryFolder(removeFolderId, myOutfitsId, "Partial Remove Outfit", -1, 1),
+            )
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    includeSsa = true,
+                    calls = calls,
+                    signal = signal,
+                    cofItemsProvider = {
+                        listOf(
+                            mapOf(
+                                "item_id" to baseOutfitLinkId,
+                                "parent_id" to cofId,
+                                "name" to "Partial Remove Outfit",
+                                "type" to 25,
+                                "inv_type" to 8,
+                                "flags" to 0,
+                                "desc" to "",
+                                "linked_id" to removeFolderId,
+                            ),
+                            mapOf(
+                                "item_id" to shirt1LinkId,
+                                "parent_id" to cofId,
+                                "name" to "Inner Shirt",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "@040",
+                                "linked_id" to shirtItemId,
+                            ),
+                            mapOf(
+                                "item_id" to shirt2LinkId,
+                                "parent_id" to cofId,
+                                "name" to "Outer Shirt",
+                                "type" to 24,
+                                "inv_type" to 18,
+                                "flags" to WearableType.SHIRT.code,
+                                "desc" to "@041",
+                                "linked_id" to shirt2ItemId,
+                            ),
+                        )
+                    },
+                    extraFolderItemsProvider = { folderId ->
+                        if (folderId == removeFolderId) {
+                            listOf(
+                                mapOf(
+                                    "item_id" to folderItemLinkId,
+                                    "parent_id" to removeFolderId,
+                                    "name" to "Inner Shirt",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "desc" to "",
+                                    "linked_id" to shirtItemId,
+                                ),
+                            )
+                        } else {
+                            null
+                        }
+                    },
+                    aisDeleteResponse = { url ->
+                        if (url.endsWith("/item/$baseOutfitLinkId")) {
+                            HttpResponse(403, ByteArray(0))
+                        } else {
+                            HttpResponse(200, ByteArray(0))
+                        }
+                    },
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "SSA + AIS caps") { caps ->
+                    if (caps["InventoryAPIv3"] != null && caps["UpdateAvatarAppearance"] != null) caps else null
+                }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId, "Inner Shirt"),
+                            WornWearable(WearableType.SHIRT, shirt2ItemId, shirt2AssetId, "Outer Shirt"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "2 shirts worn") {
+                    it[WearableType.SHIRT]?.size == 2
+                }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(removeFolderId)
+                val _ = session.inventory.awaitState(what = "COF and remove folder loaded") { inv ->
+                    cofId in inv.loaded && removeFolderId in inv.loaded
+                }
+                calls.clear()
+
+                val result = session.removeOutfitFolderResult(removeFolderId)
+                assertTrue("Expected Failed result when base-outfit unlink fails, got $result", result is OutfitActionResult.Failed)
+                assertTrue(
+                    "syncStackableLayerOrders must patch surviving shirt link after item link removal succeeded",
+                    calls.any { it.method == "PATCH" && it.url.endsWith("/item/$shirt2LinkId") },
+                )
+                signal.awaitCondition(what = "UpdateAvatarAppearance SSA bake after partial outfit folder removal") {
+                    calls.any { it.url == "https://sim.test/appearance" }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun totalCofFailureWithZeroServerMutationsSkipsLayerOrderAndSuppressesSsaBake(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            installDefaultShapeResponder(sim, shapeAssetId)
+            val calls = CopyOnWriteArrayList<HttpCall>()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                buildHttp(
+                    includeAis = true,
+                    includeSsa = true,
+                    calls = calls,
+                    failCofFetch = true,
+                ),
+                scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "SSA + AIS caps") { caps ->
+                    if (caps["InventoryAPIv3"] != null && caps["UpdateAvatarAppearance"] != null) caps else null
+                }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SKIN, skinItemId, skinAssetId),
+                            WornWearable(WearableType.HAIR, hairItemId, hairAssetId),
+                            WornWearable(WearableType.EYES, eyesItemId, eyesAssetId),
+                            WornWearable(WearableType.SHIRT, shirtItemId, shirtAssetId),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "5 initial wearables") { it.size == 5 }
+                session.fetchInventoryFolder(outfitFolderId)
+                val _ = session.inventory.awaitState(what = "outfit folder loaded") { inv ->
+                    outfitFolderId in inv.loaded
+                }
+                calls.clear()
+
+                val result = session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                assertTrue("Expected Failed result when COF load fails, got $result", result is OutfitActionResult.Failed)
+                kotlinx.coroutines.delay(500L)
+                assertTrue(
+                    "Total COF failure with zero server mutations must skip layer-order PATCH",
+                    calls.none { it.method == "PATCH" },
+                )
+                assertTrue(
+                    "Total COF failure with zero server mutations must suppress SSA UpdateAvatarAppearance",
+                    calls.none { it.url == "https://sim.test/appearance" },
+                )
             } finally {
                 session.logout()
                 scope.cancel()

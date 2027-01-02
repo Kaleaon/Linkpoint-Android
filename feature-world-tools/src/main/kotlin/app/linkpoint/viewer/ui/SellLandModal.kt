@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -426,6 +427,11 @@ fun SellLandModal(
                             onValueChange = { uuidText = it },
                             label = { Text(stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_resident_uuid_advanced", "Resident UUID (advanced)"))) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                autoCorrectEnabled = false,
+                                capitalization = KeyboardCapitalization.None,
+                            ),
                             isError = uuidError != null,
                             errorMessage = uuidError,
                             modifier = Modifier

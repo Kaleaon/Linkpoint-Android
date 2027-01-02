@@ -1029,14 +1029,14 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
         },
         cofMutation = {
-            val removed = cofCoordinator.removeLinksMatching(cofRemovalIds)
-            if (removed) {
+            val removeOutcome = cofCoordinator.removeLinksMatching(cofRemovalIds)
+            if (removeOutcome.succeeded) {
                 cofLinksRemoved = true
                 for (id in detachedAttachmentIds) {
                     attachmentStateReconciler.recordOptimisticCofRemoval(id)
                 }
             }
-            removed
+            removeOutcome
         },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
@@ -1441,14 +1441,14 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
             }
         },
         cofMutation = {
-            val removed = cofCoordinator.removeLinksMatching(expandedDetachedIds)
-            if (removed) {
+            val removeOutcome = cofCoordinator.removeLinksMatching(expandedDetachedIds)
+            if (removeOutcome.succeeded) {
                 cofLinksRemoved = true
                 for (id in expandedDetachedIds) {
                     attachmentStateReconciler.recordOptimisticCofRemoval(id)
                 }
             }
-            removed
+            removeOutcome
         },
     )
     if (expandedDetachedIds.isNotEmpty() && !cofLinksRemoved) {

@@ -26,16 +26,19 @@ fun resolveStargateRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    headerLabelLineHeight: Dp = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
 ): StargateRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
+    val safeHeaderLabelLineHeight = sanitizeShellRailBudgetDp(headerLabelLineHeight)
+        .let { if (it > 0.dp) it else STARGATE_RAIL_HEADER_LABEL_HEIGHT }
     val shared = if (mergeHeaderIntoRail) {
         resolveShellRailChromeBudget(
             baseGap = safeGap,
             mergeHeaderIntoRail = true,
             dividerThickness = safeDivider,
             customMinHeaderHeight = STARGATE_RAIL_CHEVRON_STRIP_HEIGHT,
-            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            customMinHeaderFontScaledHeight = safeHeaderLabelLineHeight,
             baseExtraFixedHeight = safeDivider + safeGap * 2,
             fontScale = fontScale,
         )
@@ -45,7 +48,7 @@ fun resolveStargateRailChromeBudget(
             mergeHeaderIntoRail = false,
             dividerThickness = safeDivider,
             customBaseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
-            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            customMinHeaderFontScaledHeight = safeHeaderLabelLineHeight,
             baseExtraFixedHeight = safeDivider + safeGap,
             fontScale = fontScale,
         )

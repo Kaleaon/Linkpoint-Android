@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
     <string name="account_scope_grid_subtitle">%1$s · 更改仅适用于此账号</string>
     <string name="account_scope_reset_action">重置此账号设置</string>
+    <string name="account_scope_reset_confirm_action">重置</string>
+    <string name="account_scope_reset_confirm_message">将 %2$s 上 %1$s 的这些设置重置为默认值？此设备上的其他账户不受影响。</string>
+    <string name="account_scope_reset_confirm_title">重置账户设置？</string>
     <string name="account_scope_saved_for">已为 %1$s 保存</string>
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
@@ -537,6 +540,9 @@
     <string name="buy_linden_configure_billing">配置账单方式</string>
     <string name="buy_linden_confirm_cta">立即购买 %1$s</string>
     <string name="buy_linden_current_balance_label">当前余额</string>
+    <string name="buy_linden_error_purchase_failed">货币购买失败。</string>
+    <string name="buy_linden_error_quote_failed">无法获取实时报价。</string>
+    <string name="buy_linden_error_service_unavailable">货币服务不可用。</string>
     <string name="buy_linden_estimated_cost_label">预计费用</string>
     <string name="buy_linden_exact_chip">精确差额 (%1$s)</string>
     <string name="buy_linden_fetching_quote">正在获取报价…</string>
@@ -2449,6 +2455,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">省电模式开启时已暂停，以降低 GPU 带宽占用。</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">在受限设备上已禁用，以控制在 GPU 显存带宽预算内。</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">帧率调控器处于节能模式时已暂停，以保障帧节奏稳定。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">温控保护开启时已暂停，以降低 GPU 发热。</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">温控降档期间限制为 4x，以保持 GPU 温度稳定。</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">与世界一致</string>
     <string name="settings_graphics_avatar_draw_distance_summary">限制远处化身及其附着物的显示距离，而不降低世界绘制距离。您自己的化身始终可见。</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">当前世界视距、帧率调控器或 RLVa 正在限制远程化身的实际可见距离。</string>
@@ -2485,6 +2496,7 @@
     <string name="settings_graphics_badge_high_end_tier">高端档位</string>
     <string name="settings_graphics_badge_low_battery">低电量</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">温控降档</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">由 Android 游戏模式（电池）管理</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">由系统省电模式管理</string>
     <string name="settings_graphics_bloom_strength_summary_on">调节 OpenGL ES 与 Filament 的泛光强度</string>
@@ -2493,6 +2505,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
     <string name="settings_graphics_dynamic_res_summary_on">在复杂场景下自动调节 GPU 渲染缩放以保持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">温控降档期间自动启用（渲染比例上限 %1$d%%）以保持温度稳定</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="other">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
     </plurals>
@@ -3079,6 +3092,8 @@
     <string name="social_profile_display_name_empty_error">显示名称不能为空 。</string>
     <string name="social_profile_display_name_input_label">显示名称( %1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">显示名称不能包含换行符或控制字符 。</string>
+    <string name="social_profile_display_name_reset">重置</string>
+    <string name="social_profile_display_name_resetting">正在重置…</string>
     <string name="social_profile_display_name_save">更新名称</string>
     <string name="social_profile_display_name_saving">更新…</string>
     <string name="social_profile_display_name_too_long_error">显示名称必须是31个字符或更少的字符 。</string>
@@ -3314,6 +3329,8 @@
     <string name="social_rlva_hub_title">RLVa 安全中心</string>
     <string name="social_rlva_last_blocked_preview">最近阻止：来自 %2$s 的 %1$s</string>
     <string name="social_rlva_log_clear">清空日志</string>
+    <string name="social_rlva_log_clear_confirm_message">这将永久删除本次会话中记录的所有 RLVa 命令审计条目。</string>
+    <string name="social_rlva_log_clear_confirm_title">清除 RLVa 命令日志？</string>
     <string name="social_rlva_log_empty">本次会话尚未记录任何 RLVa 命令。</string>
     <string name="social_rlva_log_owner_trusted">已信任所有者</string>
     <string name="social_rlva_log_status_applied">已应用</string>

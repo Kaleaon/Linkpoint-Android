@@ -2555,7 +2555,7 @@ class RlvaSharedFolderAndVisionTest {
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(supersededShape, finalShape),
             replacedItemIds = setOf(supersededShape.id),
-        )
+        ).succeeded
         assertTrue(ok)
         assertEquals(listOf(finalShape.id.toString()), createdTargets)
         val cofTargets = invFlow.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()

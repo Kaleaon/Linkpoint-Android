@@ -72,12 +72,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SystemDialogAndCsubTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -100,9 +102,7 @@ class SystemDialogAndCsubTest {
         var insertReturnsNull: Boolean = false
         var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
         var updateBehavior: ((Uri, ContentValues?) -> Int)? = null
-
         override fun onCreate(): Boolean = true
-
         override fun insert(
             uri: Uri,
             values: ContentValues?,
@@ -992,7 +992,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
-            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
         )
     }
