@@ -408,6 +408,7 @@ fun DesktopTaskbarWindowPill(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
@@ -670,6 +671,7 @@ fun DesktopTaskbarToggleButton(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
