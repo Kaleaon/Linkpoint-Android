@@ -265,6 +265,14 @@
     <string name="world_build_floorplan_auto_partition">تقسيم المخطط الكبير تلقائيًا إلى مجموعات مرتبطة متعددة</string>
     <string name="world_build_floorplan_budget_summary">العناصر الأولية: %1$d · تأثير الأرض: ~%2$d · المجموعات المرتبطة: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">لوحة رسم مخطط الطابق 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="zero">أداة %1$s، %2$d جدران، الشبكة %3$sm</item>
+        <item quantity="one">أداة %1$s، جدار واحد (%2$d)، الشبكة %3$sm</item>
+        <item quantity="two">أداة %1$s، جداران (%2$d)، الشبكة %3$sm</item>
+        <item quantity="few">أداة %1$s، %2$d جدران، الشبكة %3$sm</item>
+        <item quantity="many">أداة %1$s، %2$d جدارًا، الشبكة %3$sm</item>
+        <item quantity="other">أداة %1$s، %2$d جدار، الشبكة %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">تضمين لوح السقف</string>
     <string name="world_build_floorplan_clear">مسح</string>
     <string name="world_build_floorplan_dimensions_summary">المساحة: %1$sm × %2$sm · أقصى امتداد: %3$sm (الحد %4$dm)</string>
@@ -323,7 +331,13 @@
     <string name="world_build_floorplan_tool_window">نافذة</string>
     <string name="world_build_floorplan_undo">تراجع</string>
     <string name="world_build_floorplan_wall_height">الارتفاع %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">تقليل ارتفاع الجدار</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">زيادة ارتفاع الجدار</string>
     <string name="world_build_floorplan_wall_thickness">السُمك %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">تقليل سُمك الجدار</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">زيادة سُمك الجدار</string>
+    <string name="world_build_floorplan_zoom_in_cd">تكبير مخطط الطابق</string>
+    <string name="world_build_floorplan_zoom_out_cd">تصغير مخطط الطابق</string>
     <string name="world_build_foliage_grass">عشب</string>
     <string name="world_build_foliage_grass_catalog_hint">6 أنواع من العشب أو عشوائي</string>
     <string name="world_build_foliage_rez_grass">إنشاء عشب (%1$s)</string>

@@ -1413,6 +1413,10 @@ class HypergridSuitcaseAndIarUiTest {
         val sender = FakeSuitcaseUdpSender()
 
         runWithSuitcaseActionSheet(inv = inv, item = item, sender = sender) { app, uiState, _ ->
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_suitcase")
                 .performScrollTo()
                 .performClick()
@@ -1462,6 +1466,10 @@ class HypergridSuitcaseAndIarUiTest {
                 R.string.inventory_moved_to_suitcase_notice,
                 LocaleFormatters.isolateBidi(item.name),
             )
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase")
                 .performScrollTo()
                 .performClick()
@@ -1525,6 +1533,10 @@ class HypergridSuitcaseAndIarUiTest {
                 R.string.inventory_moved_to_suitcase_notice,
                 LocaleFormatters.isolateBidi(item.name),
             )
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase")
                 .performScrollTo()
                 .performClick()
@@ -1571,6 +1583,10 @@ class HypergridSuitcaseAndIarUiTest {
         )
 
         runWithSuitcaseActionSheet(inv = inv, item = item, sender = sender) { app, uiState, snack ->
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_suitcase")
                 .performScrollTo()
                 .performClick()
@@ -1589,6 +1605,10 @@ class HypergridSuitcaseAndIarUiTest {
             }
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase")
                 .performScrollTo()
                 .performClick()

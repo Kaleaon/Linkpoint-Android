@@ -253,6 +253,10 @@
     <string name="world_build_floorplan_auto_partition">Großen Grundriss automatisch in mehrere Linksets aufteilen</string>
     <string name="world_build_floorplan_budget_summary">Prims: %1$d · Land-Impact: ~%2$d · Verknüpfungen: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D-Grundriss-Zeichenfläche</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Werkzeug %1$s, %2$d Wand, Raster %3$sm</item>
+        <item quantity="other">Werkzeug %1$s, %2$d Wände, Raster %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Deckenplatte einbeziehen</string>
     <string name="world_build_floorplan_clear">Leeren</string>
     <string name="world_build_floorplan_dimensions_summary">Grundfläche: %1$sm × %2$sm · Max. Spannweite: %3$sm (Limit %4$dm)</string>
@@ -299,7 +303,13 @@
     <string name="world_build_floorplan_tool_window">Fenster</string>
     <string name="world_build_floorplan_undo">Rückgängig</string>
     <string name="world_build_floorplan_wall_height">Höhe %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Wandhöhe verringern</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Wandhöhe erhöhen</string>
     <string name="world_build_floorplan_wall_thickness">Dicke %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Wanddicke verringern</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Wanddicke erhöhen</string>
+    <string name="world_build_floorplan_zoom_in_cd">Grundriss vergrößern</string>
+    <string name="world_build_floorplan_zoom_out_cd">Grundriss verkleinern</string>
     <string name="world_build_foliage_grass">Gras</string>
     <string name="world_build_foliage_grass_catalog_hint">6 Grasarten oder Zufällig</string>
     <string name="world_build_foliage_rez_grass">Gras erstellen (%1$s)</string>
