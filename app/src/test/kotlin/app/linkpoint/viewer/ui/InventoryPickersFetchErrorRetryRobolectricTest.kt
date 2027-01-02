@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose UI tests verifying loading, localized error banner, retry,
@@ -159,7 +160,7 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
         assertEquals(listOf(listOf(texturesId)), fetchedBatches)
         val expectedFallback = app.getString(R.string.inventory_share_picker_folder_load_failed)
         val emptyCopy = app.getString(R.string.social_texture_picker_empty)
-        val retryLabel = app.getString(R.string.action_retry)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
 
         val _ = composeRule.onNodeWithTag("profile_texture_picker_error_banner")
             .assertIsDisplayed()
@@ -298,7 +299,7 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
         awaitNodeWithTag("inventory_picker_error_banner")
         assertEquals(listOf(texturesId to false), fetchCalls)
         val emptyCopy = app.getString(R.string.world_build_studio_picker_empty)
-        val retryLabel = app.getString(R.string.action_retry)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
 
         composeRule.onNodeWithText(emptyCopy).assertDoesNotExist()
         val _ = composeRule.onNodeWithText(retryLabel)
@@ -687,7 +688,7 @@ class InventoryPickersFetchErrorRetryRobolectricTest {
             .assert(hasAnyDescendant(hasText(serverError)))
 
         // Tapping Retry clears error, calls onFetchFolder with force = true, and renders material.
-        val retryLabel = app.getString(R.string.action_retry)
+        val retryLabel = app.getString(UiComponentsR.string.action_retry)
         val _ = composeRule.onNodeWithText(retryLabel)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
