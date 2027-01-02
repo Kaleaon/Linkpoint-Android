@@ -7,7 +7,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.commerce.CurrencyQuote
 import app.linkpoint.core.commerce.CurrencyQuoteResult
@@ -19,8 +18,6 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupRoleData
-import app.linkpoint.core.model.InventoryCrawlProgress
-import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -52,7 +49,6 @@ import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.ZoneOffset
-import java.util.UUID
 
 /**
  * Promoted embedded user-facing overlay entries discovered across `app/src/main/kotlin/app/linkpoint/viewer/ui/`
@@ -88,57 +84,6 @@ internal object OverlayRegistryEmbeddedEntries {
         title = "Builder",
         isOwner = false,
     )
-
-    private fun newFixtureInventoryUiState(configure: InventoryUiState.() -> Unit): InventoryUiState = InventoryUiState(
-        initialLayoutMode = InventoryLayoutMode.LIST,
-        onPersistLayoutMode = {},
-        initialRecentsStripCollapsed = false,
-        onPersistRecentsStripCollapsed = {},
-        getLastFailedRefreshFolderId = { null },
-        setLastFailedRefreshFolderId = {},
-        getNotecardEditorMode = { null },
-        setNotecardEditorMode = {},
-        getLinkManagerRequest = { null },
-        setLinkManagerRequest = {},
-    ).apply(configure)
-
-    @androidx.compose.runtime.Composable
-    private fun RenderInventoryInlineDialogFixture(
-        host: app.linkpoint.viewer.ViewerHost,
-        configure: InventoryUiState.() -> Unit,
-    ) {
-        val ctx = LocalContext.current
-        val scope = rememberCoroutineScope()
-        val snack = remember { SnackbarHostState() }
-        val inv = host.session.inventory.value
-        val uiState = remember(host) { newFixtureInventoryUiState(configure) }
-        val filterState = remember { InventoryFilterState() }
-        InventoryScreenModalsHost(
-            host = host,
-            ctx = ctx,
-            uiState = uiState,
-            inv = inv,
-            isOutfitSwapBusy = false,
-            crawlProgress = InventoryCrawlProgress(),
-            uiScope = scope,
-            snack = snack,
-            filterState = filterState,
-            hasPersistedLastLogoff = false,
-            trashId = OverlayFixtureFactory.UNPACK_TRASH_FOLDER_ID,
-            lostAndFoundId = OverlayFixtureFactory.UNPACK_RECEIVED_FOLDER_ID,
-            selectedTargets = emptyList(),
-            bulkCaps = InventoryBulkCapabilities(),
-            clearActiveSelection = {},
-            clearSearchAndFilters = {},
-            applyFindOriginalResolution = {},
-            runMutation = { _, _ -> null },
-            onPasteClipboard = {},
-            onPasteClipboardAsLink = {},
-            runBulkOperation = { _, _, _, _, _ -> },
-            folders = inv.folders.values.toList(),
-            items = inv.items.values.flatten(),
-        )
-    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     val ENTRIES: List<ConcreteOverlayEntry> = listOf(
@@ -971,20 +916,7 @@ internal object OverlayRegistryEmbeddedEntries {
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "save_to_outfit_confirm_dialog",
             rendersAsDialog = true,
-            content = { _ ->
-                SaveToOutfitConfirmDialog(
-                    targetFolder = InventoryFolder(
-                        id = UUID(0L, 101L),
-                        parentId = UUID(0L, 100L),
-                        name = "Neon Nightclub",
-                        typeDefault = 47,
-                        version = 1,
-                    ),
-                    confirmEnabled = true,
-                    onDismiss = {},
-                    onConfirm = {},
-                )
-            },
+            content = { _ -> OverlayRegistryEmbeddedFixtures.RenderSaveToOutfitConfirmDialogFixture() },
         ),
         ConcreteOverlayEntry(
             surfaceId = "create_outfit_folder_dialog",
@@ -994,15 +926,7 @@ internal object OverlayRegistryEmbeddedEntries {
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "outfits_new_folder_dialog",
             rendersAsDialog = true,
-            content = { host ->
-                CreateOutfitFolderDialog(
-                    host = host,
-                    parentLabel = "My Outfits",
-                    confirmEnabled = true,
-                    onDismiss = {},
-                    onCreate = {},
-                )
-            },
+            content = { host -> OverlayRegistryEmbeddedFixtures.RenderCreateOutfitFolderDialogFixture(host) },
         ),
         ConcreteOverlayEntry(
             surfaceId = "move_outfit_to_folder_dialog",
@@ -1012,34 +936,7 @@ internal object OverlayRegistryEmbeddedEntries {
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rootTag = "move_outfit_folder_dialog",
             rendersAsDialog = true,
-            content = { _ ->
-                MoveOutfitToFolderDialog(
-                    targetFolder = InventoryFolder(
-                        id = UUID(0L, 101L),
-                        parentId = UUID(0L, 100L),
-                        name = "Neon Nightclub",
-                        typeDefault = 47,
-                        version = 1,
-                    ),
-                    destinations = listOf(
-                        OutfitMoveDestination(
-                            folderId = UUID(0L, 100L),
-                            label = "My Outfits",
-                            depth = 0,
-                            isCurrentParent = true,
-                        ),
-                        OutfitMoveDestination(
-                            folderId = UUID(0L, 102L),
-                            label = "Formal",
-                            depth = 1,
-                            isCurrentParent = false,
-                        ),
-                    ),
-                    confirmEnabled = true,
-                    onDismiss = {},
-                    onMove = { _, _ -> },
-                )
-            },
+            content = { _ -> OverlayRegistryEmbeddedFixtures.RenderMoveOutfitToFolderDialogFixture() },
         ),
         ConcreteOverlayEntry(
             surfaceId = "parcel_eject_confirm_dialog",
@@ -1825,7 +1722,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_apply_settings_parcel_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     confirmApplySettingsParcel = OverlayFixtureFactory.sampleTextureItem().copy(
                         name = "Ahern Sunset Sky",
                     )
@@ -1842,7 +1739,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_create_folder_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     createFolderParentId = OverlayFixtureFactory.ROOT_FOLDER_ID
                     newFolderName = "Weekend Outfits"
                 }
@@ -1858,7 +1755,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_rename_target_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     renamingTarget = InventoryTarget.Item(OverlayFixtureFactory.sampleLandmarkItem())
                 }
             },
@@ -1873,7 +1770,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_permanent_delete_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     confirmPermanentDelete = InventoryTarget.Item(OverlayFixtureFactory.sampleNotecardItem())
                 }
             },
@@ -1888,7 +1785,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_empty_trash_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     confirmEmptyTrash = true
                 }
             },
@@ -1903,7 +1800,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_empty_lost_and_found_dialog",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     confirmEmptyLostAndFound = true
                 }
             },
@@ -1917,7 +1814,7 @@ internal object OverlayRegistryEmbeddedEntries {
             rootTag = "inventory_notecard_edit_load_modal",
             rendersAsDialog = true,
             content = { host ->
-                RenderInventoryInlineDialogFixture(host) {
+                OverlayRegistryEmbeddedFixtures.RenderInventoryInlineDialogFixture(host) {
                     editingNotecardItem = OverlayFixtureFactory.sampleNotecardItem()
                     editingNotecardLoading = false
                     editingNotecardError = "Unable to fetch notecard asset from region."

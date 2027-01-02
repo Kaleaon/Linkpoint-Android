@@ -39,6 +39,7 @@ import app.linkpoint.core.chat.ChatDigestTier
 import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
@@ -82,6 +83,7 @@ fun ChatCatchUpDigestCard(
     testTagPrefix: String = "chat_digest_card",
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val unreadCount = when (state) {
         is ChatDigestUiState.Loading -> state.unreadCount
         is ChatDigestUiState.Ready -> state.unreadCount
@@ -188,7 +190,14 @@ fun ChatCatchUpDigestCard(
                                 .testTag("${testTagPrefix}_body"),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
-                            ready.digest.bullets.forEachIndexed { index, bullet ->
+                            val visibleBullets = if (privacyPolicy.requiresPrivateVisibility) {
+                                ready.digest.bullets.filterNot { it is ChatDigestBullet.RawText }
+                            } else {
+                                ready.digest.bullets
+                            }
+                            val visibleSlurls = if (privacyPolicy.hideLocation) emptyList() else ready.digest.slurls
+                            val effectiveOnOpenSlurl = if (privacyPolicy.hideLocation) null else onOpenSlurl
+                            visibleBullets.forEachIndexed { index, bullet ->
                                 val bulletText = formatDigestBullet(bullet)
                                 Text(
                                     text = "• $bulletText",
@@ -199,11 +208,11 @@ fun ChatCatchUpDigestCard(
                                     modifier = Modifier.testTag("${testTagPrefix}_bullet_$index"),
                                 )
                             }
-                            if (ready.digest.slurls.isNotEmpty() || ready.digest.mentions.isNotEmpty()) {
+                            if (visibleSlurls.isNotEmpty() || ready.digest.mentions.isNotEmpty()) {
                                 DigestInteractiveBadgesSection(
                                     ready = ready,
                                     cardExpanded = expanded,
-                                    onOpenSlurl = onOpenSlurl,
+                                    onOpenSlurl = effectiveOnOpenSlurl,
                                     testTagPrefix = testTagPrefix,
                                 )
                             }
@@ -224,8 +233,11 @@ private fun DigestInteractiveBadgesSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val visibleSlurls = if (privacyPolicy.hideLocation) emptyList() else ready.digest.slurls
+    val effectiveOnOpenSlurl = if (privacyPolicy.hideLocation) null else onOpenSlurl
     var showMentions by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
-    var showSlurls by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
+    var showSlurls by remember(ready.digest, cardExpanded, privacyPolicy.hideLocation) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -255,7 +267,7 @@ private fun DigestInteractiveBadgesSection(
                         .testTag("${testTagPrefix}_mentions_chip"),
                 )
             }
-            if (ready.digest.slurls.isNotEmpty()) {
+            if (visibleSlurls.isNotEmpty()) {
                 ThemedChip(
                     selected = showSlurls,
                     onClick = { showSlurls = !showSlurls },
@@ -263,8 +275,8 @@ private fun DigestInteractiveBadgesSection(
                         Text(
                             text = pluralStringResource(
                                 ViewerResourceBridge.pluralResByName("chat_ai_digest_slurls_badge", "%1\$d SLURL", "%1\$d SLURLs"),
-                                ready.digest.slurls.size,
-                                ready.digest.slurls.size,
+                                visibleSlurls.size,
+                                visibleSlurls.size,
                             ),
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -312,7 +324,7 @@ private fun DigestInteractiveBadgesSection(
             }
         }
 
-        if (showSlurls && ready.digest.slurls.isNotEmpty()) {
+        if (!privacyPolicy.hideLocation && showSlurls && visibleSlurls.isNotEmpty()) {
             ThemedSurface(
                 containerColor = cs.tertiaryContainer,
                 contentColor = cs.onTertiaryContainer,
@@ -335,8 +347,8 @@ private fun DigestInteractiveBadgesSection(
                         color = cs.onTertiaryContainer,
                     )
                     val openSlurlLabel = stringResource(ViewerResourceBridge.stringResByName("chat_ai_digest_open_slurl_cd", "Open SLURL"))
-                    ready.digest.slurls.forEachIndexed { index, slurl ->
-                        val rowModifier = if (onOpenSlurl != null) {
+                    visibleSlurls.forEachIndexed { index, slurl ->
+                        val rowModifier = if (effectiveOnOpenSlurl != null) {
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -344,7 +356,7 @@ private fun DigestInteractiveBadgesSection(
                                     drawBorder = false,
                                     onClickLabel = openSlurlLabel,
                                     role = Role.Button,
-                                ) { onOpenSlurl(slurl) }
+                                ) { effectiveOnOpenSlurl(slurl) }
                                 .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
@@ -362,12 +374,12 @@ private fun DigestInteractiveBadgesSection(
                                 text = slurl,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onTertiaryContainer,
-                                textDecoration = if (onOpenSlurl != null) TextDecoration.Underline else TextDecoration.None,
+                                textDecoration = if (effectiveOnOpenSlurl != null) TextDecoration.Underline else TextDecoration.None,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (onOpenSlurl != null) {
+                            if (effectiveOnOpenSlurl != null) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.OpenExternal,
                                     contentDescription = null,
@@ -396,59 +408,96 @@ private fun activeComposeLocale(): Locale {
 @Composable
 private fun formatDigestBullet(bullet: ChatDigestBullet): String {
     val locale = activeComposeLocale()
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val residentFallback = stringResource(ViewerResourceBridge.stringResByName("chat_ai_resident_fallback", "Resident"))
-    fun isolatedSender(name: String?): String = name
-        ?.takeIf { it.isNotBlank() }
-        ?.let { LocaleFormatters.isolateBidi(it, locale) }
-        ?: residentFallback
+    val hiddenLocationLabel = stringResource(
+        ViewerResourceBridge.stringResByName("shell_root_location_hidden", PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION),
+    )
+    fun isolatedSender(name: String?): String = if (privacyPolicy.hideNames) {
+        residentFallback
+    } else {
+        name?.takeIf { it.isNotBlank() }
+            ?.let { LocaleFormatters.isolateBidi(it, locale) }
+            ?: residentFallback
+    }
+    fun isolatedSnippet(snippet: String): String = LocaleFormatters.isolateBidi(
+        PrivacyShieldPolicy.redactSlurlsInText(
+            rawText = snippet,
+            hideLocation = privacyPolicy.hideLocation,
+            hiddenLocationLabel = hiddenLocationLabel,
+        ),
+        locale,
+    )
 
     return when (bullet) {
         is ChatDigestBullet.Mention -> stringResource(
             ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_mention", "Mention from %1\$s: %2\$s"),
             isolatedSender(bullet.senderName),
-            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+            isolatedSnippet(bullet.snippet),
         )
 
-        is ChatDigestBullet.TeleportWithRegion -> stringResource(
-            ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_teleport_region", "Location/TP from %1\$s (%2\$s): %3\$s"),
-            isolatedSender(bullet.senderName),
-            LocaleFormatters.isolateBidi(bullet.regionHint, locale),
-            LocaleFormatters.isolateBidi(bullet.snippet, locale),
-        )
+        is ChatDigestBullet.TeleportWithRegion -> if (privacyPolicy.hideLocation) {
+            stringResource(
+                ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_teleport", "TP/Location from %1\$s: %2\$s"),
+                isolatedSender(bullet.senderName),
+                isolatedSnippet(bullet.snippet),
+            )
+        } else {
+            stringResource(
+                ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_teleport_region", "Location/TP from %1\$s (%2\$s): %3\$s"),
+                isolatedSender(bullet.senderName),
+                LocaleFormatters.isolateBidi(bullet.regionHint, locale),
+                isolatedSnippet(bullet.snippet),
+            )
+        }
 
         is ChatDigestBullet.Teleport -> stringResource(
             ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_teleport", "TP/Location from %1\$s: %2\$s"),
             isolatedSender(bullet.senderName),
-            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+            isolatedSnippet(bullet.snippet),
         )
 
         is ChatDigestBullet.Question -> stringResource(
             ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_question", "Question from %1\$s: %2\$s"),
             isolatedSender(bullet.senderName),
-            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+            isolatedSnippet(bullet.snippet),
         )
 
         is ChatDigestBullet.SpeakerTurn -> stringResource(
             ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_speaker_turn", "%1\$s: %2\$s"),
             isolatedSender(bullet.senderName),
-            LocaleFormatters.isolateBidi(bullet.snippet, locale),
+            isolatedSnippet(bullet.snippet),
         )
 
-        is ChatDigestBullet.RawText -> bullet.text
+        is ChatDigestBullet.RawText -> if (privacyPolicy.requiresPrivateVisibility) "" else bullet.text
     }
 }
 
 @Composable
 private fun formatDigestMention(mention: ChatDigestMention): String {
     val locale = activeComposeLocale()
-    val sender = mention.senderName
-        ?.takeIf { it.isNotBlank() }
-        ?.let { LocaleFormatters.isolateBidi(it, locale) }
-        ?: stringResource(ViewerResourceBridge.stringResByName("chat_ai_resident_fallback", "Resident"))
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val residentFallback = stringResource(ViewerResourceBridge.stringResByName("chat_ai_resident_fallback", "Resident"))
+    val hiddenLocationLabel = stringResource(
+        ViewerResourceBridge.stringResByName("shell_root_location_hidden", PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION),
+    )
+    val sender = if (privacyPolicy.hideNames) {
+        residentFallback
+    } else {
+        mention.senderName
+            ?.takeIf { it.isNotBlank() }
+            ?.let { LocaleFormatters.isolateBidi(it, locale) }
+            ?: residentFallback
+    }
+    val safeSnippet = PrivacyShieldPolicy.redactSlurlsInText(
+        rawText = mention.snippet,
+        hideLocation = privacyPolicy.hideLocation,
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
     return stringResource(
         ViewerResourceBridge.stringResByName("chat_ai_digest_bullet_speaker_turn", "%1\$s: %2\$s"),
         sender,
-        LocaleFormatters.isolateBidi(mention.snippet, locale),
+        LocaleFormatters.isolateBidi(safeSnippet, locale),
     )
 }
 
@@ -863,13 +912,20 @@ fun ChatThreadDigestHeader(
         }
     }
     val digestStates by host.chatIntelligenceController.digestStates.collectAsStateWithLifecycle()
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val state = digestStates[threadKey] ?: return
     ChatCatchUpDigestCard(
         state = state,
         onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(threadKey) },
         onDismiss = { host.chatIntelligenceController.dismissDigest(threadKey) },
-        onOpenSlurl = { uri ->
-            val _ = host.handleViewerUri(uri, sourceLabel = null)
+        onOpenSlurl = if (privacyPolicy.hideLocation) {
+            null
+        } else {
+            { uri ->
+                if (!privacyPolicy.hideLocation) {
+                    val _ = host.handleViewerUri(uri, sourceLabel = null)
+                }
+            }
         },
         modifier = modifier,
     )
@@ -965,6 +1021,7 @@ fun List<app.linkpoint.core.model.ChatEntry>.toDigestMessages(): List<app.linkpo
         timestampMs = entry.timestampMs,
         isOutgoing = entry.outgoing,
         isSystem = entry.kind == app.linkpoint.core.model.ChatKind.SYSTEM,
+        senderId = entry.fromId,
     )
 }
 
@@ -977,6 +1034,7 @@ fun List<app.linkpoint.core.model.GroupChatEntry>.toDigestMessages(): List<app.l
         timestampMs = entry.timestampMs,
         isOutgoing = entry.outgoing,
         isSystem = false,
+        senderId = entry.fromId,
     )
 }
 
