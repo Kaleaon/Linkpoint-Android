@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -70,6 +71,7 @@ internal data class MetroCompactAppBarWidthBudget(
     val remainingStatusWidthDp: Dp,
     val preferBalanceOnlyStatus: Boolean,
     val slotVisibility: HeaderActionSlotVisibility,
+    val foldedGuestHandoff: Boolean = false,
     val foldedPocketMode: Boolean,
     val foldedPrivacyShield: Boolean,
     val foldedSound: Boolean,
@@ -100,7 +102,7 @@ internal fun resolveMetroCompactAppBarAvailableWidthDp(
  *
  * Allocation priority (highest kept inline first):
  * 1. `metro_appbar_more_button` (always pinned)
- * 2. Active safety pills (`PocketModeHeaderPill`, `PrivacyShieldHeaderPill`)
+ * 2. Active safety pills (`GuestHandoffHeaderPill`, `PocketModeHeaderPill`, `PrivacyShieldHeaderPill`)
  * 3. Account Hub (`topbar_account_hub_button`)
  * 4. Notifications (`topbar_notifications_button`)
  * 5. Sound (`topbar_sound_button`)
@@ -113,6 +115,7 @@ internal fun resolveMetroCompactAppBarWidthBudget(
     hasHost: Boolean,
     pocketModeEnabled: Boolean,
     privacyShieldActive: Boolean,
+    guestHandoffActive: Boolean = false,
 ): MetroCompactAppBarWidthBudget {
     val horizontalOverhead = startPadding + endPadding + itemSpacing
     val nonTrailingReserved = horizontalOverhead + METRO_COMPACT_APPBAR_MORE_BUTTON_WIDTH
@@ -130,14 +133,17 @@ internal fun resolveMetroCompactAppBarWidthBudget(
         return false
     }
 
-    val pocketEligible = hasHost && pocketModeEnabled
+    val guestHandoffEligible = hasHost && guestHandoffActive
+    val pocketEligible = hasHost && !guestHandoffActive && pocketModeEnabled
     val privacyEligible = hasHost && privacyShieldActive
+    val accountHubEligible = !guestHandoffActive
+    val notificationsEligible = hasHost && !guestHandoffActive
     val soundEligible = hasHost
-    val notificationsEligible = hasHost
 
+    val showGuestHandoffPill = tryAllocate(guestHandoffEligible, METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH)
     val showPocketModePill = tryAllocate(pocketEligible, METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH)
     val showPrivacyShieldPill = tryAllocate(privacyEligible, METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH)
-    val showAccountHubButton = tryAllocate(true, METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH)
+    val showAccountHubButton = tryAllocate(accountHubEligible, METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH)
     val showNotificationsButton = tryAllocate(notificationsEligible, METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH)
     val showSoundButton = tryAllocate(soundEligible, METRO_COMPACT_APPBAR_SOUND_SLOT_WIDTH)
 
@@ -151,17 +157,19 @@ internal fun resolveMetroCompactAppBarWidthBudget(
         remainingStatusWidthDp = remainingStatusWidthDp,
         preferBalanceOnlyStatus = preferBalanceOnlyStatus,
         slotVisibility = HeaderActionSlotVisibility(
+            showGuestHandoffPill = showGuestHandoffPill,
             showPocketModePill = showPocketModePill,
             showPrivacyShieldPill = showPrivacyShieldPill,
             showSoundButton = showSoundButton,
             showNotificationsButton = showNotificationsButton,
             showAccountHubButton = showAccountHubButton,
         ),
+        foldedGuestHandoff = guestHandoffEligible && !showGuestHandoffPill,
         foldedPocketMode = pocketEligible && !showPocketModePill,
         foldedPrivacyShield = privacyEligible && !showPrivacyShieldPill,
         foldedSound = soundEligible && !showSoundButton,
         foldedNotifications = notificationsEligible && !showNotificationsButton,
-        foldedAccountHub = !showAccountHubButton,
+        foldedAccountHub = accountHubEligible && !showAccountHubButton,
     )
 }
 
@@ -390,7 +398,12 @@ internal fun metroFoldedHeaderOverflowActions(
     val host = state.host
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = state.snack
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = host,
+        snackbarHostState = resolvedSnack,
+    )
     val presenceStatusLabel = rememberHeaderPresenceStatusLabel(host)
+    val guestHandoffLabel = stringResource(R.string.guest_handoff_topbar_unlock_action)
     val pocketModeLabel = stringResource(ViewerResourceBridge.stringResByName("pocket_mode_resume_action"))
     val privacyShieldLabel = if (privacyShield.screenRecordingActive) {
         stringResource(FeatureWorldToolsR.string.privacy_shield_topbar_recording_action)
@@ -403,6 +416,17 @@ internal fun metroFoldedHeaderOverflowActions(
     val accountMenuLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_account_menu"), presenceStatusLabel)
 
     return buildList {
+        if (budget.foldedGuestHandoff) {
+            add(
+                OverflowMenuAction(
+                    label = guestHandoffLabel,
+                    icon = LinkpointIcons.System.Locked,
+                    onClick = onUnlockGuestHandoff,
+                    testTag = "metro_appbar_action_guest_handoff",
+                    playInteractionSound = false,
+                ),
+            )
+        }
         if (budget.foldedPocketMode) {
             add(
                 OverflowMenuAction(
@@ -538,6 +562,11 @@ fun MetroCompactAppBarRow(
     val localAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
     val fallbackWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp()
     val headerActionController = rememberHeaderActionIconsController()
+    val guestHandoffActive = if (compactWorldMode) {
+        host.guestHandoffState.collectAsStateWithLifecycle().value.active
+    } else {
+        false
+    }
     val pocketModeEnabled = if (compactWorldMode) {
         host.pocketModeEnabled.collectAsStateWithLifecycle().value
     } else {
@@ -574,6 +603,7 @@ fun MetroCompactAppBarRow(
                 hasHost = true,
                 pocketModeEnabled = pocketModeEnabled,
                 privacyShieldActive = privacyShield.isActive,
+                guestHandoffActive = guestHandoffActive,
             )
         } else {
             null
