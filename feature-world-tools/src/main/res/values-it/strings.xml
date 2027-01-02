@@ -467,6 +467,13 @@
     <string name="experiences_unsupported_title">Esperienze non supportate su questa griglia</string>
     <string name="experiences_view_allowed">Mostra consentite</string>
     <string name="experiences_view_blocked">Mostra bloccate</string>
+    <string name="grid_search_web_category_all">Tutto</string>
+    <string name="grid_search_web_category_land">Terreni</string>
+    <string name="grid_search_web_empty_body">%1$s non pubblica un URL di ricerca Web. Passa a Luoghi per cercare nella directory della griglia.</string>
+    <string name="grid_search_web_empty_title">Nessuna ricerca Web</string>
+    <string name="grid_search_web_input_placeholder">Cerca in %1$s…</string>
+    <string name="grid_search_web_reload_cd">Ricarica ricerca Web</string>
+    <string name="grid_search_web_webview_cd">Ricerca Web di %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s punta a %2$s, diverso dalla tua grid attiva (%3$s). Teletrasportare comunque?</string>
     <string name="hop_itinerary_cross_grid_confirm">Teletrasporta comunque</string>
     <string name="hop_itinerary_cross_grid_title">Avviso tappa su altra grid</string>
@@ -1308,6 +1315,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Host grid: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Teletrasportarti allo SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Debug script</string>
+    <string name="social_conference_plan_meetup">Pianifica incontro</string>
     <string name="social_conference_selected_hint">Seleziona 2 o più residenti</string>
     <string name="social_conference_start">Avvia conferenza</string>
     <string name="social_conference_start_count">Avvia conferenza (%1$d)</string>

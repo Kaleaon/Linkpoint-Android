@@ -398,6 +398,98 @@ class WornHudPanelLogicTest {
     }
 
     @Test
+    fun recordDetachedHudSkipsTemporaryHudsAndKeepsNormalHuds() {
+        val normalHud = HudOption(
+            localId = 1101L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Normal HUD",
+            attachItemId = liveHudItem.id,
+        )
+        val tempHud = HudOption(
+            localId = 1102L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Temp HUD",
+            attachItemId = UUID.fromString("30000000-0000-4000-8000-000000000099"),
+            isTemporaryOnRez = true,
+        )
+
+        val afterTempOnly = recordDetachedHud(emptyList(), tempHud)
+        assertTrue(afterTempOnly.isEmpty())
+
+        val afterNormal = recordDetachedHud(afterTempOnly, normalHud)
+        assertEquals(listOf(normalHud), afterNormal)
+
+        val afterTempWithExisting = recordDetachedHud(afterNormal, tempHud)
+        assertEquals(listOf(normalHud), afterTempWithExisting)
+    }
+
+    @Test
+    fun hydratorAndAvailabilitySkipTemporaryHuds() = runBlocking {
+        var currentInventory = unloadedInventorySkeleton()
+        val fetchCalls = mutableListOf<List<UUID>>()
+
+        val hydrator = DetachedHudInventoryHydrator(
+            scope = this,
+            isConnected = { true },
+            inventoryProvider = { currentInventory },
+            fetchInventoryItems = { ids ->
+                fetchCalls += ids.toList()
+                val found = ids.mapNotNull { id -> if (id == liveHudItem.id) liveHudItem else null }
+                for (item in found) {
+                    currentInventory = mergeItemWithoutMarkingFolderLoaded(currentInventory, item)
+                }
+                found
+            },
+        )
+
+        val tempItemId = UUID.fromString("30000000-0000-4000-8000-000000000098")
+        val tempHud = HudOption(
+            localId = 1201L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Temp HUD",
+            attachItemId = tempItemId,
+            isTemporaryOnRez = true,
+        )
+        val normalHud = hudOption(liveHudItem.id)
+
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = tempHud,
+                inventoryState = currentInventory,
+                canHydrateUnloaded = true,
+            ),
+        )
+
+        hydrator.hydrateMissing(listOf(tempHud))
+        assertTrue(fetchCalls.isEmpty())
+        assertTrue(hydrator.state.value.hydratingItemIds.isEmpty())
+        assertTrue(hydrator.state.value.attemptedItemIds.isEmpty())
+
+        val afterTempEnsure = hydrator.ensureHydrated(tempHud)
+        assertEquals(currentInventory, afterTempEnsure)
+        assertTrue(fetchCalls.isEmpty())
+
+        // Mixed batch hydrates only the normal HUD and skips the temporary HUD.
+        hydrator.hydrateMissing(listOf(tempHud, normalHud))
+        val hydratedInventory = hydrator.ensureHydrated(normalHud)
+        assertEquals(listOf(listOf(liveHudItem.id)), fetchCalls)
+        assertEquals(
+            HudReattachAvailability.Available,
+            resolveHudReattachAvailability(
+                option = normalHud,
+                inventoryState = hydratedInventory,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+    }
+
+    @Test
     fun selectDetachedHudsFromBatchResultExcludesLockedNullAndTempHudsAndFallbackOnlyMatches() {
         val unlockedItemId = UUID.fromString("30000000-0000-4000-8000-000000000001")
         val unlockedTempItemId = UUID.fromString("30000000-0000-4000-8000-000000000002")
@@ -419,6 +511,7 @@ class WornHudPanelLogicTest {
             label = "Unlocked Temp HUD",
             attachItemId = unlockedTempItemId,
             fullId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            isTemporaryOnRez = true,
         )
         val lockedNullItemHud = HudOption(
             localId = 1003L,
@@ -435,6 +528,7 @@ class WornHudPanelLogicTest {
             label = "Locked Temp HUD",
             attachItemId = lockedTempItemId,
             fullId = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+            isTemporaryOnRez = true,
         )
         val zeroUuidHud = HudOption(
             localId = 1005L,
@@ -447,7 +541,7 @@ class WornHudPanelLogicTest {
 
         val allWorn = listOf(unlockedSceneHud, unlockedTempHud, lockedNullItemHud, lockedTempHud, zeroUuidHud)
 
-        // Partial scene detach: only unlocked normal + unlocked temp HUDs detached.
+        // Partial scene detach: unlocked normal + unlocked temp HUDs detached, but temp HUD is excluded from tracking.
         val partialSceneResult = app.linkpoint.core.model.OutfitActionResult.Success(
             itemCount = 2,
             detail = "Detached 2 HUDs (2 locked by RLVa)",
@@ -455,7 +549,7 @@ class WornHudPanelLogicTest {
             detachedItemIds = setOf(unlockedItemId, unlockedTempItemId),
         )
         assertEquals(
-            listOf(unlockedSceneHud, unlockedTempHud),
+            listOf(unlockedSceneHud),
             selectDetachedHudsFromBatchResult(allWorn, partialSceneResult),
         )
 

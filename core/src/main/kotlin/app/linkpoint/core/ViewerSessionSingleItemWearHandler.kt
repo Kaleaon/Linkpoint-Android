@@ -706,8 +706,8 @@ internal fun ViewerSession.takeOffWearableResultImpl(wearableType: WearableType)
         val removedIds = existingList.map { it.itemId }.toSet()
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             try {
-                val shouldSyncOrder = cofCoordinator.removeLinksMatching(removedIds)
-                if (shouldSyncOrder && survivingStackableOrder.isNotEmpty()) {
+                val outcome = cofCoordinator.removeLinksMatching(removedIds)
+                if ((outcome.serverStateChanged || outcome.succeeded) && survivingStackableOrder.isNotEmpty()) {
                     val _ = syncStackableLayerOrders(survivingStackableOrder)
                 }
             } finally {
@@ -817,8 +817,8 @@ internal fun ViewerSession.takeOffWearableItemResultInternal(itemId: UUID): Outf
         try {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 try {
-                    val shouldSyncOrder = cofCoordinator.removeLinksMatching(targetIds)
-                    if (shouldSyncOrder && matchedStackableOrder.isNotEmpty()) {
+                    val outcome = cofCoordinator.removeLinksMatching(targetIds)
+                    if ((outcome.serverStateChanged || outcome.succeeded) && matchedStackableOrder.isNotEmpty()) {
                         val _ = syncStackableLayerOrders(matchedStackableOrder)
                     }
                 } finally {
@@ -1112,7 +1112,7 @@ internal fun ViewerSession.enqueueGuardedWearableLayerOrderMutation(
     triggerSync: Boolean = true,
     mutateLocalState: () -> Unit = {},
     shouldEnqueueCofSync: () -> Boolean = { true },
-    cofMutation: suspend () -> Boolean,
+    cofMutation: suspend () -> CofMutationOutcome,
     resolveStackableOrderAfterMutation: (() -> Map<WearableType, List<UUID>>)? = null,
     onFinally: () -> Unit = {},
 ) {
@@ -1126,8 +1126,8 @@ internal fun ViewerSession.enqueueGuardedWearableLayerOrderMutation(
         if (shouldEnqueueCofSync()) {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = triggerSync) {
                 try {
-                    val shouldSyncOrder = cofMutation()
-                    if (shouldSyncOrder) {
+                    val outcome = cofMutation()
+                    if (outcome.serverStateChanged || outcome.succeeded) {
                         val effectiveOrder = resolveStackableOrderAfterMutation?.invoke() ?: stackableOrderBySlot
                         if (effectiveOrder.isNotEmpty()) {
                             val _ = syncStackableLayerOrders(effectiveOrder)
@@ -1167,7 +1167,7 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
     mutateLocalState: suspend () -> Unit = {},
     shouldRunCofSync: () -> Boolean = { true },
     onSkippedCofSync: () -> Unit = {},
-    cofMutation: suspend () -> Boolean,
+    cofMutation: suspend () -> CofMutationOutcome,
     resolveStackableOrderAfterMutation: (() -> Map<WearableType, List<UUID>>)? = null,
 ): Boolean {
     val mutationToken = if (guardLayerOrder) Any() else null
@@ -1182,24 +1182,23 @@ internal suspend fun ViewerSession.runGuardedWearableLayerOrderMutation(
         }
         var syncDecisionReached = false
         val runSync: suspend () -> Boolean = {
-            var cofMutationSucceeded = false
+            var combinedOutcome = CofMutationOutcome.NO_OP_FAILURE
             appearanceBakeCoordinator.runCofMutationAndSync(
                 triggerSync = triggerSync,
                 shouldSync = {
                     syncDecisionReached = true
-                    cofMutationSucceeded || !appearanceBakeCoordinator.isSsaEnabled
+                    combinedOutcome.serverStateChanged || !appearanceBakeCoordinator.isSsaEnabled
                 },
             ) {
-                val shouldSyncOrder = cofMutation()
-                cofMutationSucceeded = shouldSyncOrder
+                val outcome = cofMutation()
                 val effectiveOrder = resolveStackableOrderAfterMutation?.invoke() ?: stackableOrderBySlot
-                if (!shouldSyncOrder) {
-                    false
-                } else if (effectiveOrder.isNotEmpty()) {
+                val layerOrderOutcome = if ((outcome.serverStateChanged || outcome.succeeded) && effectiveOrder.isNotEmpty()) {
                     syncStackableLayerOrders(effectiveOrder)
                 } else {
-                    true
+                    CofMutationOutcome.NO_OP_SUCCESS
                 }
+                combinedOutcome = outcome.combine(layerOrderOutcome)
+                combinedOutcome.succeeded
             }
         }
         val result = if (swallowCofErrors) {
@@ -1429,8 +1428,8 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
         }
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             try {
-                val shouldSyncOrder = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
-                if (shouldSyncOrder && survivingStackableOrder.isNotEmpty()) {
+                val outcome = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
+                if ((outcome.serverStateChanged || outcome.succeeded) && survivingStackableOrder.isNotEmpty()) {
                     val _ = syncStackableLayerOrders(survivingStackableOrder)
                 }
             } finally {
