@@ -108,13 +108,16 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
         assertEquals(10.dp, press.titleBarPadding.calculateLeftPadding(LayoutDirection.Ltr))
         assertEquals(6.dp, press.titleBarPadding.calculateRightPadding(LayoutDirection.Ltr))
 
+        val compact = resolveChrome(LayoutPacks.COMPACT, isShaded = false)
+        assertEquals(6.dp, compact.titleBarPadding.calculateLeftPadding(LayoutDirection.Ltr))
+        assertEquals(4.dp, compact.titleBarPadding.calculateRightPadding(LayoutDirection.Ltr))
+
         val compactDefaultPacks = listOf(
             LayoutPacks.FRUTIGER_AERO,
             LayoutPacks.POLISHED,
             LayoutPacks.MAC_AQUA,
             LayoutPacks.PSP_XMB,
             LayoutPacks.SKEUOMORPH,
-            LayoutPacks.COMPACT,
             LayoutPacks.TERMINAL,
             LayoutPacks.WINAMP,
             LayoutPacks.SWISS,
@@ -216,9 +219,9 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
         val orbitalExpanded = resolveChrome(LayoutPacks.ORBITAL, isShaded = false)
         val polishedExpanded = resolveChrome(LayoutPacks.POLISHED, isShaded = false)
 
-        // Required inline width for 4 buttons (192dp) + 1 gap (7dp) + 64dp title = 263dp + horizontalPadding.
-        // Polished horizontalPadding = 14dp -> 277dp (fits at 280dp).
-        // Orbital expanded horizontalPadding = 26dp -> 289dp (collapses at 280dp, fits at 292dp).
+        // Required inline width for 4 buttons (192dp) + 64dp title + gaps + horizontalPadding (+ 8dp Orbital beacon).
+        // Polished: 192dp + 7dp + 64dp + 14dp = 277dp (fits at 280dp).
+        // Orbital expanded: 192dp + 14dp + 8dp + 64dp + 26dp = 304dp (collapses at 280dp and 292dp, fits at 304dp).
         assertFalse(
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 280.dp,
@@ -241,9 +244,20 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
                 canClose = true,
             ),
         )
-        assertFalse(
+        assertTrue(
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 292.dp,
+                chrome = orbitalExpanded,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 304.dp,
                 chrome = orbitalExpanded,
                 minTouchTarget = 48.dp,
                 elbowBadgeHorizontalPadding = 0.dp,
@@ -386,9 +400,9 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
         assertEquals(16.dp, pillExpanded.bottomCornerRadius)
         assertEquals(24.dp, pillShaded.bottomCornerRadius)
 
-        // Polished uses 16.dp desktop panelRadius; Compact retains 10.dp standard bottom radius.
+        // Polished uses 16.dp desktop panelRadius; Compact Dock uses 4.dp desktop panelRadius.
         assertEquals(16.dp, resolveChrome(LayoutPacks.POLISHED, isShaded = false).bottomCornerRadius)
-        assertEquals(10.dp, resolveChrome(LayoutPacks.COMPACT, isShaded = false).bottomCornerRadius)
+        assertEquals(4.dp, resolveChrome(LayoutPacks.COMPACT, isShaded = false).bottomCornerRadius)
 
         // Sharp, bevel, geometric-stepped, and chamfer packs report 0.dp rounded bottom radius.
         for (sharpPack in listOf(

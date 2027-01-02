@@ -1749,14 +1749,48 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--require-run-provenance", aggregate)
         self.assertNotIn("--warn-on-spread", aggregate)
 
-    def test_downstream_jobs_do_not_depend_on_repo_guardrails_while_verify_gate_enforces_it(self) -> None:
-        guardrails_job = self._jobs["repo-guardrails"]
-        self.assertNotIn("needs", guardrails_job)
-        self.assertNotIn("if", guardrails_job)
+    def test_guardrails_consolidated_into_detect_changes_and_verify_gate_fails_closed(self) -> None:
+        self.assertNotIn("repo-guardrails", self._jobs)
 
-        for job_id, job in self._jobs.items():
-            if job_id in {"detect-changes", "repo-guardrails", "verify-gate"}:
-                continue
+        detect_job = self._jobs["detect-changes"]
+        self.assertNotIn("needs", detect_job)
+        self.assertNotIn("if", detect_job)
+        self.assertEqual(detect_job.get("timeout-minutes"), 10)
+
+        steps = detect_job.get("steps", [])
+        duplicate_idx = next(
+            idx for idx, step in enumerate(steps) if isinstance(step, dict) and step.get("id") == "duplicate-guard"
+        )
+        checkout_idx = next(
+            idx
+            for idx, step in enumerate(steps)
+            if isinstance(step, dict) and str(step.get("uses") or "").startswith("actions/checkout@")
+        )
+        changes_idx = next(
+            idx for idx, step in enumerate(steps) if isinstance(step, dict) and step.get("id") == "changes"
+        )
+        guardrail_indices = [
+            idx
+            for idx, step in enumerate(steps)
+            if isinstance(step, dict) and "tools/ci/check_repo_guardrails.sh" in str(step.get("run") or "")
+        ]
+        self.assertLess(duplicate_idx, checkout_idx)
+        self.assertLess(checkout_idx, changes_idx)
+        self.assertEqual(len(guardrail_indices), 1)
+        guardrail_idx = guardrail_indices[0]
+        self.assertGreater(guardrail_idx, changes_idx)
+        self.assertEqual(
+            str(steps[guardrail_idx].get("if") or "").strip(),
+            "steps.changes.outputs.pr_closed != 'true'",
+        )
+        self.assertIn('echo "pr_closed=true"', str(steps[changes_idx].get("run") or ""))
+
+        downstream_jobs = [
+            job_id for job_id in self._jobs if job_id not in {"detect-changes", "verify-gate"}
+        ]
+        self.assertEqual(len(downstream_jobs), 20)
+        for job_id in downstream_jobs:
+            job = self._jobs[job_id]
             needs = job.get("needs", [])
             needs_list = [needs] if isinstance(needs, str) else list(needs)
             self.assertIn(
@@ -1767,7 +1801,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             self.assertNotIn(
                 "repo-guardrails",
                 needs_list,
-                f"Job {job_id!r} must not depend on repo-guardrails",
+                f"Job {job_id!r} must not depend on removed repo-guardrails job",
             )
             self.assertNotIn(
                 "needs.repo-guardrails",
@@ -1776,13 +1810,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             )
 
         verify_gate_job = self._jobs["verify-gate"]
-        self.assertIn("repo-guardrails", verify_gate_job.get("needs", []))
+        verify_gate_needs = verify_gate_job.get("needs", [])
+        self.assertIn("detect-changes", verify_gate_needs)
+        self.assertNotIn("repo-guardrails", verify_gate_needs)
+        self.assertEqual(str(verify_gate_job.get("if") or "").strip(), "${{ !cancelled() }}")
         verify_gate_runs = "\n".join(
             str(step.get("run") or "")
             for step in verify_gate_job.get("steps", [])
             if isinstance(step, dict)
         )
-        self.assertIn('if [ "${REPO_GUARDRAILS_RESULT}" != "success" ]; then', verify_gate_runs)
+        self.assertIn('if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then', verify_gate_runs)
+        self.assertNotIn("REPO_GUARDRAILS_RESULT", verify_gate_runs)
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         self.assertNotIn("app-test-and-lint", self._jobs)
@@ -3263,7 +3301,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "app-macrobenchmark",
                 "app-macrobenchmark-tests",
                 "macrobenchmark-report",
-                70,
+                65,
                 60,
                 "Warn that macrobenchmark failure was overridden for this manual Publish",
                 "${{ inputs.instrumentation_non_blocking && "
@@ -5716,7 +5754,7 @@ fi
         self.assertNotIn("refresh-baseline-profile", jobs)
 
     def test_repo_guardrails_step_passes_base_shas_for_import_build_delta_gate(self) -> None:
-        steps = self._jobs["repo-guardrails"]["steps"]
+        steps = self._jobs["detect-changes"]["steps"]
         guardrail_steps = [
             s
             for s in steps
@@ -6712,7 +6750,6 @@ fi
         }
         all_success = {
             "detect-changes": "success",
-            "repo-guardrails": "success",
             "ci-helper-tests": "success",
             "core-and-mockgrid": "success",
             "android-spotless": "success",
@@ -6799,10 +6836,31 @@ fi
             "app-lint-release must stay disabled on pull_request",
         )
 
+        # 2c. Failed detect-changes (including guardrail failure) skips all Stage-1b and late-wave jobs while verify-gate still runs.
+        failed_detect_results = dict(all_success)
+        failed_detect_results["detect-changes"] = "failure"
+        for job_id in (*stage1b_release_jobs, *late_wave_jobs):
+            with self.subTest(failed_detect_job=job_id):
+                self.assertFalse(
+                    _eval_gh_bool_expr(
+                        str(self._jobs[job_id]["if"]),
+                        event_name="push",
+                        needs_results=failed_detect_results,
+                        detect_outputs=all_true_outputs,
+                    ),
+                    f"{job_id}: must be skipped when detect-changes fails",
+                )
+        self.assertTrue(
+            _eval_gh_bool_expr(
+                str(self._jobs["verify-gate"]["if"]),
+                cancelled=False,
+            ),
+            "verify-gate must still run when detect-changes fails",
+        )
+
         # 3. Selective PR with unrelated fast-wave jobs skipped does not block path-filtered downstream jobs.
         pr_skipped_results = {
             "detect-changes": "success",
-            "repo-guardrails": "success",
             "ci-helper-tests": "skipped",
             "core-and-mockgrid": "success",
             "android-spotless": "skipped",
@@ -6883,7 +6941,7 @@ fi
         self.assertNotIn("-Plinkpoint.ccachePath=", run_script)
 
     def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
-        guardrails_steps = self._jobs["repo-guardrails"]["steps"]
+        guardrails_steps = self._jobs["detect-changes"]["steps"]
         guardrails_run = "\n".join(str(step.get("run") or "") for step in guardrails_steps)
         self.assertIn("./tools/ci/check_repo_guardrails.sh", guardrails_run)
 

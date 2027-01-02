@@ -84,6 +84,7 @@ internal object AndroidRegionCrossingRunner {
         localGrid.triggerRegionCrossing(
             sourceRegionIndex = sourceRegionIndex,
             targetRegionIndex = targetRegionIndex,
+            preserveFlight = host.session.isFlying.value,
         )
         val handoffPollTimeoutMs = maxOf(crossingBudgetMs + HANDOFF_TIMEOUT_GRACE_MS, prewarmTimeoutMs)
         val handoffCompleted = awaitCondition(

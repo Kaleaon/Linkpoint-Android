@@ -69,13 +69,13 @@ import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -301,13 +301,14 @@ internal fun RadarPlotPanel(
                                 horizontalArrangement = Arrangement.spacedBy(portraitGap),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
+                                ThemedViewportOverlay(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
                                     shape = LocalLinkpointLook.current.tileShape,
-                                    containerColor = cs.hudOverlaySurface(look),
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 0.dp,
+                                    allowTacticalFrame = false,
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -333,13 +334,14 @@ internal fun RadarPlotPanel(
                                 }
                             }
                         } else {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
+                            ThemedViewportOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
                                 shape = LocalLinkpointLook.current.tileShape,
-                                containerColor = cs.hudOverlaySurface(look),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                allowTacticalFrame = false,
                             ) {
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -361,13 +363,14 @@ internal fun RadarPlotPanel(
                                 }
                             }
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             val contentCs = MaterialTheme.colorScheme
                             Text(
@@ -483,13 +486,14 @@ internal fun RadarPlotPanel(
                                 modifier = Modifier.testTag("radar_toggle_tap_mode"),
                             )
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             val frostedCs = MaterialTheme.colorScheme
                             Text(
@@ -501,13 +505,14 @@ internal fun RadarPlotPanel(
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             )
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             FlowRow(
                                 modifier = Modifier
@@ -800,14 +805,15 @@ internal fun RadarScope(
             )
             if (showRingLegend) {
                 // Top-right stacked micro ring legend
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = contentCs.hudOverlaySurface(look),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -832,19 +838,20 @@ internal fun RadarScope(
 
             if (showNearestReadout) {
                 // Bottom-left quiet nearest-target readout
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = contentCs.hudOverlaySurface(look),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                 ) {
                     Text(
                         text = nearestReadoutText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
@@ -924,26 +931,23 @@ private fun RadarPlotCanvas(
             chromeFloor = chromeFloor,
         )
     }
-    val whisperRingColor = remember(primary, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = primary,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
-    }
-    val chatRingColor = remember(okColor, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = okColor,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
-    }
-    val shoutRingColor = remember(tertiary, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = tertiary,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
+    val standardPeopleRadarColors = remember(navChrome, primary, okColor, tertiary, outline, radarSurfaceColor, highContrast) {
+        val profile = LookResolver.radarChromeProfileFor(navChrome)
+        if (profile.ringStyle == RadarRingStyle.STANDARD ||
+            profile.crosshairStyle == RadarCrosshairStyle.STANDARD_OUTLINE ||
+            profile.crosshairStyle == RadarCrosshairStyle.TOP_PIVOT_PRIMARY
+        ) {
+            resolveStandardPeopleRadarColors(
+                primary = primary,
+                okColor = okColor,
+                tertiary = tertiary,
+                outline = outline,
+                radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
     }
     val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor, highContrast, lp.reticleHalo) {
         if (navChrome == NavChrome.CYBERPUNK) {
@@ -1267,8 +1271,7 @@ private fun RadarPlotCanvas(
             cyberpunkRadarColors = cyberpunkRadarColors,
             stargatePeopleRadarColors = stargatePeopleRadarColors,
             artDecoRadarColors = artDecoRadarColors,
-            primary = primary,
-            outline = outline,
+            standardPeopleRadarColors = standardPeopleRadarColors,
         )
 
         // Design-pack tactical perimeter accents aligned to polar shoutRadius
@@ -1298,7 +1301,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).shoutRing
-                RadarRingStyle.STANDARD -> shoutRingColor.copy(alpha = 0.45f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).shoutRing
             },
             radius = shoutRadius,
             center = scopeCenter,
@@ -1310,7 +1313,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).chatRing
-                RadarRingStyle.STANDARD -> chatRingColor.copy(alpha = 0.55f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).chatRing
             },
             radius = chatRadius,
             center = scopeCenter,
@@ -1322,7 +1325,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).whisperRing
-                RadarRingStyle.STANDARD -> whisperRingColor.copy(alpha = 0.65f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).whisperRing
             },
             radius = whisperRadius,
             center = scopeCenter,
@@ -1530,8 +1533,7 @@ private fun DrawScope.drawRadarCrosshairAxes(
     cyberpunkRadarColors: CyberpunkRadarColors?,
     stargatePeopleRadarColors: StargatePeopleRadarColors?,
     artDecoRadarColors: ArtDecoRadarColors?,
-    primary: Color,
-    outline: Color,
+    standardPeopleRadarColors: StandardPeopleRadarColors?,
 ) {
     if (radarProfile.crosshairStyle == RadarCrosshairStyle.CYBERPUNK) {
         val colors = requireNotNull(cyberpunkRadarColors)
@@ -1573,10 +1575,10 @@ private fun DrawScope.drawRadarCrosshairAxes(
     val crosshairColor = when (radarProfile.crosshairStyle) {
         RadarCrosshairStyle.STARGATE_RETICLE -> requireNotNull(stargatePeopleRadarColors).crosshair
         RadarCrosshairStyle.CYBERPUNK -> null
-        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
+        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> requireNotNull(standardPeopleRadarColors).topPivotCrosshair
         RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
         RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
-        RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
+        RadarCrosshairStyle.STANDARD_OUTLINE -> requireNotNull(standardPeopleRadarColors).standardOutlineCrosshair
     }
     if (crosshairColor != null) {
         drawLine(

@@ -594,8 +594,8 @@ fun NotecardSearchHeaderButton(
     isOpen: Boolean,
     onClick: () -> Unit,
     testTag: String,
-    supportsReplace: Boolean = false,
     modifier: Modifier = Modifier,
+    supportsReplace: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val stateLabel = stringResource(

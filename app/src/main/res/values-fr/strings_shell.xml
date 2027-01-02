@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Capturé</string>
     <string name="evidence_locker_captured_targets_header">Cibles capturées (%1$d)</string>
     <string name="evidence_locker_clip_action">Épingler preuve</string>
-    <string name="evidence_locker_clip_to_locker_action">Épingler dans le coffre de preuves</string>
     <string name="evidence_locker_clipped_chat_header">Chat épinglé (%1$d)</string>
     <string name="evidence_locker_delete_cd">Supprimer la preuve</string>
     <string name="evidence_locker_delete_dossier">Supprimer le dossier</string>
