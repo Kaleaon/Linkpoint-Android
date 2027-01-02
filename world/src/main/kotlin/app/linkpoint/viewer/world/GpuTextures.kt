@@ -809,23 +809,7 @@ class GpuTextures(
                     uploadPreparedMipLevelsTexture(
                         texture = tex,
                         prepareLevels = {
-                            uploadPlan.preparedToUse?.levels
-                                ?: uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
-                                    TextureOps.buildSrgbMipChain(
-                                        rgba = topDownRgba,
-                                        w = d.width,
-                                        h = d.height,
-                                        flipSourceVertically = false,
-                                        packRgb565 = uploadPlan.useCompactRgb565,
-                                    )
-                                }
-                                ?: TextureOps.buildSrgbMipChain(
-                                    rgba = d.levels[0],
-                                    w = d.width,
-                                    h = d.height,
-                                    flipSourceVertically = !d.isTopDown,
-                                    packRgb565 = uploadPlan.useCompactRgb565,
-                                )
+                            resolveCpuSrgbUploadLevels(data = d, uploadPlan = uploadPlan)
                         },
                         levelCountOf = { levelsToUpload -> minOf(mipPlan.levels, levelsToUpload.size) },
                         createDescriptor = { levelsToUpload, level ->
@@ -1091,7 +1075,51 @@ class GpuTextures(
             val preparedToUse: PreparedFilamentTexture?,
             val fallbackTopDownRgbaLevel0: ByteArray? = null,
             val requiresReDecode: Boolean = false,
+            val usePrebuiltTopDownLevels: Boolean = false,
         )
+
+        /**
+         * Resolve the top-down sRGB mip level buffers to upload when
+         * [UncompressedUploadPlan.useCpuSrgbMipChain] is true, reusing off-thread prepared buffers
+         * or pre-built top-down [TextureData.levels] without invoking [TextureOps.buildSrgbMipChain]
+         * on the render thread.
+         */
+        internal fun resolveCpuSrgbUploadLevels(
+            data: TextureData,
+            uploadPlan: UncompressedUploadPlan,
+        ): List<ByteArray> {
+            uploadPlan.preparedToUse?.levels?.let { return it }
+            if (uploadPlan.usePrebuiltTopDownLevels) {
+                if (!uploadPlan.useCompactRgb565) {
+                    return data.levels
+                }
+                var lw = data.width
+                var lh = data.height
+                val levelCount = minOf(uploadPlan.mipPlan.levels, data.levels.size)
+                return List(levelCount) { idx ->
+                    val packed = TextureOps.packRgb565NativeOrder(data.levels[idx], lw * lh)
+                    lw = maxOf(1, lw / 2)
+                    lh = maxOf(1, lh / 2)
+                    packed
+                }
+            }
+            uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
+                return TextureOps.buildSrgbMipChain(
+                    rgba = topDownRgba,
+                    w = data.width,
+                    h = data.height,
+                    flipSourceVertically = false,
+                    packRgb565 = uploadPlan.useCompactRgb565,
+                )
+            }
+            return TextureOps.buildSrgbMipChain(
+                rgba = data.levels[0],
+                w = data.width,
+                h = data.height,
+                flipSourceVertically = !data.isTopDown,
+                packRgb565 = uploadPlan.useCompactRgb565,
+            )
+        }
 
         /**
          * Return [prepared] only when its format, compaction state, dimensions, and mip chain
@@ -1171,7 +1199,15 @@ class GpuTextures(
                 }?.levels
                 ?.get(0)
             val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
-            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource
+            val hasPrebuiltTopDownSrgbMipChain = data.isTopDown &&
+                data.pixelFormat == TexturePixelFormat.RGBA8 &&
+                data.usage == TextureUsage.SRGB_COLOR &&
+                colorSpace == TextureColorSpace.SRGB &&
+                expectedMips > 1 &&
+                data.levels.size >= expectedMips &&
+                hasRawRgba
+            val useCpuSrgbMipChain = (needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource) ||
+                hasPrebuiltTopDownSrgbMipChain
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
                 formatMipmappable = isFormatMipmappable(internalFormat),
@@ -1199,6 +1235,7 @@ class GpuTextures(
                 preparedToUse = matchedPrepared,
                 fallbackTopDownRgbaLevel0 = fallbackTopDownRgbaLevel0,
                 requiresReDecode = requiresReDecode,
+                usePrebuiltTopDownLevels = matchedPrepared == null && hasPrebuiltTopDownSrgbMipChain,
             )
         }
 
