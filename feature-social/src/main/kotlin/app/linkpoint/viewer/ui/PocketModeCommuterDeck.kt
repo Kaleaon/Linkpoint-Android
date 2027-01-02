@@ -141,7 +141,7 @@ fun PocketModeCommuterDeck(
         )
     }
 
-    val bottomInset = LocalShellOverlayInsets.current.calculateBottomPadding()
+    val overlayInsets = LocalShellOverlayInsets.current
     PocketModeCommuterDeckContent(
         regionName = regionName,
         parcelAudioSubtitle = audioSubtitle,
@@ -159,7 +159,7 @@ fun PocketModeCommuterDeck(
         onPttHoldEnd = { host.session.voice.setUserPttState(false) },
         onViewRadar = onOpenRadar,
         onResume3dWorld = { host.setPocketModeEnabled(false) },
-        modifier = modifier.padding(bottom = bottomInset),
+        modifier = modifier.padding(overlayInsets),
     )
 }
 
