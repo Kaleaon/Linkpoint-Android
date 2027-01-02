@@ -46,34 +46,39 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     }
 }
 
+private val SHADOW_CASTER_THRESHOLDS_CONSERVE = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_CONSTRAINED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_BALANCED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_FULL = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_MAX_DISTANCE,
+)
+
 internal fun WorldRenderOptimization.resolveShadowCasterThresholdsImpl(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     batterySaverEnabled: Boolean = false,
 ): ShadowCasterThresholds = when {
-    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSERVE_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    deviceTier == DeviceTier.CONSTRAINED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSTRAINED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_BALANCED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_BALANCED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    else -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_MAX_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_TINY_OBJECT_MAX_DISTANCE,
-    )
+    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> SHADOW_CASTER_THRESHOLDS_CONSERVE
+    deviceTier == DeviceTier.CONSTRAINED -> SHADOW_CASTER_THRESHOLDS_CONSTRAINED
+    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> SHADOW_CASTER_THRESHOLDS_BALANCED
+    else -> SHADOW_CASTER_THRESHOLDS_FULL
 }
 
 internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
