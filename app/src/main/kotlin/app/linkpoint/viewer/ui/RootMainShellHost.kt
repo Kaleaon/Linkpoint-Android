@@ -43,6 +43,7 @@ import app.linkpoint.viewer.isGuestHandoffActive
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -77,7 +78,7 @@ internal fun RootMainZenShellHost(
         reducedMotion = zenReducedMotion,
     )
     val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
-    val zenImeVisible = rememberImeVisible()
+    val zenImeVisible = rememberEffectiveImeVisible()
     val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
     val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
@@ -225,13 +226,21 @@ internal fun RootMainChromeShellHost(
                 LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
             }
         val keypadActive = LocalKeypadMode.current.isKeypadActive
-        val compactPolicy = resolveShellCompactHeightPolicy(
-            isWide = isWide,
-            isCompactHeight = isCompactHeight,
-            windowWidthDp = maxWidth,
-            keypadActive = keypadActive,
+        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+            viewportWidthDp = maxWidth,
             posture = shellWindowClass.posture,
         )
+        val navChromeState = resolveShellNavChromeState(
+            navChrome = layout.navChrome,
+            windowClass = shellWindowClass,
+            windowWidthDp = maxWidth,
+            windowHeightDp = maxHeight,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+            keypadActive = keypadActive,
+            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+            splitModeOverride = shellSplitMode,
+        )
+        val compactPolicy = navChromeState.compactPolicy
         val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
         val shellTelemetry =
             rememberShellTelemetrySummary(
@@ -340,37 +349,10 @@ internal fun RootMainChromeShellHost(
             onFocusTopFloater = onFocusTopFloater,
             onReturnFocusToViewport = onReturnFocusToViewport,
         )
-        val effectiveNavChrome = resolveEffectiveNavChrome(
-            requested = layout.navChrome,
-            keypadActive = keypadActive,
-        )
-        val isDesktopShellActive = isWide &&
-            shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-            desktopChrome.enabled
-        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
-            viewportWidthDp = maxWidth,
-            posture = shellWindowClass.posture,
-        )
-        val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
-            effectiveNavChrome = effectiveNavChrome,
-            keypadActive = keypadActive,
-            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
-            isCompactHeight = isCompactHeight,
-            compactPolicy = compactPolicy,
-        )
-        val useStartRail = effectiveCompactPolicy.useStartRail
-        val collapseHeaderForShell = shouldCollapseShellHeader(
-            compactPolicy = effectiveCompactPolicy,
-            fontScale = shellWindowClass.effectiveFontScale,
-            isUltraCompactWidth = isUltraCompactWidth,
-        )
-        val renderedNavChromeMode = resolveRenderedNavChromeMode(
-            effectiveNavChrome = effectiveNavChrome,
-            useStartRail = useStartRail,
-            isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = collapseHeaderForShell || shellWindowClass.posture.isTabletop,
-            isDesktopShellActive = isDesktopShellActive,
-        )
+        val effectiveNavChrome = navChromeState.effectiveNavChrome
+        val isDesktopShellActive = navChromeState.isDesktopShellActive && desktopChrome.enabled
+        val effectiveCompactPolicy = navChromeState.effectiveCompactPolicy
+        val renderedNavChromeMode = navChromeState.renderedNavChromeMode
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
             resolveVisibleNavDestinations(
                 navLayout = navLayout,
@@ -509,6 +491,75 @@ internal fun RootMainChromeShellHost(
             )
         }
     }
+}
+
+internal data class ResolvedShellNavChromeState(
+    val effectiveNavChrome: NavChrome,
+    val compactPolicy: ShellCompactHeightPolicy,
+    val effectiveCompactPolicy: ShellCompactHeightPolicy,
+    val isDesktopShellActive: Boolean,
+    val collapseHeaderForShell: Boolean,
+    val renderedNavChromeMode: RenderedNavChromeMode,
+)
+
+internal fun resolveShellNavChromeState(
+    navChrome: NavChrome,
+    windowClass: LinkpointWindowClass,
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    desktopFloatersEnabled: Boolean,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean = false,
+    splitModeOverride: SplitCockpitMode? = null,
+): ResolvedShellNavChromeState {
+    val isWide = windowClass.useWideRail
+    val isCompactHeight = windowHeightDp < SHELL_COMPACT_HEIGHT_BREAKPOINT
+    val isUltraCompactWidth = windowWidthDp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+    val compactPolicy = resolveShellCompactHeightPolicy(
+        isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        windowWidthDp = windowWidthDp,
+        keypadActive = keypadActive,
+        posture = windowClass.posture,
+    )
+    val effectiveSplitMode = splitModeOverride ?: resolveSplitCockpitMode(
+        windowClass = windowClass,
+        desktopFloatersEnabled = desktopFloatersEnabled,
+        containerWidthDp = windowWidthDp.value,
+    )
+    val desktopModeEnabled = effectiveSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = navChrome,
+        keypadActive = keypadActive,
+    )
+    val isDesktopShellActive = isWide && desktopModeEnabled
+    val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
+        effectiveNavChrome = effectiveNavChrome,
+        keypadActive = keypadActive,
+        hasBookLeadingPane = hasBookLeadingPane,
+        isCompactHeight = isCompactHeight,
+        compactPolicy = compactPolicy,
+    )
+    val collapseHeaderForShell = shouldCollapseShellHeader(
+        compactPolicy = effectiveCompactPolicy,
+        fontScale = windowClass.effectiveFontScale,
+        isUltraCompactWidth = isUltraCompactWidth,
+    )
+    val renderedNavChromeMode = resolveRenderedNavChromeMode(
+        effectiveNavChrome = effectiveNavChrome,
+        useStartRail = effectiveCompactPolicy.useStartRail,
+        isUltraCompact = isUltraCompactWidth || isCompactHeight,
+        suppressPspPivotStrip = collapseHeaderForShell || windowClass.posture.isTabletop,
+        isDesktopShellActive = isDesktopShellActive,
+    )
+    return ResolvedShellNavChromeState(
+        effectiveNavChrome = effectiveNavChrome,
+        compactPolicy = compactPolicy,
+        effectiveCompactPolicy = effectiveCompactPolicy,
+        isDesktopShellActive = isDesktopShellActive,
+        collapseHeaderForShell = collapseHeaderForShell,
+        renderedNavChromeMode = renderedNavChromeMode,
+    )
 }
 
 internal fun resolveTopOverlayMaxHeightFraction(windowWidthDp: Dp): Float = when {

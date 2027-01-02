@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,9 +49,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.requestFocusSafely
@@ -147,6 +152,24 @@ internal fun Win95StartButtonWithMenu(
             state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
         }
     val startActive = startSelected || startMenuExpanded
+    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
+    val baseExpandedLabel = stringResource(R.string.a11y_state_expanded)
+    val baseCollapsedLabel = stringResource(R.string.a11y_state_collapsed)
+    val moreUnreadSemantics = if (moreBadgeCount > 0) {
+        pluralStringResource(R.plurals.shell_tab_unread_count, moreBadgeCount, moreBadgeCount)
+    } else {
+        null
+    }
+    val startExpandedStateLabel = if (moreUnreadSemantics != null) {
+        "$baseExpandedLabel, $moreUnreadSemantics"
+    } else {
+        baseExpandedLabel
+    }
+    val startCollapsedStateLabel = if (moreUnreadSemantics != null) {
+        "$baseCollapsedLabel, $moreUnreadSemantics"
+    } else {
+        baseCollapsedLabel
+    }
     val startInteractionSource = remember { MutableInteractionSource() }
     val startBevelPolarity = rememberRetroBevelPolarity(
         look = state.look,
@@ -163,6 +186,12 @@ internal fun Win95StartButtonWithMenu(
                 .background(cs.surface)
                 .shellTabFocusRing(startInteractionSource, RectangleShape)
                 .retroBevelChrome(look = state.look, polarity = startBevelPolarity)
+                .linkpointExpandableSemantics(
+                    expanded = startMenuExpanded,
+                    role = Role.Button,
+                    expandedStateLabel = startExpandedStateLabel,
+                    collapsedStateLabel = startCollapsedStateLabel,
+                )
                 .semantics { selected = startActive }
                 .themedInteractiveState(
                     interactionSource = startInteractionSource,
@@ -352,37 +381,46 @@ private fun Win95StartMenuPopup(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 2.dp),
                 ) {
-                    primaryDestinations.forEach { dest ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .testTag("win95_start_menu_destinations_group"),
+                    ) {
+                        primaryDestinations.forEach { dest ->
+                            Win95StartMenuItem(
+                                label = localizedTabLabel(dest, useRailLabel = true),
+                                icon = dest.icon,
+                                selected = state.isDestinationActive(dest),
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
+                                playInteractionSound = false,
+                                onClick = {
+                                    onDismissRequest()
+                                    state.onSelectDestination(dest)
+                                },
+                                modifier = Modifier.testTag("win95_start_menu_item_${dest.testTagKey}"),
+                            )
+                        }
+
+                        ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+
                         Win95StartMenuItem(
-                            label = localizedTabLabel(dest, useRailLabel = true),
-                            icon = dest.icon,
-                            selected = state.isDestinationActive(dest),
-                            badgeCount = state.badgeCount(dest),
+                            label = stringResource(R.string.shell_classic_menu_more_hub),
+                            icon = NavDestination.MORE.icon,
+                            selected = state.isDestinationActive(NavDestination.MORE),
+                            destination = NavDestination.MORE,
+                            badgeCount = state.badgeCount(NavDestination.MORE),
                             // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                             playInteractionSound = false,
                             onClick = {
                                 onDismissRequest()
-                                state.onSelectDestination(dest)
+                                state.onSelectDestination(NavDestination.MORE)
                             },
-                            modifier = Modifier.testTag("win95_start_menu_item_${dest.testTagKey}"),
+                            modifier = Modifier.testTag("win95_start_menu_item_more"),
                         )
                     }
-
-                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
-
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_classic_menu_more_hub),
-                        icon = NavDestination.MORE.icon,
-                        selected = state.isDestinationActive(NavDestination.MORE),
-                        badgeCount = state.badgeCount(NavDestination.MORE),
-                        // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                        playInteractionSound = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onSelectDestination(NavDestination.MORE)
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_more"),
-                    )
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
@@ -464,21 +502,29 @@ private fun Win95StartMenuItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    destination: NavDestination? = null,
     badgeCount: Int = 0,
     playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val interactionSource = remember { MutableInteractionSource() }
-    val badgeLabel = formatShellBadgeCount(badgeCount)
+    val itemBackground = if (selected) cs.surfaceContainerHigh else cs.surface
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RectangleShape)
-            .background(if (selected) cs.surfaceContainerHigh else cs.surface)
+            .background(itemBackground)
             .shellTabFocusRing(interactionSource, RectangleShape)
+            .then(
+                if (destination != null) {
+                    Modifier.semantics { this.selected = selected }
+                } else {
+                    Modifier
+                },
+            )
             .themedInteractiveState(
                 interactionSource = interactionSource,
                 enabled = true,
@@ -512,23 +558,14 @@ private fun Win95StartMenuItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (badgeLabel != null) {
-            Box(
-                modifier = Modifier
-                    .background(cs.primary)
-                    .padding(horizontal = density.compactSpacing, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        if (destination != null) {
+            ShellTabBadge(
+                count = badgeCount,
+                destination = destination,
+                active = selected,
+                activeTabContainerColor = if (selected) itemBackground else Color.Unspecified,
+                testTag = "win95_start_menu_badge_${destination.testTagKey}",
+            )
         }
     }
 }
@@ -565,8 +602,11 @@ internal fun Win95TaskbarClockTray(
         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         if (unreadLabel != null) {
+            val unreadSemantics = pluralStringResource(R.plurals.shell_tab_unread_count, unreadCount, unreadCount)
             Row(
-                modifier = Modifier.testTag("win95_taskbar_tray_unread"),
+                modifier = Modifier
+                    .testTag("win95_taskbar_tray_unread")
+                    .clearAndSetSemantics { contentDescription = unreadSemantics },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {

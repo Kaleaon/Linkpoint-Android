@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">يحد من معدل إطارات العرض بشكل مستقل عن موفر البطارية دون تقليل دقة العرض أو التأثيرات البصرية. تظل حدود الطاقة الأقل ذات أولوية.</string>
     <string name="friend_presence_alerts_desc">تحكم في كيفية ظهور تنبيهات تسجيل دخول وخروج الأصدقاء. لا تزال قواعد مجموعات جهات الاتصال تتجاوز الأصدقاء المكتومين أو المميزين.</string>
     <string name="friend_presence_alerts_title">تنبيهات حضور الأصدقاء</string>
+    <string name="friend_presence_clear_history_action">مسح سجل التواجد</string>
+    <string name="friend_presence_clear_history_done">تم مسح سجل التواجد المحفوظ.</string>
+    <string name="friend_presence_history_desc">حفظ ساعات اتصال الأصدقاء محلياً على هذا الجهاز فقط لخريطة اللقاءات. إيقاف هذا الخيار يمسح السجل المحفوظ.</string>
+    <string name="friend_presence_history_title">سجل التواجد المحلي</string>
     <string name="friend_presence_local_chat_desc">نشر إشعارات اتصال وانفصال الأصدقاء في الدردشة المحلية</string>
     <string name="friend_presence_local_chat_preview">النظام: Aria Linden متصل الآن</string>
     <string name="friend_presence_local_chat_title">إشعارات الدردشة المحلية</string>
