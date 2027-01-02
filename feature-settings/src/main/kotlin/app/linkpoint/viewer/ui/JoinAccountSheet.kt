@@ -389,6 +389,7 @@ private fun JoinAccountNonPersistenceNotice() {
             .fillMaxWidth()
             .testTag("join_account_sheet_notice"),
     ) {
+        val noticeCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -399,7 +400,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Icon(
                 imageVector = LinkpointIcons.Status.Info,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = noticeCs.primary,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(18.dp),
@@ -407,7 +408,7 @@ private fun JoinAccountNonPersistenceNotice() {
             Text(
                 text = stringResource(FeatureSettingsR.string.shell_join_sheet_notice),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = noticeCs.onSurfaceVariant,
             )
         }
     }

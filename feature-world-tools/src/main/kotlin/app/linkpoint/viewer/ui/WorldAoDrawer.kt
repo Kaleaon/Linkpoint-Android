@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.usesFlatThemedAccordionBody
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1453,6 +1455,7 @@ private fun AoSelectedSlotPane(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            val isFlatAccordionBody = usesFlatThemedAccordionBody(LocalLinkpointLook.current)
             slotAnims.forEachIndexed { index, anim ->
                 val isPlaying = runtime.playingAssetId == anim.assetId
                 val isPreviewing = activePreviewAnimId == anim.assetId
@@ -1463,22 +1466,28 @@ private fun AoSelectedSlotPane(
                     interactionSource = rowInteractionSource,
                     selectedOrActive = isPlaying,
                 )
-                ThemedSurface(
+                ThemedAccordionBodyContainer(
                     shape = look.tileShape,
                     containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
                     contentColor = if (isPlaying) playingColors.content else cs.onSurface,
-                    useDefaultBorder = isPlaying || isPreviewing,
+                    borderColor = when {
+                        isPlaying -> cs.primary
+                        isPreviewing -> cs.tertiary
+                        else -> null
+                    },
                     bevelRaised = rowBevelRaised,
+                    boxedContentPadding = PaddingValues(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ao_anim_row_${anim.assetId}"),
-                ) {
+                ) { contentPadding ->
                     val contentCs = MaterialTheme.colorScheme
+                    val playingContentColor = if (isFlatAccordionBody) contentCs.primary else playingColors.content
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
@@ -1499,7 +1508,7 @@ private fun AoSelectedSlotPane(
                             Icon(
                                 imageVector = if (isPlaying) LinkpointIcons.Media.PlayCircle else LinkpointIcons.Media.Play,
                                 contentDescription = null,
-                                tint = if (isPlaying) playingColors.content else contentCs.onSurfaceVariant,
+                                tint = if (isPlaying) playingContentColor else contentCs.onSurfaceVariant,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1513,7 +1522,7 @@ private fun AoSelectedSlotPane(
                                     Text(
                                         text = stringResource(FeatureWorldToolsR.string.world_world_ao_playing_now),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = playingColors.content,
+                                        color = playingContentColor,
                                     )
                                 } else if (isPreviewing) {
                                     Text(

@@ -172,10 +172,12 @@ fun LiveSpatialMixerSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("live_mixer_row_$sourceKey"),
-                ) {
+                ) { contentPadding ->
                     val contentCs = MaterialTheme.colorScheme
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         Row(

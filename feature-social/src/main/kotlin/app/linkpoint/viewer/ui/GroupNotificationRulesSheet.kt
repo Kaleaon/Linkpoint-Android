@@ -108,11 +108,25 @@ fun GroupNotificationRulesSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(FeatureSocialR.string.group_notif_rules_title),
+        title = stringResource(FeatureSocialR.string.group_notif_rules_title),
+        subtitle = groupName,
         sheetState = sheetState,
+        headerActions = {
+            GroupNotificationRulesSnoozeAction(
+                activeSilenceRule = activeSilenceRule,
+                onQuickSnooze = { duration ->
+                    onQuickSnooze(duration)
+                    onDismiss()
+                },
+                onUnmute = {
+                    onUnmute()
+                    onDismiss()
+                },
+            )
+        },
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 260.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 180.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("group_notif_rules_sheet"),
     ) {
@@ -133,6 +147,84 @@ fun GroupNotificationRulesSheet(
                 onDismiss()
             },
         )
+    }
+}
+
+@Composable
+private fun GroupNotificationRulesSnoozeAction(
+    activeSilenceRule: GroupSilenceRule?,
+    onQuickSnooze: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    var showSnoozeMenu by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(look.buttonShape)
+                .themedAudioClickable(role = Role.Button, shape = look.buttonShape) { showSnoozeMenu = true }
+                .padding(horizontal = density.controlHorizontalPadding)
+                .testTag("group_notif_rules_snooze_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(FeatureSocialR.string.group_notif_rules_snooze_action),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.primary,
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = showSnoozeMenu,
+            onDismissRequest = { showSnoozeMenu = false },
+            modifier = Modifier.testTag("group_notif_rules_snooze_menu"),
+        ) {
+            if (activeSilenceRule != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_unmute", "Unmute"))) },
+                    onClick = {
+                        showSnoozeMenu = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_notif_rules_snooze_unmute"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(FeatureSocialR.string.group_mute_option_15m)) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_15m"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_1h", "Snooze 1 hour"))) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_1h"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(FeatureSocialR.string.group_mute_option_until_relog)) },
+                onClick = {
+                    showSnoozeMenu = false
+                    onQuickSnooze(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_notif_rules_snooze_until_relog"),
+            )
+        }
     }
 }
 
@@ -183,7 +275,6 @@ fun GroupNotificationRulesSheetContent(
         mutableStateOf(KeywordAlertMatcher.parseKeywords(initialRule.positiveKeywords))
     }
     var watchedDraft by remember { mutableStateOf("") }
-    var showSnoozeMenu by remember { mutableStateOf(false) }
     var quietHoursExpanded by remember(initialRule) {
         mutableStateOf(isGroupNotificationRuleSectionDefaultExpanded("quietHours"))
     }
@@ -211,114 +302,6 @@ fun GroupNotificationRulesSheetContent(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Header: Title, group name, and top-right Snooze button
-        val stackHeader = currentEffectiveFontScale() >= 1.5f
-        val titleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
-            Column(modifier = titleModifier) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.group_notif_rules_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = groupName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        val snoozeButtonBlock: @Composable () -> Unit = {
-            Box {
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(look.buttonShape)
-                        .themedAudioClickable(role = Role.Button, shape = look.buttonShape) { showSnoozeMenu = true }
-                        .padding(horizontal = density.controlHorizontalPadding)
-                        .testTag("group_notif_rules_snooze_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSocialR.string.group_notif_rules_snooze_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.primary,
-                    )
-                }
-                ThemedDropdownMenu(
-                    expanded = showSnoozeMenu,
-                    onDismissRequest = { showSnoozeMenu = false },
-                    modifier = Modifier.testTag("group_notif_rules_snooze_menu"),
-                ) {
-                    if (activeSilenceRule != null) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_unmute", "Unmute"))) },
-                            onClick = {
-                                showSnoozeMenu = false
-                                onUnmute()
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_notif_rules_snooze_unmute"),
-                        )
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(FeatureSocialR.string.group_mute_option_15m)) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.FIFTEEN_MINUTES)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_15m"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_mute_option_1h", "Snooze 1 hour"))) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.ONE_HOUR)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_1h"),
-                    )
-                    ThemedDropdownMenuItem(
-                        text = { Text(stringResource(FeatureSocialR.string.group_mute_option_until_relog)) },
-                        onClick = {
-                            showSnoozeMenu = false
-                            onQuickSnooze(GroupSilenceDuration.UNTIL_RELOG)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_notif_rules_snooze_until_relog"),
-                    )
-                }
-            }
-        }
-        if (stackHeader) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-            ) {
-                titleBlock(Modifier.fillMaxWidth())
-                snoozeButtonBlock()
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                titleBlock(Modifier.weight(1f))
-                snoozeButtonBlock()
-            }
-        }
-
         // Scrollable body
         Column(
             modifier = Modifier

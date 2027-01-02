@@ -658,6 +658,7 @@ fun OutfitsWornSubView(
                         wornItems = wornItems,
                         onRebake = onRebakeAction,
                         showSyncBanner = false,
+                        embeddedInAccordion = true,
                     )
 
                     ThemedAccordionBodyContainer(modifier = Modifier.fillMaxWidth()) { bodyPadding ->

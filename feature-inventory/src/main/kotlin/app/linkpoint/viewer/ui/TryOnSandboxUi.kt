@@ -61,7 +61,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -584,52 +583,20 @@ fun TryOnDiffBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
+        title = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
+        closeTestTag = "try_on_diff_close_button",
+        closeContentDescription = stringResource(FeatureInventoryR.string.try_on_diff_close_cd),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("try_on_diff_sheet"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("try_on_diff_close_button"),
-                    // ui-audio-quiet: closing try-on diff sheet emits modal close transition audio
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(FeatureInventoryR.string.try_on_diff_close_cd),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider()
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

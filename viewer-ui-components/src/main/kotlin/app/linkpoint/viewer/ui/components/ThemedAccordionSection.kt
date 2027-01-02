@@ -247,10 +247,12 @@ fun resolveThemedAccordionBodyContentPadding(
 fun ThemedAccordionBodyContainer(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color? = null,
     boxedContentPadding: PaddingValues = PaddingValues(LocalLinkpointDensity.current.cardPadding),
     shape: Shape? = null,
     borderColor: Color? = null,
     enabled: Boolean = true,
+    bevelRaised: Boolean = true,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -269,9 +271,11 @@ fun ThemedAccordionBodyContainer(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = containerColor,
+            contentColor = contentColor,
             shape = shape,
             borderColor = borderColor,
             enabled = enabled,
+            bevelRaised = bevelRaised,
             modifier = modifier.fillMaxWidth(),
         ) {
             content(resolvedPadding)
@@ -794,8 +798,8 @@ fun ThemedAccordionHeader(
                 tint = headerColors.chevronTint,
                 modifier = Modifier
                     .size(20.dp)
-                    .rotate(chevronRotation)
-                    .testTag("themed_accordion_chevron"),
+                    .testTag("themed_accordion_chevron")
+                    .rotate(chevronRotation),
             )
         }
     }

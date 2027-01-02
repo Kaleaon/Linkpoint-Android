@@ -2,6 +2,7 @@ package app.linkpoint.viewer.wear
 
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -28,6 +29,8 @@ object SessionPresenceDataMapCodec {
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
         layoutPackKey: String = "",
+        highContrast: Boolean = false,
+        colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): WearPresenceSnapshot {
         val norm = snapshot.normalized()
         return WearPresenceSnapshot(
@@ -44,6 +47,8 @@ object SessionPresenceDataMapCodec {
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey.trim(),
             layoutPackKey = layoutPackKey.trim(),
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         ).normalized()
     }
 
@@ -56,6 +61,8 @@ object SessionPresenceDataMapCodec {
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
         layoutPackKey: String = "",
+        highContrast: Boolean = false,
+        colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): DataMap {
         val wear = toWearSnapshot(
             snapshot = snapshot,
@@ -65,6 +72,8 @@ object SessionPresenceDataMapCodec {
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
             layoutPackKey = layoutPackKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
         target.putBoolean(WearPresenceKeys.CONNECTED, wear.connected)
         val regionName = wear.regionName
@@ -84,6 +93,8 @@ object SessionPresenceDataMapCodec {
         target.putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, wear.hapticFeedbackEnabled)
         target.putString(WearPresenceKeys.KEY_PALETTE_KEY, wear.paletteKey)
         target.putString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, wear.layoutPackKey)
+        target.putBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, wear.highContrast)
+        target.putString(WearPresenceKeys.KEY_COLOR_VISION_MODE, wear.colorVisionMode.storageKey)
         return target
     }
 
@@ -95,6 +106,8 @@ object SessionPresenceDataMapCodec {
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
         layoutPackKey: String = "",
+        highContrast: Boolean = false,
+        colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): DataMap = writeToDataMap(
         snapshot = snapshot,
         target = DataMap(),
@@ -104,6 +117,8 @@ object SessionPresenceDataMapCodec {
         hapticFeedbackEnabled = hapticFeedbackEnabled,
         paletteKey = paletteKey,
         layoutPackKey = layoutPackKey,
+        highContrast = highContrast,
+        colorVisionMode = colorVisionMode,
     )
 
     fun fromDataMap(dataMap: DataMap): SessionPresenceSnapshot {
