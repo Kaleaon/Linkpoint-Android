@@ -34,6 +34,7 @@ internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(
     activeWidth: Int = host.viewportWidth,
     activeHeight: Int = host.viewportHeight,
     activeAspect: Double = host.aspect,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     with(host) {
         try {
@@ -45,6 +46,7 @@ internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(
                     activeWidth = activeWidth,
                     activeHeight = activeHeight,
                     activeAspect = activeAspect,
+                    effectiveStereoActive = effectiveStereoActive,
                 )
             }
         } finally {
@@ -106,12 +108,14 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
     activeWidth: Int = host.viewportWidth,
     activeHeight: Int = host.viewportHeight,
     activeAspect: Double = host.aspect,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     val state = prepareSyncObjectsFrame(
         now = now,
         dt = dt,
         activeWidth = activeWidth,
         activeHeight = activeHeight,
+        effectiveStereoActive = effectiveStereoActive,
     )
     syncBudgetedCandidates(state, now)
     val newlyUploaded = flushStaticSingletonsAndEvict(state, now)
@@ -129,6 +133,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
     dt: Float,
     activeWidth: Int = host.viewportWidth,
     activeHeight: Int = host.viewportHeight,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ): SyncObjectsFrameState = with(host) {
     val budget = currentBudget
     // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
@@ -170,7 +175,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
     syncWaterPrims(now / 1_000_000L, activeHeight = activeHeight)
 
     val activeCubemapPose = activeFrameCubemapToken.pose
-    val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && activeWidth >= 2) {
+    val cullingPose = activeCubemapPose ?: if (effectiveStereoActive && activeWidth >= 2) {
         lastStereoEyes?.first ?: lastCameraPose
     } else {
         lastCameraPose
@@ -181,7 +186,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
         monoPose = lastCameraPose,
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = effectiveStereoActive,
         viewportWidth = activeWidth,
         viewportHeight = activeHeight,
         fovDegrees = fovDegrees,

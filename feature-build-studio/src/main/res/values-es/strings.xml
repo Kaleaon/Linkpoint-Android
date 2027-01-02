@@ -256,6 +256,11 @@
     <string name="world_build_floorplan_auto_partition">Dividir automáticamente el plano grande en varios linksets</string>
     <string name="world_build_floorplan_budget_summary">Prims: %1$d · Impacto en terreno: ~%2$d · Linksets: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">Lienzo de dibujo de plano 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Herramienta %1$s, %2$d pared, cuadrícula %3$sm</item>
+        <item quantity="many">Herramienta %1$s, %2$d paredes, cuadrícula %3$sm</item>
+        <item quantity="other">Herramienta %1$s, %2$d paredes, cuadrícula %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Incluir losa de techo</string>
     <string name="world_build_floorplan_clear">Borrar</string>
     <string name="world_build_floorplan_dimensions_summary">Superficie: %1$sm × %2$sm · Alcance máx.: %3$sm (límite %4$dm)</string>
@@ -305,7 +310,13 @@
     <string name="world_build_floorplan_tool_window">Ventana</string>
     <string name="world_build_floorplan_undo">Deshacer</string>
     <string name="world_build_floorplan_wall_height">Altura %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Disminuir altura de pared</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Aumentar altura de pared</string>
     <string name="world_build_floorplan_wall_thickness">Grosor %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Disminuir grosor de pared</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Aumentar grosor de pared</string>
+    <string name="world_build_floorplan_zoom_in_cd">Acercar plano</string>
+    <string name="world_build_floorplan_zoom_out_cd">Alejar plano</string>
     <string name="world_build_foliage_grass">Hierba</string>
     <string name="world_build_foliage_grass_catalog_hint">6 especies de hierba o Aleatorio</string>
     <string name="world_build_foliage_rez_grass">Crear hierba (%1$s)</string>
