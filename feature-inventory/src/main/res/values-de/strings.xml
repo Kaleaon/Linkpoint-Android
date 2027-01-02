@@ -1056,6 +1056,8 @@
     <string name="outfits_worn_attachment_edit">Im Bau-Studio bearbeiten</string>
     <string name="outfits_worn_attachment_edit_desc">In der 3D-Weltansicht öffnen, um Position und Größe anzupassen</string>
     <string name="outfits_worn_attachment_find_original_desc">Quellobjekt im Inventar anzeigen</string>
+    <string name="outfits_worn_attachment_fit">Anhang anpassen</string>
+    <string name="outfits_worn_attachment_fit_desc">Touch-Anpassungs- und Symmetrie-Spiegelstudio öffnen</string>
     <string name="outfits_worn_attachment_scene_unavailable">Anhang ist in der aktuellen Szene noch nicht geladen.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Getragen an %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Vom Avatar abnehmen</string>
