@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.KeyedTextureLruTracker
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -34,8 +33,82 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
     private val forceLinearColorSpace: Boolean = false,
     initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
-    var collectActiveTextureIds: (() -> Set<UUID>)? = null,
+    collectActiveTextureIds: (() -> Set<UUID>)? = null,
+    collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)? = null,
 ) {
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Prefer [collectActiveTextureIdsInto] on hot render-thread paths to avoid allocating a new
+     * `HashSet` per scan. Reassigning either collector invalidates the per-frame active-ID cache.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)? = collectActiveTextureIds
+        set(value) {
+            field = value
+            // Clearing the scratch collector on reassignment ensures tests or callers that
+            // override [collectActiveTextureIds] after renderer wiring take effect immediately.
+            collectActiveTextureIdsInto = null
+            invalidateFrameActiveTextureIds()
+        }
+
+    /**
+     * Allocation-free scratch-set collector of texture UUIDs currently bound to active scene
+     * surfaces. Takes precedence over [collectActiveTextureIds] when non-null and populates the
+     * coordinator's reusable render-thread scratch set once per frame.
+     */
+    var collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)? = collectActiveTextureIdsInto
+        set(value) {
+            field = value
+            invalidateFrameActiveTextureIds()
+        }
+
+    internal val activeTextureIdsScratch = HashSet<UUID>()
+    internal var cachedFrameActiveTextureIds: Set<UUID>? = null
+    internal var cachedFrameActiveTextureIdsValid: Boolean = false
+    internal var cachedFrameActiveTextureIdsAtMs: Long = Long.MIN_VALUE
+    internal var frameEvictionExhausted: Boolean = false
+    internal var frameEvictionExhaustedProtectedMediaId: UUID? = null
+    internal var evictionLruScanCountForTest: Int = 0
+
+    internal fun invalidateFrameActiveTextureIds() {
+        cachedFrameActiveTextureIdsValid = false
+        cachedFrameActiveTextureIds = null
+        cachedFrameActiveTextureIdsAtMs = Long.MIN_VALUE
+        clearFrameEvictionExhausted()
+    }
+
+    internal fun clearFrameEvictionExhausted() {
+        frameEvictionExhausted = false
+        frameEvictionExhaustedProtectedMediaId = null
+    }
+
+    internal fun resolveFrameActiveTextureIds(nowMs: Long = clockMs()): Set<UUID>? {
+        val scratchCollector = collectActiveTextureIdsInto
+        val setCollector = collectActiveTextureIds
+        if (scratchCollector == null && setCollector == null) {
+            cachedFrameActiveTextureIdsValid = false
+            cachedFrameActiveTextureIds = null
+            cachedFrameActiveTextureIdsAtMs = Long.MIN_VALUE
+            return null
+        }
+        if (cachedFrameActiveTextureIdsValid) {
+            val ageMs = kotlin.math.abs(nowMs - cachedFrameActiveTextureIdsAtMs)
+            if (ageMs < ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS) {
+                return cachedFrameActiveTextureIds
+            }
+            invalidateFrameActiveTextureIds()
+        }
+        val resolved: Set<UUID> = if (scratchCollector != null) {
+            activeTextureIdsScratch.clear()
+            scratchCollector.invoke(activeTextureIdsScratch)
+            activeTextureIdsScratch
+        } else {
+            requireNotNull(setCollector).invoke()
+        }
+        cachedFrameActiveTextureIds = resolved
+        cachedFrameActiveTextureIdsAtMs = nowMs
+        cachedFrameActiveTextureIdsValid = true
+        return resolved
+    }
     internal val textures = HashMap<TextureCacheKey, T>()
     internal val residentFullKeys = ConcurrentHashMap.newKeySet<TextureCacheKey>()
     internal val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -268,6 +341,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             uploadBudget.beginFrame(nowNanos = nowNs)
         }
         lru.beginFrame()
+        invalidateFrameActiveTextureIds()
     }
 
     fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame &&
@@ -296,13 +370,14 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun isUsageCompatible(data: TextureData, requestedUsage: TextureUsage): Boolean {
         if (data.usage == requestedUsage) return true
         if (requestedUsage.isTangentNormalMap || data.usage.isTangentNormalMap) return false
+        if (requestedUsage.preservesAlphaCoverage != data.usage.preservesAlphaCoverage) return false
         return data.pixelFormat == TexturePixelFormat.RGBA8 && !data.isTopDown
     }
 
     private fun peekCompatiblePooled(id: UUID, usage: TextureUsage): SharedTextureEntry? {
         val pool = sharedPool ?: return null
         pool.peekTexture(id, usage)?.takeIf { isUsageCompatible(it.data, usage) }?.let { return it }
-        if (usage.isTangentNormalMap) return null
+        if (usage.isTangentNormalMap || usage.preservesAlphaCoverage) return null
         val alternateUsage = if (usage == TextureUsage.SRGB_COLOR) TextureUsage.LINEAR_DATA else TextureUsage.SRGB_COLOR
         return pool.peekTexture(id, alternateUsage)?.takeIf { isUsageCompatible(it.data, usage) }
     }
@@ -575,9 +650,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         poolUsage: TextureUsage = usage,
     ) {
         val _ = sharedPool?.removeTexture(id, poolUsage)
-        if (LocalTextureRegistry.isLocalTextureId(id)) {
-            fetcher.evictLocalPrepared(id, usage)
-        }
+        fetcher.evictLocalPrepared(id, usage)
         fetcher.release(id, usage)
     }
 
@@ -1137,6 +1210,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         val bytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
         adjustResidentBytes(key.id, -bytes)
         lru.remove(LruEntryKey.Asset(key))
+        clearFrameEvictionExhausted()
         val _ = residentFullKeys.remove(key)
         if (!hasAnyMediaResident(key.id) && !hasAnyFullNonMediaResident(key.id)) {
             val _ = residentFullIds.remove(key.id)
@@ -1411,6 +1485,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     companion object {
         const val DEFAULT_MAX_PRELOAD_UPLOADS_PER_FRAME = 4
         const val DEFAULT_MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
+        internal const val ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS = 500L
 
         /**
          * Validate that [frame]'s dirty rectangle fits inside a GPU media texture of dimensions
@@ -1444,6 +1519,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         private val ASSET_KEY_VARIANTS = listOf(
             AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false),
@@ -1454,6 +1531,8 @@ class SharedTextureCacheCoordinator<T : Any>(
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_DARKNESS, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = true),
         )
     }
 }

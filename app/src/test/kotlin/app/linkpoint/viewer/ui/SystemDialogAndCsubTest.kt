@@ -1021,6 +1021,7 @@ class SystemDialogAndCsubTest {
             "SOUND",
             "ASSET_BLACKLIST",
             "DESTINATIONS",
+            "GESTURES",
         )
         val mappedKeys = buildSet {
             for (dest in NavDestination.entries) {
@@ -1041,7 +1042,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CONTACTS,
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
         )
-        assertEquals(23, mappedKeys.size)
+        assertEquals(24, mappedKeys.size)
         assertEquals(expectedShellMappedKeys, mappedKeys)
 
         val consumerFilesByKey = mapOf(
@@ -1071,6 +1072,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES to "app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             ScreenSubViewRegistry.SCREEN_SOUND to "app/linkpoint/viewer/ui/SoundScreen.kt",
             ScreenSubViewRegistry.SCREEN_DESTINATIONS to "app/linkpoint/viewer/ui/PlacesDestinationsTab.kt",
+            ScreenSubViewRegistry.SCREEN_GESTURES to "app/linkpoint/viewer/ui/GesturesScreen.kt",
         )
 
         val sourceCache = mutableMapOf<String, String>()
@@ -1191,6 +1193,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES,
             ScreenSubViewRegistry.SCREEN_SOUND,
             ScreenSubViewRegistry.SCREEN_DESTINATIONS,
+            ScreenSubViewRegistry.SCREEN_GESTURES,
         )
         assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
 

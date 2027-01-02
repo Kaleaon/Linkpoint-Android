@@ -28,6 +28,7 @@ class ShellChromeLocalsSingleSourceTest {
             "getLocalShellTopLeadingClearanceReporter" to LocalShellTopLeadingClearanceReporter,
             "getLocalShellBottomChromeHeightDp" to LocalShellBottomChromeHeightDp,
             "getLocalShellLeadingPaneBottomDock" to LocalShellLeadingPaneBottomDock,
+            "getLocalBookSplitCollapsed" to LocalBookSplitCollapsed,
             "getLocalShellTopOverlayInsetReporter" to LocalShellTopOverlayInsetReporter,
             "getLocalShellCompactHeightPolicy" to LocalShellCompactHeightPolicy,
             "getLocalRenderedNavChromeMode" to LocalRenderedNavChromeMode,

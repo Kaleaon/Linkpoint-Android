@@ -587,7 +587,6 @@
     <string name="social_contacts_add_dialog_title">連絡先を追加</string>
     <string name="social_contacts_add_error_empty_name">住人名を入力してください。</string>
     <string name="social_contacts_add_error_invalid_uuid">有効な住人UUIDを入力してください。</string>
-    <string name="social_contacts_add_manual_section">または住人情報を入力</string>
     <string name="social_contacts_add_name_label">住人名</string>
     <string name="social_contacts_add_note_label">メモ（任意）</string>
     <string name="social_contacts_add_pick_section">フレンドと最近の住人</string>

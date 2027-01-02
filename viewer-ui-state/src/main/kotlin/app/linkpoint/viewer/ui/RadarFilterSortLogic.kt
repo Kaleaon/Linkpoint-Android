@@ -420,6 +420,42 @@ fun resolveStargatePeopleRadarColors(
 }
 
 @Immutable
+data class StandardPeopleRadarColors(
+    val whisperRing: Color,
+    val chatRing: Color,
+    val shoutRing: Color,
+    val standardOutlineCrosshair: Color,
+    val topPivotCrosshair: Color,
+)
+
+fun resolveStandardPeopleRadarColors(
+    primary: Color,
+    okColor: Color,
+    tertiary: Color,
+    outline: Color,
+    radarSurfaceColor: Color,
+    highContrast: Boolean = false,
+): StandardPeopleRadarColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
+    fun resolveStroke(tint: Color, preferredAlpha: Float): Color {
+        val effectiveAlpha = if (highContrast) 1f else preferredAlpha
+        return ColorContrast.ensureMinContrast(
+            fg = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueSurface),
+            bg = opaqueSurface,
+            minRatio = chromeFloor,
+        )
+    }
+    return StandardPeopleRadarColors(
+        whisperRing = resolveStroke(primary, 0.65f),
+        chatRing = resolveStroke(okColor, 0.55f),
+        shoutRing = resolveStroke(tertiary, 0.45f),
+        standardOutlineCrosshair = resolveStroke(outline, 0.40f),
+        topPivotCrosshair = resolveStroke(primary, 0.45f),
+    )
+}
+
+@Immutable
 data class CyberpunkRadarColors(
     val crosshair: Color,
     val perimeter: Color,

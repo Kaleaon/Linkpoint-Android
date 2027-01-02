@@ -742,7 +742,6 @@
     <string name="social_contacts_add_dialog_title">إضافة جهة اتصال</string>
     <string name="social_contacts_add_error_empty_name">أدخل اسم المقيم.</string>
     <string name="social_contacts_add_error_invalid_uuid">أدخل معرّف UUID صالحاً للمقيم.</string>
-    <string name="social_contacts_add_manual_section">أو أدخل تفاصيل المقيم</string>
     <string name="social_contacts_add_name_label">اسم المقيم</string>
     <string name="social_contacts_add_note_label">ملاحظة (اختياري)</string>
     <string name="social_contacts_add_pick_section">الأصدقاء والمقيمون الحديثون</string>
