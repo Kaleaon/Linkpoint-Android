@@ -673,6 +673,7 @@ class MainActivity :
             NotificationDeepLink.clearFromIntent(intent)
             PresenceWidgetDeepLink.clearFromIntent(intent)
             InboundShareParser.clearFromIntent(intent)
+            intent.removeExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
             return
         }
         HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
@@ -701,6 +702,16 @@ class MainActivity :
             host.openRegionRestartEvacuationUi()
             return
         }
+        intent.getStringExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { dockBackPaneKey ->
+                intent.removeExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
+                if (!dockBackPaneKey.equals(host.companionWindowRegistry.pendingDockBackPane.value?.second, ignoreCase = true)) {
+                    val _ = host.companionWindowRegistry.requestDockBack(dockBackPaneKey)
+                }
+                return
+            }
         PresenceWidgetDeepLink.parseFromIntent(intent)?.let { destination ->
             PresenceWidgetDeepLink.clearFromIntent(intent)
             if (destination == PresenceWidgetDestination.PEOPLE) {

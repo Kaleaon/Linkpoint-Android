@@ -219,6 +219,7 @@ interface ViewerHostRuntimeApi {
     val canUndoQuickRoutineStateFlow: MutableStateFlow<Boolean>
     val mcpPendingApprovals: StateFlow<List<app.linkpoint.core.mcp.McpPendingApproval>>
     val subViews: ScreenSubViewRegistry
+    val companionWindowRegistry: CompanionWindowRegistry
     val defaultCreationPermissions: MutableStateFlow<app.linkpoint.core.model.DefaultCreationPermissions>
     fun activeAccountKey(): String
     fun legacyActiveAccountKey(): String
@@ -1239,6 +1240,8 @@ internal class ViewerHostRuntime(
     override val subViews = ScreenSubViewRegistry()
 
     override val defaultCreationPermissions = MutableStateFlow(prefs.loadDefaultCreationPermissions())
+
+    override val companionWindowRegistry = CompanionWindowRegistry()
 
     internal val lslFolders = LslLocalIncludeFolderController(app, prefs)
 

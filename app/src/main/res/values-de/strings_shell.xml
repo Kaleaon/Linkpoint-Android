@@ -21,6 +21,12 @@
     <string name="calendar_tab_events">Termine</string>
     <string name="calendar_tab_land_watchdog">Land-Watchdog</string>
     <string name="calendar_tab_land_watchdog_short">Wächter</string>
+    <string name="companion_window_close_cd">%1$s-Fenster schließen</string>
+    <string name="companion_window_disconnected">Sitzung getrennt.</string>
+    <string name="companion_window_dock_back_cd">%1$s wieder im Hauptfenster andocken</string>
+    <string name="companion_window_open_in_app">Linkpoint öffnen</string>
+    <string name="companion_window_pop_out_cd">%1$s in eigenem Fenster öffnen</string>
+    <string name="companion_window_unavailable">Verbinde dich in Linkpoint, um dieses Begleitfenster zu nutzen.</string>
     <string name="custom_grid_accounts_intact_note">Gespeicherte Konten und Caches bleiben erhalten.</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim-Grids liefern Login- und Capability-URLs oft über einfaches http://. Nur für ein Grid aktivieren, dem du vertraust; Second Life bleibt immer HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Klartext-http:// für dieses Grid erlauben</string>

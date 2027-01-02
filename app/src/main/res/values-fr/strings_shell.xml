@@ -22,6 +22,12 @@
     <string name="calendar_tab_events">Événements</string>
     <string name="calendar_tab_land_watchdog">Veille foncière</string>
     <string name="calendar_tab_land_watchdog_short">Veille</string>
+    <string name="companion_window_close_cd">Fermer la fenêtre %1$s</string>
+    <string name="companion_window_disconnected">Session déconnectée.</string>
+    <string name="companion_window_dock_back_cd">Réancrer %1$s dans la fenêtre principale</string>
+    <string name="companion_window_open_in_app">Ouvrir Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Détacher %1$s dans une fenêtre</string>
+    <string name="companion_window_unavailable">Connectez-vous dans Linkpoint pour utiliser cette fenêtre compagnon.</string>
     <string name="custom_grid_accounts_intact_note">Les comptes enregistrés et les caches restent intacts.</string>
     <string name="custom_grid_allow_cleartext_detail">Les grilles OpenSim servent souvent les URL de connexion et de capacités en http:// simple. À activer uniquement pour une grille de confiance ; Second Life reste toujours en HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Autoriser http:// en clair pour cette grille</string>

@@ -118,6 +118,7 @@ internal fun RootSplitCockpitContent(
     onNavigateToMoreSubscreen: (String) -> Unit,
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
+    onPopOutToWindow: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
@@ -288,6 +289,7 @@ internal fun RootSplitCockpitContent(
                         onSelect = onSelectSplitPaneTab,
                         onCollapse = onCollapseSplitCockpit,
                         onExpandFullScreen = expandFullScreen,
+                        onPopOutToWindow = onPopOutToWindow?.let { callback -> { callback(splitPaneTab) } },
                         isStackedVertical = isVerticalSplit,
                         focusRequestNonce = focusRequestNonce,
                         onReturnFocusToViewport = onReturnFocusToViewport,

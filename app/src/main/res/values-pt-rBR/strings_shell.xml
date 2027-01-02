@@ -22,6 +22,12 @@
     <string name="calendar_tab_events">Eventos</string>
     <string name="calendar_tab_land_watchdog">Monitor de terras</string>
     <string name="calendar_tab_land_watchdog_short">Monitor</string>
+    <string name="companion_window_close_cd">Fechar janela %1$s</string>
+    <string name="companion_window_disconnected">Sessão desconectada.</string>
+    <string name="companion_window_dock_back_cd">Reacoplar %1$s na janela principal</string>
+    <string name="companion_window_open_in_app">Abrir Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Destacar %1$s para uma janela</string>
+    <string name="companion_window_unavailable">Conecte-se no Linkpoint para usar esta janela auxiliar.</string>
     <string name="custom_grid_accounts_intact_note">Contas salvas e caches permanecem intactos.</string>
     <string name="custom_grid_allow_cleartext_detail">Grades OpenSim costumam servir URLs de login e capacidades por http:// simples. Ative apenas para uma grade confiável; o Second Life sempre permanece HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Permitir http:// sem criptografia para esta grade</string>

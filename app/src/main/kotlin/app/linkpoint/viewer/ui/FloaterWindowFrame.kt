@@ -150,6 +150,7 @@ internal fun FloaterWindowFrame(
     focusRequester: FocusRequester = remember(panelId) { FocusRequester() },
     onComposeFocusChanged: ((Boolean) -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
+    onPopOutToWindow: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -243,11 +244,9 @@ internal fun FloaterWindowFrame(
     )
     val hasExtraAction = titleBarExtraAction != null
     var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
-    val extraActionReservedWidth = if (hasExtraAction) {
-        measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp
-    } else {
-        0.dp
-    }
+    val extraActionReservedWidth =
+        (if (hasExtraAction) measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp else 0.dp) +
+            if (onPopOutToWindow != null) minTouchTarget else 0.dp
     val useCompactOverflow = shouldCollapseFloaterCaptionActions(
         floaterWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp),
         chrome = chrome,
@@ -905,6 +904,7 @@ internal fun FloaterWindowFrame(
                                 onToggleShade = onToggleShade,
                                 onMinimise = onMinimise,
                                 onClose = onClose,
+                                onPopOutToWindow = onPopOutToWindow,
                                 standardCaptionButtons = {
                                     FloaterStandardCaptionButtons(
                                         panelId = panelId,
