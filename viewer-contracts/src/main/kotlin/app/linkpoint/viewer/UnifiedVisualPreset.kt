@@ -50,6 +50,7 @@ enum class UnifiedPresetSkipReason {
     POSTFX_THERMAL_PRE_THROTTLE,
     POSTFX_CONSTRAINED_TIER,
     POSTFX_GLES2_UNSUPPORTED,
+    POSTFX_GOVERNOR_CONSERVE,
     DOMAIN_NOT_IN_PRESET,
 }
 
@@ -91,6 +92,7 @@ data class EffectiveUnifiedQualityPolicy(
  * 3. [UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE]
  * 4. [UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER]
  * 5. [UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED]
+ * 6. [UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE]
  */
 fun resolvePostFxBlockReason(
     renderBackendStatus: RenderBackendStatus,
@@ -98,6 +100,7 @@ fun resolvePostFxBlockReason(
     effectiveBatterySaver: Boolean,
     thermalProtectionActive: Boolean,
     thermalPreThrottle: Boolean = false,
+    governorConserveActive: Boolean = false,
 ): UnifiedPresetSkipReason? {
     if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
     if (thermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
@@ -109,6 +112,7 @@ fun resolvePostFxBlockReason(
     if (!isFilament && renderBackendStatus.detectedGlesMajor in 1..2) {
         return UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED
     }
+    if (governorConserveActive) return UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE
     return null
 }
 

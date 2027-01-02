@@ -16,11 +16,12 @@ internal fun resolveThemedDialogViewportBounds(
     maxWidth: Dp?,
     maxHeight: Dp?,
     widthFraction: Float,
-    heightFraction: Float,
+    heightFraction: Float?,
     applyReadingMeasure: Boolean?,
     lookMeasure: Dp?,
     safePane: HingeSafeModalPaneMetrics,
 ): Pair<Dp, Dp> {
+    val effectiveHeightFraction = heightFraction ?: adaptiveDialogSpec.heightFraction
     val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
     val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
         adaptiveDialogSpec = adaptiveDialogSpec,
@@ -55,7 +56,7 @@ internal fun resolveThemedDialogViewportBounds(
     val resolvedMaxHeight = resolveThemedDialogMaxHeight(
         windowHeightDp = windowHeightDp,
         dialogMaxHeight = dialogMaxHeight,
-        heightFraction = heightFraction,
+        heightFraction = effectiveHeightFraction,
         safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
     )
     return resolvedMaxWidth to resolvedMaxHeight

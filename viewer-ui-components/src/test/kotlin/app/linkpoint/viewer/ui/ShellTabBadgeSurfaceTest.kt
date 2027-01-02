@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,5 +80,70 @@ class ShellTabBadgeSurfaceTest {
             val y = (bounds.top + bounds.height * fraction).roundToInt()
             assertEquals("Badge interior must be the calibrated opaque color", expected.toArgb(), bitmap.getPixel(x, y))
         }
+    }
+
+    @Test
+    fun shellTabBadgeAndBadgedTabIconRenderExplicitBadgeColorsOverride() {
+        lateinit var rootView: View
+        val activeOverride = ShellTabBadgeColors(
+            container = Color(0xFF102030),
+            content = Color(0xFFF5F5F5),
+        )
+        val inactiveOverride = ShellTabBadgeColors(
+            container = Color(0xFF221144),
+            content = Color(0xFFFFEEAA),
+        )
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                Column(Modifier.size(160.dp, 140.dp)) {
+                    ShellTabBadge(
+                        count = 3,
+                        destination = NavDestination.CHAT,
+                        modifier = Modifier.size(64.dp, 36.dp),
+                        active = true,
+                        testTag = "override_badge_active",
+                        badgeColors = activeOverride,
+                    )
+                    ShellBadgedTabIcon(
+                        destination = NavDestination.FRIENDS,
+                        badgeCount = 7,
+                        tint = Color.White,
+                        modifier = Modifier.size(96.dp, 64.dp),
+                        active = false,
+                        badgeColors = inactiveOverride,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bitmap = createBitmap(width = rootView.width, height = rootView.height, config = Bitmap.Config.ARGB_8888)
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(bitmap))
+        }
+
+        val activeBounds = composeRule.onNodeWithTag("override_badge_active", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val activeX = (activeBounds.left + activeBounds.width * 0.25f).roundToInt()
+        val activeY = (activeBounds.top + activeBounds.height * 0.30f).roundToInt()
+        assertEquals(
+            "ShellTabBadge must render explicit badgeColors.container when supplied",
+            activeOverride.container.toArgb(),
+            bitmap.getPixel(activeX, activeY),
+        )
+
+        val iconBadgeBounds = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val iconBadgeX = (iconBadgeBounds.left + iconBadgeBounds.width * 0.20f).roundToInt()
+        val iconBadgeY = (iconBadgeBounds.top + iconBadgeBounds.height * 0.25f).roundToInt()
+        assertEquals(
+            "ShellBadgedTabIcon must forward explicit badgeColors.container to ShellTabBadge",
+            inactiveOverride.container.toArgb(),
+            bitmap.getPixel(iconBadgeX, iconBadgeY),
+        )
     }
 }
