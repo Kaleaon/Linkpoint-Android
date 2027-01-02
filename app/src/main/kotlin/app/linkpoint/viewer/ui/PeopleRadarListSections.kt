@@ -1655,11 +1655,12 @@ private fun RadarAvatarLeadingMarker(
             borderColor = contentCs.themedBorderTint(markerTint, alpha = 0.45f),
             modifier = Modifier.size(36.dp),
         ) {
+            val badgeCs = MaterialTheme.colorScheme
             Box(contentAlignment = Alignment.Center) {
                 RadarMarkerIcon(
                     kind = markerKind,
                     color = markerTint,
-                    outlineColor = if (!bouncerMode && blocked) contentCs.error else contentCs.onSurfaceVariant,
+                    outlineColor = if (!bouncerMode && blocked) badgeCs.error else badgeCs.onSurfaceVariant,
                 )
             }
         }

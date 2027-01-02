@@ -126,6 +126,7 @@ internal fun BouncerDeck(
             .fillMaxWidth()
             .testTag("radar_bouncer_deck"),
     ) {
+        val deckCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -139,7 +140,7 @@ internal fun BouncerDeck(
                     text = stringResource(R.string.radar_bouncer_selected_count, selectedCount),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = deckCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -164,8 +165,8 @@ internal fun BouncerDeck(
                 onClick = { onActionRequested(BouncerBatchAction.CONTAIN_AND_LOG) },
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = deckCs.error,
+                    contentColor = deckCs.onError,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,7 +210,7 @@ internal fun BouncerDeck(
                 ThemedChip(
                     label = stringResource(R.string.radar_bouncer_action_freeze),
                     icon = LinkpointIcons.Action.ScrollFreeze,
-                    accent = cs.error,
+                    accent = deckCs.error,
                     enabled = isConnected && canModerateParcelAvatars,
                     onClick = { onActionRequested(BouncerBatchAction.FREEZE) },
                     modifier = Modifier
@@ -219,7 +220,7 @@ internal fun BouncerDeck(
                 ThemedChip(
                     label = stringResource(R.string.radar_bouncer_action_eject),
                     icon = LinkpointIcons.System.Logout,
-                    accent = cs.error,
+                    accent = deckCs.error,
                     enabled = isConnected && canModerateParcelAvatars,
                     onClick = { onActionRequested(BouncerBatchAction.EJECT) },
                     modifier = Modifier
@@ -229,7 +230,7 @@ internal fun BouncerDeck(
                 ThemedChip(
                     label = stringResource(R.string.radar_bouncer_action_ban_24h),
                     icon = LinkpointIcons.Action.BlockBan,
-                    accent = cs.error,
+                    accent = deckCs.error,
                     enabled = isConnected && canModerateLand,
                     onClick = { onActionRequested(BouncerBatchAction.PARCEL_BAN) },
                     modifier = Modifier
@@ -240,7 +241,7 @@ internal fun BouncerDeck(
                     ThemedChip(
                         label = stringResource(R.string.radar_bouncer_action_estate_ban),
                         icon = LinkpointIcons.System.Moderation,
-                        accent = cs.error,
+                        accent = deckCs.error,
                         enabled = isConnected,
                         onClick = { onActionRequested(BouncerBatchAction.ESTATE_BAN) },
                         modifier = Modifier
@@ -268,7 +269,6 @@ internal fun BouncerBatchConfirmSheet(
     onDismiss: () -> Unit,
     onConfirm: (parcelBanExpiryEpochSeconds: Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val count = pending.targets.size
 
@@ -339,6 +339,7 @@ internal fun BouncerBatchConfirmSheet(
         title = title,
         onDismissRequest = onDismiss,
         confirmButton = {
+            val confirmCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = {
                     val expiry = if (showBanDurationPicker) {
@@ -354,8 +355,8 @@ internal fun BouncerBatchConfirmSheet(
                 enabled = banDurationValid && count > 0,
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = confirmCs.error,
+                    contentColor = confirmCs.onError,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -376,6 +377,7 @@ internal fun BouncerBatchConfirmSheet(
             }
         },
     ) {
+        val dialogCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -386,7 +388,7 @@ internal fun BouncerBatchConfirmSheet(
                 Text(
                     text = stringResource(R.string.radar_bouncer_confirm_contain_summary),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = dialogCs.onSurfaceVariant,
                 )
             }
 
@@ -394,7 +396,7 @@ internal fun BouncerBatchConfirmSheet(
                 text = stringResource(R.string.radar_bouncer_confirm_targets_header, count),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = dialogCs.onSurface,
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -409,7 +411,7 @@ internal fun BouncerBatchConfirmSheet(
                     Text(
                         text = "• $label",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = dialogCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -481,13 +483,13 @@ internal fun BouncerBatchConfirmSheet(
                         text = stringResource(R.string.radar_bouncer_confirm_skipped_header),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.error,
+                        color = dialogCs.error,
                     )
                     skippedNotices.forEach { notice ->
                         Text(
                             text = "• $notice",
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = dialogCs.onSurfaceVariant,
                         )
                     }
                 }

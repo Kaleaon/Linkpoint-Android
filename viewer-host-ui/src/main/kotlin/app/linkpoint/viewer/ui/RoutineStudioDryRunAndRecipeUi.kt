@@ -111,22 +111,21 @@ fun RoutineDryRunTimelineContent(
             return
         }
 
-        val summaryAccent = when (report.overallOutcome) {
-            RoutineSimulationStepOutcome.READY -> cs.secondary
-
-            RoutineSimulationStepOutcome.NEEDS_APPROVAL,
-            RoutineSimulationStepOutcome.WARNING,
-            -> cs.tertiary
-
-            RoutineSimulationStepOutcome.BLOCKED -> cs.error
-        }
-
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("routine_dry_run_summary_card"),
         ) {
             val cardCs = MaterialTheme.colorScheme
+            val summaryAccent = when (report.overallOutcome) {
+                RoutineSimulationStepOutcome.READY -> cardCs.secondary
+
+                RoutineSimulationStepOutcome.NEEDS_APPROVAL,
+                RoutineSimulationStepOutcome.WARNING,
+                -> cardCs.tertiary
+
+                RoutineSimulationStepOutcome.BLOCKED -> cardCs.error
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -274,12 +273,22 @@ private fun RoutineDryRunStepTimelineRow(
                 border = look.borderStroke(cs.themedBorderTint(statusColor, alpha = 0.65f)),
                 modifier = Modifier.defaultMinSize(minWidth = badgeSize, minHeight = badgeSize),
             ) {
+                val badgeCs = MaterialTheme.colorScheme
+                val badgeStatusColor = when (stepResult.outcome) {
+                    RoutineSimulationStepOutcome.READY -> badgeCs.secondary
+
+                    RoutineSimulationStepOutcome.NEEDS_APPROVAL,
+                    RoutineSimulationStepOutcome.WARNING,
+                    -> badgeCs.tertiary
+
+                    RoutineSimulationStepOutcome.BLOCKED -> badgeCs.error
+                }
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = "${stepResult.stepIndex + 1}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = statusColor,
+                        color = badgeStatusColor,
                     )
                 }
             }
@@ -301,6 +310,15 @@ private fun RoutineDryRunStepTimelineRow(
                 .padding(bottom = if (isLast) 0.dp else density.microSpacing),
         ) {
             val cardCs = MaterialTheme.colorScheme
+            val cardStatusColor = when (stepResult.outcome) {
+                RoutineSimulationStepOutcome.READY -> cardCs.secondary
+
+                RoutineSimulationStepOutcome.NEEDS_APPROVAL,
+                RoutineSimulationStepOutcome.WARNING,
+                -> cardCs.tertiary
+
+                RoutineSimulationStepOutcome.BLOCKED -> cardCs.error
+            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -329,14 +347,24 @@ private fun RoutineDryRunStepTimelineRow(
                         )
                     }
                     ThemedSurface(
-                        containerColor = cardCs.themedSurfaceTint(statusColor, alpha = 0.16f),
+                        containerColor = cardCs.themedSurfaceTint(cardStatusColor, alpha = 0.16f),
                         shape = look.badgeShape,
                     ) {
+                        val pillCs = MaterialTheme.colorScheme
+                        val pillStatusColor = when (stepResult.outcome) {
+                            RoutineSimulationStepOutcome.READY -> pillCs.secondary
+
+                            RoutineSimulationStepOutcome.NEEDS_APPROVAL,
+                            RoutineSimulationStepOutcome.WARNING,
+                            -> pillCs.tertiary
+
+                            RoutineSimulationStepOutcome.BLOCKED -> pillCs.error
+                        }
                         Text(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = statusColor,
+                            color = pillStatusColor,
                             modifier = Modifier.padding(
                                 horizontal = density.controlHorizontalPadding,
                                 vertical = density.microSpacing,
@@ -881,7 +909,6 @@ fun AutomationRuleDryRunSheet(
     onSimulateRule: (AutomationRule, AutomationContextSnapshot, AutomationContextSnapshot) -> AutomationRuleSimulationReport,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
 
     var regionText by remember(rule.id) {
@@ -970,11 +997,6 @@ fun AutomationRuleDryRunSheet(
         onSimulateRule(rule, previousSnapshot, sampleSnapshot)
     }
 
-    val outcomeColor = when (report.outcome) {
-        AutomationRuleSimulationOutcome.WOULD_FIRE -> cs.secondary
-        AutomationRuleSimulationOutcome.WOULD_NOT_TRIGGER -> cs.tertiary
-        AutomationRuleSimulationOutcome.BLOCKED -> cs.error
-    }
     val outcomeLabel = when (report.outcome) {
         AutomationRuleSimulationOutcome.WOULD_FIRE ->
             stringResource(UiComponentsR.string.automation_rule_dry_run_would_fire)
@@ -1003,6 +1025,11 @@ fun AutomationRuleDryRunSheet(
             // Outcome summary card
             ThemedCard(modifier = Modifier.fillMaxWidth().testTag("automation_rule_dry_run_outcome_card")) {
                 val cardCs = MaterialTheme.colorScheme
+                val outcomeColor = when (report.outcome) {
+                    AutomationRuleSimulationOutcome.WOULD_FIRE -> cardCs.secondary
+                    AutomationRuleSimulationOutcome.WOULD_NOT_TRIGGER -> cardCs.tertiary
+                    AutomationRuleSimulationOutcome.BLOCKED -> cardCs.error
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

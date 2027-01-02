@@ -489,7 +489,7 @@ private fun AttachmentFitterHeaderBar(
                 Text(
                     text = pointName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("attachment_fitter_point_badge"),
@@ -597,6 +597,7 @@ private fun AttachmentFitterBanners(
             borderColor = cs.error,
             contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
         ) {
+            val bannerCs = MaterialTheme.colorScheme
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -604,13 +605,13 @@ private fun AttachmentFitterBanners(
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = null,
-                    tint = cs.onErrorContainer,
+                    tint = bannerCs.onErrorContainer,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = editBlockReason,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
+                    color = bannerCs.onErrorContainer,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -631,7 +632,7 @@ private fun AttachmentFitterBanners(
             Text(
                 text = msg,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1080,7 +1081,7 @@ private fun AttachmentTransformTelemetryRow(
                     text = text,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = look.monoFontFamily,
-                    color = cs.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1156,9 +1157,10 @@ private fun AttachmentNudgePad(
         borderColor = look.controlBorder,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val gridColor = cs.outlineVariant
-            val accentColor = cs.primary
-            val haloColor = cs.primaryContainer
+            val padCs = MaterialTheme.colorScheme
+            val gridColor = padCs.outlineVariant
+            val accentColor = padCs.primary
+            val haloColor = padCs.primaryContainer
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
@@ -1193,7 +1195,7 @@ private fun AttachmentNudgePad(
                     text = axisHint,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = look.monoFontFamily,
-                    color = cs.onSurfaceVariant,
+                    color = padCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1294,8 +1296,9 @@ private fun AttachmentZDepthRail(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val trackColor = cs.outlineVariant
-            val accentColor = cs.primary
+            val railCs = MaterialTheme.colorScheme
+            val trackColor = railCs.outlineVariant
+            val accentColor = railCs.primary
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 drawLine(
@@ -1315,7 +1318,7 @@ private fun AttachmentZDepthRail(
                 text = stringResource(BuildStudioR.string.attachment_fitter_z_axis),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = look.monoFontFamily,
-                color = cs.primary,
+                color = railCs.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1388,7 +1391,6 @@ private fun ManageFitPresetsDialog(
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     var renamingPreset by remember { mutableStateOf<AttachmentFitPreset?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -1409,11 +1411,12 @@ private fun ManageFitPresetsDialog(
             }
         },
     ) {
+        val dialogCs = MaterialTheme.colorScheme
         if (presets.isEmpty()) {
             Text(
                 text = stringResource(BuildStudioR.string.attachment_fitter_presets_empty),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = dialogCs.onSurfaceVariant,
             )
         } else {
             LazyColumn(
@@ -1424,7 +1427,7 @@ private fun ManageFitPresetsDialog(
                     ThemedSurface(
                         modifier = Modifier.fillMaxWidth(),
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = dialogCs.surfaceContainerLow,
                         contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
                     ) {
                         Row(

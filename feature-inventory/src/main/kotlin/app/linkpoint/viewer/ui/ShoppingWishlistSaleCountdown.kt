@@ -70,11 +70,6 @@ fun ShoppingWishlistSaleBadge(
         isUrgent -> cs.errorContainer
         else -> cs.secondaryContainer
     }
-    val contentColor = when {
-        isExpired -> cs.onSurfaceVariant
-        isUrgent -> cs.onErrorContainer
-        else -> cs.onSecondaryContainer
-    }
     val label = if (isExpired) {
         stringResource(FeatureInventoryR.string.commerce_wishlist_sale_ended)
     } else {
@@ -86,6 +81,12 @@ fun ShoppingWishlistSaleBadge(
         containerColor = containerColor,
         modifier = modifier.testTag("shopping_wishlist_sale_badge_${item.id}"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
+        val contentColor = when {
+            isExpired -> surfaceCs.onSurfaceVariant
+            isUrgent -> surfaceCs.onErrorContainer
+            else -> surfaceCs.onSecondaryContainer
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
