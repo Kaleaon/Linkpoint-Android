@@ -2311,6 +2311,144 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun resetNeutralPreservesMaleAvatarSexInWireParamsAndDraftWearable() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555574")
+        val shapeItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111101")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val neutralDefaults = VisualParams.defaultParams()
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        val maleParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_MALE] = 255.toByte()
+            it[VisualParams.IDX_HEIGHT] = 215.toByte()
+            it[VisualParams.IDX_TORSO_LENGTH] = 40.toByte()
+        }
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = maleParams, revision = 1L))
+        val maleShape = LLWearable.createDefault(WearableType.SHAPE, "Male Shape")
+            .withSliderNormalized(maleSpec, 1f)
+            .withSliderNormalized(heightSpec, 215f / 255f)
+        controller.onWearableLoaded(WearableType.SHAPE, maleShape, shapeItemId)
+        assertTrue(controller.state.value.isMale)
+
+        val afterReset = controller.onResetNeutral(shapeItemId)
+        assertTrue("Male avatar must remain male after Reset Neutral", afterReset.isMale)
+        assertEquals(255.toByte(), afterReset.params[VisualParams.IDX_MALE])
+        assertEquals(neutralDefaults[VisualParams.IDX_HEIGHT], afterReset.params[VisualParams.IDX_HEIGHT])
+        assertEquals(neutralDefaults[VisualParams.IDX_TORSO_LENGTH], afterReset.params[VisualParams.IDX_TORSO_LENGTH])
+        val resetWearable = requireNotNull(afterReset.activeWearableFor(WearableType.SHAPE, shapeItemId))
+        assertEquals(1f, resetWearable.readSliderNormalized(maleSpec), 1e-3f)
+        assertEquals(heightSpec.defaultNormalized, resetWearable.readSliderNormalized(heightSpec), 1e-3f)
+        assertTrue("SHAPE must be dirty when male proportions differed from neutral", afterReset.isSlotDirty(WearableType.SHAPE, shapeItemId))
+        assertEquals(1, afterReset.undoStack.size)
+    }
+
+    @Test
+    fun resetNeutralPreservesFemaleAvatarSexInWireParamsAndDraftWearable() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555575")
+        val shapeItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111102")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val neutralDefaults = VisualParams.defaultParams()
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        val femaleParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_MALE] = 0.toByte()
+            it[VisualParams.IDX_HEIGHT] = 220.toByte()
+        }
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = femaleParams, revision = 1L))
+        val femaleShape = LLWearable.createDefault(WearableType.SHAPE, "Female Shape")
+            .withSliderNormalized(maleSpec, 0f)
+            .withSliderNormalized(heightSpec, 220f / 255f)
+        controller.onWearableLoaded(WearableType.SHAPE, femaleShape, shapeItemId)
+        assertFalse(controller.state.value.isMale)
+
+        val afterReset = controller.onResetNeutral(shapeItemId)
+        assertFalse("Female avatar must remain female after Reset Neutral", afterReset.isMale)
+        assertEquals(0.toByte(), afterReset.params[VisualParams.IDX_MALE])
+        assertEquals(neutralDefaults[VisualParams.IDX_HEIGHT], afterReset.params[VisualParams.IDX_HEIGHT])
+        val resetWearable = requireNotNull(afterReset.activeWearableFor(WearableType.SHAPE, shapeItemId))
+        assertEquals(0f, resetWearable.readSliderNormalized(maleSpec), 1e-3f)
+        assertEquals(heightSpec.defaultNormalized, resetWearable.readSliderNormalized(heightSpec), 1e-3f)
+        assertTrue(afterReset.isSlotDirty(WearableType.SHAPE, shapeItemId))
+    }
+
+    @Test
+    fun resetNeutralKeepsCleanNeutralMaleBaselineCleanWithoutNoOpUndo() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555576")
+        val shapeItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111103")
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val neutralMaleParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_MALE] = 255.toByte()
+        }
+
+        val controller = AppearanceDraftController(setSessionEditingDirty = {})
+        controller.bindSelfId(avatarId, AvatarAppearanceState(avatarId = avatarId, visualParams = neutralMaleParams, revision = 1L))
+        var neutralMaleShape = LLWearable.createDefault(WearableType.SHAPE, "Neutral Male Shape")
+        for (spec in VisualParams.EDITABLE_SLIDERS) {
+            neutralMaleShape = neutralMaleShape.withSliderNormalized(
+                spec,
+                if (spec.paramIndex == VisualParams.IDX_MALE) 1f else spec.defaultNormalized,
+            )
+        }
+        controller.onWearableLoaded(WearableType.SHAPE, neutralMaleShape, shapeItemId)
+
+        val afterReset = controller.onResetNeutral(shapeItemId)
+        assertTrue(afterReset.isMale)
+        assertEquals(255.toByte(), afterReset.params[VisualParams.IDX_MALE])
+        assertEquals(
+            1f,
+            requireNotNull(afterReset.activeWearableFor(WearableType.SHAPE, shapeItemId)).readSliderNormalized(maleSpec),
+            1e-3f,
+        )
+        assertFalse("Already-neutral male baseline must stay clean", afterReset.hasAnyDirty)
+        assertTrue(afterReset.dirtySlots.isEmpty())
+        assertTrue("Already-neutral male reset must not push a no-op undo entry", afterReset.undoStack.isEmpty())
+    }
+
+    @Test
+    fun resetNeutralClearsActiveMorphBlendSessionAndPreviewParams() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555577")
+        val targetItemId = UUID.fromString("cccccccc-1111-4111-8111-111111111104")
+        val neutralDefaults = VisualParams.defaultParams()
+        val maleParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_MALE] = 255.toByte()
+            it[VisualParams.IDX_HEIGHT] = 190.toByte()
+        }
+        val targetParams = neutralDefaults.copyOf().also {
+            it[VisualParams.IDX_MALE] = 255.toByte()
+            it[VisualParams.IDX_HEIGHT] = 250.toByte()
+        }
+
+        val initialState = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = maleParams, revision = 1L),
+        ).copy(
+            morphBlend = BodyShapeMorphBlendState(
+                active = true,
+                targetItemId = targetItemId,
+                targetName = "Tall Male Target",
+                targetParams = targetParams,
+                targetIsMale = true,
+                blendFactor = 0.75f,
+            ),
+        )
+        assertTrue(initialState.morphBlend.active)
+        assertNotEquals(initialState.params[VisualParams.IDX_HEIGHT], initialState.previewParams[VisualParams.IDX_HEIGHT])
+
+        val afterReset = initialState.onResetNeutral()
+        assertEquals(BodyShapeMorphBlendState(), afterReset.morphBlend)
+        assertFalse(afterReset.morphBlend.active)
+        assertTrue(afterReset.isMale)
+        assertEquals(neutralDefaults[VisualParams.IDX_HEIGHT], afterReset.params[VisualParams.IDX_HEIGHT])
+        assertEquals(
+            "previewParams must reflect neutral params without stale morph target blending",
+            neutralDefaults[VisualParams.IDX_HEIGHT],
+            afterReset.previewParams[VisualParams.IDX_HEIGHT],
+        )
+        assertTrue(afterReset.params.contentEquals(afterReset.previewParams))
+    }
+
+    @Test
     fun undoAfterResetNeutralPreservesConcurrentNonShapeEdits() {
         val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555573")
         val shapeItemId = UUID.fromString("bbbbbbbb-1111-4111-8111-111111111101")
@@ -4893,6 +5031,59 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText("Height (Body)").assertIsDisplayed()
             val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun composeBodyShapeStudioSingleColumnSearchScrollsToFirstMatchingCategoryAccordion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val query = "Length"
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            val isMale = host.appearanceDraft.state.value.isMale
+            val matchingGroups = BodyShapeEditorLogic.visibleGroupedSliders(
+                slot = WearableType.SHAPE,
+                selectedCategory = "Body",
+                query = query,
+                isMale = isMale,
+                labelResolver = { visualParamLabel(app, it) },
+                categoryResolver = { appearanceCategoryLabel(app, it) },
+            )
+            assertTrue(
+                "Expected query '$query' to match multiple categories, got ${matchingGroups.keys}",
+                matchingGroups.size > 1,
+            )
+            val firstCategory = matchingGroups.keys.first()
+            val firstSlider = matchingGroups.getValue(firstCategory).first()
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement(query)
+            composeRule.waitForIdle()
+
+            // Single-column search must scroll to index 3 (the first matching category accordion),
+            // keeping both the first matching accordion and its first slider visible without manual scrolling.
+            val _ = composeRule.onNodeWithTag("shape_cat_accordion_$firstCategory").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shape_slider_${firstSlider.id}").assertIsDisplayed()
         } finally {
             host.appearanceDraft.reset(selfId = selfId, appearance = null)
             ShadowLooper.idleMainLooper()

@@ -183,14 +183,15 @@ class ViewerHostSettingsBackupController(
 
         // Appearance & UI
         val previousPalette = host.palette.value
+        val previousLayout = host.layout.value
         val resolvedPalette = ViewerHostBridge.resolvePaletteKey(prefs.paletteKey)
         val resolvedLayoutKey = ViewerHostBridge.resolveLayoutPackKey(prefs.layoutKey)
         host.palette.value = resolvedPalette
-        if (resolvedPalette != previousPalette) {
-            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
-        }
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
+        if (resolvedPalette != previousPalette || resolvedLayoutKey != previousLayout) {
+            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
+        }
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
         host.inventoryPaneCoordinator.disposeAllSecondaryPanes()
         host.zenModeActive.value = reloadedLayout.zen

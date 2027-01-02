@@ -130,15 +130,40 @@ class TextureLifecycleGuardTest {
             "WorldRenderer wires gpuTextures.collectActiveTextureIds",
             src.contains("gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds"),
         )
+        val modelsSrc = loadPackage("world", "app.linkpoint.viewer.world", "Drawn")
+        val drawnStart = modelsSrc.indexOf("internal class Drawn(")
+        val drawnEnd = modelsSrc.indexOf("internal data class PrimCacheKey(", drawnStart)
+        assertTrue("Drawn class located", drawnStart in 0 until drawnEnd)
+        val drawnBody = modelsSrc.substring(drawnStart, drawnEnd)
+        val appliedUuidArrays = Regex("""\bval\s+(applied\w*)\s*=\s*arrayOfNulls<UUID>\(""")
+            .findAll(drawnBody)
+            .map { it.groupValues[1] }
+            .toList()
+        assertTrue(
+            "Expected at least 20 applied* UUID arrays on Drawn, found ${appliedUuidArrays.size}",
+            appliedUuidArrays.size >= 20,
+        )
+        val forEachStart = drawnBody.indexOf("inline fun forEachAppliedTextureId(action: (UUID) -> Unit) {")
+        assertTrue("forEachAppliedTextureId located on Drawn", forEachStart >= 0)
+        val forEachEnd = drawnBody.indexOf("\n    }", forEachStart)
+        assertTrue("forEachAppliedTextureId closing brace located", forEachEnd > forEachStart)
+        val forEachBody = drawnBody.substring(forEachStart, forEachEnd)
+        for (arrayName in appliedUuidArrays) {
+            assertTrue(
+                "forEachAppliedTextureId must visit Drawn.$arrayName",
+                forEachBody.contains("for (id in $arrayName)"),
+            )
+        }
+
         val collectorStart = src.indexOf("fun collectActiveTextureIds(): Set<UUID> {")
         assertTrue("collectActiveTextureIds located", collectorStart >= 0)
         val collectorEnd = src.indexOf("fun reclaimRetiredGeometry() {", collectorStart)
         assertTrue("reclaimRetiredGeometry located after collectActiveTextureIds", collectorEnd > collectorStart)
         val collectorBody = src.substring(collectorStart, collectorEnd)
-        assertTrue("collector gathers drawn.applied", collectorBody.contains("d.applied"))
-        assertTrue("collector gathers drawn.appliedNormal", collectorBody.contains("d.appliedNormal"))
-        assertTrue("collector gathers drawn.appliedMr", collectorBody.contains("d.appliedMr"))
-        assertTrue("collector gathers drawn.appliedEmissive", collectorBody.contains("d.appliedEmissive"))
+        assertTrue(
+            "collector delegates drawn texture iteration to forEachAppliedTextureId",
+            collectorBody.contains("d.forEachAppliedTextureId { active += it }"),
+        )
         assertTrue("collector gathers staticInstancePool", collectorBody.contains("staticInstancePool.collectActiveTextures(active)"))
         assertTrue("collector gathers hudRenderer", collectorBody.contains("hudRenderer.collectActiveTextures(active)"))
         assertTrue("collector gathers terrain", collectorBody.contains("terrainCoordinator.collectActiveTextures(active)"))
@@ -149,8 +174,14 @@ class TextureLifecycleGuardTest {
             collectorBody.contains("particleBatches") && collectorBody.contains("active += slot.textureId"),
         )
 
+        val touchDrawnStart = src.indexOf("fun touchDrawnTextures(d: Drawn) {")
         val destroyDrawnStart = src.indexOf("fun destroyDrawn(d: Drawn) {")
-        assertTrue("destroyDrawn located", destroyDrawnStart >= 0)
+        assertTrue("touchDrawnTextures located before destroyDrawn", touchDrawnStart in 0 until destroyDrawnStart)
+        val touchDrawnBody = src.substring(touchDrawnStart, destroyDrawnStart)
+        assertTrue(
+            "touchDrawnTextures delegates to forEachAppliedTextureId",
+            touchDrawnBody.contains("d.forEachAppliedTextureId { gpuTextures.touch(it) }"),
+        )
         val destroyDrawnBody = src.substring(destroyDrawnStart, destroyDrawnStart + 200)
         assertTrue("destroyDrawn touches bound textures before removal", destroyDrawnBody.contains("touchDrawnTextures(d)"))
     }

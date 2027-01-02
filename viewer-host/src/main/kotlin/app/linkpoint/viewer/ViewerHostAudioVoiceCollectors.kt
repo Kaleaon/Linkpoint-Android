@@ -189,6 +189,17 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 mediaActive = effectiveSnap.mediaActive,
                 mediaContinuityActive = effectiveSnap.mediaContinuityActive,
             )
+            val mediaPromotionPending = isBackgroundMediaPromotionActive()
+            val mediaStoppedAfterPromotion = mediaPromotionPending &&
+                backgroundMediaPromotionState().observedActive &&
+                !mediaActive
+            if (mediaStoppedAfterPromotion) {
+                clearBackgroundMediaPromotion()
+            }
+            val allowMediaPromotion = mediaPromotionPending &&
+                !mediaStoppedAfterPromotion &&
+                mediaActive &&
+                !appInForeground.value
             val sessionActive = isEffectiveSessionActive(
                 connectionState = session.state.value,
                 loginInProgress = loginUi.value is LoginUi.Working,
@@ -201,12 +212,23 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 allowBackgroundMicrophonePromotion = telecomPromotionPending &&
                     !voiceEndedAfterTelecomAccept &&
                     !appInForeground.value,
+                allowBackgroundMediaPromotion = allowMediaPromotion,
                 startIfNotRunning = !sessionActive && mediaActive,
                 clearIncomingCallRinging = telecomPromotionPending && !voiceEndedAfterTelecomAccept,
             )
             if (snap.voiceState == VoiceSessionState.CONNECTED) {
                 syncJob?.join()
                 clearBackgroundTelecomPromotion()
+            }
+            if (mediaPromotionPending && !mediaStoppedAfterPromotion && mediaActive) {
+                backgroundMediaPromotionState().observedActive = true
+                syncJob?.join()
+                val instance = ViewerService.activeInstance
+                val mediaPromoted = instance != null &&
+                    (instance.currentFgsType and ViewerService.FGS_TYPE_MEDIA_PLAYBACK) != 0
+                if (mediaPromoted || appInForeground.value) {
+                    clearBackgroundMediaPromotion()
+                }
             }
         }
     }

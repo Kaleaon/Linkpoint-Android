@@ -55,7 +55,9 @@ import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -146,14 +148,82 @@ object CacheLimitInputCodec {
 private fun bucketAccentColor(
     bucket: CacheBucket,
     cs: ColorScheme,
-): Color = when (bucket) {
-    CacheBucket.SOUNDS -> cs.primary
-    CacheBucket.STREAMING -> cs.secondary
-    CacheBucket.TEXTURES -> cs.tertiary
-    CacheBucket.MESHES_ASSETS -> cs.primary.copy(alpha = 0.55f)
-    CacheBucket.GLTF_ASSETS -> cs.tertiary.copy(alpha = 0.72f)
-    CacheBucket.DOWNLOADS -> cs.secondary.copy(alpha = 0.55f)
+    trackFill: Color,
+    highContrast: Boolean,
+): Color {
+    val backdrops = listOf(trackFill, cs.surfaceContainer)
+    return when (bucket) {
+        CacheBucket.SOUNDS -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.primary,
+            backdrops = backdrops,
+            highContrast = highContrast,
+        )
+
+        CacheBucket.STREAMING -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.secondary,
+            backdrops = backdrops,
+            highContrast = highContrast,
+        )
+
+        CacheBucket.TEXTURES -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.tertiary,
+            backdrops = backdrops,
+            highContrast = highContrast,
+        )
+
+        CacheBucket.MESHES_ASSETS -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.primary,
+            backdrops = backdrops,
+            preferredTintWeight = 0.55f,
+            highContrast = highContrast,
+        )
+
+        CacheBucket.GLTF_ASSETS -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.tertiary,
+            backdrops = backdrops,
+            preferredTintWeight = 0.72f,
+            highContrast = highContrast,
+        )
+
+        CacheBucket.DOWNLOADS -> ColorContrast.resolveNonTextAccent(
+            candidate = cs.secondary,
+            backdrops = backdrops,
+            preferredTintWeight = 0.55f,
+            highContrast = highContrast,
+        )
+    }
 }
+
+private fun activeGridExternalAccentColor(
+    cs: ColorScheme,
+    infoColor: Color,
+    trackFill: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.resolveNonTextAccent(
+    candidate = infoColor,
+    backdrops = listOf(trackFill, cs.surfaceContainer),
+    highContrast = highContrast,
+)
+
+private fun inactiveGridsAccentColor(
+    cs: ColorScheme,
+    trackFill: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.resolveNonTextAccent(
+    candidate = cs.outline,
+    backdrops = listOf(trackFill, cs.surfaceContainer),
+    highContrast = highContrast,
+)
+
+private fun sharedStorageAccentColor(
+    cs: ColorScheme,
+    trackFill: Color,
+    highContrast: Boolean,
+): Color = ColorContrast.resolveNonTextAccent(
+    candidate = cs.onSurfaceVariant,
+    backdrops = listOf(trackFill, cs.surfaceContainer),
+    highContrast = highContrast,
+)
 
 @Composable
 private fun CacheStackedUsageChart(
@@ -166,13 +236,21 @@ private fun CacheStackedUsageChart(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val segmentColors =
-        remember(cs) {
-            CacheBucket.entries.associateWith { bucketAccentColor(it, cs) }
+        remember(cs, lp.trackFill, highContrast) {
+            CacheBucket.entries.associateWith { bucketAccentColor(it, cs, lp.trackFill, highContrast) }
         }
-    val activeGridExternalColor = cs.inversePrimary
-    val inactiveGridsColor = cs.outline
-    val sharedStorageColor = cs.onSurfaceVariant
+    val activeGridExternalColor = remember(cs, lp.info, lp.trackFill, highContrast) {
+        activeGridExternalAccentColor(cs, lp.info, lp.trackFill, highContrast)
+    }
+    val inactiveGridsColor = remember(cs, lp.trackFill, highContrast) {
+        inactiveGridsAccentColor(cs, lp.trackFill, highContrast)
+    }
+    val sharedStorageColor = remember(cs, lp.trackFill, highContrast) {
+        sharedStorageAccentColor(cs, lp.trackFill, highContrast)
+    }
     val bucketBytes = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val plottedTotal = maxOf(
         bucketBytes +
@@ -725,6 +803,8 @@ private fun CacheUsageOverviewSection(
     totalLimitBytes: Long,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val activeBucketBytes = overview.buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val activeGridExternalBytes =
         (overview.activeGridBytesUsed.coerceAtLeast(0L) - activeBucketBytes).coerceAtLeast(0L)
@@ -771,14 +851,14 @@ private fun CacheUsageOverviewSection(
             CacheUsageLegendItem(
                 label = stringResource(stat.bucket.labelRes()),
                 bytes = stat.bytesUsed,
-                color = bucketAccentColor(stat.bucket, cs),
+                color = bucketAccentColor(stat.bucket, cs, lp.trackFill, highContrast),
             )
         }
         if (activeGridExternalBytes > 0L) {
             CacheUsageLegendItem(
                 label = stringResource(FeatureSettingsR.string.settings_cache_chart_active_grid_external_label),
                 bytes = activeGridExternalBytes,
-                color = cs.inversePrimary,
+                color = activeGridExternalAccentColor(cs, lp.info, lp.trackFill, highContrast),
                 modifier = Modifier.testTag("settings_cache_legend_active_grid_external"),
             )
         }
@@ -786,7 +866,7 @@ private fun CacheUsageOverviewSection(
             CacheUsageLegendItem(
                 label = stringResource(FeatureSettingsR.string.settings_cache_chart_inactive_grids_label),
                 bytes = inactiveGridsBytes,
-                color = cs.outline,
+                color = inactiveGridsAccentColor(cs, lp.trackFill, highContrast),
                 modifier = Modifier.testTag("settings_cache_legend_inactive_grids"),
             )
         }
@@ -794,7 +874,7 @@ private fun CacheUsageOverviewSection(
             CacheUsageLegendItem(
                 label = stringResource(FeatureSettingsR.string.settings_cache_shared_storage_title),
                 bytes = sharedAppStorageBytes,
-                color = cs.onSurfaceVariant,
+                color = sharedStorageAccentColor(cs, lp.trackFill, highContrast),
                 modifier = Modifier.testTag("settings_cache_legend_shared_storage"),
             )
         }
@@ -1336,6 +1416,8 @@ private fun CachePerBucketStoragePanel(
     onRequestClearBucket: (CacheBucket) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1350,7 +1432,7 @@ private fun CachePerBucketStoragePanel(
         }
         for (bucketStat in overview.buckets) {
             val bucket = bucketStat.bucket
-            val bucketColor = bucketAccentColor(bucket, cs)
+            val bucketColor = bucketAccentColor(bucket, cs, lp.trackFill, highContrast)
             val bucketRatio =
                 if (bucketStat.limitBytes > 0L) {
                     (bucketStat.bytesUsed.toFloat() / bucketStat.limitBytes.toFloat()).coerceIn(0f, 1f)

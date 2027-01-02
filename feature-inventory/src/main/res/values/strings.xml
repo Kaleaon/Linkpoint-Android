@@ -272,7 +272,10 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Place a single Stock folder directly inside the version folder with no subfolders.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Invalid Stock folder placement</string>
     <string name="inventory_marketplace_check_loading">Checking listing folder…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Stopped scanning after %1$d folder levels; flatten deeply nested folders.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Stopped scanning after %1$d folder level; flatten deeply nested folders.</item>
+        <item quantity="other">Stopped scanning after %1$d folder levels; flatten deeply nested folders.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Folder nesting depth limit reached</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">No-copy items outside Stock folder: %1$d (%2$s); place inside Stock folder for finite inventory.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">No-copy stock check</string>
