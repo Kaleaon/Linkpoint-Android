@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,12 +154,31 @@ internal fun shouldFoldBalanceIntoOverflow(
  */
 @Immutable
 internal data class HeaderActionSlotVisibility(
+    val showGuestHandoffPill: Boolean = true,
     val showPocketModePill: Boolean = true,
     val showPrivacyShieldPill: Boolean = true,
     val showSoundButton: Boolean = true,
     val showNotificationsButton: Boolean = true,
     val showAccountHubButton: Boolean = true,
-)
+) {
+    companion object {
+        val MODAL_HOST_ONLY = HeaderActionSlotVisibility(
+            showGuestHandoffPill = false,
+            showPocketModePill = false,
+            showPrivacyShieldPill = false,
+            showSoundButton = false,
+            showNotificationsButton = false,
+            showAccountHubButton = false,
+        )
+    }
+}
+
+/**
+ * True inside [RootMainChromeShellHost] when a root-level [HeaderActionIcons] modal host is
+ * mounted so nested top-bar [HeaderActionIcons] instances do not duplicate host-driven modals
+ * such as [AltMonitorBottomSheet].
+ */
+internal val LocalRootHeaderActionModalHostPresent = compositionLocalOf { false }
 
 /**
  * Controller allowing overflow menu items (for example, folded Metro compact app bar actions)
@@ -213,6 +233,7 @@ internal fun HeaderActionIcons(
     soundButtonVerticalInset: Dp = 0.dp,
     slotVisibility: HeaderActionSlotVisibility = HeaderActionSlotVisibility(),
     controller: HeaderActionIconsController? = null,
+    isRootModalHost: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
@@ -304,12 +325,11 @@ internal fun HeaderActionIcons(
     val activeAccountAccentPreset = headerIdentity.accentPreset
     val activeAccountRoleBadge = headerIdentity.roleBadge
     val activeAccountAccentColor = headerIdentity.accentColor
-    val showAltMonitor =
-        if (host != null) {
-            host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
-        } else {
-            false
-        }
+    val showAltMonitor = if (host != null && (isRootModalHost || !LocalRootHeaderActionModalHostPresent.current)) {
+        host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
     val rootContext = LocalContext.current
     val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
     val guestHandoffActive = if (host != null) {
@@ -327,7 +347,7 @@ internal fun HeaderActionIcons(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
-            if (guestHandoffActive) {
+            if (guestHandoffActive && slotVisibility.showGuestHandoffPill) {
                 val unlockPromptTitle = stringResource(R.string.guest_handoff_unlock_prompt_title)
                 val unlockPromptSubtitle = stringResource(R.string.guest_handoff_unlock_prompt_subtitle)
                 val unlockCancelledMessage = stringResource(R.string.guest_handoff_unlock_cancelled)
@@ -1098,6 +1118,7 @@ internal fun HeaderActionIcons(
     soundButtonVerticalInset: Dp = 0.dp,
     slotVisibility: HeaderActionSlotVisibility = HeaderActionSlotVisibility(),
     controller: HeaderActionIconsController? = null,
+    isRootModalHost: Boolean = false,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -1117,5 +1138,6 @@ internal fun HeaderActionIcons(
         soundButtonVerticalInset = soundButtonVerticalInset,
         slotVisibility = slotVisibility,
         controller = controller,
+        isRootModalHost = isRootModalHost,
     )
 }

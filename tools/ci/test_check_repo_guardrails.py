@@ -314,6 +314,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            real_dispatcher_baseline_path = (
+                root / "tools/ci/real_dispatcher_test_baseline.txt"
+            )
+            real_dispatcher_baseline_path.write_text(
+                "# Stub real-dispatcher test baseline for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             compose_stability_dir = root / "config/compose-stability"
             compose_stability_dir.mkdir(parents=True, exist_ok=True)
             for conf_name in (
