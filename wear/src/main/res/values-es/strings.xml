@@ -180,7 +180,10 @@
     <string name="wear_offers_fee_linden">Cuota: L$%1$d</string>
     <string name="wear_offers_title">Ofertas pendientes</string>
     <string name="wear_outfits_active_badge">Activo</string>
+    <string name="wear_outfits_applied">Atuendo aplicado</string>
     <string name="wear_outfits_empty">Sin atuendos guardados</string>
+    <string name="wear_outfits_failed">Error al cambiar de atuendo</string>
+    <string name="wear_outfits_switching">Cambiando…</string>
     <string name="wear_outfits_title">Atuendos guardados</string>
     <string name="wear_outfits_wearing_hint">Atuendo actual</string>
     <string name="wear_overview_empty_body">Conecta tu teléfono para sincronizar la región, la presencia y las acciones rápidas.</string>
