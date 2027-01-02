@@ -919,6 +919,7 @@ private fun ImOpenThreadPane(
             val hasMerchantContext = id != me && id != Messages.NULL_UUID && peerIncomingPayments.isNotEmpty()
             val matchedListingFolderIdsRef = remember(id) { MatchedListingFolderIdsRef() }
             var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
+            val nearby by host.session.nearby.collectAsStateWithLifecycle()
             ImThreadHeaderAndBanners(
                 host = host,
                 id = id,
@@ -926,6 +927,7 @@ private fun ImOpenThreadPane(
                 sid = sid,
                 openName = openName,
                 visibleOpenName = visibleOpenName,
+                peerOnline = resolveImPeerOnline(id, friendsById, nearby),
                 blocked = blocked,
                 isConnected = isConnected,
                 imAiThreadKey = imAiThreadKey,
@@ -1189,6 +1191,7 @@ private fun ImThreadHeaderAndBanners(
     sid: UUID?,
     openName: String,
     visibleOpenName: String,
+    peerOnline: Boolean?,
     blocked: Boolean,
     isConnected: Boolean,
     imAiThreadKey: String,
@@ -1219,6 +1222,22 @@ private fun ImThreadHeaderAndBanners(
     }
     val imNotePreview = remember(resolvedContact.privateNote) {
         resolvedContact.privateNote?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() }
+    }
+    val offlineStatusLabel = if (peerOnline == false && !blocked) {
+        stringResource(R.string.presence_status_offline)
+    } else {
+        null
+    }
+    val imHeaderSubtitle = remember(offlineStatusLabel, imNotePreview) {
+        listOfNotNull(offlineStatusLabel, imNotePreview).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
+    var dismissedOfflineBannerPeerIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val peerIdKey = id.toString()
+    val offlineBannerDismissed = peerIdKey in dismissedOfflineBannerPeerIds
+    LaunchedEffect(peerIdKey, peerOnline) {
+        if (peerOnline == true && peerIdKey in dismissedOfflineBannerPeerIds) {
+            dismissedOfflineBannerPeerIds = dismissedOfflineBannerPeerIds - peerIdKey
+        }
     }
     val imBackCd = stringResource(R.string.chat_action_back_cd)
     val imMoreCd = stringResource(R.string.tab_more)
@@ -1267,7 +1286,7 @@ private fun ImThreadHeaderAndBanners(
         sid,
         openName,
         visibleOpenName,
-        imNotePreview,
+        imHeaderSubtitle,
         resolvedContact,
         imContactSetState,
         imKnownNames,
@@ -1291,7 +1310,7 @@ private fun ImThreadHeaderAndBanners(
                 "chat_im",
                 ShellSubscreenHeader(
                     title = visibleOpenName,
-                    subtitle = imNotePreview,
+                    subtitle = imHeaderSubtitle,
                     onBack = { currentOnBack() },
                     backContentDescription = imBackCd,
                     backButtonTestTag = "im_header_back_button",
@@ -1419,7 +1438,14 @@ private fun ImThreadHeaderAndBanners(
                     }
                 },
                 title = {
-                    ImHeaderTitleWithContactContext(id, visibleOpenName, imContactSetState, imKnownNames, blocked)
+                    ImHeaderTitleWithContactContext(
+                        peerId = id,
+                        displayName = visibleOpenName,
+                        contactSetState = imContactSetState,
+                        knownNames = imKnownNames,
+                        blocked = blocked,
+                        peerOnline = peerOnline,
+                    )
                 },
                 primaryAction = AdaptiveActionItem(
                     label = stringResource(R.string.chat_inline_search_open_cd),
@@ -1484,6 +1510,16 @@ private fun ImThreadHeaderAndBanners(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = onDismissShareFeedback,
             testTag = "im_share_feedback_banner",
+        )
+    }
+    if (peerOnline == false && !blocked && id != me && id != Messages.NULL_UUID && !offlineBannerDismissed) {
+        ImOfflineRecipientBanner(
+            visibleOpenName = visibleOpenName,
+            onDismiss = {
+                if (peerIdKey !in dismissedOfflineBannerPeerIds) {
+                    dismissedOfflineBannerPeerIds = dismissedOfflineBannerPeerIds + peerIdKey
+                }
+            },
         )
     }
 }
