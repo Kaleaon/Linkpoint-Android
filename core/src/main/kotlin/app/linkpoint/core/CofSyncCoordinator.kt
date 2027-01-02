@@ -27,6 +27,33 @@ import java.util.UUID
 import java.util.logging.Logger
 
 /**
+ * Structured result of a Current Outfit Folder (COF) mutation.
+ *
+ * Separates full completion ([succeeded]) from whether any server-side COF state
+ * changed ([serverStateChanged]) so callers can still patch stackable layer order
+ * and trigger SSA baking after partial failures while reporting sync errors.
+ */
+internal data class CofMutationOutcome(
+    val succeeded: Boolean,
+    val serverStateChanged: Boolean,
+) {
+    fun combine(other: CofMutationOutcome): CofMutationOutcome = CofMutationOutcome(
+        succeeded = succeeded && other.succeeded,
+        serverStateChanged = serverStateChanged || other.serverStateChanged,
+    )
+
+    companion object {
+        val NO_OP_SUCCESS: CofMutationOutcome = CofMutationOutcome(succeeded = true, serverStateChanged = false)
+        val NO_OP_FAILURE: CofMutationOutcome = CofMutationOutcome(succeeded = false, serverStateChanged = false)
+
+        fun combine(
+            first: CofMutationOutcome,
+            second: CofMutationOutcome,
+        ): CofMutationOutcome = first.combine(second)
+    }
+}
+
+/**
  * Serialized Current Outfit Folder (COF) sync coordinator owned by [ViewerSession].
  *
  * All COF reads and link mutations acquire [mutex], fetch an unloaded COF before
@@ -79,9 +106,9 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksByIds(
         cofId: UUID,
         linkItemIds: List<UUID>,
-    ): Boolean = withOptionalLock {
-        if (linkItemIds.isEmpty()) return@withOptionalLock true
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+    ): CofMutationOutcome = withOptionalLock {
+        if (linkItemIds.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
         removeLinksByIdsLocked(cofId, linkItemIds)
     }
 
@@ -92,8 +119,8 @@ internal class CofSyncCoordinator(
     suspend fun removeLinksMatching(
         cofId: UUID,
         targetOrLinkIds: Set<UUID>,
-    ): Boolean = withOptionalLock {
-        if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
+    ): CofMutationOutcome = withOptionalLock {
+        if (targetOrLinkIds.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
         removeLinksMatchingLocked(cofId, targetOrLinkIds)
     }
 
@@ -104,17 +131,17 @@ internal class CofSyncCoordinator(
      */
     suspend fun removeLinksMatching(
         targetOrLinkIds: Set<UUID>,
-    ): Boolean = withOptionalLock {
-        if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
-        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
+    ): CofMutationOutcome = withOptionalLock {
+        if (targetOrLinkIds.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
         removeLinksMatchingLocked(cofId, targetOrLinkIds)
     }
 
     private suspend fun removeLinksMatchingLocked(
         cofId: UUID,
         targetOrLinkIds: Set<UUID>,
-    ): Boolean {
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return false
+    ): CofMutationOutcome {
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return CofMutationOutcome.NO_OP_FAILURE
         val matchingIds =
             inventoryFlow.value.items[cofId]
                 .orEmpty()
@@ -131,10 +158,10 @@ internal class CofSyncCoordinator(
      */
     suspend fun removeFolderLinksMatching(
         deletedFolderIds: Set<UUID>,
-    ): Boolean = withOptionalLock {
-        if (deletedFolderIds.isEmpty()) return@withOptionalLock true
-        val cofId = resolveCofIdLocked() ?: return@withOptionalLock true
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+    ): CofMutationOutcome = withOptionalLock {
+        if (deletedFolderIds.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
         val matchingIds =
             inventoryFlow.value.items[cofId]
                 .orEmpty()
@@ -143,7 +170,7 @@ internal class CofSyncCoordinator(
                         entry.assetId != null &&
                         entry.assetId in deletedFolderIds
                 }.map { it.id }
-        if (matchingIds.isEmpty()) return@withOptionalLock true
+        if (matchingIds.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
         removeLinksByIdsLocked(cofId, matchingIds)
     }
 
@@ -180,9 +207,9 @@ internal class CofSyncCoordinator(
         baseOutfitUpdate: BaseOutfitUpdate = BaseOutfitUpdate.Preserve,
         wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
         onCofMutated: (() -> Unit)? = null,
-    ): Boolean = withOptionalLock {
-        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+    ): CofMutationOutcome = withOptionalLock {
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
 
         var allSucceeded = true
         val inv = inventoryFlow.value
@@ -254,11 +281,13 @@ internal class CofSyncCoordinator(
                 addAll(staleBaseOutfitLinkIds)
             }
         }.distinct()
-        var staleRemoved = false
+        var serverStateChanged = false
         if (staleLinks.isNotEmpty()) {
-            if (removeLinksByIdsLocked(cofId, staleLinks)) {
-                staleRemoved = true
-            } else {
+            val removeOutcome = removeLinksByIdsLocked(cofId, staleLinks)
+            if (removeOutcome.serverStateChanged) {
+                serverStateChanged = true
+            }
+            if (!removeOutcome.succeeded) {
                 allSucceeded = false
             }
         }
@@ -467,6 +496,7 @@ internal class CofSyncCoordinator(
             }
         }
 
+        var confirmedViaRefresh = false
         if (!refreshFailed && unconfirmedLinks.isNotEmpty()) {
             val refreshedItems = inventoryFlow.value.items[cofId].orEmpty()
             val matchedIds = HashSet<UUID>()
@@ -486,6 +516,7 @@ internal class CofSyncCoordinator(
                     ?: candidates.firstOrNull()
                 if (matched != null) {
                     matchedIds += matched.id
+                    confirmedViaRefresh = true
                     if (pending === pendingBaseOutfitLink) {
                         baseOutfitLinkConfirmed = true
                     }
@@ -504,9 +535,11 @@ internal class CofSyncCoordinator(
         }
 
         if (deferredBaseOutfitLinkIds.isNotEmpty() && baseOutfitLinkConfirmed) {
-            if (removeLinksByIdsLocked(cofId, deferredBaseOutfitLinkIds)) {
-                staleRemoved = true
-            } else {
+            val deferredRemoveOutcome = removeLinksByIdsLocked(cofId, deferredBaseOutfitLinkIds)
+            if (deferredRemoveOutcome.serverStateChanged) {
+                serverStateChanged = true
+            }
+            if (!deferredRemoveOutcome.succeeded) {
                 allSucceeded = false
             }
         }
@@ -531,11 +564,17 @@ internal class CofSyncCoordinator(
             }
         }
 
-        if (staleRemoved || addedEntries.isNotEmpty() || (needsCofRefresh && !refreshFailed)) {
+        if (addedEntries.isNotEmpty() || confirmedViaRefresh || (needsCofRefresh && refreshFailed)) {
+            serverStateChanged = true
+        }
+        if (serverStateChanged) {
             onCofMutated?.invoke()
         }
 
-        allSucceeded
+        CofMutationOutcome(
+            succeeded = allSucceeded,
+            serverStateChanged = serverStateChanged,
+        )
     }
 
     /**
@@ -548,7 +587,7 @@ internal class CofSyncCoordinator(
     suspend fun syncWearableLayerOrder(
         slot: WearableType,
         orderedTargetItemIds: List<UUID>,
-    ): Boolean = syncWearableLayerOrders(mapOf(slot to orderedTargetItemIds))
+    ): CofMutationOutcome = syncWearableLayerOrders(mapOf(slot to orderedTargetItemIds))
 
     /**
      * Update Current Outfit Folder `AT_LINK` descriptions in place across all stackable slots in
@@ -562,13 +601,13 @@ internal class CofSyncCoordinator(
      */
     suspend fun syncWearableLayerOrders(
         orderedTargetIdsBySlot: Map<WearableType, List<UUID>>,
-    ): Boolean = withOptionalLock {
+    ): CofMutationOutcome = withOptionalLock {
         val stackableEntries = orderedTargetIdsBySlot.entries.filter { (slot, targetIds) ->
             slot.allowsMultipleLayers && targetIds.isNotEmpty()
         }
-        if (stackableEntries.isEmpty()) return@withOptionalLock true
-        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+        if (stackableEntries.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock CofMutationOutcome.NO_OP_FAILURE
 
         val currentCof = inventoryFlow.value.items[cofId].orEmpty()
         val linksByTargetId = HashMap<UUID, MutableList<InventoryItem>>()
@@ -591,7 +630,7 @@ internal class CofSyncCoordinator(
                 }
             }
         }
-        if (updatesToApply.isEmpty()) return@withOptionalLock true
+        if (updatesToApply.isEmpty()) return@withOptionalLock CofMutationOutcome.NO_OP_SUCCESS
 
         val repo = repositoryProvider()
         val batchUpdates = updatesToApply.map { (entry, newDescription) ->
@@ -663,7 +702,10 @@ internal class CofSyncCoordinator(
             reportSyncFailure(CofSyncFailureKind.SAVE_LAYER_ORDER, msg, firstError)
         }
 
-        !anyFailed
+        CofMutationOutcome(
+            succeeded = !anyFailed,
+            serverStateChanged = succeededDescriptions.isNotEmpty(),
+        )
     }
 
     private suspend fun resolveCofIdLocked(): UUID? {
@@ -733,8 +775,8 @@ internal class CofSyncCoordinator(
     private suspend fun removeLinksByIdsLocked(
         cofId: UUID,
         linkItemIds: List<UUID>,
-    ): Boolean {
-        if (linkItemIds.isEmpty()) return true
+    ): CofMutationOutcome {
+        if (linkItemIds.isEmpty()) return CofMutationOutcome.NO_OP_SUCCESS
         val uniqueIds = LinkedHashSet(linkItemIds)
         val cofById = inventoryFlow.value.items[cofId].orEmpty().associateBy { it.id }
         val deletableIds =
@@ -809,7 +851,10 @@ internal class CofSyncCoordinator(
             reportSyncFailure(CofSyncFailureKind.DELETE_LINK, msg, firstError)
         }
 
-        return !anyFailed
+        return CofMutationOutcome(
+            succeeded = !anyFailed,
+            serverStateChanged = deletedIds.isNotEmpty(),
+        )
     }
 
     private fun Map<String, Int>.containsFolderVersion(folderId: UUID): Boolean = keys.any { it.equals(folderId.toString(), ignoreCase = true) }

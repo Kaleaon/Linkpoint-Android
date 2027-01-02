@@ -138,12 +138,7 @@ fun GraphicsHardwarePromotedControls(
 ) {
     val cs = MaterialTheme.colorScheme
     val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
-    val clampedAnisotropy = RenderSettingBounds.clampAnisotropyLevel(anisotropyLevel)
-    val effectiveAnisotropy = if (controlCap.anisotropyEnabled) {
-        RenderSettingBounds.ANISOTROPY_LEVEL_TIERS.minBy { kotlin.math.abs(it - clampedAnisotropy) }
-    } else {
-        RenderSettingBounds.MIN_ANISOTROPY_LEVEL
-    }
+    val effectiveAnisotropy = controlCap.effectiveAnisotropyLevel(anisotropyLevel)
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
         Row(
@@ -165,7 +160,7 @@ fun GraphicsHardwarePromotedControls(
                     } else {
                         "${tier.toInt()}x"
                     },
-                    enabled = controlCap.anisotropyEnabled,
+                    enabled = controlCap.isAnisotropyLevelEnabled(tier),
                     testTag = "settings_anisotropy_${tier.toInt()}x",
                 )
             },
@@ -175,7 +170,7 @@ fun GraphicsHardwarePromotedControls(
             compact = true,
         )
         Text(
-            text = viewerStringResource("settings_graphics_anisotropy_summary", "Sharpens textures viewed at oblique angles; higher levels cost more GPU bandwidth."),
+            text = anisotropySummaryText(controlCap.anisotropySummaryKey),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
