@@ -1,10 +1,13 @@
 package app.linkpoint.core.audio
 
 import app.linkpoint.core.TestTimeoutRule
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -110,5 +113,66 @@ class SoundChunkSplicerTest {
         assertTrue(script.contains("\"22222222-2222-2222-2222-222222222222\""))
         assertTrue(script.contains("24.50, 24.50"))
         assertTrue(abs(script.indexOf(uuids[0])) < script.indexOf(uuids[1]))
+    }
+
+    @Test
+    fun `splitToWavFilesAndGenerateLsl streams byte-for-byte identical WAV files and cleans up on mid-export failure`() {
+        val pcm75s = sinePcm(75.0f)
+        val inMemory = SoundChunkSplicer.splitAndGenerateLsl(
+            pcm16Mono = pcm75s,
+            baseName = "rain_soundscape",
+            loopPlayback = true,
+        )
+        val tempDir = Files.createTempDirectory("sound_studio_chunks_test").toFile()
+        try {
+            val streamed = SoundChunkSplicer.splitToWavFilesAndGenerateLsl(
+                pcm16Mono = pcm75s,
+                baseName = "rain_soundscape",
+                outputDir = tempDir,
+                loopPlayback = true,
+                fileNamePrefix = "test_prefix",
+            )
+            assertEquals(inMemory.chunks.size, streamed.chunks.size)
+            assertEquals(inMemory.lslScriptName, streamed.lslScriptName)
+            assertEquals(inMemory.lslScriptSource, streamed.lslScriptSource)
+            assertEquals(inMemory.estimatedTotalFeeLinden, streamed.estimatedTotalFeeLinden)
+
+            streamed.chunks.forEachIndexed { idx, staged ->
+                val expectedChunk = inMemory.chunks[idx]
+                assertEquals(expectedChunk.plan, staged.plan)
+                val file = File(staged.filePath)
+                assertTrue("Expected staged WAV file to exist: ${staged.filePath}", file.exists())
+                val bytes = file.readBytes()
+                assertEquals(bytes.size.toLong(), staged.fileSizeBytes)
+                assertArrayEquals("Streamed WAV bytes differed for chunk $idx", expectedChunk.wavBytes, bytes)
+                val parsed = WavPcmParser.parseAndNormalizeForSecondLife(bytes)
+                assertEquals(expectedChunk.pcm16Mono.size, parsed.pcm16Mono44100.size)
+                val _ = file.delete()
+            }
+
+            // Simulate mid-export failure on chunk index 2; previously written chunks 0 and 1 must be deleted.
+            var failed = false
+            try {
+                val _ = SoundChunkSplicer.splitToWavFilesAndGenerateLsl(
+                    pcm16Mono = pcm75s,
+                    baseName = "rain_soundscape",
+                    outputDir = tempDir,
+                    loopPlayback = true,
+                    fileNamePrefix = "abort_prefix",
+                    onBeforeWriteChunk = { plan ->
+                        if (plan.index == 2) {
+                            throw IllegalStateException("Simulated mid-export cancel")
+                        }
+                    },
+                )
+            } catch (_: IllegalStateException) {
+                failed = true
+            }
+            assertTrue("Expected mid-export failure to propagate", failed)
+            val remaining = tempDir.listFiles().orEmpty()
+            assertEquals("Expected all partial WAV files to be deleted on failure", 0, remaining.size)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }
