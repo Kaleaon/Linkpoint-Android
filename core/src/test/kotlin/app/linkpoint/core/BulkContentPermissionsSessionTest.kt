@@ -17,16 +17,21 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,8 +39,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BulkContentPermissionsSessionTest {
@@ -43,24 +46,29 @@ class BulkContentPermissionsSessionTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     /**
-     * Advances virtual time until [deferred] completes. A single advanceTimeBy races
-     * the async start (parallel fetch runs on real dispatchers): if the packet delay
-     * is scheduled after the advance, nobody advances virtual time again and await()
-     * parks forever, hitting the 30s test timeout.
+     * Advances virtual time until [deferred] completes, coordinating with [progressSignal]
+     * (and [Deferred.onJoin]) so virtual-time advances do not race asynchronous work on real
+     * IO threads (such as `Circuit.flushPendingSends()`). The short `onTimeout` branch in
+     * `select` guards against the narrow cross-thread preemption window between `onProgress`
+     * returning on the IO thread and `delay(packetDelayMs)` registering on [scheduler].
      */
-    private fun advanceVirtualTimeUntilComplete(scheduler: TestCoroutineScheduler, deferred: Deferred<*>) {
-        val completed = CountDownLatch(1)
-        val completionHandle = deferred.invokeOnCompletion { completed.countDown() }
-        try {
-            repeat(100) {
-                if (deferred.isCompleted) return
+    private suspend fun advanceVirtualTimeUntilComplete(
+        scheduler: TestCoroutineScheduler,
+        deferred: Deferred<*>,
+        progressSignal: Channel<Unit>,
+    ) {
+        withTimeout(DEFAULT_AWAIT_TIMEOUT_MS) {
+            while (!deferred.isCompleted) {
                 scheduler.advanceTimeBy(100L)
                 scheduler.runCurrent()
-                if (completed.await(10L, TimeUnit.MILLISECONDS)) return
+                if (deferred.isCompleted) break
+                select<Unit> {
+                    deferred.onJoin {}
+                    progressSignal.onReceive {}
+                    onTimeout(25L) {}
+                }
             }
             scheduler.runCurrent()
-        } finally {
-            completionHandle.dispose()
         }
     }
 
@@ -1245,6 +1253,7 @@ class BulkContentPermissionsSessionTest {
                 session.putTaskInventoryState(rootId, TaskInventoryLoadState.Loaded(listOf(item1, item2)))
                 session.putTaskInventoryState(childId, TaskInventoryLoadState.Loaded(listOf(item3)))
 
+                val progressSignal = Channel<Unit>(Channel.CONFLATED)
                 var mutatedAfterFirstPacket = false
                 val deferred = sc.async {
                     session.bulkUpdateTaskInventoryPermissions(
@@ -1267,11 +1276,12 @@ class BulkContentPermissionsSessionTest {
                                     SimObject(localId = 931L, fullId = UUID.randomUUID(), parentId = 930L),
                                 )
                             }
+                            val _ = progressSignal.trySend(Unit)
                         },
                     )
                 }
 
-                advanceVirtualTimeUntilComplete(scheduler, deferred)
+                advanceVirtualTimeUntilComplete(scheduler, deferred, progressSignal)
 
                 val result = deferred.await()
                 assertEquals(1, result.updatedItems)
@@ -1393,6 +1403,7 @@ class BulkContentPermissionsSessionTest {
                 val noticeJob = sc.launch {
                     session.notices.collect { collectedNotices += it }
                 }
+                val progressSignal = Channel<Unit>(Channel.CONFLATED)
                 var appliedRestriction = false
                 val deferred = sc.async {
                     session.bulkUpdateTaskInventoryPermissions(
@@ -1408,11 +1419,12 @@ class BulkContentPermissionsSessionTest {
                                 appliedRestriction = true
                                 val _ = session.rlva.processCommand(UUID.randomUUID(), "Controller", "@edit=n")
                             }
+                            val _ = progressSignal.trySend(Unit)
                         },
                     )
                 }
 
-                advanceVirtualTimeUntilComplete(scheduler, deferred)
+                advanceVirtualTimeUntilComplete(scheduler, deferred, progressSignal)
 
                 val result = deferred.await()
                 noticeJob.cancel()
@@ -1468,6 +1480,8 @@ class BulkContentPermissionsSessionTest {
                 val item3 = sampleItem(primId, "S3.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent)
                 session.putTaskInventoryState(primId, TaskInventoryLoadState.Loaded(listOf(item1, item2, item3)))
 
+                val progressSignal = Channel<Unit>(Channel.CONFLATED)
+                val logoutCompleted = CompletableDeferred<Unit>()
                 var disconnected = false
                 val deferred = sc.async {
                     session.bulkUpdateTaskInventoryPermissions(
@@ -1481,13 +1495,28 @@ class BulkContentPermissionsSessionTest {
                         onProgress = { snap ->
                             if (!disconnected && snap.updatedItems == 1) {
                                 disconnected = true
-                                val _ = sc.launch { session.logout() }
+                                val _ = sc.launch {
+                                    try {
+                                        session.logout()
+                                    } finally {
+                                        val _ = logoutCompleted.complete(Unit)
+                                        val _ = progressSignal.trySend(Unit)
+                                    }
+                                }
+                            } else {
+                                val _ = progressSignal.trySend(Unit)
                             }
                         },
                     )
                 }
 
-                advanceVirtualTimeUntilComplete(scheduler, deferred)
+                withTimeout(DEFAULT_AWAIT_TIMEOUT_MS) {
+                    select<Unit> {
+                        deferred.onJoin {}
+                        logoutCompleted.onJoin {}
+                    }
+                }
+                advanceVirtualTimeUntilComplete(scheduler, deferred, progressSignal)
 
                 val result = deferred.await()
                 assertEquals(1, result.updatedItems)
