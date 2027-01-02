@@ -275,25 +275,43 @@ class ExplorationPassportStore(
         return deleted
     }
 
-    /** Per-grid bytes across flat `<rootDir>/<accountScope>/` directories. */
+    /** Per-grid bytes currently occupied by canonical visited-region files grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir = rootDir)
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+            if (ChatLogStore.parseCanonicalAccountScope(dir.name) == null) {
+                0L
+            } else {
+                val file = File(dir, INDEX_FILE_NAME)
+                if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+            }
+        }
     }
 
-    /** Total bytes occupied by stray root-level files under [rootDir]. */
+    /** Total bytes currently occupied by non-canonical legacy visited-region directories under [rootDir]. */
     fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
         if (!rootDir.isDirectory) return@synchronized 0L
-        rootDir.listFiles().orEmpty()
-            .filter { it.isFile }
-            .sumOf { it.length().coerceAtLeast(0L) }
+        var total = 0L
+        rootDir.listFiles()?.forEach { child ->
+            if (!child.isDirectory) return@forEach
+            if (ChatLogStore.parseCanonicalAccountScope(child.name) != null) return@forEach
+            val file = File(child, INDEX_FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
     }
 
-    /** Total bytes occupied by all persisted exploration passport files under [rootDir]. */
+    /** Total bytes currently occupied by all persisted visited-region files across canonical and legacy scopes. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
         perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
     }
 
-    /** Reclaims at least [bytesToFree] bytes, prioritizing inactive account scopes. */
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account exploration histories first and protecting [activeAccountScope] until
+     * inactive scopes are exhausted.
+     */
     fun reclaimBytes(
         bytesToFree: Long,
         activeAccountScope: String? = null,
@@ -305,7 +323,6 @@ class ExplorationPassportStore(
                 bytesToFree = bytesToFree,
                 protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
                 allowProtectedFallback = true,
-                includeRootLevelFiles = true,
             )
         }
         if (result.filesRemoved > 0) {

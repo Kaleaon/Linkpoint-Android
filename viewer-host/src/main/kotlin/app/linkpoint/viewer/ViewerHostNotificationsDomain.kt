@@ -58,6 +58,10 @@ interface ViewerHostNotificationsDomain {
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
     fun playScheduledGroupNoticeForegroundChime()
+    fun playImSnoozeForegroundChime(
+        senderId: UUID? = null,
+        accountScope: String? = null,
+    )
     val privacyShieldState: StateFlow<PrivacyShieldState>
     val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
@@ -357,6 +361,23 @@ internal class ViewerHostNotificationsDomainImpl(
                 respectDoNotDisturb = true,
                 channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
                 cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            )
+        }
+    }
+
+    /** Plays the foreground chime for a firing IM snooze reminder via [LocalUiSounds]. */
+    override fun playImSnoozeForegroundChime(
+        senderId: UUID?,
+        accountScope: String?,
+    ) {
+        with(host) {
+            playUiSound(
+                effect = UiSoundEffect.IM_RECEIVED,
+                senderId = senderId,
+                respectDoNotDisturb = true,
+                channel = BackgroundNotificationChannel.PRIVATE_IM,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+                accountScope = accountScope,
             )
         }
     }

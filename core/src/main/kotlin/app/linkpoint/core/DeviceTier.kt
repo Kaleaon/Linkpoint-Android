@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.sim.IarReadLimits
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
@@ -131,6 +132,11 @@ data class DeviceTierDefaults(
     val payPricesCacheCap: Int = DEFAULT_PAY_PRICES_CACHE_CAP,
     val seenOfflineImKeysCap: Int = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
     val confirmedMissingInventoryItemIdsCap: Int = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
+    val avatarAgeDaysCacheCap: Int = DEFAULT_AVATAR_AGE_DAYS_CACHE_CAP,
+    val avatarAgeRequestedIdsCap: Int = DEFAULT_AVATAR_AGE_REQUESTED_IDS_CAP,
+    val meanCollisionCooldownsCap: Int = DEFAULT_MEAN_COLLISION_COOLDOWNS_CAP,
+    val lastFetchedMediaVersionCap: Int = DEFAULT_LAST_FETCHED_MEDIA_VERSION_CAP,
+    val mediaFetchCooldownUntilCap: Int = DEFAULT_MEDIA_FETCH_COOLDOWN_UNTIL_CAP,
     val areaSearchPrefetchMaxRequests: Int = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
     val worldMapTileBitmapCacheEntries: Int = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
     val worldMapRenderHalfSpan: Int = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -339,6 +345,16 @@ data class DeviceTierDefaults(
         const val DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP = 2_048
         const val CONSTRAINED_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP = 512
         const val DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP = 2_048
+        const val CONSTRAINED_AVATAR_AGE_DAYS_CACHE_CAP = 512
+        const val DEFAULT_AVATAR_AGE_DAYS_CACHE_CAP = 2_048
+        const val CONSTRAINED_AVATAR_AGE_REQUESTED_IDS_CAP = 512
+        const val DEFAULT_AVATAR_AGE_REQUESTED_IDS_CAP = 2_048
+        const val CONSTRAINED_MEAN_COLLISION_COOLDOWNS_CAP = 128
+        const val DEFAULT_MEAN_COLLISION_COOLDOWNS_CAP = 512
+        const val CONSTRAINED_LAST_FETCHED_MEDIA_VERSION_CAP = 256
+        const val DEFAULT_LAST_FETCHED_MEDIA_VERSION_CAP = 1_024
+        const val CONSTRAINED_MEDIA_FETCH_COOLDOWN_UNTIL_CAP = 256
+        const val DEFAULT_MEDIA_FETCH_COOLDOWN_UNTIL_CAP = 1_024
         const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
         const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
@@ -646,6 +662,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 256 * 1024,
             maxImportedAssetBytes = 16L * 1024L * 1024L,
             maxImportedAssetCount = CONSTRAINED_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = 64,
         )
         val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 8,
@@ -654,6 +671,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 512 * 1024,
             maxImportedAssetBytes = 32L * 1024L * 1024L,
             maxImportedAssetCount = STANDARD_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = 128,
         )
         val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 16,
@@ -662,6 +680,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 1 * 1024 * 1024,
             maxImportedAssetBytes = 64L * 1024L * 1024L,
             maxImportedAssetCount = HIGH_END_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
@@ -737,6 +756,11 @@ data class DeviceTierDefaults(
             payPricesCacheCap = CONSTRAINED_PAY_PRICES_CACHE_CAP,
             seenOfflineImKeysCap = CONSTRAINED_SEEN_OFFLINE_IM_KEYS_CAP,
             confirmedMissingInventoryItemIdsCap = CONSTRAINED_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
+            avatarAgeDaysCacheCap = CONSTRAINED_AVATAR_AGE_DAYS_CACHE_CAP,
+            avatarAgeRequestedIdsCap = CONSTRAINED_AVATAR_AGE_REQUESTED_IDS_CAP,
+            meanCollisionCooldownsCap = CONSTRAINED_MEAN_COLLISION_COOLDOWNS_CAP,
+            lastFetchedMediaVersionCap = CONSTRAINED_LAST_FETCHED_MEDIA_VERSION_CAP,
+            mediaFetchCooldownUntilCap = CONSTRAINED_MEDIA_FETCH_COOLDOWN_UNTIL_CAP,
             areaSearchPrefetchMaxRequests = 48,
             worldMapTileBitmapCacheEntries = 24,
             worldMapRenderHalfSpan = 6,
@@ -899,6 +923,11 @@ data class DeviceTierDefaults(
             payPricesCacheCap = DEFAULT_PAY_PRICES_CACHE_CAP,
             seenOfflineImKeysCap = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
             confirmedMissingInventoryItemIdsCap = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
+            avatarAgeDaysCacheCap = DEFAULT_AVATAR_AGE_DAYS_CACHE_CAP,
+            avatarAgeRequestedIdsCap = DEFAULT_AVATAR_AGE_REQUESTED_IDS_CAP,
+            meanCollisionCooldownsCap = DEFAULT_MEAN_COLLISION_COOLDOWNS_CAP,
+            lastFetchedMediaVersionCap = DEFAULT_LAST_FETCHED_MEDIA_VERSION_CAP,
+            mediaFetchCooldownUntilCap = DEFAULT_MEDIA_FETCH_COOLDOWN_UNTIL_CAP,
             areaSearchPrefetchMaxRequests = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
@@ -1061,6 +1090,11 @@ data class DeviceTierDefaults(
             payPricesCacheCap = DEFAULT_PAY_PRICES_CACHE_CAP,
             seenOfflineImKeysCap = DEFAULT_SEEN_OFFLINE_IM_KEYS_CAP,
             confirmedMissingInventoryItemIdsCap = DEFAULT_CONFIRMED_MISSING_INVENTORY_ITEM_IDS_CAP,
+            avatarAgeDaysCacheCap = DEFAULT_AVATAR_AGE_DAYS_CACHE_CAP,
+            avatarAgeRequestedIdsCap = DEFAULT_AVATAR_AGE_REQUESTED_IDS_CAP,
+            meanCollisionCooldownsCap = DEFAULT_MEAN_COLLISION_COOLDOWNS_CAP,
+            lastFetchedMediaVersionCap = DEFAULT_LAST_FETCHED_MEDIA_VERSION_CAP,
+            mediaFetchCooldownUntilCap = DEFAULT_MEDIA_FETCH_COOLDOWN_UNTIL_CAP,
             areaSearchPrefetchMaxRequests = 320,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
