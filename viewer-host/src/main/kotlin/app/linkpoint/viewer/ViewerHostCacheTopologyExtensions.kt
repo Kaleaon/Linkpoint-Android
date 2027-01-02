@@ -23,6 +23,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.Dispatchers
@@ -508,6 +509,7 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
@@ -596,6 +598,7 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = OfflineColladaExportHelper.cleanupStaleFiles(
                 cacheDir = app.cacheDir,

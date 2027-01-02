@@ -792,8 +792,11 @@ internal class ViewerHostAccountGridDomainImpl(
     @Volatile
     internal var disconnectAllInProgress: Boolean = false
 
-    override fun logout() = with(host) {
-        logoutImpl()
+    override fun logout() {
+        with(host) {
+            if (isGuestHandoffActive) return
+            logoutImpl()
+        }
     }
 
     /**
