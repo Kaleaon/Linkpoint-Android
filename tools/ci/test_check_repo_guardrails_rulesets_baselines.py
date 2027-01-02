@@ -1021,11 +1021,11 @@ class CheckRepoGuardrailsRulesetsBaselinesTest(CheckRepoGuardrailsTestBase):
         target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
-        timeout_snippet = "    timeout-minutes: 70\n"
+        timeout_snippet = "    timeout-minutes: 65\n"
         timeout_pos = content.index(timeout_snippet, marker)
         updated = (
             content[:timeout_pos]
-            + "    timeout-minutes: 120\n"
+            + "    timeout-minutes: 115\n"
             + content[timeout_pos + len(timeout_snippet) :]
         )
         workflow_path.write_text(updated, encoding="utf-8")
