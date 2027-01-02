@@ -193,6 +193,11 @@
     <string name="inventory_action_change_thumbnail">Alterar miniatura</string>
     <string name="inventory_action_change_thumbnail_subtitle">Definir ou limpar miniatura sincronizada via AISv3</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecione e remova links pendentes de visuais ou do inventário</string>
+    <string name="inventory_action_copy_asset_uuid">Copiar UUID do recurso</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">Requer permissões de Modificar, Copiar e Transferir</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">Nenhum UUID de recurso copiável disponível</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">O destino vinculado ainda não foi carregado ou está ausente</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">Copiar UUID do recurso com permissões completas para a área de transferência</string>
     <string name="inventory_action_find_all_links">Encontrar todos os links</string>
     <string name="inventory_action_find_all_links_subtitle">Liste cada visual e pasta que aponta para este item</string>
     <string name="inventory_action_find_original_subtitle">Ir para o item ou pasta original no inventário</string>

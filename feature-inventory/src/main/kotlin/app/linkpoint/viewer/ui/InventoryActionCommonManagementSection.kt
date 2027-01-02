@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ internal fun InventoryActionCommonManagementSection(
     onReplaceLinks: (InventoryItem) -> Unit,
     onCleanupBrokenLinks: () -> Unit,
     onProperties: (InventoryItem) -> Unit,
+    onCopyAssetUuid: ((InventoryItem) -> Unit)? = null,
     onManageTags: ((InventoryTarget) -> Unit)?,
     onChangeThumbnail: ((InventoryTarget) -> Unit)?,
     onCopy: (InventoryItem) -> Unit,
@@ -90,6 +93,52 @@ internal fun InventoryActionCommonManagementSection(
                 .testTag("inventory_sheet_properties"),
             role = Role.Button,
             onClick = { onProperties(target.item) },
+        )
+    }
+
+    if (target is InventoryTarget.Item && target.item.assetType != InventoryActionLogic.ASSET_LINK_FOLDER && onCopyAssetUuid != null) {
+        val resolvedTarget = inv.resolveItem(target.item)
+        val copyUuidSubtitle = when {
+            caps.canCopyAssetUuid ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_subtitle)
+
+            resolvedTarget.isLink ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unresolved_link)
+
+            resolvedTarget.assetType == InventoryActionLogic.ASSET_CALLING_CARD ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unavailable)
+
+            !resolvedTarget.canOwnerModify || !resolvedTarget.canOwnerCopy || !resolvedTarget.canOwnerTransfer ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_permissions)
+
+            else ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unavailable)
+        }
+        SafeListItem(
+            enabled = caps.canCopyAssetUuid,
+            headlineContent = {
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid),
+                    color = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = copyUuidSubtitle,
+                    color = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            leadingContent = {
+                Icon(
+                    LinkpointIcons.Action.Copy,
+                    contentDescription = null,
+                    tint = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                .testTag("inventory_sheet_copy_asset_uuid"),
+            role = Role.Button,
+            onClick = { onCopyAssetUuid(target.item) },
         )
     }
 

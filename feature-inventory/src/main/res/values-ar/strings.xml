@@ -214,6 +214,11 @@
     <string name="inventory_action_change_thumbnail">تغيير الصورة المصغّرة</string>
     <string name="inventory_action_change_thumbnail_subtitle">تعيين أو مسح الصورة المصغّرة المتزامنة عبر AISv3</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">فحص وإزالة روابط الزي أو المخزون المعلّقة</string>
+    <string name="inventory_action_copy_asset_uuid">نسخ UUID للأصل</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">يتطلب أذونات التعديل والنسخ والنقل</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">لا يتوفر UUID قابل للنسخ لهذا الأصل</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">الهدف المرتبط لم يُحمَّل بعد أو مفقود</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">نسخ UUID للأصل ذي الأذونات الكاملة إلى الحافظة</string>
     <string name="inventory_action_find_all_links">العثور على كل الروابط</string>
     <string name="inventory_action_find_all_links_subtitle">سرد كل زي ومجلد يرتبط بهذا العنصر</string>
     <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>

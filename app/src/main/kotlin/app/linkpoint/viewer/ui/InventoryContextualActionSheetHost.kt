@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
@@ -220,24 +221,16 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onCopyLandmarkSlurl = { item ->
                     activeSheetTarget = null
-                    uiScope.launch {
-                        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
-                            item = item,
-                            inv = inv,
-                            resolvedLandmarks = host.session.resolvedLandmarks.value,
-                            mapBlocks = host.session.mapBlocks.value,
-                            currentRegion = host.session.region.value,
-                            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
-                        )
-                        if (resolvedDest != null) {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText("SLurl", resolvedDest.slurl).toClipEntry(),
-                            )
-                            outfitNotice = slurlCopiedMsg
-                        } else {
-                            outfitNotice = unresolvedLandmarkMsg
-                        }
-                    }
+                    copyLandmarkSlurlToClipboard(
+                        item = item,
+                        inv = inv,
+                        host = host,
+                        clipboard = clipboard,
+                        uiScope = uiScope,
+                        slurlCopiedMsg = slurlCopiedMsg,
+                        unresolvedLandmarkMsg = unresolvedLandmarkMsg,
+                        onNotice = { outfitNotice = it },
+                    )
                 },
                 onToggleLandmarkFavorite = { item, currentlyPinned ->
                     activeSheetTarget = null
@@ -783,6 +776,10 @@ internal fun InventoryContextualActionSheetHost(
                     propertiesFeedback = AsyncActionFeedback.Idle
                     propertiesItem = item
                 },
+                onCopyAssetUuid = { item ->
+                    activeSheetTarget = null
+                    copyAssetUuidToClipboard(ctx, inv, item, clipboard, uiScope) { outfitNotice = it }
+                },
                 onToggleProtection = { folder, protect ->
                     val _ = host.setFolderProtected(folder.id, protect)
                 },
@@ -971,5 +968,53 @@ internal fun InventoryContextualActionSheetHost(
                 },
             )
         }
+    }
+}
+
+private fun copyLandmarkSlurlToClipboard(
+    item: InventoryItem,
+    inv: InventoryState,
+    host: ViewerHost,
+    clipboard: Clipboard,
+    uiScope: CoroutineScope,
+    slurlCopiedMsg: String,
+    unresolvedLandmarkMsg: String,
+    onNotice: (String) -> Unit,
+) {
+    uiScope.launch {
+        val resolvedDest = PlacesUiLogic.resolveLandmarkDestination(
+            item = item,
+            inv = inv,
+            resolvedLandmarks = host.session.resolvedLandmarks.value,
+            mapBlocks = host.session.mapBlocks.value,
+            currentRegion = host.session.region.value,
+            fetchLandmarkAsset = host.session::fetchLandmarkAsset,
+        )
+        if (resolvedDest != null) {
+            clipboard.setClipEntry(
+                ClipData.newPlainText("SLurl", resolvedDest.slurl).toClipEntry(),
+            )
+            onNotice(slurlCopiedMsg)
+        } else {
+            onNotice(unresolvedLandmarkMsg)
+        }
+    }
+}
+
+private fun copyAssetUuidToClipboard(
+    ctx: android.content.Context,
+    inv: InventoryState,
+    item: InventoryItem,
+    clipboard: Clipboard,
+    uiScope: CoroutineScope,
+    onNotice: (String) -> Unit,
+) {
+    val assetUuid = InventoryActionLogic.resolveCopyableAssetUuid(inv, item) ?: return
+    val label = ctx.getString(R.string.inventory_properties_asset_uuid)
+    uiScope.launch {
+        clipboard.setClipEntry(
+            ClipData.newPlainText(label, assetUuid.toString()).toClipEntry(),
+        )
+        onNotice(ctx.getString(R.string.inventory_properties_copied_uuid, label))
     }
 }

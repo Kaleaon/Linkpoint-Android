@@ -1107,6 +1107,15 @@ object InventoryActionLogic {
     ): InventoryActionCapabilities = capabilitiesForImpl(state = state, target = target, rlvaAllowsRez = rlvaAllowsRez, rlvaAllowsShare = rlvaAllowsShare, activeWornItemIds = activeWornItemIds, isSecondLifeGrid = isSecondLifeGrid, allowNoCopyRestoreToWorld = allowNoCopyRestoreToWorld)
 
     /**
+     * Resolves the copyable asset [UUID] for [item], following loaded `AT_LINK` chains and
+     * requiring full owner permissions (Modify, Copy, and Transfer) on a knowable non-zero asset.
+     */
+    fun resolveCopyableAssetUuid(
+        state: InventoryState,
+        item: InventoryItem,
+    ): UUID? = resolveCopyableAssetUuidImpl(state = state, item = item)
+
+    /**
      * Resolves an `ASSET_LINK` (`assetType == 24`) or `ASSET_LINK_FOLDER` (`assetType == 25`) item
      * to its original target in [state], distinguishing resolved targets, targets not yet loaded
      * while background folder sync is incomplete, and broken/purged links.

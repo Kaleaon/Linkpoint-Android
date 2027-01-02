@@ -213,6 +213,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
         is InventoryTarget.Item -> {
             val item = target.item
             val isFolderLink = item.assetType == ASSET_LINK_FOLDER
+            val canCopyAssetUuid = resolveCopyableAssetUuidImpl(state, item) != null
             val effType = state.effectiveAssetType(item)
             val isRezzableType = effType == ASSET_OBJECT || effType == ASSET_MESH
             if (state.isLibraryItem(item)) {
@@ -231,6 +232,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                     canShare = false,
                     requiresNoCopyTransferConfirm = false,
                     canViewProperties = true,
+                    canCopyAssetUuid = canCopyAssetUuid,
                     canUseItemActions = true,
                     canRez = isRezzableType && rlvaAllowsRez,
                     canFindOriginal = item.isLink,
@@ -277,6 +279,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                 canShare = transferable,
                 requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                 canViewProperties = true,
+                canCopyAssetUuid = canCopyAssetUuid,
                 canUseItemActions = !inTrashOrTargetInTrash,
                 canRez = canRezItem,
                 canRestoreToLastPosition = canRestoreLastPos,
@@ -291,6 +294,28 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
 }
 
 private val ZERO_UUID = UUID(0L, 0L)
+
+/**
+ * Resolves the copyable asset [UUID] for [item], following loaded `AT_LINK` chains and enforcing
+ * the official Second Life viewer rule (`llinventorygallerymenu.cpp`):
+ * - Rejects folder links (`ASSET_LINK_FOLDER`), unresolved/cyclic `AT_LINK` items, and calling
+ *   cards (`ASSET_CALLING_CARD`).
+ * - Requires full owner permissions (`PERM_MODIFY`, `PERM_COPY`, and `PERM_TRANSFER`).
+ * - Rejects `null` and `ZERO_UUID` asset IDs.
+ */
+internal fun InventoryActionLogic.resolveCopyableAssetUuidImpl(
+    state: InventoryState,
+    item: InventoryItem,
+): UUID? {
+    if (item.assetType == ASSET_LINK_FOLDER) return null
+    val resolved = state.resolveItem(item)
+    if (resolved.isLink) return null
+    if (resolved.assetType == ASSET_CALLING_CARD) return null
+    if (!resolved.canOwnerModify || !resolved.canOwnerCopy || !resolved.canOwnerTransfer) return null
+    val assetId = resolved.assetId ?: return null
+    if (assetId == ZERO_UUID) return null
+    return assetId
+}
 
 /**
  * Resolves an `ASSET_LINK` (`assetType == 24`) or `ASSET_LINK_FOLDER` (`assetType == 25`) item

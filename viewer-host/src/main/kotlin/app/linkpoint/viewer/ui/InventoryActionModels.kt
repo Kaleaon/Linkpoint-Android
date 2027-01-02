@@ -321,6 +321,7 @@ data class InventoryActionCapabilities(
     val requiresNoCopyTransferConfirm: Boolean = false,
     val hasUnloadedShareSubtree: Boolean = false,
     val canViewProperties: Boolean = false,
+    val canCopyAssetUuid: Boolean = false,
     val canUseItemActions: Boolean = false,
     val canRez: Boolean = false,
     val canRestoreToLastPosition: Boolean = false,

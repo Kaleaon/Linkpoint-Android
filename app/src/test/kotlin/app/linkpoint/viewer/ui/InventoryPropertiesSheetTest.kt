@@ -490,4 +490,86 @@ class InventoryPropertiesSheetTest {
         composeRule.waitForIdle()
         assertEquals(InventoryPermissions.PERM_MOVE or InventoryPermissions.PERM_TRANSFER, savedNextOwnerMask)
     }
+
+    @Test
+    fun sheetMasksAndDisablesCopyAssetUuidForPartialPermissionItem() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val noTransferItem = sampleItem(
+            parentId = objectsId,
+            baseMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryPropertiesSheet(
+                    item = noTransferItem,
+                    inv = sampleInventoryState(),
+                    host = app.host,
+                    saving = false,
+                    onDismiss = {},
+                    onSave = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(app.getString(R.string.inventory_properties_asset_uuid))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(assetId.toString()).assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_properties_copy_asset_uuid").assertDoesNotExist()
+    }
+
+    @Test
+    fun sheetShowsResolvedAssetUuidRowForLoadedFullPermissionLink() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val copiedLabels = mutableListOf<String>()
+        val targetItem = sampleItem(
+            parentId = objectsId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+        )
+        val linkItem = sampleItem(
+            parentId = objectsId,
+            assetType = 24,
+            invType = 18,
+            ownerMask = 0L,
+        ).copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000199"),
+            assetId = targetItem.id,
+        )
+        val inv = sampleInventoryState().copy(
+            items = linkedMapOf(objectsId to listOf(targetItem, linkItem)),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryPropertiesSheet(
+                    item = linkItem,
+                    inv = inv,
+                    host = app.host,
+                    saving = false,
+                    onDismiss = {},
+                    onSave = {},
+                    onCopiedUuid = { copiedLabels += it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val assetUuidLabel = app.getString(R.string.inventory_properties_asset_uuid)
+        composeRule.onNodeWithText(assetUuidLabel)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(assetId.toString())
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_properties_copy_resolved_asset_uuid")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(assetUuidLabel), copiedLabels)
+    }
 }
