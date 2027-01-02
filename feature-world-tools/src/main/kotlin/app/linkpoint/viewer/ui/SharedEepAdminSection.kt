@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,15 +42,16 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -97,6 +98,7 @@ internal fun formatEepDayLengthHours(
  * Shared EEP Environment management section used by both About Land (`ParcelAdminScreen`)
  * and Region / Estate (`EstateAdminTabs`).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SharedEepAdminSection(
     host: ViewerHost,
@@ -213,59 +215,13 @@ fun SharedEepAdminSection(
         }
 
         // Card 1: Active Environment
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("${testPrefix}_active_card"),
-        ) {
-            val cardCs = MaterialTheme.colorScheme
-            Column(
-                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.sectionSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.eep_admin_active_environment_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cardCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
-                    Text(
-                        text = statusKindLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cardCs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("${testPrefix}_active_status_label"),
-                    )
-                    Text(
-                        text = activeEnvName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = cardCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("${testPrefix}_active_name"),
-                    )
-                    Text(
-                        text = activeMetaLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cardCs.onSurfaceVariant,
-                    )
-                    if (environmentSelection == EnvironmentSelection.LOCAL) {
-                        Text(
-                            text = stringResource(FeatureWorldToolsR.string.eep_admin_meta_local_override_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cardCs.tertiary,
-                        )
-                    }
-                }
-            }
-        }
+        SharedEepActiveEnvironmentCard(
+            testPrefix = testPrefix,
+            statusKindLabel = statusKindLabel,
+            activeEnvName = activeEnvName,
+            activeMetaLine = activeMetaLine,
+            isLocalOverride = environmentSelection == EnvironmentSelection.LOCAL,
+        )
 
         // Card 2 (Estate / Region only): Parcel Overrides toggle
         if (scope == EepAdminScope.REGION) {
@@ -490,12 +446,63 @@ fun SharedEepAdminSection(
     }
 
     if (showEepEditor) {
-        SharedEepEditorModal(
-            host = host,
-            scope = scope,
-            testPrefix = testPrefix,
-            onDismiss = { showEepEditor = false },
-        )
+        var eepDismissGuard by remember { mutableStateOf<(() -> Boolean)?>(null) }
+        var eepCanDismiss by remember { mutableStateOf(true) }
+        var eepWorking by remember { mutableStateOf(false) }
+        val registerEepDismissGuard: (() -> Boolean) -> () -> Unit = remember {
+            { guard ->
+                eepDismissGuard = guard
+                {
+                    if (eepDismissGuard === guard) {
+                        eepDismissGuard = null
+                    }
+                }
+            }
+        }
+        val closeSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
+        ThemedBottomSheet(
+            onDismissRequest = {
+                if (eepDismissGuard?.invoke() != false) {
+                    showEepEditor = false
+                }
+            },
+            paneTitleText = stringResource(FeatureWorldToolsR.string.world_eep_editor_eep_environment_studio),
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            delegateHeaderFocus = true,
+            scrollableBody = false,
+            canDismiss = eepCanDismiss,
+            onDismissBlocked = {
+                val _ = eepDismissGuard?.invoke()
+            },
+            modifier = Modifier.testTag("${testPrefix}_eep_editor_modal"),
+        ) {
+            RegisterSoftKeys(
+                right = SoftKeyAction(
+                    label = closeSoftKeyLabel,
+                    // ui-audio-quiet: closing modal soft-key emits modal close transition audio
+                    sound = null,
+                    allowDuringTextInput = true,
+                    onInvoke = {
+                        val _ = eepDismissGuard?.invoke()
+                    },
+                ),
+                enabled = !eepWorking && !eepCanDismiss,
+                priority = SoftKeyPriority.MODAL,
+            )
+            CompositionLocalProvider(LocalDockedToolDismissGuardRegistrar provides registerEepDismissGuard) {
+                EepEditorDialog(
+                    host = host,
+                    onDismiss = { showEepEditor = false },
+                    embeddedInSheet = true,
+                    scopedApplyTarget = scope,
+                    onDismissGuardStateChange = { canDismiss, isWorking ->
+                        eepCanDismiss = canDismiss
+                        eepWorking = isWorking
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     if (showResetConfirm) {
@@ -562,65 +569,67 @@ fun SharedEepAdminSection(
 }
 
 @Composable
-private fun SharedEepEditorModal(
-    host: ViewerHost,
-    scope: EepAdminScope,
+private fun SharedEepActiveEnvironmentCard(
     testPrefix: String,
-    onDismiss: () -> Unit,
+    statusKindLabel: String,
+    activeEnvName: String,
+    activeMetaLine: String,
+    isLocalOverride: Boolean,
 ) {
-    var eepDismissGuard by remember { mutableStateOf<(() -> Boolean)?>(null) }
-    var eepCanDismiss by remember { mutableStateOf(true) }
-    var eepWorking by remember { mutableStateOf(false) }
-    val registerEepDismissGuard: (() -> Boolean) -> () -> Unit = remember {
-        { guard ->
-            eepDismissGuard = guard
-            {
-                if (eepDismissGuard === guard) {
-                    eepDismissGuard = null
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testPrefix}_active_card"),
+    ) {
+        val cardCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.sectionSpacing),
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.eep_admin_active_environment_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = cardCs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
+                Text(
+                    text = statusKindLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cardCs.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("${testPrefix}_active_status_label"),
+                )
+                Text(
+                    text = activeEnvName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = cardCs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("${testPrefix}_active_name"),
+                )
+                Text(
+                    text = activeMetaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cardCs.onSurfaceVariant,
+                )
+                if (isLocalOverride) {
+                    Text(
+                        text = stringResource(FeatureWorldToolsR.string.eep_admin_meta_local_override_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cardCs.tertiary,
+                    )
                 }
             }
-        }
-    }
-    val closeSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
-    ThemedModalDialog(
-        onDismissRequest = {
-            if (eepDismissGuard?.invoke() != false) {
-                onDismiss()
-            }
-        },
-        paneTitle = stringResource(FeatureWorldToolsR.string.world_eep_editor_eep_environment_studio),
-        paneTestTag = "${testPrefix}_eep_editor_modal",
-        canDismiss = eepCanDismiss,
-        onDismissBlocked = {
-            val _ = eepDismissGuard?.invoke()
-        },
-        softKeyRight = if (!eepWorking && !eepCanDismiss) {
-            SoftKeyAction(
-                label = closeSoftKeyLabel,
-                // ui-audio-quiet: closing modal soft-key emits modal close transition audio
-                sound = null,
-                allowDuringTextInput = true,
-                onInvoke = {
-                    val _ = eepDismissGuard?.invoke()
-                },
-            )
-        } else {
-            null
-        },
-        applySafeAreaInsets = true,
-        applyImePadding = true,
-    ) {
-        CompositionLocalProvider(LocalDockedToolDismissGuardRegistrar provides registerEepDismissGuard) {
-            EepEditorDialog(
-                host = host,
-                onDismiss = onDismiss,
-                scopedApplyTarget = scope,
-                onDismissGuardStateChange = { canDismiss, isWorking ->
-                    eepCanDismiss = canDismiss
-                    eepWorking = isWorking
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
         }
     }
 }
