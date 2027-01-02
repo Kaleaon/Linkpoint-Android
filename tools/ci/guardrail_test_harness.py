@@ -315,6 +315,22 @@ class CheckRepoGuardrailsTestBase(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            robolectric_native_graphics_allowlist_path = (
+                root / "tools/ci/robolectric_native_graphics_allowlist.txt"
+            )
+            robolectric_native_graphics_allowlist_path.write_text(
+                "# Stub Robolectric native graphics allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            test_kotlin_file_size_allowlist_path = (
+                root / "tools/ci/test_kotlin_file_size_allowlist.txt"
+            )
+            test_kotlin_file_size_allowlist_path.write_text(
+                "# Stub Kotlin test file size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             real_dispatcher_baseline_path = root / "tools/ci/real_dispatcher_test_baseline.txt"
             real_dispatcher_baseline_path.write_text(
                 "# Stub real-dispatcher test baseline for fixture tests.\n",
