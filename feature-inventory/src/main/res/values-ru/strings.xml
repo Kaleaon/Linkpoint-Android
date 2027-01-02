@@ -161,6 +161,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">При оплате активна жёсткая блокировка лимита расходов.</string>
     <string name="commerce_wishlist_buy_tour_started">Тур покупок запущен (%1$d остановок)</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Очистить демо (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Очистить демо</string>
     <string name="commerce_wishlist_close_cd">Закрыть список покупок</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Сравнение демо</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">При оплате действует жёсткая блокировка дневного лимита.</string>
@@ -176,6 +178,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Отвязать демо</string>
     <string name="commerce_wishlist_empty_body">Закрепляйте вендоры из мира или поиска по области, чтобы сравнивать демо, следить за бюджетом и запускать тур покупок.</string>
     <string name="commerce_wishlist_empty_title">Закреплённых вендоров пока нет</string>
+    <string name="commerce_wishlist_expiring_soon_title">Скоро истекает</string>
     <string name="commerce_wishlist_launch_buy_tour">Запустить тур покупок (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Привязать демо</string>
     <string name="commerce_wishlist_mark_purchased_body">Вы только что купили \"%1$s\". Отметить как Куплено в списке покупок?</string>
@@ -188,6 +191,9 @@
     <string name="commerce_wishlist_planned_total">Запланировано %1$s</string>
     <string name="commerce_wishlist_price_less">на %1$s дешевле</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Напомнить</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Включите уведомления, чтобы планировать напоминания об акциях.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Напоминание об акции установлено для %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Удалить %1$s из списка</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Ориент. запас баланса: %1$d день</item>
@@ -201,6 +207,9 @@
         <item quantity="many">Сократит запас баланса на %1$d дней (останется %2$d)</item>
         <item quantity="other">Сократит запас баланса на %1$d дня (останется %2$d)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Распродажа завершена</string>
+    <string name="commerce_wishlist_sale_ends_in">Осталось %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">По сроку акции</string>
     <string name="commerce_wishlist_teleport_cd">Телепортироваться к %1$s</string>
     <string name="commerce_wishlist_title">Список покупок</string>
     <string name="commerce_wishlist_today_spent">Сегодня: %1$s</string>

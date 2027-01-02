@@ -171,6 +171,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">الحظر الصارم لحد الإنفاق نشط عند الدفع.</string>
     <string name="commerce_wishlist_buy_tour_started">بدأت جولة الشراء بـ %1$d محطات</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">تنظيف التجارب (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">تنظيف التجارب</string>
     <string name="commerce_wishlist_close_cd">إغلاق قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_compare_heading">%1$s — مقارنة النسخ التجريبية</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">الحظر الصارم للحد اليومي للإنفاق نشط عند الدفع.</string>
@@ -186,6 +188,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">إلغاء ربط النسخة التجريبية</string>
     <string name="commerce_wishlist_empty_body">ثبّت البائعين من العالم أو البحث في المنطقة لمقارنة النسخ التجريبية وتتبع الإنفاق المخطط وبدء جولة الشراء.</string>
     <string name="commerce_wishlist_empty_title">لا يوجد بائعون مثبّتون بعد</string>
+    <string name="commerce_wishlist_expiring_soon_title">ينتهي قريباً</string>
     <string name="commerce_wishlist_launch_buy_tour">بدء جولة الشراء (%1$d)</string>
     <string name="commerce_wishlist_link_demo">ربط نسخة تجريبية</string>
     <string name="commerce_wishlist_mark_purchased_body">لقد اشتريت للتو \"%1$s\". هل تريد تحديده كتم الشراء في قائمة أمنيات التسوق؟</string>
@@ -198,6 +201,9 @@
     <string name="commerce_wishlist_planned_total">المخطط: %1$s</string>
     <string name="commerce_wishlist_price_less">أقل بـ %1$s</string>
     <string name="commerce_wishlist_price_more">&#x2066;+%1$s&#x2069;</string>
+    <string name="commerce_wishlist_remind_action">تذكير</string>
+    <string name="commerce_wishlist_reminder_permission_needed">فعّل الإشعارات لجدولة تذكيرات العروض.</string>
+    <string name="commerce_wishlist_reminder_scheduled">تم ضبط تذكير العرض لعنصر %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="zero">مدة كفاية الرصيد التقديرية: %1$d يوم</item>
@@ -215,6 +221,9 @@
         <item quantity="many">يقلل مدة كفاية الرصيد بمقدار %1$d يوماً (المتبقي %2$d)</item>
         <item quantity="other">يقلل مدة كفاية الرصيد بمقدار %1$d يوم (المتبقي %2$d)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">انتهى العرض</string>
+    <string name="commerce_wishlist_sale_ends_in">ينتهي خلال %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">موعد انتهاء العرض</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>
