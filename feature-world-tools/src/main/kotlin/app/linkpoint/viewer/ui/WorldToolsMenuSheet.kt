@@ -148,7 +148,7 @@ private fun WorldToolGridChip(
     val border = if (isActive) {
         look.borderStroke(
             color = cs.primary,
-            width = 2.dp,
+            width = look.emphasisBorderWidth(2.dp),
             containerColor = cs.primaryContainer,
         )
     } else {
@@ -236,7 +236,6 @@ fun WorldToolSafetyPill(
         onClick = onClick,
         active = true,
         accent = if (isDestructive) cs.error else cs.secondary,
-        shape = MaterialTheme.shapes.large,
         leadingIcon = {
             Icon(
                 imageVector = icon,

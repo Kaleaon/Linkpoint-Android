@@ -2290,6 +2290,99 @@ class SystemDialogAndCsubTest {
         )
     }
 
+    @Test
+    fun `resolveSystemDialogSheetHeights preserves upper-pane height on below-hinge IME and clears top insets`() {
+        // 720dp tabletop with 24dp status bar, hinge at 352..368dp, 340dp IME below hinge (unconsumed = 0dp)
+        val tabletop720 = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 352.dp,
+        )
+        assertEquals(328.dp, tabletop720.outerMaxHeight)
+        assertEquals(280.dp, tabletop720.constrainedMaxHeight)
+
+        // 800dp edge-to-edge tabletop with 48dp status bar, hinge at 390..410dp, 220dp IME below hinge
+        val tabletop800 = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 48.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 390.dp,
+        )
+        assertEquals(342.dp, tabletop800.outerMaxHeight)
+        assertEquals(294.dp, tabletop800.constrainedMaxHeight)
+
+        // Tall IME intruding 52dp above the horizontal hinge still reserves space in the upper pane
+        val intrudingIme = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 52.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 352.dp,
+        )
+        assertEquals(328.dp, intrudingIme.outerMaxHeight)
+        assertEquals(228.dp, intrudingIme.constrainedMaxHeight)
+
+        // Very small pane clamps outerMaxHeight and constrainedMaxHeight safely to 0.dp
+        val tinyPane = resolveSystemDialogSheetHeights(
+            windowHeightDp = 720.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 48.dp,
+            unconsumedBottomInsetDp = 0.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 32.dp,
+        )
+        assertEquals(0.dp, tinyPane.outerMaxHeight)
+        assertEquals(0.dp, tinyPane.constrainedMaxHeight)
+
+        // Lower-pane TABLETOP (non-relocated, remainingTopClearance = 0dp) preserves bottom clearance
+        val lowerPane = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 48.dp,
+            remainingTopClearanceDp = 0.dp,
+            unconsumedBottomInsetDp = 24.dp,
+            effectiveShellOverlayBottomDp = 70.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            paneHeightDp = 390.dp,
+        )
+        assertEquals(390.dp, lowerPane.outerMaxHeight)
+        assertEquals(272.dp, lowerPane.constrainedMaxHeight)
+
+        // Unconstrained FLAT posture preserves existing viewport-relative limits
+        val flat = resolveSystemDialogSheetHeights(
+            windowHeightDp = 800.dp,
+            topSafeInsetDp = 24.dp,
+            remainingTopClearanceDp = 24.dp,
+            unconsumedBottomInsetDp = 48.dp,
+            effectiveShellOverlayBottomDp = 0.dp,
+            dragHandleHeightDp = 48.dp,
+            isConstrained = false,
+            postureKind = DevicePostureKind.FLAT,
+            paneHeightDp = 800.dp,
+        )
+        assertEquals(776.dp, flat.outerMaxHeight)
+        assertEquals(flat.maxSheetHeight, flat.constrainedMaxHeight)
+    }
+
     companion object {
         private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")

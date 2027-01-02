@@ -245,8 +245,10 @@ class EstateTelehubDialogComposeRobolectricTest {
             }
         }
 
-        // Open Region tab and tap Manage Telehub…
+        // Open Region tab, expand Region flags accordion, and tap Manage Telehub…
         val _ = composeRule.onNodeWithTag("estate_admin_tab_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_region_flags_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_region_manage_telehub_btn")
             .performScrollTo()
@@ -598,7 +600,7 @@ class EstateTelehubDialogComposeRobolectricTest {
         val countingDispatcher = object : CoroutineDispatcher() {
             override fun dispatch(context: CoroutineContext, block: Runnable) {
                 val _ = computeCount.incrementAndGet()
-                Dispatchers.Default.dispatch(context, block)
+                block.run()
             }
         }
 

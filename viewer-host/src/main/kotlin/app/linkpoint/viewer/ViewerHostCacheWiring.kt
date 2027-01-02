@@ -81,6 +81,39 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VAULT_STAGING,
+                purgePriority = -9,
+                bytesUsedProvider = {
+                    with(runtime.host) {
+                        ResidentVaultCodec.stagedBytesUsed(app.cacheDir) +
+                            LinkpointBackupAgent.stagedBytesUsed(app.filesDir)
+                    }
+                },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        val vaultPurged = ResidentVaultCodec.reclaimStaleBytes(
+                            stagingParentDir = app.cacheDir,
+                            bytesToFree = bytesToFree,
+                        )
+                        val remainingBytes = (bytesToFree - vaultPurged.bytesFreed).coerceAtLeast(0L)
+                        val backupPurged = if (remainingBytes > 0L) {
+                            LinkpointBackupAgent.reclaimStaleFiles(
+                                filesDir = app.filesDir,
+                                bytesToFree = remainingBytes,
+                                bypassGraceWindow = false,
+                            )
+                        } else {
+                            PurgeResult()
+                        }
+                        PurgeResult(
+                            filesRemoved = vaultPurged.filesRemoved + backupPurged.filesRemoved,
+                            bytesFreed = vaultPurged.bytesFreed + backupPurged.bytesFreed,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS,
                 purgePriority = -8,
                 bytesUsedProvider = {
@@ -620,73 +653,73 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
-                purgePriority = 28,
-                bytesUsedProvider = { runtime.hypergridPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.hypergridPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.hypergridPassportStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
-                purgePriority = 29,
-                bytesUsedProvider = { runtime.groupNoticeComposerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.groupNoticeComposerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.groupNoticeComposerStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
-                purgePriority = 30,
-                bytesUsedProvider = {
-                    val store = runtime.streamLibraryStoreRef ?: StreamLibraryStore(StreamLibraryStore.defaultFile(app))
-                    store.totalBytesOnDisk()
-                },
-                reclaimer = { bytesToFree ->
-                    val store = runtime.streamLibraryStoreRef ?: StreamLibraryStore(StreamLibraryStore.defaultFile(app))
-                    store.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        onReclaimed = { remaining ->
-                            with(runtime.host) {
-                                parcelAudioRef?.syncBookmarksAfterReclaim(remaining.bookmarks)
-                            }
-                        },
-                    )
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
-                purgePriority = 31,
-                bytesUsedProvider = { runtime.regionTrackerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.regionTrackerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.regionTrackerStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            *chatAndTemplateStorageContributors().toTypedArray(),
+            *additionalPreservedStorageContributors().toTypedArray(),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
 
-private fun ViewerHostRuntime.chatAndTemplateStorageContributors(): List<ExternalStorageContributor> = listOf(
+private fun ViewerHostRuntime.additionalPreservedStorageContributors(): List<ExternalStorageContributor> = listOf(
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+        purgePriority = 28,
+        bytesUsedProvider = { hypergridPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { hypergridPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            hypergridPassportStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+        purgePriority = 29,
+        bytesUsedProvider = { groupNoticeComposerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { groupNoticeComposerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            groupNoticeComposerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
+        purgePriority = 30,
+        bytesUsedProvider = {
+            val store = streamLibraryStoreRef ?: StreamLibraryStore(StreamLibraryStore.defaultFile(app))
+            store.totalBytesOnDisk()
+        },
+        reclaimer = { bytesToFree ->
+            val store = streamLibraryStoreRef ?: StreamLibraryStore(StreamLibraryStore.defaultFile(app))
+            store.reclaimBytes(
+                bytesToFree = bytesToFree,
+                onReclaimed = { remaining ->
+                    with(host) {
+                        parcelAudioRef?.syncBookmarksAfterReclaim(remaining.bookmarks)
+                    }
+                },
+            )
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
+        purgePriority = 31,
+        bytesUsedProvider = { regionTrackerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { regionTrackerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            regionTrackerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
     ExternalStorageContributor(
         id = AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
         purgePriority = 32,
@@ -710,8 +743,21 @@ private fun ViewerHostRuntime.chatAndTemplateStorageContributors(): List<Externa
         clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     ),
     ExternalStorageContributor(
-        id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+        id = AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
         purgePriority = 34,
+        bytesUsedProvider = { explorationPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { explorationPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            explorationPassportStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+        purgePriority = 35,
         bytesUsedProvider = { imInboxTriageStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
         perGridBytesProvider = { imInboxTriageStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
         reclaimer = { bytesToFree ->

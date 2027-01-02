@@ -40,6 +40,8 @@ internal class NotificationToneRequestCoordinator(
     private val toneRotationLock = Any()
     private val toneRotationJobs = HashMap<String, Job>()
     private val toneRequestSeq = HashMap<String, Long>()
+    private val pendingRetiredAccountScopes = LinkedHashSet<String>()
+    private val pendingPreviousAccountToneUris = LinkedHashSet<String>()
 
     private sealed class ChannelTarget {
         abstract val channelKey: String
@@ -434,56 +436,23 @@ internal class NotificationToneRequestCoordinator(
     ) {
         val cleanScope = accountScope.trim()
         if (cleanScope.isEmpty()) return
-        val jobKey = "account:$cleanScope"
+        val seqKey = "account:$cleanScope"
         val job = synchronized(toneRotationLock) {
-            val seq = incrementSeqLocked(jobKey)
-            enqueueToneRotationLocked(jobKey) {
-                if (!isLatestToneRequest(jobKey, seq)) {
+            val seq = incrementSeqLocked(seqKey)
+            enqueueToneRotationLocked(ACCOUNT_RECONCILE_JOB_KEY) {
+                if (!isLatestToneRequest(seqKey, seq)) {
                     releaseDiscardedGrants(
                         cleanUri = updatedProfile.notificationToneUri,
                         cleanPreviousHint = null,
                     )
                     return@enqueueToneRotationLocked
                 }
-                if (updatedProfile.useDistinctNotificationGroup && toneChanged) {
-                    for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
-                        val prevRevision = host.prefs.accountNotificationChannelRevision(cleanScope, channel.channelId)
-                            .coerceAtLeast(1)
-                        val effectiveTone = updatedProfile.notificationToneUri
-                            ?: host.prefs.notificationToneUri(channel.channelId)
-                        if (
-                            host.backgroundNotifications.currentAccountChannelSoundMatches(
-                                accountScope = cleanScope,
-                                channel = channel,
-                                revision = prevRevision,
-                                expectedToneUri = effectiveTone,
-                            )
-                        ) {
-                            continue
-                        }
-                        val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
-                            context = host.app,
-                            prefs = host.prefs,
-                            accountScope = cleanScope,
-                            channel = channel,
-                            previousRevision = prevRevision,
-                            toneUri = effectiveTone,
-                            rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
-                                host.backgroundNotifications.rotateAccountChannelTone(
-                                    accountScope = scopeKey,
-                                    channel = ch,
-                                    previousRevision = prevRev,
-                                    newRevision = nextRev,
-                                    toneUri = uri,
-                                    displayName = displayName,
-                                )
-                            },
-                            persistRevision = { nextRev ->
-                                host.prefs.setAccountNotificationChannelRevision(cleanScope, channel.channelId, nextRev)
-                            },
-                            onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-                        )
-                    }
+                if (updatedProfile.useDistinctNotificationGroup) {
+                    reconcileAccountScopedChannels(
+                        accountScope = cleanScope,
+                        profile = updatedProfile,
+                        displayName = displayName,
+                    )
                 }
                 host.syncAccountNotificationGroupsImpl()
                 if (toneChanged && previousToneUri != updatedProfile.notificationToneUri) {
@@ -492,6 +461,140 @@ internal class NotificationToneRequestCoordinator(
             }
         }
         val _ = job.start()
+    }
+
+    /**
+     * Serializes full per-account Android notification group synchronization, channel sound
+     * verification/rotation, retired group cleanup, and unreferenced SAF URI grant release onto
+     * [ViewerHost.toneRotationDispatcher] under [toneRotationLock].
+     *
+     * Superseded calls merge their [candidateRetiredAccountScopes] and [previousAccountToneUris]
+     * into the latest queued reconciliation pass so retired groups and replaced SAF grants are
+     * never dropped.
+     */
+    fun reconcileAccountNotificationChannels(
+        candidateRetiredAccountScopes: Collection<String> = emptySet(),
+        previousAccountToneUris: Collection<String> = emptySet(),
+    ) {
+        val job = synchronized(toneRotationLock) {
+            val seq = incrementSeqLocked(ACCOUNT_RECONCILE_JOB_KEY)
+            for (scope in candidateRetiredAccountScopes) {
+                val cleanScope = scope.trim()
+                if (cleanScope.isNotEmpty()) {
+                    val _ = pendingRetiredAccountScopes.add(cleanScope)
+                }
+            }
+            for (uri in previousAccountToneUris) {
+                val cleanUri = uri.trim()
+                if (cleanUri.isNotEmpty()) {
+                    val _ = pendingPreviousAccountToneUris.add(cleanUri)
+                }
+            }
+            enqueueToneRotationLocked(ACCOUNT_RECONCILE_JOB_KEY) {
+                if (!isLatestToneRequest(ACCOUNT_RECONCILE_JOB_KEY, seq)) {
+                    return@enqueueToneRotationLocked
+                }
+                val (scopesToRetire, urisToRelease) = synchronized(toneRotationLock) {
+                    val scopes = pendingRetiredAccountScopes.toList()
+                    pendingRetiredAccountScopes.clear()
+                    val uris = pendingPreviousAccountToneUris.toList()
+                    pendingPreviousAccountToneUris.clear()
+                    scopes to uris
+                }
+                executeAccountChannelReconciliation(
+                    candidateRetiredAccountScopes = scopesToRetire,
+                    previousAccountToneUris = urisToRelease,
+                )
+            }
+        }
+        val _ = job.start()
+    }
+
+    private suspend fun executeAccountChannelReconciliation(
+        candidateRetiredAccountScopes: Collection<String>,
+        previousAccountToneUris: Collection<String>,
+    ) {
+        val pendingGlobalChannelJobs = synchronized(toneRotationLock) {
+            BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS.mapNotNull { ch ->
+                toneRotationJobs[ch.channelId]
+            }
+        }
+        for (globalJob in pendingGlobalChannelJobs) {
+            globalJob.join()
+        }
+        val profiles = host.savedAccounts.value
+        val activeDistinctScopes = LinkedHashSet<String>()
+        for (profile in profiles) {
+            if (!profile.useDistinctNotificationGroup) continue
+            val accountScope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName).trim()
+            if (accountScope.isEmpty()) continue
+            val _ = activeDistinctScopes.add(accountScope)
+            val badge = profile.sanitizedRoleBadge()
+            val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+            reconcileAccountScopedChannels(
+                accountScope = accountScope,
+                profile = profile,
+                displayName = displayName,
+            )
+        }
+        host.syncAccountNotificationGroupsImpl()
+        for (candidateScope in candidateRetiredAccountScopes) {
+            val cleanScope = candidateScope.trim()
+            if (cleanScope.isNotEmpty() && cleanScope !in activeDistinctScopes) {
+                host.backgroundNotifications.retireAccountNotificationGroup(cleanScope)
+            }
+        }
+        for (previousUri in previousAccountToneUris) {
+            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(previousUri)
+        }
+    }
+
+    private fun reconcileAccountScopedChannels(
+        accountScope: String,
+        profile: SavedAccountProfile,
+        displayName: String,
+    ) {
+        if (!profile.useDistinctNotificationGroup) return
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty()) return
+        for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+            val prevRevision = host.prefs.accountNotificationChannelRevision(cleanScope, channel.channelId)
+                .coerceAtLeast(1)
+            val effectiveTone = profile.notificationToneUri
+                ?: host.prefs.notificationToneUri(channel.channelId)
+            if (
+                host.backgroundNotifications.currentAccountChannelSoundMatches(
+                    accountScope = cleanScope,
+                    channel = channel,
+                    revision = prevRevision,
+                    expectedToneUri = effectiveTone,
+                )
+            ) {
+                continue
+            }
+            val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
+                context = host.app,
+                prefs = host.prefs,
+                accountScope = cleanScope,
+                channel = channel,
+                previousRevision = prevRevision,
+                toneUri = effectiveTone,
+                rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
+                    host.backgroundNotifications.rotateAccountChannelTone(
+                        accountScope = scopeKey,
+                        channel = ch,
+                        previousRevision = prevRev,
+                        newRevision = nextRev,
+                        toneUri = uri,
+                        displayName = displayName,
+                    )
+                },
+                persistRevision = { nextRev ->
+                    host.prefs.setAccountNotificationChannelRevision(cleanScope, channel.channelId, nextRev)
+                },
+                onDndOverrideLost = host::recordDndOverrideLostChannelIds,
+            )
+        }
     }
 
     /**
@@ -758,5 +861,9 @@ internal class NotificationToneRequestCoordinator(
             }
         }
         return job
+    }
+
+    private companion object {
+        private const val ACCOUNT_RECONCILE_JOB_KEY = "account_reconcile"
     }
 }

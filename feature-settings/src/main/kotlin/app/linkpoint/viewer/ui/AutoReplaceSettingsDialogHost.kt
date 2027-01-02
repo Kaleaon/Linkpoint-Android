@@ -145,7 +145,13 @@ fun AutoReplaceSettingsDialogHost(
                     }
                 }
             } else {
-                settingsContent(false)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
+                ) {
+                    settingsContent(false)
+                }
             }
         }
     }

@@ -993,8 +993,10 @@ class AssetCacheManager(
         const val CONTRIBUTOR_STREAM_LIBRARY: String = "stream_library"
         const val CONTRIBUTOR_REGION_TRACKER: String = "region_tracker"
         const val CONTRIBUTOR_SAF_PENDING_ACTIONS: String = "saf_pending_actions"
+        const val CONTRIBUTOR_VAULT_STAGING: String = "vault_staging"
         const val CONTRIBUTOR_SCRIPT_REVISIONS: String = "script_revisions"
         const val CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES: String = "merchant_reply_templates"
+        const val CONTRIBUTOR_EXPLORATION_PASSPORT: String = "exploration_passport"
         const val CONTRIBUTOR_IM_INBOX_TRIAGE: String = "im_inbox_triage"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
