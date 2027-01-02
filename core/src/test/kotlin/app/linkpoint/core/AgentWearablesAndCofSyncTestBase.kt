@@ -27,45 +27,26 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 abstract class AgentWearablesAndCofSyncTestBase {
     protected val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
-
     protected val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
-
     protected val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000048")
-
     protected val clothingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000005")
-
     protected val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
 
     protected val shapeItemId = UUID.fromString("11111111-0000-4000-8000-000000000001")
-
     protected val shapeAssetId = UUID.fromString("22222222-0000-4000-8000-000000000001")
-
     protected val skinItemId = UUID.fromString("11111111-0000-4000-8000-000000000002")
-
     protected val skinAssetId = UUID.fromString("22222222-0000-4000-8000-000000000002")
-
     protected val hairItemId = UUID.fromString("11111111-0000-4000-8000-000000000003")
-
     protected val hairAssetId = UUID.fromString("22222222-0000-4000-8000-000000000003")
-
     protected val eyesItemId = UUID.fromString("11111111-0000-4000-8000-000000000004")
-
     protected val eyesAssetId = UUID.fromString("22222222-0000-4000-8000-000000000004")
-
     protected val shirtItemId = UUID.fromString("11111111-0000-4000-8000-000000000005")
-
     protected val shirtAssetId = UUID.fromString("22222222-0000-4000-8000-000000000005")
-
     protected val jacketItemId = UUID.fromString("11111111-0000-4000-8000-000000000006")
-
     protected val jacketAssetId = UUID.fromString("22222222-0000-4000-8000-000000000006")
-
     protected val newShapeItemId = UUID.fromString("11111111-0000-4000-8000-000000000007")
-
     protected val newShapeAssetId = UUID.fromString("22222222-0000-4000-8000-000000000007")
-
     protected val attachObjItemId = UUID.fromString("11111111-0000-4000-8000-000000000008")
-
     protected val attachObjAssetId = UUID.fromString("22222222-0000-4000-8000-000000000008")
 
     protected data class HttpCall(

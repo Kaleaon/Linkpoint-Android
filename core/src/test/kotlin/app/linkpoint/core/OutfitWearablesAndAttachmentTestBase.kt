@@ -68,43 +68,25 @@ abstract class OutfitWearablesAndAttachmentTestBase {
     }
 
     protected val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
-
     protected val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
-
     protected val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000048")
-
     protected val casualOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000050")
-
     protected val clothingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000051")
 
     protected val shapeTargetId = UUID.fromString("10000000-0000-4000-8000-000000000010")
-
     protected val shapeAssetId = UUID.fromString("20000000-0000-4000-8000-000000000010")
-
     protected val skinTargetId = UUID.fromString("10000000-0000-4000-8000-000000000011")
-
     protected val skinAssetId = UUID.fromString("20000000-0000-4000-8000-000000000011")
-
     protected val tattooTargetId = UUID.fromString("10000000-0000-4000-8000-000000000012")
-
     protected val tattooAssetId = UUID.fromString("20000000-0000-4000-8000-000000000012")
-
     protected val oldHudTargetId = UUID.fromString("10000000-0000-4000-8000-000000000013")
-
     protected val newRingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000014")
-
     protected val cofTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000012")
-
     protected val cofOldHudLinkId = UUID.fromString("30000000-0000-4000-8000-000000000013")
-
     protected val cofShapeLinkId = UUID.fromString("30000000-0000-4000-8000-000000000010")
-
     protected val cofRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000014")
-
     protected val cofBaseOutfitLinkId = UUID.fromString("30000000-0000-4000-8000-000000000050")
-
     protected val outfitTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000022")
-
     protected val outfitRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000024")
 
     protected suspend fun syncEmptyInitialWearables(sim: FakeSim, session: ViewerSession) {
