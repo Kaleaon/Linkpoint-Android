@@ -3078,6 +3078,8 @@
     <string name="social_profile_display_name_empty_error">表示名が空にすることはできません。</string>
     <string name="social_profile_display_name_input_label">表示名(%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">表示名には改行や文字の制御は含まれません。</string>
+    <string name="social_profile_display_name_reset">リセット</string>
+    <string name="social_profile_display_name_resetting">リセット中…</string>
     <string name="social_profile_display_name_save">更新名</string>
     <string name="social_profile_display_name_saving">更新する…</string>
     <string name="social_profile_display_name_too_long_error">表示名は31文字以下です。</string>

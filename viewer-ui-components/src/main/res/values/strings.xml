@@ -3211,6 +3211,8 @@
     <string name="social_profile_display_name_empty_error">Display name cannot be empty.</string>
     <string name="social_profile_display_name_input_label">Display Name (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Display name cannot contain line breaks or control characters.</string>
+    <string name="social_profile_display_name_reset">Reset</string>
+    <string name="social_profile_display_name_resetting">Resetting…</string>
     <string name="social_profile_display_name_save">Update Name</string>
     <string name="social_profile_display_name_saving">Updating…</string>
     <string name="social_profile_display_name_too_long_error">Display name must be 31 characters or fewer.</string>

@@ -3332,6 +3332,8 @@
     <string name="social_profile_display_name_empty_error">Le nom d\'affichage ne peut pas être vide.</string>
     <string name="social_profile_display_name_input_label">Affichage du nom (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Le nom de l\'affichage ne peut contenir des coupures de ligne ou des caractères de contrôle.</string>
+    <string name="social_profile_display_name_reset">Réinitialiser</string>
+    <string name="social_profile_display_name_resetting">Réinitialisation…</string>
     <string name="social_profile_display_name_save">Mettre à jour le nom</string>
     <string name="social_profile_display_name_saving">Mise à jour…</string>
     <string name="social_profile_display_name_too_long_error">Le nom de l\'affichage doit être de 31 caractères ou moins.</string>

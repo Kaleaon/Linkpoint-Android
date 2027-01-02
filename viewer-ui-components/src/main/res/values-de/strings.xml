@@ -3205,6 +3205,8 @@
     <string name="social_profile_display_name_empty_error">Der Anzeigename kann nicht leer sein.</string>
     <string name="social_profile_display_name_input_label">Name des Displays (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Der Anzeigename kann keine Zeilenumbrüche oder Steuerzeichen enthalten.</string>
+    <string name="social_profile_display_name_reset">Zurücksetzen</string>
+    <string name="social_profile_display_name_resetting">Wird zurückgesetzt…</string>
     <string name="social_profile_display_name_save">Name des Updates</string>
     <string name="social_profile_display_name_saving">Aktualisieren…</string>
     <string name="social_profile_display_name_too_long_error">Der Anzeigename muss 31 Zeichen oder weniger betragen.</string>

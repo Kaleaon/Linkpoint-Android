@@ -3332,6 +3332,8 @@
     <string name="social_profile_display_name_empty_error">El nombre de la pantalla no puede estar vacío.</string>
     <string name="social_profile_display_name_input_label">Nombre de la pantalla (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">El nombre de la pantalla no puede contener roturas de línea o caracteres de control.</string>
+    <string name="social_profile_display_name_reset">Restablecer</string>
+    <string name="social_profile_display_name_resetting">Restableciendo…</string>
     <string name="social_profile_display_name_save">Nombre de actualización</string>
     <string name="social_profile_display_name_saving">Actualizando…</string>
     <string name="social_profile_display_name_too_long_error">El nombre de la pantalla debe ser de 31 caracteres o menos.</string>

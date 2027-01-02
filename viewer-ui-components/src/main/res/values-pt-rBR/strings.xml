@@ -3332,6 +3332,8 @@
     <string name="social_profile_display_name_empty_error">O nome não pode estar vazio.</string>
     <string name="social_profile_display_name_input_label">Nome da exibição (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">O nome não pode conter quebras de linha ou caracteres de controle.</string>
+    <string name="social_profile_display_name_reset">Redefinir</string>
+    <string name="social_profile_display_name_resetting">Redefinindo…</string>
     <string name="social_profile_display_name_save">Atualizar Nome</string>
     <string name="social_profile_display_name_saving">Atualizando…</string>
     <string name="social_profile_display_name_too_long_error">O nome deve ter 31 caracteres ou menos.</string>

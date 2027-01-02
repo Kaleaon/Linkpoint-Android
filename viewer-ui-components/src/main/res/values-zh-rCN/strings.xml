@@ -3078,6 +3078,8 @@
     <string name="social_profile_display_name_empty_error">显示名称不能为空 。</string>
     <string name="social_profile_display_name_input_label">显示名称( %1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">显示名称不能包含换行符或控制字符 。</string>
+    <string name="social_profile_display_name_reset">重置</string>
+    <string name="social_profile_display_name_resetting">正在重置…</string>
     <string name="social_profile_display_name_save">更新名称</string>
     <string name="social_profile_display_name_saving">更新…</string>
     <string name="social_profile_display_name_too_long_error">显示名称必须是31个字符或更少的字符 。</string>
