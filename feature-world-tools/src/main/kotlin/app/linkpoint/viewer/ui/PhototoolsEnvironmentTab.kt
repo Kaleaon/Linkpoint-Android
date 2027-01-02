@@ -396,6 +396,9 @@ fun PhototoolsEnvironmentTabContent(
         ThemedLabeledSlider(
             label = stringResource(FeatureWorldToolsR.string.world_phototools_bloom_strength),
             summary = when (controlCap.bloomStrengthSummaryKey(glowOn)) {
+                BloomStrengthSummaryKey.UNSUPPORTED_ES2 ->
+                    stringResource(FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_es2)
+
                 BloomStrengthSummaryKey.BATTERY_SAVER ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_battery_saver)
 

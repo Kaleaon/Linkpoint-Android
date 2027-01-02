@@ -977,7 +977,6 @@ private fun BlockKeypadReadoutWell(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val monoFont = look.monoFontFamily
-    val accentColor = if (outOfBounds) cs.error else cs.primary
     val readoutStyle = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium
     val readoutAnnouncement = formatBlockKeypadReadoutAnnouncement(
         displayValue = displayValue,
@@ -993,6 +992,7 @@ private fun BlockKeypadReadoutWell(
         modifier = Modifier.fillMaxWidth(),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val accentColor = if (outOfBounds) contentCs.error else contentCs.primary
         Row(
             modifier = Modifier
                 .fillMaxWidth()
