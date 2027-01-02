@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.Win95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
@@ -4137,7 +4138,17 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     assertTrue("$tag elevated window shadow must stay blurred", look.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp)
                 }
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
+                assertEquals(
+                    "$tag isPipBoyBracketsFrame must match LayoutPacks.PIP_BOY",
+                    layout == LayoutPacks.PIP_BOY,
+                    chrome.isPipBoyBracketsFrame,
+                )
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
+                if (layout == LayoutPacks.PIP_BOY) {
+                    val _ = composeRule.onNodeWithTag("floater_pip_boy_frame_pack_iso").assertIsDisplayed()
+                } else {
+                    composeRule.onNodeWithTag("floater_pip_boy_frame_pack_iso").assertDoesNotExist()
+                }
                 val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
                 val expectedTitle = if (layout.key == LayoutPacks.PIP_BOY.key) "> $baseTitle" else baseTitle
                 val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
@@ -4155,6 +4166,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
             .assertIsDisplayed()
             .assertTextEquals("> RADAR")
+        composeRule.onNodeWithTag("floater_pip_boy_frame_pack_iso").assertDoesNotExist()
 
         composeRule.runOnIdle {
             activeLayout = LayoutPacks.RULE_RAIL
@@ -4162,6 +4174,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_pip_boy_frame_pack_iso").assertDoesNotExist()
 
         // Verify M3_EXPRESSIVE merges daylight shadows on light material_design and keeps dark shadows on material_design_dark
         composeRule.runOnIdle {
@@ -6229,6 +6242,125 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val terminalTitleStyle = requireNotNull(terminalTitleResults.firstOrNull()?.layoutInput?.style)
         assertEquals(FontWeight.SemiBold, terminalTitleStyle.fontWeight)
         assertEquals(terminalLook.monoFontFamily, terminalTitleStyle.fontFamily)
+    }
+
+    @Test
+    fun pipBoyFloaterChromeRendersCrtBracketsAcrossFocusShadeAndHighContrast() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        var activePalette by mutableStateOf(Palettes.byKey(pipBoyPaletteKeys.first()))
+        var activeFocused by mutableStateOf(true)
+        var activeShaded by mutableStateOf(false)
+        var activeHighContrast by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedPrimary: Color? = null
+        var capturedOutlineVariant: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = activeHighContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(
+                    isActive = activeFocused,
+                    isShaded = activeShaded,
+                )
+                capturedPrimary = cs.primary
+                capturedOutlineVariant = cs.outlineVariant
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "pipboy_states",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 400, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = activeFocused,
+                        shaded = activeShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory Body", modifier = Modifier.testTag("pipboy_states_body"))
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            for (highContrast in listOf(false, true)) {
+                for (focused in listOf(true, false)) {
+                    for (shaded in listOf(false, true)) {
+                        composeRule.runOnIdle {
+                            activePalette = palette
+                            activeHighContrast = highContrast
+                            activeFocused = focused
+                            activeShaded = shaded
+                        }
+                        composeRule.waitForIdle()
+
+                        val tag = "pipboy × $paletteKey (hc=$highContrast focused=$focused shaded=$shaded)"
+                        val look = requireNotNull(capturedLook)
+                        val chrome = requireNotNull(capturedChrome)
+                        val primary = requireNotNull(capturedPrimary)
+                        val outlineVariant = requireNotNull(capturedOutlineVariant)
+
+                        assertTrue("$tag must enable isPipBoyBracketsFrame", chrome.isPipBoyBracketsFrame)
+                        assertFalse("$tag must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                        assertFalse("$tag must not enable glass chrome", chrome.isGlassChrome)
+                        assertFalse("$tag must not enable orbital HUD chrome", chrome.isOrbitalHudChrome)
+                        assertEquals("$tag must keep TERMINAL_BAR header", DesktopHeaderStyle.TERMINAL_BAR, chrome.headerStyle)
+                        assertEquals("$tag must keep SHARP corners", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                        assertEquals("$tag must keep 2dp panelRadius", 2.dp, chrome.panelRadius)
+                        assertNotNull("$tag must preserve outer border", chrome.border)
+                        assertNotNull(
+                            "$tag resolveFloaterSurfaceBorder must preserve outer border",
+                            resolveFloaterSurfaceBorder(
+                                chrome = chrome,
+                                isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+                                isFrostedChrome = look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                                isGeometricSteppedChrome = chrome.isGeometricStepped && !chrome.isPipBoyBracketsFrame,
+                            ),
+                        )
+
+                        val _ = composeRule.onNodeWithTag("desktop_floater_pipboy_states").assertIsDisplayed()
+                        val _ = composeRule.onNodeWithTag("floater_pip_boy_frame_pipboy_states").assertIsDisplayed()
+                        composeRule.onNodeWithTag("floater_cyberpunk_frame_pipboy_states").assertDoesNotExist()
+                        composeRule.onNodeWithTag("floater_art_deco_frame_pipboy_states").assertDoesNotExist()
+                        val _ = composeRule.onNodeWithTag("floater_title_pipboy_states")
+                            .assertIsDisplayed()
+                            .assertTextEquals("> INVENTORY")
+
+                        val surfaceBg = if (shaded) chrome.titleBarBackground else chrome.windowSurface
+                        val bracketColor = resolvePipBoyTacticalAccentColor(
+                            accentColor = if (focused) primary else outlineVariant,
+                            surfaceBackground = surfaceBg,
+                            highContrast = highContrast,
+                        )
+                        val minRatio = if (highContrast) 4.5 else 3.0
+                        val ratio = ColorContrast.contrastRatio(bracketColor, surfaceBg.copy(alpha = 1f))
+                        assertTrue(
+                            "$tag bracket contrast $ratio < $minRatio",
+                            ratio >= minRatio,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun assertColorClose(

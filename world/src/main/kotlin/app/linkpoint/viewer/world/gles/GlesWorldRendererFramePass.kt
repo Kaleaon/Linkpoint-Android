@@ -863,24 +863,14 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
-    maybeWarmUpDeferredShaders(
-        lib = lib,
-        capturingCubemap = activeFrameCubemapToken.pose != null,
-    )
-    val currentMaxBones = lib.maxBonesForRiggedMesh()
-    if (lastAppliedMaxBonesSupported >= 0 && currentMaxBones != lastAppliedMaxBonesSupported) {
-        forceSync = true
-    }
+    maybeWarmUpDeferredShaders(lib)
 }
 
-private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(
-    lib: GlesShaderLibrary,
-    capturingCubemap: Boolean,
-) {
+private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(lib: GlesShaderLibrary) {
     if (shouldRunGlesShaderWarmup(
             allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
             pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
-            capturingCubemap = capturingCubemap,
+            capturingCubemap = activeFrameCubemapToken.pose != null,
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             batterySaverEnabled = effectiveBatterySaver,
@@ -892,6 +882,10 @@ private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(
         } else if (useEs3Pipeline && uniformBuffers.isInstanceReady && lib.hasPendingInstancedPrograms) {
             val _ = lib.warmUpInstancedNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         }
+    }
+    val currentMaxBones = lib.maxBonesForRiggedMesh()
+    if (lastAppliedMaxBonesSupported >= 0 && currentMaxBones != lastAppliedMaxBonesSupported) {
+        forceSync = true
     }
 }
 
@@ -1718,7 +1712,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         vw = vw,
         vh = vh,
         vpAspect = vpAspect,
-        es3Pipeline = es3Pipeline,
         lib = lib,
         aurora = aurora,
         post = post,
@@ -1726,9 +1719,10 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         studioOverride = studioOverride,
         allowScreenSpaceOverlays = allowScreenSpaceOverlays,
         offscreenPlan = offscreenPlan,
+        es3Pipeline = es3Pipeline,
         waterDepthCapturedInPass = waterDepthCapturedInPass,
-        linearSceneOutput = linearSceneOutput,
         shaderTimeSeconds = shaderTimeSeconds,
+        linearSceneOutput = linearSceneOutput,
     )
 }
 
@@ -1738,7 +1732,6 @@ private fun GlesWorldRenderer.renderGodRaysPass(
     vw: Int,
     vh: Int,
     vpAspect: Float,
-    es3Pipeline: Boolean,
     lib: GlesShaderLibrary,
     aurora: AuroraAtmosphereFrame,
     post: GlesPostBloomPass?,
@@ -1746,9 +1739,10 @@ private fun GlesWorldRenderer.renderGodRaysPass(
     studioOverride: Boolean,
     allowScreenSpaceOverlays: Boolean,
     offscreenPlan: OffscreenPassFramePlan,
+    es3Pipeline: Boolean,
     waterDepthCapturedInPass: Boolean,
-    linearSceneOutput: Boolean,
     shaderTimeSeconds: Float,
+    linearSceneOutput: Boolean,
 ) {
     val godRaysEligible = softwareRendererCaps.allowOffscreenPostProcessing &&
         shouldDrawGlesGodRays(

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,12 +14,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
@@ -96,14 +94,13 @@ fun UriRoutineTriggerConfirmDialogContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
             )
-            ThemedSurface(
+            ThemedCard(
                 shape = LocalLinkpointLook.current.cardShape,
                 containerColor = contentCs.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 ) {
                     Text(
                         text = displayName,
