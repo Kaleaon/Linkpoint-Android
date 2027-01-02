@@ -9,6 +9,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PresetGroupHeaderIndicator
 import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -212,6 +213,22 @@ class SettingsThemeStyleTest {
             "LayoutPacks.ALL must cover every NavChrome enum value",
             NavChrome.entries.toSet(),
             LayoutPacks.ALL.map { it.navChrome }.toSet(),
+        )
+
+        assertEquals(
+            "LEFT_RAIL must resolve to ART_DECO_DIAMOND preset group header indicator",
+            PresetGroupHeaderIndicator.ART_DECO_DIAMOND,
+            LookResolver.presetGroupHeaderIndicatorFor(NavChrome.LEFT_RAIL),
+        )
+        assertEquals(
+            "BOTTOM_EDITORIAL must keep VERTICAL_RULE preset group header indicator",
+            PresetGroupHeaderIndicator.VERTICAL_RULE,
+            LookResolver.presetGroupHeaderIndicatorFor(NavChrome.BOTTOM_EDITORIAL),
+        )
+        assertEquals(
+            "SWISS_GRID must keep VERTICAL_RULE preset group header indicator",
+            PresetGroupHeaderIndicator.VERTICAL_RULE,
+            LookResolver.presetGroupHeaderIndicatorFor(NavChrome.SWISS_GRID),
         )
 
         for (navChrome in NavChrome.entries) {

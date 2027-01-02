@@ -218,6 +218,7 @@ internal fun PostUnpackTriageSheet(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("post_unpack_triage_close"),
+                        // ui-audio-quiet: closing modal sheet emits sheet close transition audio
                         playInteractionSound = false,
                     ) {
                         Icon(
