@@ -774,8 +774,8 @@ fun ThemedAccordionSection(
                     tint = headerColors.chevronTint,
                     modifier = Modifier
                         .size(20.dp)
-                        .rotate(chevronRotation)
-                        .testTag("themed_accordion_chevron"),
+                        .testTag("themed_accordion_chevron")
+                        .rotate(chevronRotation),
                 )
             }
         }
