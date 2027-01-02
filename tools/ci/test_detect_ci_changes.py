@@ -3351,21 +3351,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ]
         self.assertEqual(len(helper_steps), 1)
         self.assertIn("::stop-commands::", str(helper_steps[0].get("run") or ""))
-        self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertIn("lib-compile-debug", jobs, "Expected dedicated 'lib-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertEqual(jobs["lib-compile-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
-            jobs["app-compile-debug"].get("needs"),
-            ["detect-changes", "lib-compile-debug"],
+            jobs["lib-compile-debug"].get("if"),
+            "needs.detect-changes.outputs.app == 'true'",
         )
+        self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "lib-compile-debug"])
         self.assertEqual(
             jobs["app-compile-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
         )
 
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(
-            jobs["app-lint-debug"].get("needs"),
-            ["detect-changes", "lib-compile-debug", "app-compile-debug"],
-        )
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "lib-compile-debug", "app-compile-debug"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -3389,10 +3389,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertNotIn(lib_task, debug_lint_run)
 
         self.assertIn("lib-lint-debug", jobs, "Expected dedicated parallel 'lib-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(
-            jobs["lib-lint-debug"].get("needs"),
-            ["detect-changes", "lib-compile-debug"],
-        )
+        self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes", "lib-compile-debug"])
         self.assertEqual(
             jobs["lib-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -3481,7 +3478,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            [
+                "detect-changes",
+                *fast_wave_needs,
+            ],
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
@@ -3494,6 +3494,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertIn("android-spotless", verify_gate_needs)
+        self.assertIn("lib-compile-debug", verify_gate_needs)
         self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
         self.assertIn("lib-unit-tests", verify_gate_needs)

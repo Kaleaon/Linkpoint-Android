@@ -165,4 +165,54 @@ class CanonicalTokenAndContractComplianceTest {
         assertEquals(preferredPaneFraction, AdaptiveSplitCockpitTokens.PREFERRED_PANE_FRACTION, 1e-5f)
         assertEquals(maxViewportFraction, AdaptiveSplitCockpitTokens.MAX_VIEWPORT_FRACTION, 1e-5f)
     }
+
+    @Test(timeout = 10_000L)
+    fun lcarsConsumesCanonicalDesktopAdaptationAndAlignsPaletteBorderTokens() {
+        assertEquals(
+            "LayoutPacks.LCARS must consume CanonicalLayoutPacks.LCARS directly",
+            CanonicalLayoutPacks.LCARS,
+            LayoutPacks.LCARS,
+        )
+        assertEquals(0.dp, LayoutPacks.LCARS.borderWidth)
+        assertEquals(0.dp, LayoutPacks.LCARS.desktopAdaptation.windowChrome.borderWidth)
+
+        val bundle = loadJson("canonical-tokens.json")
+        val lcarsLayout = bundle.getValue("layouts").jsonArray
+            .map { it.jsonObject }
+            .firstOrNull { it.getValue("androidKey").jsonPrimitive.content == "lcars" }
+            ?: error("Missing lcars layout in canonical-tokens.json")
+        assertEquals(0, lcarsLayout.getValue("borderWidthDp").jsonPrimitive.int)
+        assertEquals(
+            0,
+            lcarsLayout.getValue("desktopAdaptation").jsonObject
+                .getValue("windowChrome").jsonObject
+                .getValue("borderWidthDp").jsonPrimitive.int,
+        )
+
+        val lcarsPaletteKeys = listOf("lcars", "lcars_blue", "lcars_tng", "lcars_picard")
+        val palettesByKey = bundle.getValue("palettes").jsonArray
+            .map { it.jsonObject }
+            .associateBy { it.getValue("androidKey").jsonPrimitive.content }
+
+        for (paletteKey in lcarsPaletteKeys) {
+            val paletteJson = palettesByKey[paletteKey]
+                ?: error("Missing $paletteKey palette in canonical-tokens.json")
+            val jsonBorderWidthDp = paletteJson.getValue("desktopAdaptation").jsonObject
+                .getValue("windowChrome").jsonObject
+                .getValue("borderWidthDp").jsonPrimitive.int
+            assertEquals(
+                "Palette $paletteKey in canonical-tokens.json must align desktopAdaptation.windowChrome.borderWidthDp to 0",
+                0,
+                jsonBorderWidthDp,
+            )
+            val paletteDesktopAdaptation = requireNotNull(Palettes.byKey(paletteKey).desktopAdaptation) {
+                "Generated palette $paletteKey must declare desktopAdaptation"
+            }
+            assertEquals(
+                "Generated palette $paletteKey must align desktopAdaptation.windowChrome.borderWidth to 0.dp",
+                0.dp,
+                paletteDesktopAdaptation.windowChrome.borderWidth,
+            )
+        }
+    }
 }

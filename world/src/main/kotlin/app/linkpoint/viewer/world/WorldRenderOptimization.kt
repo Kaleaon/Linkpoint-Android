@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedCinematicGrade
@@ -294,6 +295,7 @@ object WorldRenderOptimization {
     const val AVATAR_SKIN_MIN_GPU_DISTANCE_METERS = 24f
     const val AVATAR_SKIN_CONSTRAINED_SCALE = 0.75f
     const val AVATAR_SKIN_CONSERVE_SCALE = 0.75f
+    const val AVATAR_SKIN_CONSERVE_PROTECT_AVATARS_SCALE = 0.85f
     const val AVATAR_SKIN_BATTERY_SAVER_SCALE = 0.65f
     const val STREAMING_SYNC_INTERVAL_NS = 120_000_000L
     const val IDLE_SYNC_INTERVAL_NS = 500_000_000L
@@ -846,7 +848,16 @@ object WorldRenderOptimization {
         drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
         baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
         baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
-    ): AvatarSkinDistances = resolveAvatarSkinDistancesImpl(deviceTier = deviceTier, budgetTier = budgetTier, batterySaverEnabled = batterySaverEnabled, drawDistanceMeters = drawDistanceMeters, baseCpuDistanceMeters = baseCpuDistanceMeters, baseGpuDistanceMeters = baseGpuDistanceMeters)
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
+    ): AvatarSkinDistances = resolveAvatarSkinDistancesImpl(
+        deviceTier = deviceTier,
+        budgetTier = budgetTier,
+        batterySaverEnabled = batterySaverEnabled,
+        drawDistanceMeters = drawDistanceMeters,
+        baseCpuDistanceMeters = baseCpuDistanceMeters,
+        baseGpuDistanceMeters = baseGpuDistanceMeters,
+        degradationPriority = degradationPriority,
+    )
 
     /**
      * Resolve the minimum dynamic-resolution scale factor for Filament's `DynamicResolutionOptions`.

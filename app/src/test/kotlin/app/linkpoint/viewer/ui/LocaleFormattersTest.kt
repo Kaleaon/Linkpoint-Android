@@ -154,9 +154,70 @@ class LocaleFormattersTest {
         assertEquals("512 B", LocaleFormatters.formatByteSize(512, locale = Locale.GERMANY))
         assertEquals("1,5 KB", LocaleFormatters.formatByteSize(1536, locale = Locale.GERMANY))
         assertEquals("1,50 MB", LocaleFormatters.formatByteSize(1536 * 1024, locale = Locale.FRANCE))
+        assertEquals("0 B", LocaleFormatters.formatByteSize(-42L, locale = Locale.US))
+        assertEquals("1.5 MB", LocaleFormatters.formatByteSize(1536L * 1024L, megabytesDecimals = 1, locale = Locale.US))
+        assertEquals("1,5 MB", LocaleFormatters.formatByteSize(1536L * 1024L, megabytesDecimals = 1, locale = Locale.GERMANY))
+        val arLocale = Locale.forLanguageTag("ar")
+        assertEquals(
+            LocaleFormatters.formatDecimal(1.5, decimals = 1, template = "%1\$s م.ب", locale = arLocale),
+            LocaleFormatters.formatByteSize(
+                bytes = 1536L * 1024L,
+                bytesTemplate = "%1\$s بايت",
+                kilobytesTemplate = "%1\$s ك.ب",
+                megabytesTemplate = "%1\$s م.ب",
+                megabytesDecimals = 1,
+                locale = arLocale,
+            ),
+        )
         assertEquals("2,75s", LocaleFormatters.formatDurationSeconds(2.75f, decimals = 2, locale = Locale.GERMANY))
         assertEquals("01:14", LocaleFormatters.formatMediaDuration(74_000L, locale = Locale.FRANCE))
         assertEquals("1:02:05", LocaleFormatters.formatMediaDuration(3_725_000L, locale = Locale.GERMANY))
+    }
+
+    @Test
+    fun animationPreviewFormattersRespectLocaleAndKeepTestTagsAsciiInvariant() {
+        val arLocale = Locale.forLanguageTag("ar")
+        assertEquals("12.4s", formatAnimationSeconds(12.4f, secondsTemplate = "%1\$ss", locale = Locale.US))
+        assertEquals("12,4 s", formatAnimationSeconds(12.4f, secondsTemplate = "%1\$s s", locale = Locale.GERMANY))
+        assertEquals(
+            LocaleFormatters.formatDurationSeconds(12.4f, decimals = 1, template = "%1\$s ث", locale = arLocale),
+            formatAnimationSeconds(12.4f, secondsTemplate = "%1\$s ث", locale = arLocale),
+        )
+        assertEquals("—", formatAnimationSeconds(-1f, locale = Locale.GERMANY))
+        assertEquals("—", formatAnimationSeconds(Float.NaN, locale = Locale.US))
+
+        assertEquals("0.25×", formatAnimationSpeedLabel(0.25f, multiplierTemplate = "%1\$s×", locale = Locale.US))
+        assertEquals("0,25×", formatAnimationSpeedLabel(0.25f, multiplierTemplate = "%1\$s×", locale = Locale.GERMANY))
+        assertEquals("0,5×", formatAnimationSpeedLabel(0.5f, multiplierTemplate = "%1\$s×", locale = Locale.GERMANY))
+        assertEquals("2×", formatAnimationSpeedLabel(2.0f, multiplierTemplate = "%1\$s×", locale = Locale.GERMANY))
+        val arSpeed = formatAnimationSpeedLabel(0.5f, multiplierTemplate = "%1\$s×", locale = arLocale)
+        assertEquals(
+            LocaleFormatters.isolateLtr(
+                LocaleFormatters.format("%1\$s×", LocaleFormatters.formatTrimmedDecimal(0.5, maxDecimals = 2, locale = arLocale), locale = arLocale),
+                locale = arLocale,
+            ),
+            arSpeed,
+        )
+        assertTrue("Arabic speed label should be LTR-isolated", arSpeed.startsWith("\u2066") && arSpeed.endsWith("\u2069"))
+
+        val originalDefault = Locale.getDefault()
+        try {
+            val expectedTags = mapOf(
+                0.25f to "inventory_preview_anim_speed_0_25x",
+                0.5f to "inventory_preview_anim_speed_0_5x",
+                1.0f to "inventory_preview_anim_speed_1_0x",
+                1.5f to "inventory_preview_anim_speed_1_5x",
+                2.0f to "inventory_preview_anim_speed_2_0x",
+            )
+            for (locale in listOf(Locale.US, Locale.GERMANY, arLocale)) {
+                Locale.setDefault(locale)
+                for ((rate, expectedTag) in expectedTags) {
+                    assertEquals("Tag for $rate under $locale", expectedTag, animationSpeedTestTag(rate))
+                }
+            }
+        } finally {
+            Locale.setDefault(originalDefault)
+        }
     }
 
     @Test
