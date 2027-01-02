@@ -202,7 +202,7 @@ internal fun MapInspectorSheet(
             if (!isCompactPortrait || isExpanded) {
                 PanelSpineContainer(
                     spine = panelStyle.spine,
-                    accentColor = cs.primary,
+                    accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),
