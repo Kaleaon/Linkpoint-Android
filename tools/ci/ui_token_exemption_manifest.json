@@ -251,6 +251,13 @@
     "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
     "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
   },
+  "raw_modal_surface_container_high_allowlist": {
+    "AltMonitorSheet.kt": "Legacy nested card/composer raw surfaceContainerHigh fills inside AltMonitorSheet (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "AppearanceEditorSupport.kt": "Legacy bordered texture preview swatch using conditional surfaceContainerHigh/surfaceContainerLow (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "BlockedListScreen.kt": "Legacy selected-suggestion highlight rows inside BlockedListScreen dialog list (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+    "LslScriptEditorDialog.kt": "Read-only lock badge rendered inside surfaceContainerLowest code pane rather than directly on the dialog surface.",
+    "LslScriptRevisionHistorySheet.kt": "Legacy revision target badge inside RevisionRowItem card (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove)."
+  },
   "legacy_unthemed_audio_interactive_files": [],
   "tracked_live_regression_budgets": {}
 }
