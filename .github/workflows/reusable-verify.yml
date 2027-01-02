@@ -43,7 +43,7 @@ jobs:
   detect-changes:
     name: Detect Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       duplicate_pr: ${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}
       code: ${{ steps.changes.outputs.code || 'false' }}
@@ -105,6 +105,7 @@ jobs:
               echo "Pull request #${PR_NUMBER:-unknown} is already closed or merged; skipping downstream verification jobs."
               if [ -n "${GITHUB_OUTPUT:-}" ]; then
                 {
+                  echo "pr_closed=true"
                   echo "code=false"
                   echo "ci_helpers=false"
                   echo "spotless=false"
@@ -135,18 +136,8 @@ jobs:
             --event "${GITHUB_EVENT_NAME}" \
             --merge-group-base-sha "${MERGE_GROUP_BASE_SHA}"
 
-  repo-guardrails:
-    name: Repo Guardrails
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
       - name: Verify repository guardrails
+        if: steps.changes.outputs.pr_closed != 'true'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -3575,7 +3566,7 @@ jobs:
     needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
     if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.lib-compile-debug.result == 'success' || needs.lib-compile-debug.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 65
     outputs:
       macrobenchmark_outcome: ${{ (steps.app-macrobenchmark-tests.outcome == 'failure' || steps.macrobenchmark-report.outcome == 'failure') && 'failure' || steps.app-macrobenchmark-tests.outcome }}
     steps:
@@ -4680,7 +4671,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -4689,7 +4680,6 @@ jobs:
         env:
           DUPLICATE_PR: ${{ needs.detect-changes.outputs.duplicate_pr }}
           DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
-          REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
           RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
@@ -4734,7 +4724,6 @@ jobs:
         run: |
           set -euo pipefail
           echo "detect-changes=${DETECT_CHANGES_RESULT}"
-          echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "android-spotless: expected=${RUN_ANDROID_SPOTLESS} result=${ANDROID_SPOTLESS_RESULT}"
@@ -4763,11 +4752,6 @@ jobs:
 
           if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then
             echo "Detect Changes job did not succeed (${DETECT_CHANGES_RESULT})." >&2
-            exit 1
-          fi
-
-          if [ "${REPO_GUARDRAILS_RESULT}" != "success" ]; then
-            echo "Repo Guardrails job did not succeed (${REPO_GUARDRAILS_RESULT})." >&2
             exit 1
           fi
 

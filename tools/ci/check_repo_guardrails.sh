@@ -24,9 +24,10 @@
 #   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
 #      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
-#      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
-#      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
-#      verification job, and both detect-changes + repo-guardrails in verify-gate),
+#      instrumentation command, consolidated tools/ci/check_repo_guardrails.sh execution
+#      inside detect-changes after closed-PR short-circuiting with no standalone
+#      repo-guardrails job, needs: [detect-changes] on every downstream verification
+#      job, and fail-closed detect-changes enforcement in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
 #      in local --write-verification-metadata commands), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
@@ -2512,39 +2513,33 @@ else
       errors << "reusable-verify.yml (job detect-changes): must not set a job-level \"if\" condition (got #{detect_changes_job["if"].inspect})"
     end
     detect_steps = detect_changes_job["steps"].is_a?(Array) ? detect_changes_job["steps"] : []
-    detect_guardrail_steps = detect_steps.select do |step|
+    changes_step_idx = detect_steps.index { |step| step.is_a?(Hash) && step["id"].to_s == "changes" }
+    detect_guardrail_steps = detect_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
     end
-    unless detect_guardrail_steps.empty?
-      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/check_repo_guardrails.sh (keep repo-guardrails separate so guardrail failures do not block downstream test jobs)"
-    end
-  end
-
-  repo_guardrails_job = reusable_jobs["repo-guardrails"]
-  if !repo_guardrails_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a repo-guardrails job"
-  else
-    if repo_guardrails_job.key?("if")
-      errors << "reusable-verify.yml (job repo-guardrails): must not set a job-level \"if\" condition (got #{repo_guardrails_job["if"].inspect})"
-    end
-    guardrails_steps = repo_guardrails_job["steps"].is_a?(Array) ? repo_guardrails_job["steps"] : []
-    guardrail_steps = guardrails_steps.each_with_index.select do |step, _idx|
-      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
-    end
-    if guardrail_steps.empty?
-      errors << "reusable-verify.yml (job repo-guardrails): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+    if detect_guardrail_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must include a step running tools/ci/check_repo_guardrails.sh after closed-PR short-circuiting"
     else
-      guardrail_steps.each do |step, idx|
-        if step.key?("if")
-          step_label = step["name"] || "step ##{idx + 1}"
-          errors << "reusable-verify.yml (job repo-guardrails, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+      expected_guardrail_if = "steps.changes.outputs.pr_closed != 'true'"
+      detect_guardrail_steps.each do |step, idx|
+        step_label = step["name"] || "step ##{idx + 1}"
+        if changes_step_idx.nil? || idx <= changes_step_idx
+          errors << "reusable-verify.yml (job detect-changes, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must run after the id: changes step"
+        end
+        guardrail_step_if = step["if"].to_s.strip
+        if guardrail_step_if != expected_guardrail_if
+          errors << "reusable-verify.yml (job detect-changes, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must guard only closed/merged PRs with if: #{expected_guardrail_if} (got #{step["if"].inspect})"
         end
       end
     end
   end
 
+  if reusable_jobs.key?("repo-guardrails")
+    errors << "reusable-verify.yml: must not define a separate repo-guardrails job (consolidate tools/ci/check_repo_guardrails.sh into detect-changes)"
+  end
+
   reusable_jobs.each do |job_id, job|
-    next if job_id == "detect-changes" || job_id == "repo-guardrails"
+    next if job_id == "detect-changes"
     next unless job.is_a?(Hash)
 
     raw_needs = job["needs"]
@@ -2556,11 +2551,11 @@ else
     unless needs_list.include?("detect-changes")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
     end
-    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so downstream verification jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    if needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on removed repo-guardrails job (got #{raw_needs.inspect})"
     end
-    if job_id != "verify-gate" && job["if"].to_s.include?("needs.repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" so downstream verification jobs still report feedback on guardrail failures (got #{job["if"].inspect})"
+    if job["if"].to_s.include?("needs.repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" (got #{job["if"].inspect})"
     end
   end
 
@@ -2568,10 +2563,6 @@ else
   if !verify_gate_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define a verify-gate job"
   else
-    verify_gate_needs = Array(verify_gate_job["needs"]).map(&:to_s)
-    unless verify_gate_needs.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job verify-gate): must include repo-guardrails in needs (got #{verify_gate_job["needs"].inspect})"
-    end
     verify_gate_if = verify_gate_job["if"]
     if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
       errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"

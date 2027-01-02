@@ -3326,10 +3326,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         detect_job = jobs.get("detect-changes", {})
         self.assertEqual(detect_job.get("name"), "Detect Changes")
         self.assertNotIn("if", detect_job)
-        guardrails_job = jobs.get("repo-guardrails", {})
-        self.assertEqual(guardrails_job.get("name"), "Repo Guardrails")
-        self.assertNotIn("if", guardrails_job)
-        root_steps = detect_job.get("steps", []) + guardrails_job.get("steps", [])
+        self.assertNotIn("repo-guardrails", jobs)
+        root_steps = detect_job.get("steps", [])
+        self.assertTrue(
+            any("tools/ci/check_repo_guardrails.sh" in str(step.get("run") or "") for step in root_steps),
+            "Expected detect-changes to run tools/ci/check_repo_guardrails.sh",
+        )
         root_helper_steps = [
             step
             for step in root_steps
@@ -3478,10 +3480,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("needs"),
-            [
-                "detect-changes",
-                *fast_wave_needs,
-            ],
+            ["detect-changes", *fast_wave_needs],
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
