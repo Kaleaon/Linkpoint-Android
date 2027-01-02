@@ -54,7 +54,6 @@ app/src/test/kotlin/app/linkpoint/viewer/theme/TypographyScaleAndMicroLabelTest.
 app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpitTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AeroGlossContrastContractTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AreaSearchBuildStudioLayoutTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadLogicTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AttachmentUiControlsTest.kt
@@ -97,7 +96,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/HardwareInputUiAudioTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/HeadingSemanticsContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/HelpAndGridStatusTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/HingeSafeOverlayPaneTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/HudOverlayContrastAndSafeAreaTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/InSessionDestinationsTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/KeyboardAvoidanceSourceTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/KeypadModeTest.kt
