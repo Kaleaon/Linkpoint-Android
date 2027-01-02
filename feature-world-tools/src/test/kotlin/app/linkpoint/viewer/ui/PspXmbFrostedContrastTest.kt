@@ -525,4 +525,82 @@ class PspXmbFrostedContrastTest {
             )
         }
     }
+
+    @Test
+    fun pspXmbActiveTabHaloAndIcon_meetTextContrastFloorAcrossAll64PalettesInStandardAndHighContrastModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val regressionPalettes = setOf("liquid_glass", "solarpunk", "emerald", "noir", "cyber_ice")
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    highContrast = highContrast,
+                )
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.PSP_XMB,
+                    scheme = scheme,
+                    highContrast = highContrast,
+                )
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.PSP_XMB,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    highContrast = highContrast,
+                )
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val modeLabel = if (highContrast) "High Contrast" else "standard"
+                val opaqueBarSurface = scheme.surfaceContainerLow.copy(alpha = 1f)
+                val frostedRailEnvelope = pspXmbFrostedChromeEnvelope(
+                    look = look,
+                    baseSurface = scheme.surfaceContainerLow,
+                    extra = extra,
+                )
+
+                for (glassEnabled in listOf(false, true)) {
+                    val chromeColors = resolvePspXmbChromeColors(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = glassEnabled,
+                    )
+                    val glassLabel = if (glassEnabled) "glass" else "opaque"
+                    val compositedOpaqueHalo = ColorContrast.compositeOver(
+                        chromeColors.activeHaloColor,
+                        opaqueBarSurface,
+                    )
+                    assertMinContrast(
+                        "${palette.key} ($modeLabel, $glassLabel) PSP_XMB activeIconForeground vs composited activeHaloColor over surfaceContainerLow",
+                        chromeColors.activeIconForeground,
+                        compositedOpaqueHalo,
+                        textFloor,
+                    )
+
+                    if (glassEnabled && !highContrast) {
+                        frostedRailEnvelope.forEachIndexed { idx, frostedBg ->
+                            val compositedFrostedHalo = ColorContrast.compositeOver(
+                                chromeColors.activeHaloColor,
+                                frostedBg,
+                            )
+                            assertMinContrast(
+                                "${palette.key} ($modeLabel, $glassLabel) PSP_XMB activeIconForeground vs composited activeHaloColor over frostedRailEnvelope[$idx]",
+                                chromeColors.activeIconForeground,
+                                compositedFrostedHalo,
+                                textFloor,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (palette.key in regressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(regressionPalettes.size, checkedRegressions)
+    }
 }

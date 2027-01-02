@@ -495,16 +495,12 @@
     <string name="im_merchant_send_item_action">Invia articolo</string>
     <string name="im_merchant_send_item_cd">Invia articolo per %1$s</string>
     <string name="im_merchant_template_body_hint">Messaggio di risposta</string>
-    <string name="im_merchant_template_delete_cd">Elimina modello %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Elimina</string>
     <string name="im_merchant_template_delete_confirm_message">Eliminare \"%1$s\"? Questo modello di risposta venditore salvato non può essere recuperato.</string>
     <string name="im_merchant_template_delete_confirm_title">Eliminare il modello di risposta?</string>
-    <string name="im_merchant_template_edit_cd">Modifica modello %1$s</string>
     <string name="im_merchant_template_insert_cd">Inserisci modello %1$s</string>
     <string name="im_merchant_template_item_fallback">il tuo articolo</string>
     <string name="im_merchant_template_label_hint">Nome modello</string>
-    <string name="im_merchant_template_move_down_cd">Sposta modello %1$s in basso</string>
-    <string name="im_merchant_template_move_up_cd">Sposta modello %1$s in alto</string>
     <string name="im_merchant_template_placeholders_hint">Tocca un segnaposto da inserire: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Aggiungi modello</string>
     <string name="im_merchant_templates_close_cd">Chiudi modelli di risposta</string>
@@ -644,16 +640,6 @@
     <string name="inventory_bulk_protected_hint">Le cartelle di sistema non possono essere spostate o eliminate.</string>
     <string name="inventory_bulk_restore">Ripristina</string>
     <string name="inventory_bulk_share">Condividi</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d elemento selezionato</item>
-        <item quantity="many">%1$d elementi selezionati</item>
-        <item quantity="other">%1$d elementi selezionati</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Condividi %1$d elemento</item>
-        <item quantity="many">Condividi %1$d elementi</item>
-        <item quantity="other">Condividi %1$d elementi</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Copia</string>
     <string name="inventory_bulk_verb_deleting">Spostamento nel Cestino</string>
     <string name="inventory_bulk_verb_detaching">Distacco</string>
@@ -749,6 +735,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">Questo pacchetto include oggetti non copiabili che verranno rimossi definitivamente dal tuo inventario quando inviati a %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Conferma invio non copiabile</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">Oggetto non copiabile incluso — limite di 1 destinatario.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">La cartella temporanea viene conservata nel tuo inventario per proteggere gli oggetti non copiabili fino al completamento del trasferimento.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Rimuovi destinatari extra o deseleziona gli oggetti non copiabili per inviare.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Scrivi un breve messaggio di auguri…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Biglietto regalo</string>
@@ -762,7 +749,16 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Rimuovi %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Invio annullato. La cartella temporanea è stata conservata.</string>
     <string name="inventory_gift_bundle_result_failed">Invio del pacchetto regalo non riuscito. Nessuna cartella temporanea eliminata.</string>
-    <string name="inventory_gift_bundle_result_partial">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">La cartella temporanea è stata spostata nel Cestino.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Inviato a %1$d di %2$d destinatario. La cartella temporanea è stata conservata per riprovare.</item>
+        <item quantity="many">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</item>
+        <item quantity="other">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</item>
+    </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">La cartella temporanea è stata conservata nel tuo inventario perché non è stato possibile spostarla nel Cestino.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">La cartella regalo è stata conservata nel tuo inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">Questa griglia non ha una cartella Cestino, quindi la cartella temporanea è stata conservata nel tuo inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">La cartella temporanea è stata conservata nel tuo inventario per proteggere gli oggetti non copiabili fino al completamento del trasferimento.</string>
     <string name="inventory_gift_bundle_section_items">Oggetti e permessi</string>
     <string name="inventory_gift_bundle_section_package">Pacchetto regalo</string>
     <string name="inventory_gift_bundle_section_recipients">Destinatari (%1$d)</string>
@@ -1333,7 +1329,6 @@
     <string name="phototools_timelapse_interval_label">Intervallo di cattura</string>
     <string name="phototools_timelapse_muted_note">Time-lapse · Audio disattivato · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d fotogrammi · Clip stim. %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d fotogrammi · Clip stim. %3$s</string>
     <string name="phototools_turnaround_action_cancel">Annulla provino</string>
     <string name="phototools_turnaround_action_capture">Cattura provino</string>
     <string name="phototools_turnaround_backdrop_title">Sfondo studio</string>
@@ -1986,14 +1981,22 @@
     <string name="world_map_passport_button">Passaporto</string>
     <string name="world_map_passport_continent_bellisseria">Continente Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Continente principale</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d regioni</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d regione</item>
+        <item quantity="many">%1$s: %2$d / %3$d regioni</item>
+        <item quantity="other">%1$s: %2$d / %3$d regioni</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Progresso continenti</string>
     <string name="world_map_passport_open_cd">Apri passaporto di esplorazione</string>
     <string name="world_map_passport_recent_trail_empty">Nessuna regione visitata registrata. Esplora le regioni per completare il passaporto.</string>
     <string name="world_map_passport_recent_trail_heading">Percorso recente</string>
     <string name="world_map_passport_title">Passaporto di esplorazione</string>
     <string name="world_map_passport_total_visits_label">Visite totali</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, griglia %2$d, %3$d, visitata %4$d volte</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, griglia %2$d, %3$d, visitata %4$d volta</item>
+        <item quantity="many">%1$s, griglia %2$d, %3$d, visitata %4$d volte</item>
+        <item quantity="other">%1$s, griglia %2$d, %3$d, visitata %4$d volte</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Regioni uniche</string>
     <string name="world_map_route_already_here">Sei già in questa regione.</string>
     <string name="world_map_route_clear">Cancella percorso</string>
@@ -2031,13 +2034,25 @@
     <string name="world_poser_mode_fk">Modalità FK</string>
     <string name="world_poser_mode_ik">Modalità IK</string>
     <string name="world_poser_mode_section_title">Modalità controllo e IK arti</string>
-    <string name="world_poser_modified_badge_legend">%1$d modificati</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modificato</item>
+        <item quantity="many">%1$d modificati</item>
+        <item quantity="other">%1$d modificati</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Altezza bacino</string>
     <string name="world_poser_silhouette_action_next_joint">Giunto successivo</string>
     <string name="world_poser_silhouette_action_prev_joint">Giunto precedente</string>
     <string name="world_poser_silhouette_back_to_body">Mappa corpo</string>
-    <string name="world_poser_silhouette_body_cd">Sagoma 2D interattiva del corpo. Giunto selezionato: %1$s. %2$d modificati.</string>
-    <string name="world_poser_silhouette_hand_cd">Diagramma 2D interattivo mano Bento %1$s. Giunto selezionato: %2$s. %3$d modificati.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Sagoma 2D interattiva del corpo. Giunto selezionato: %1$s. %2$d modificato.</item>
+        <item quantity="many">Sagoma 2D interattiva del corpo. Giunto selezionato: %1$s. %2$d modificati.</item>
+        <item quantity="other">Sagoma 2D interattiva del corpo. Giunto selezionato: %1$s. %2$d modificati.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Diagramma 2D interattivo mano Bento %1$s. Giunto selezionato: %2$s. %3$d modificato.</item>
+        <item quantity="many">Diagramma 2D interattivo mano Bento %1$s. Giunto selezionato: %2$s. %3$d modificati.</item>
+        <item quantity="other">Diagramma 2D interattivo mano Bento %1$s. Giunto selezionato: %2$s. %3$d modificati.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Selettore corpo e mani</string>
     <string name="world_poser_silhouette_zoom_left_hand">Mano sinistra</string>
     <string name="world_poser_silhouette_zoom_right_hand">Mano destra</string>

@@ -215,7 +215,7 @@ fun resolveNestedAeroGlossChromeInsetBorder(
         minRatio = look.chromeFloor,
     )
     val insetOverRef = ColorContrast.compositeOver(insetColor, contrastRef)
-    val calibratedBorder = if (look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast) {
+    val calibratedBorder = if (look.usesWireframeChromePolicy || look.highContrast) {
         rawBorderColor
     } else {
         ColorContrast.ensureMinContrastAgainstAll(

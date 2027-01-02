@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -604,6 +605,7 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
     drawDistanceMeters: Float = DEFAULT_DRAW_DISTANCE_METERS,
     baseCpuDistanceMeters: Float = AVATAR_SKIN_BASE_CPU_DISTANCE_METERS,
     baseGpuDistanceMeters: Float = AVATAR_SKIN_BASE_GPU_DISTANCE_METERS,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): AvatarSkinDistances {
     val safeBaseCpu = if (baseCpuDistanceMeters.isFinite()) {
         baseCpuDistanceMeters.coerceAtLeast(0f)
@@ -625,7 +627,13 @@ internal fun WorldRenderOptimization.resolveAvatarSkinDistancesImpl(
         scale *= AVATAR_SKIN_CONSTRAINED_SCALE
     }
     if (budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE) {
-        scale *= AVATAR_SKIN_CONSERVE_SCALE
+        scale *= when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS -> AVATAR_SKIN_CONSERVE_PROTECT_AVATARS_SCALE
+
+            GovernorDegradationPriority.BALANCED,
+            GovernorDegradationPriority.PROTECT_WORLD,
+            -> AVATAR_SKIN_CONSERVE_SCALE
+        }
     }
     if (batterySaverEnabled) {
         scale *= AVATAR_SKIN_BATTERY_SAVER_SCALE

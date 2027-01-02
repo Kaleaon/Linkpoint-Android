@@ -28,6 +28,7 @@ object SessionPresenceDataMapCodec {
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
+        layoutPackKey: String = "",
         highContrast: Boolean = false,
         colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): WearPresenceSnapshot {
@@ -45,6 +46,7 @@ object SessionPresenceDataMapCodec {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey.trim(),
+            layoutPackKey = layoutPackKey.trim(),
             highContrast = highContrast,
             colorVisionMode = colorVisionMode,
         ).normalized()
@@ -58,6 +60,7 @@ object SessionPresenceDataMapCodec {
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
+        layoutPackKey: String = "",
         highContrast: Boolean = false,
         colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): DataMap {
@@ -68,6 +71,7 @@ object SessionPresenceDataMapCodec {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
+            layoutPackKey = layoutPackKey,
             highContrast = highContrast,
             colorVisionMode = colorVisionMode,
         )
@@ -88,6 +92,7 @@ object SessionPresenceDataMapCodec {
         target.putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, wear.uiSoundsEnabled)
         target.putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, wear.hapticFeedbackEnabled)
         target.putString(WearPresenceKeys.KEY_PALETTE_KEY, wear.paletteKey)
+        target.putString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY, wear.layoutPackKey)
         target.putBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST, wear.highContrast)
         target.putString(WearPresenceKeys.KEY_COLOR_VISION_MODE, wear.colorVisionMode.storageKey)
         return target
@@ -100,6 +105,7 @@ object SessionPresenceDataMapCodec {
         uiSoundsEnabled: Boolean = true,
         hapticFeedbackEnabled: Boolean = true,
         paletteKey: String = "",
+        layoutPackKey: String = "",
         highContrast: Boolean = false,
         colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     ): DataMap = writeToDataMap(
@@ -110,6 +116,7 @@ object SessionPresenceDataMapCodec {
         uiSoundsEnabled = uiSoundsEnabled,
         hapticFeedbackEnabled = hapticFeedbackEnabled,
         paletteKey = paletteKey,
+        layoutPackKey = layoutPackKey,
         highContrast = highContrast,
         colorVisionMode = colorVisionMode,
     )

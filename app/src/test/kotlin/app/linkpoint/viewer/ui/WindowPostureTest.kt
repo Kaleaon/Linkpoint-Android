@@ -2034,30 +2034,60 @@ class WindowPostureTest {
         assertEquals(0.dp, wideHorizontal.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, wideHorizontal.secondaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
 
-        // TABLETOP collapsed without trailing bar still clears primary bottom inset above hinge.
-        val tabletopCollapsedNoBar = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on occluding hinge keeps 0.dp bottom inset above hinge.
+        val tabletopCollapsedOccludingNoBar = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.TABLETOP,
             showSecondary = false,
             hasTrailingTabletopBar = false,
+            isOccludingHinge = true,
         )
-        assertEquals(0.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(24.dp, tabletopCollapsedNoBar.primaryOverlayInsets.calculateTopPadding())
-        assertEquals(0.dp, tabletopCollapsedNoBar.trailingTabletopBarBottomPadding)
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedOccludingNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedOccludingNoBar.trailingTabletopBarBottomPadding)
 
-        // BOOK collapsed preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
-        val bookCollapsed = resolveFoldableSplitOverlayInsets(
+        // TABLETOP collapsed without trailing bar on non-occluding hinge expands full height and receives overlayBottom.
+        val tabletopCollapsedFlexibleNoBar = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.TABLETOP,
+            showSecondary = false,
+            hasTrailingTabletopBar = false,
+            isOccludingHinge = false,
+        )
+        assertEquals(92.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(24.dp, tabletopCollapsedFlexibleNoBar.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(0.dp, tabletopCollapsedFlexibleNoBar.trailingTabletopBarBottomPadding)
+
+        // BOOK collapsed on occluding hinge preserves leading-pane seam (end = 0.dp) so content stays pinned to the hinge.
+        val bookCollapsedOccluding = resolveFoldableSplitOverlayInsets(
             overlayInsets = overlay,
             layoutDirection = LayoutDirection.Ltr,
             splitMode = SplitCockpitMode.BOOK,
             showSecondary = false,
             leadingPaneBottomDockOnly = true,
+            isOccludingHinge = true,
         )
-        assertEquals(16.dp, bookCollapsed.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
-        assertEquals(0.dp, bookCollapsed.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
-        assertEquals(92.dp, bookCollapsed.primaryOverlayInsets.calculateBottomPadding())
-        assertEquals(0.dp, bookCollapsed.secondaryOverlayInsets.calculateBottomPadding())
+        assertEquals(16.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedOccluding.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedOccluding.secondaryOverlayInsets.calculateBottomPadding())
+
+        // BOOK collapsed on non-occluding hinge expands full width and preserves all overlay insets.
+        val bookCollapsedFlexible = resolveFoldableSplitOverlayInsets(
+            overlayInsets = overlay,
+            layoutDirection = LayoutDirection.Ltr,
+            splitMode = SplitCockpitMode.BOOK,
+            showSecondary = false,
+            leadingPaneBottomDockOnly = true,
+            isOccludingHinge = false,
+        )
+        assertEquals(16.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(24.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateTopPadding())
+        assertEquals(8.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(92.dp, bookCollapsedFlexible.primaryOverlayInsets.calculateBottomPadding())
+        assertEquals(0.dp, bookCollapsedFlexible.secondaryOverlayInsets.calculateBottomPadding())
 
         // Single-pane (showSecondary = false without trailing bar): primary keeps all overlay insets.
         val singlePane = resolveFoldableSplitOverlayInsets(
@@ -2072,6 +2102,117 @@ class WindowPostureTest {
         assertEquals(8.dp, singlePane.primaryOverlayInsets.calculateEndPadding(LayoutDirection.Ltr))
         assertEquals(92.dp, singlePane.primaryOverlayInsets.calculateBottomPadding())
         assertEquals(0.dp, singlePane.trailingTabletopBarBottomPadding)
+    }
+
+    @Test
+    fun resolveBookLeadingPaneWidthDp_respectsOcclusionPolicyWhenBookSplitCollapsed() {
+        val density = Density(1f)
+        val flexibleBook = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 312, top = 0, right = 328, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+        )
+        val occludingBook = flexibleBook.copy(occlusionType = FoldingFeature.OcclusionType.FULL)
+
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertNull(
+            "Non-occluding collapsed BOOK split must unclamp shell chrome",
+            resolveBookLeadingPaneWidthDp(
+                posture = flexibleBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = false,
+            ),
+        )
+        assertEquals(
+            312.dp,
+            resolveBookLeadingPaneWidthDp(
+                posture = occludingBook,
+                viewportWidthDp = 640.dp,
+                density = density,
+                layoutDirection = LayoutDirection.Ltr,
+                isBookSplitCollapsed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRootBookSplitCollapsed_tracksWorldAndNonWorldCollapseStates() {
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = true,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.WORLD,
+                splitCockpitEnabled = true,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = true,
+            ),
+        )
+        assertFalse(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = false,
+                sidePaneVisible = true,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
+        assertTrue(
+            resolveRootBookSplitCollapsed(
+                destination = NavDestination.CHAT,
+                splitCockpitEnabled = true,
+                sidePaneVisible = false,
+                pocketModeEnabled = false,
+                zenMode = false,
+            ),
+        )
     }
 
     @Test

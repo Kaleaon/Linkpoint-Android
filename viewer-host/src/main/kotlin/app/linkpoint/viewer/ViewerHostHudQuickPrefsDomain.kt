@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.MultiHudPersistenceController
 import app.linkpoint.viewer.world.MultiHudState
@@ -376,6 +377,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             if (changed) {
                 uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, ViewerHostBridge.resolveLayoutPackNavChrome(resolvedKey))
                 ViewerHostBridge.pushPresenceWidgetUpdate(app)
+                val _ = WearPresencePublisher.publishLayoutPackUpdate(app)
             }
         }
     }

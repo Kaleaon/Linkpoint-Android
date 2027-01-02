@@ -131,6 +131,17 @@ class WearStatusPaletteContrastTest {
                     ratio >= wcagAaMinContrast,
                 )
             }
+
+            val ambientTextRatio = contrastRatio(palette.ambientAod.textArgb, palette.tileBackgroundArgb)
+            assertTrue(
+                "[$rawKey -> ${palette.paletteKey}] Ambient AOD text has contrast $ambientTextRatio, expected >= ${palette.ambientAod.minTextContrastRatio}",
+                ambientTextRatio >= max(wcagAaMinContrast, palette.ambientAod.minTextContrastRatio),
+            )
+            val ambientAccentRatio = contrastRatio(palette.ambientAod.accentArgb, palette.tileBackgroundArgb)
+            assertTrue(
+                "[$rawKey -> ${palette.paletteKey}] Ambient AOD accent has contrast $ambientAccentRatio, expected >= $wcagAaMinContrast",
+                ambientAccentRatio >= wcagAaMinContrast,
+            )
         }
     }
 
@@ -225,6 +236,43 @@ class WearStatusPaletteContrastTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `deco emits canonical wearableAdaptation derivedDarkTokens, surfaceElevationBounds, and ambientAod`() {
+        val canonical = GeneratedWearDesignTokens.resolve("deco")
+        assertEquals(0xFF000000.toInt(), canonical.backgroundArgb)
+        assertEquals(0xFF1B150D.toInt(), canonical.surfaceArgb)
+        assertEquals(0xFFA89572.toInt(), canonical.outlineArgb)
+        assertEquals(0.0, canonical.surfaceElevationBounds.minLuminance, 1e-6)
+        assertEquals(0.06, canonical.surfaceElevationBounds.maxLuminance, 1e-6)
+        assertEquals("#1B150D", canonical.surfaceElevationBounds.maxSurfaceHex)
+        assertEquals(0xFF1B150D.toInt(), canonical.surfaceElevationBounds.maxSurfaceArgb)
+        assertEquals(4, canonical.surfaceElevationBounds.maxElevationDp)
+        assertEquals(4, canonical.ambientAod.lowBitColorBudget)
+        assertEquals(0.15, canonical.ambientAod.maxOnPixelRatio, 1e-6)
+        assertEquals(0.45, canonical.ambientAod.maxLuminance, 1e-6)
+        assertEquals(0xFFB1A999.toInt(), canonical.ambientAod.textArgb)
+        assertEquals(0xFFCBA531.toInt(), canonical.ambientAod.accentArgb)
+        assertEquals(4.5, canonical.ambientAod.minTextContrastRatio, 1e-6)
+
+        val resolved = WearStatusPalette.resolve("deco")
+        assertEquals(0xFF000000.toInt(), resolved.tileBackgroundArgb)
+        assertEquals(0xFF1B150D.toInt(), resolved.cardSurfaceArgb)
+        assertEquals(0xFFA89572.toInt(), resolved.outlineArgb)
+        assertEquals(canonical.surfaceElevationBounds, resolved.surfaceElevationBounds)
+        assertEquals(4, resolved.ambientAod.lowBitColorBudget)
+        assertEquals(0.15, resolved.ambientAod.maxOnPixelRatio, 1e-6)
+        assertEquals(0xFFB1A999.toInt(), resolved.ambientAod.textArgb)
+        assertEquals(0xFFCBA531.toInt(), resolved.ambientAod.accentArgb)
+        assertTrue(
+            "Deco ambient AOD text must meet >= 4.5:1 against #000000",
+            contrastRatio(resolved.ambientAod.textArgb, resolved.tileBackgroundArgb) >= wcagAaMinContrast,
+        )
+        assertTrue(
+            "Deco ambient AOD accent must meet >= 4.5:1 against #000000",
+            contrastRatio(resolved.ambientAod.accentArgb, resolved.tileBackgroundArgb) >= wcagAaMinContrast,
+        )
     }
 
     private fun contrastRatio(foregroundArgb: Int, backgroundArgb: Int): Double {

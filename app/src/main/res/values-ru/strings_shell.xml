@@ -143,7 +143,6 @@
     <string name="evidence_locker_captured_label">Снято</string>
     <string name="evidence_locker_captured_targets_header">Зафиксированные цели (%1$d)</string>
     <string name="evidence_locker_clip_action">Сохранить улику</string>
-    <string name="evidence_locker_clip_to_locker_action">Сохранить в хранилище улик</string>
     <string name="evidence_locker_clipped_chat_header">Сохранённый чат (%1$d)</string>
     <string name="evidence_locker_delete_cd">Удалить улику</string>
     <string name="evidence_locker_delete_dossier">Удалить досье</string>

@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.NestedMovableFocusCoordinator
+import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.TelemetryPauseController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1204,28 +1205,27 @@ internal fun Main(
         }
     }
 
+    val isBookSplitCollapsed = resolveRootBookSplitCollapsed(
+        destination = destination,
+        splitCockpitEnabled = splitCockpitEnabled,
+        sidePaneVisible = sidePaneVisible,
+        pocketModeEnabled = pocketModeEnabled,
+        zenMode = zenMode,
+    )
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalBookSplitCollapsed provides isBookSplitCollapsed,
         app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
-        AudioPredictiveBackHandler(
+        RootZenPredictiveBackHandler(
             enabled = zenMode && destination == NavDestination.WORLD,
-            onProgress = { event ->
-                zenBackPreviewState.onEvent(
-                    event = event,
-                    reducedMotion = zenReducedMotion,
-                )
-            },
-            onCancel = {
-                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
-            },
-            onCommit = {
-                zenMode = false
-                zenBackPreviewState.onCompleted()
-            },
+            reducedMotion = zenReducedMotion,
+            zenBackPreviewState = zenBackPreviewState,
+            onExitZen = { zenMode = false },
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
@@ -1348,6 +1348,48 @@ internal fun Main(
             onOpenSettingsDestination = openSettingsDestination,
         )
     }
+}
+
+@Composable
+private fun RootZenPredictiveBackHandler(
+    enabled: Boolean,
+    reducedMotion: Boolean,
+    zenBackPreviewState: PredictiveBackPreviewState,
+    onExitZen: () -> Unit,
+) {
+    AudioPredictiveBackHandler(
+        enabled = enabled,
+        onProgress = { event ->
+            zenBackPreviewState.onEvent(
+                event = event,
+                reducedMotion = reducedMotion,
+            )
+        },
+        onCancel = {
+            zenBackPreviewState.onCancelled(reducedMotion = reducedMotion)
+        },
+        onCommit = {
+            onExitZen()
+            zenBackPreviewState.onCompleted()
+        },
+    )
+}
+
+/**
+ * Resolves whether the active root split host has collapsed its secondary pane, allowing outer
+ * `BOOK` shell chrome to unclamp to full width on non-occluding flexible foldables while staying
+ * bounded to the leading half-pane on occluding hinges.
+ */
+internal fun resolveRootBookSplitCollapsed(
+    destination: NavDestination,
+    splitCockpitEnabled: Boolean,
+    sidePaneVisible: Boolean,
+    pocketModeEnabled: Boolean,
+    zenMode: Boolean,
+): Boolean = if (destination == NavDestination.WORLD) {
+    pocketModeEnabled || zenMode || !splitCockpitEnabled
+} else {
+    !sidePaneVisible
 }
 
 @Composable

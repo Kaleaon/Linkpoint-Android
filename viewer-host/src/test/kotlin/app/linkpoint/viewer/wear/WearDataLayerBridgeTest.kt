@@ -2499,6 +2499,45 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `publishLayoutPackUpdate and SessionPresenceDataMapCodec serialize layoutPackKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "deco" }
+        WearPresencePublisher.layoutPackKeyProvider = { "rule_rail" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishLayoutPackUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("deco", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
+        assertEquals("rule_rail", dataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+
+        val codecDataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = SessionPresenceSnapshot(connected = true, regionName = "Ahern"),
+            paletteKey = "deco",
+            layoutPackKey = "  rule_rail  ",
+        )
+        assertEquals("rule_rail", codecDataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+
+        val defaultDataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = SessionPresenceSnapshot(connected = true, regionName = "Ahern"),
+        )
+        assertEquals("", defaultDataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+    }
+
+    @Test
     fun `privacy policy and outfit mapper redact saved outfits when canOpenInventory is false`() {
         val unrestrictedPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = false)
         assertFalse(unrestrictedPolicy.hideInventory)

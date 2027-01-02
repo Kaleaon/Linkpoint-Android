@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_backup_size_unit_bytes">%1$s بايت</string>
+    <string name="settings_backup_size_unit_kb">%1$s ك.ب</string>
+    <string name="settings_backup_size_unit_mb">%1$s م.ب</string>
     <string name="settings_backup_store_chat_social_summary">سجلات المحادثة والرسائل الخاصة ومسودات المجموعات</string>
     <string name="settings_backup_store_chat_social_title">سجلات المحادثة والاجتماعيات</string>
     <string name="settings_backup_store_economy_summary">دفتر ⁦L$⁩ وعقود الإيجار والمستأجرين</string>
@@ -457,16 +460,37 @@
     <string name="settings_backup_vault_error_wrong_passphrase">تعذر فتح الخزنة: عبارة مرور غير صحيحة أو أرشيف معدل.</string>
     <string name="settings_backup_vault_export_desc">احمِ إعدادات العارض وبيانات المقيم المحلية بعبارة مرور قبل الحفظ.</string>
     <string name="settings_backup_vault_export_title">تصدير خزنة مشفرة</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d ملفات · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="zero">%1$d ملف · %2$s</item>
+        <item quantity="one">ملف واحد (%1$d) · %2$s</item>
+        <item quantity="two">ملفان (%1$d) · %2$s</item>
+        <item quantity="few">%1$d ملفات · %2$s</item>
+        <item quantity="many">%1$d ملفًا · %2$s</item>
+        <item quantity="other">%1$d ملف · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">الحد الأدنى 8 أحرف. لا يتم تصدير كلمات المرور المحفوظة أو مفاتيح الجهاز أبدًا.</string>
     <string name="settings_backup_vault_passphrase_label">عبارة مرور الخزنة</string>
     <string name="settings_backup_vault_passphrase_mismatch">عبارات المرور غير متطابقة.</string>
     <string name="settings_backup_vault_restore_desc">راجع متاجر المقيم وإعدادات العارض المكتشفة ثم اختر ما تريد تطبيقه.</string>
     <string name="settings_backup_vault_restore_stores_only_success">تمت استعادة نسخة متاجر المقيم الاحتياطية بنجاح.</string>
-    <string name="settings_backup_vault_restore_success">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="zero">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="one">تمت استعادة إعداد واحد (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="two">تمت استعادة إعدادين (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="few">تمت استعادة %1$d إعدادات و%2$d ملفات من متاجر المقيم.</item>
+        <item quantity="many">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</item>
+        <item quantity="other">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">استعادة خزنة مشفرة</string>
     <string name="settings_backup_vault_save_button">حفظ الخزنة (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="zero">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="one">إعدادات العارض (%1$d من فئة واحدة %2$d محددة · %3$d إدخالات)</item>
+        <item quantity="two">إعدادات العارض (%1$d من فئتين %2$d محددتين · %3$d إدخالات)</item>
+        <item quantity="few">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</item>
+        <item quantity="many">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="other">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">متاجر بيانات المقيم</string>
     <string name="settings_backup_vault_unlock_button">فتح الخزنة</string>
     <string name="settings_backup_vault_unlock_desc">أدخل عبارة مرور الخزنة لفحص محتوياتها واستعادتها انتقائيًا.</string>

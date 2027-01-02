@@ -34,8 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
-import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
@@ -1136,7 +1136,9 @@ private fun WorldAoSecondaryAccordions(
         activeSet.mouselookStandDisable ||
         !activeSet.yieldToHudAo
 
-    var setMgmtExpanded by remember { mutableStateOf(false) }
+    var setMgmtExpanded by rememberSaveable {
+        mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.AO_SET_MANAGEMENT))
+    }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_ao_section_sets),
         expanded = setMgmtExpanded,
@@ -1233,7 +1235,9 @@ private fun WorldAoSecondaryAccordions(
         )
     }
 
-    var slotDetailsExpanded by remember { mutableStateOf(false) }
+    var slotDetailsExpanded by rememberSaveable {
+        mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.AO_SLOT_DETAILS))
+    }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_ao_section_animation_slots),
         expanded = slotDetailsExpanded,

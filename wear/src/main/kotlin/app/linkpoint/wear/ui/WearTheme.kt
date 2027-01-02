@@ -1,19 +1,97 @@
 package app.linkpoint.wear.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
 import androidx.wear.protolayout.types.LayoutColor
 import app.linkpoint.core.wear.WearColorVisionMode
+import java.util.Locale
 import androidx.wear.compose.material3.ColorScheme as WearComposeColorScheme
 import androidx.wear.protolayout.material3.ColorScheme as WearProtoLayoutColorScheme
+
+const val WEAR_LAYOUT_PACK_RULE_RAIL = "rule_rail"
+
+/**
+ * Immutable Wear OS chrome adaptation derived from the phone's synced layout pack key and
+ * resolved palette's `wearableAdaptation` contract.
+ *
+ * Scoped to Art Deco `rule_rail` framing (1dp brass hairlines, sharper corners, tracked uppercase
+ * headers) and Always-On Display [ambientAod] tokens, with a clean extension point for future packs.
+ */
+@Immutable
+data class WearChromeStyle(
+    val layoutPackKey: String,
+    val isRuleRail: Boolean,
+    val hairlineWidth: Dp,
+    val containerCornerRadius: Dp,
+    val tileCornerRadiusDp: Float,
+    val uppercaseTrackedHeaders: Boolean,
+    val headerLetterSpacing: TextUnit,
+    val ambientAod: WearResolvedAmbientAod,
+) {
+    companion object {
+        private val RuleRailHeaderTracking: TextUnit = 1.5.sp
+
+        fun resolve(
+            layoutPackKey: String,
+            palette: WearResolvedPalette,
+        ): WearChromeStyle {
+            val normalizedKey = layoutPackKey.trim().lowercase(Locale.ROOT)
+            val isRuleRail = normalizedKey == WEAR_LAYOUT_PACK_RULE_RAIL
+            return WearChromeStyle(
+                layoutPackKey = normalizedKey,
+                isRuleRail = isRuleRail,
+                hairlineWidth = if (isRuleRail) WearSpacingTokens.RuleRailHairlineWidth else WearSpacingTokens.ZeroDp,
+                containerCornerRadius = if (isRuleRail) {
+                    WearSpacingTokens.RuleRailContainerCornerRadius
+                } else {
+                    WearSpacingTokens.DefaultContainerCornerRadius
+                },
+                tileCornerRadiusDp = if (isRuleRail) {
+                    GeneratedWearDesignTokens.TILE_RULE_RAIL_CORNER_RADIUS_DP
+                } else {
+                    GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP
+                },
+                uppercaseTrackedHeaders = isRuleRail,
+                headerLetterSpacing = if (isRuleRail) RuleRailHeaderTracking else TextUnit.Unspecified,
+                ambientAod = palette.ambientAod,
+            )
+        }
+    }
+}
 
 /**
  * Provides the active OLED-safe, contrast-verified [WearResolvedPalette] to `:wear` composables.
  */
 val LocalWearStatusColors = staticCompositionLocalOf { WearStatusPalette.DEFAULT }
+
+/**
+ * Provides the active [WearChromeStyle] (layout pack chrome flags and ambient AOD tokens) to
+ * `:wear` composables.
+ */
+val LocalWearChromeStyle = staticCompositionLocalOf {
+    WearChromeStyle.resolve("", WearStatusPalette.DEFAULT)
+}
 
 /**
  * Builds a Wear Compose Material 3 [WearComposeColorScheme] from a resolved canonical Wear palette.
@@ -94,6 +172,7 @@ fun wearProtoLayoutColorScheme(palette: WearResolvedPalette): WearProtoLayoutCol
 @Composable
 fun LinkpointWearTheme(
     paletteKey: String = GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY,
+    layoutPackKey: String = "",
     highContrast: Boolean = false,
     colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     content: @Composable () -> Unit,
@@ -105,11 +184,68 @@ fun LinkpointWearTheme(
             colorVisionMode = colorVisionMode,
         )
     }
+    val chromeStyle = remember(layoutPackKey, resolvedPalette) {
+        WearChromeStyle.resolve(layoutPackKey, resolvedPalette)
+    }
     val colorScheme = remember(resolvedPalette) { wearComposeColorScheme(resolvedPalette) }
-    CompositionLocalProvider(LocalWearStatusColors provides resolvedPalette) {
+    CompositionLocalProvider(
+        LocalWearStatusColors provides resolvedPalette,
+        LocalWearChromeStyle provides chromeStyle,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             content = content,
         )
+    }
+}
+
+/**
+ * Shared Wear OS section header that renders standard Material 3 [ListHeader] typography by
+ * default, or Art Deco tracked uppercase typography with a 1dp brass hairline rule when
+ * [LocalWearChromeStyle.current.isRuleRail] is active.
+ */
+@Composable
+internal fun WearSectionHeader(
+    title: String,
+    dividerTagKey: String,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+) {
+    val palette = LocalWearStatusColors.current
+    val chrome = LocalWearChromeStyle.current
+    ListHeader(
+        modifier = modifier,
+        transformation = transformation,
+    ) {
+        if (chrome.isRuleRail) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title.uppercase(Locale.getDefault()),
+                    color = palette.primary,
+                    letterSpacing = chrome.headerLetterSpacing,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(WearSpacingTokens.RuleRailHeaderRuleGap))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(chrome.hairlineWidth)
+                        .background(palette.outline)
+                        .testTag("${WearCompanionTestTags.RULE_RAIL_HEADER_DIVIDER_PREFIX}$dividerTagKey"),
+                )
+            }
+        } else {
+            Text(
+                text = title,
+                color = palette.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
