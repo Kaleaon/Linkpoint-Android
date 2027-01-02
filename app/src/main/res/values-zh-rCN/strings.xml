@@ -165,6 +165,8 @@
     <string name="desktop_camera_hud_close_cd">关闭相机控制 HUD</string>
     <string name="desktop_camera_hud_mode_look">视角</string>
     <string name="desktop_camera_hud_mode_orb">环绕</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">第一人称视角模式</string>
+    <string name="desktop_camera_hud_mode_state_orbit">环绕模式</string>
     <string name="desktop_camera_hud_mode_toggle_cd">切换环绕相机与第一人称视角模式</string>
     <string name="desktop_camera_hud_orbit_down_cd">向下环绕相机</string>
     <string name="desktop_camera_hud_orbit_left_cd">向左环绕相机</string>

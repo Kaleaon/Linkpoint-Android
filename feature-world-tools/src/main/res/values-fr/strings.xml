@@ -3088,6 +3088,12 @@
     <string name="world_lsl_script_editor_file_saved">%1$s enregistré</string>
     <string name="world_lsl_script_editor_goto_action">Aller</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Ligne n°</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">Aucune application de navigateur disponible pour ouvrir l’aide LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">Aide sur le mot-clé</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Aide sur le mot-clé : %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Bibliothèque de scripts</string>
+    <string name="world_lsl_script_editor_help_menu">Aide</string>
+    <string name="world_lsl_script_editor_help_portal">Aide du portail LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compilé</string>
     <string name="world_lsl_script_editor_history_badge_failed">Échec de compilation</string>
     <string name="world_lsl_script_editor_history_button">Historique des révisions et diff</string>
@@ -3165,6 +3171,11 @@
     <string name="world_lsl_script_editor_stopped">Arrêts</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insérer %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Cible du compilateur : %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Taille du texte</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Réduire la taille du texte</string>
+    <string name="world_lsl_script_editor_text_size_increase">Augmenter la taille du texte</string>
+    <string name="world_lsl_script_editor_text_size_reset">Réinitialiser</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Réinitialiser la taille du texte par défaut</string>
     <string name="world_lsl_script_editor_unsaved_changes">Changements non enregistrés</string>
     <string name="world_lsl_script_editor_upload_anyway">Envoyer quand même</string>
     <string name="world_lsl_source_code_cd">Code source du script LSL</string>

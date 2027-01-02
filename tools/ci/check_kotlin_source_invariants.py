@@ -1886,15 +1886,25 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     checked_prefixes = (
         app_prefix,
         "viewer-ui-components/src/main/kotlin/",
+        "viewer-host-ui/src/main/kotlin/",
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
         "feature-inventory/src/main/kotlin/",
         "feature-social/src/main/kotlin/",
         "feature-world-tools/src/main/kotlin/",
     )
+    crystal_loader_exempt_suffixes = (
+        "/crystal/CrystalLoader.kt",
+        "/components/LinkpointLoadingState.kt",
+        "/components/StatePrimitives.kt",
+    )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
     alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
+    crystal_loader_call = re.compile(r"(?<![A-Za-z0-9_.])CrystalLoader\s*\(")
+    declaration_line = re.compile(
+        r"^\s*(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
+    )
     errors: list[str] = []
     for path, source in main_sources.items():
         if not path.startswith(checked_prefixes):
@@ -1906,6 +1916,16 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             errors.append(f"{path}: Material loading fallback import is forbidden (skin-native dispatch is exhaustive)")
         if alias_call.search(source):
             errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
+        if not path.endswith(crystal_loader_exempt_suffixes):
+            masked = mask_kotlin_strings_and_comments(source)
+            for idx, line in enumerate(masked.splitlines(), start=1):
+                if declaration_line.match(line):
+                    continue
+                if crystal_loader_call.search(line):
+                    errors.append(
+                        f"{path}:{idx}: direct CrystalLoader call outside approved loading wrappers "
+                        "(use ThemedCircularProgressIndicator or LinkpointLoadingState instead)"
+                    )
 
     def _resolve_ui_source(name: str, fallback_prefixes: tuple[str, ...] = ()) -> str:
         primary = ui_prefix + name

@@ -193,6 +193,12 @@ class McpPolicyController(
         }
     }
 
+    /** Returns `true` iff [toolName] currently has an active session-level approval (read-only). */
+    fun isToolSessionApproved(toolName: String): Boolean {
+        val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return false
+        return !def.requireConfirmationFloor && toolName in sessionApprovedTools
+    }
+
     /**
      * End Full Control and clamp any confirmation-floor tool stored as ALLOW back to ASK,
      * publishing the clamped [permissions] snapshot. No-op when Full Control is not active.

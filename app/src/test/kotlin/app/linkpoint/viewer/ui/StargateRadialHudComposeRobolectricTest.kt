@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -166,5 +169,62 @@ class StargateRadialHudComposeRobolectricTest {
         // Center hub dismisses the radial menu
         composeRule.onNodeWithTag("world_radial_cancel_hub").performClick()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun stargateStylusHoverReticleComposesInStandardHighContrastAndHudTargetStates() {
+        var highContrast by mutableStateOf(false)
+        var hoverState by mutableStateOf(
+            StylusHoverState(
+                xPx = 140f,
+                yPx = 120f,
+                targetLabel = "DHD Dialing Pedestal",
+                isHudTarget = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.size(320.dp, 240.dp)) {
+                    StylusHoverReticleOverlay(
+                        hoverState = hoverState,
+                        visible = true,
+                    )
+                }
+            }
+        }
+
+        // Standard contrast, world hover target
+        composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        // High contrast, world hover target
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        // High contrast, HUD hover target
+        composeRule.runOnUiThread {
+            hoverState = StylusHoverState(
+                xPx = 180f,
+                yPx = 110f,
+                targetLabel = "HUD Gate Status",
+                isHudTarget = true,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        // Standard contrast, HUD hover target
+        composeRule.runOnUiThread { highContrast = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
     }
 }
