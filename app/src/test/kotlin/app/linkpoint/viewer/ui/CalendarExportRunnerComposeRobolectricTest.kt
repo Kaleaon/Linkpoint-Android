@@ -369,7 +369,12 @@ class CalendarExportRunnerComposeRobolectricTest {
         val _ = errorBanner.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         assertTrue(searchState.statusIsError)
         assertEquals(expectedError, searchState.statusMessage)
-        assertEquals(expectedError, snackbarHostState.currentSnackbarData?.visuals?.message)
+        assertNull(
+            "Event detail dialog retry snackbar must render in the modal window rather than the root host",
+            snackbarHostState.currentSnackbarData,
+        )
+        val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed()
 
         failNext = false
         val _ = composeRule.onNodeWithTag("grid_search_event_export_retry").performClick()

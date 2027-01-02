@@ -105,7 +105,6 @@ fun HudToolbarToyboxSheet(
     val layout by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHost = LocalSnackbarHostState.current
     var selectedEdge by remember(initialEdge) { mutableStateOf(initialEdge) }
     var searchQuery by remember { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -118,6 +117,7 @@ fun HudToolbarToyboxSheet(
         closeTestTag = "hud_toolbar_toybox_close",
         closeContentDescription = stringResource(FeatureSettingsR.string.hud_toolbar_close_cd),
         headerActions = {
+            val snackbarHost = LocalSnackbarHostState.current
             ThemedButton(
                 onClick = {
                     resetHudToolbarLayoutSettingsWithUndo(
