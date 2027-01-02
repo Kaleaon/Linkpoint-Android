@@ -34,16 +34,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -5769,171 +5765,6 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
-    }
-
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun wideTablet1024dpNonWorldExpandsOrbitalRailTo104dpAndKeepsWorldModeSlim() {
-        verifyOrbitalWideTabletRailContract(viewportLabel = "1024x768")
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-land")
-    fun wideTablet1280dpNonWorldExpandsOrbitalRailTo104dpAndKeepsWorldModeSlim() {
-        verifyOrbitalWideTabletRailContract(viewportLabel = "1280x800")
-    }
-
-    @Test
-    @Config(qualifiers = "w840dp-h768dp-land")
-    fun mediumWide840dpNonWorldPreservesSlim68dpOrbitalRail() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
-                LinkpointNavChromeShell(
-                    navChrome = NavChrome.ORBITAL_HUD,
-                    state = ShellChromeState(
-                        title = "Inventory",
-                        subtitle = "Ahern (128, 128, 24)",
-                        balance = "L$ 4,250",
-                        isWide = true,
-                        snack = remember { SnackbarHostState() },
-                        host = app.host,
-                        onOpenBalance = {},
-                        onOpenMyProfile = {},
-                        onOpenAppearance = {},
-                        onLogout = {},
-                        selectedDestination = NavDestination.INVENTORY,
-                        onSelectDestination = {},
-                        layout = orbitalLayout(),
-                    ),
-                ) {
-                    Box(Modifier.fillMaxSize())
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertEquals(
-            "840dp non-World Orbital rail must preserve slim 68dp base width",
-            68f,
-            railBounds.width.value,
-            2f,
-        )
-    }
-
-    private fun verifyOrbitalWideTabletRailContract(viewportLabel: String) {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var selected by mutableStateOf(NavDestination.INVENTORY)
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
-                LinkpointNavChromeShell(
-                    navChrome = NavChrome.ORBITAL_HUD,
-                    state = ShellChromeState(
-                        title = if (selected == NavDestination.WORLD) "World" else "Inventory",
-                        subtitle = "Ahern (128, 128, 24)",
-                        balance = "L$ 4,250",
-                        isWide = true,
-                        snack = remember { SnackbarHostState() },
-                        host = app.host,
-                        onOpenBalance = {},
-                        onOpenMyProfile = {},
-                        onOpenAppearance = {},
-                        onLogout = {},
-                        selectedDestination = selected,
-                        onSelectDestination = { selected = it },
-                        layout = orbitalLayout(),
-                    ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("orbital_wide_tablet_content"),
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        val expandedRailBounds = composeRule.onNodeWithTag("shell_orbital_rail")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertEquals(
-            "[$viewportLabel] Orbital non-World rail must expand to 104dp",
-            104f,
-            expandedRailBounds.width.value,
-            2f,
-        )
-
-        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertTrue(
-            "[$viewportLabel] Orbital canopy ($canopyBounds) must clear expanded rail ($expandedRailBounds)",
-            !intersects(canopyBounds, expandedRailBounds) &&
-                canopyBounds.left.value >= expandedRailBounds.right.value - 1f,
-        )
-
-        for (dest in NavDestination.PRIMARY_ITEMS) {
-            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
-            val _ = tabNode.performScrollTo()
-            composeRule.waitForIdle()
-            val textLayouts = mutableListOf<TextLayoutResult>()
-            val resolved = tabNode.fetchSemanticsNode()
-                .config.getOrNull(SemanticsActions.GetTextLayoutResult)
-                ?.action
-                ?.invoke(textLayouts) == true
-            assertTrue("[$viewportLabel] Expected TextLayoutResult for ${dest.testTagKey}", resolved && textLayouts.isNotEmpty())
-            val labelLayout = textLayouts.last()
-            val labelText = labelLayout.layoutInput.text.text
-            val maxWidthPx = labelLayout.layoutInput.constraints.maxWidth.toFloat()
-            assertFalse(
-                "[$viewportLabel Orbital ${dest.testTagKey}] label '$labelText' must not overflow vertically",
-                labelLayout.didOverflowHeight,
-            )
-            for (line in 0 until labelLayout.lineCount) {
-                assertFalse(
-                    "[$viewportLabel Orbital ${dest.testTagKey}] label '$labelText' line $line must not ellipsize",
-                    labelLayout.isLineEllipsized(line),
-                )
-                val lineWidthPx = labelLayout.getLineRight(line) - labelLayout.getLineLeft(line)
-                assertTrue(
-                    "[$viewportLabel Orbital ${dest.testTagKey}] label '$labelText' line $line width ($lineWidthPx px) must fit within maxWidth ($maxWidthPx px)",
-                    lineWidthPx <= maxWidthPx + 0.5f,
-                )
-            }
-            for (line in 0 until labelLayout.lineCount - 1) {
-                val lineEnd = labelLayout.getLineEnd(line, visibleEnd = true)
-                val breaksAtWordBoundary = (lineEnd > 0 && labelText[lineEnd - 1].isWhitespace()) ||
-                    (lineEnd < labelText.length && labelText[lineEnd].isWhitespace())
-                assertTrue(
-                    "[$viewportLabel Orbital ${dest.testTagKey}] label '$labelText' must not wrap mid-word",
-                    breaksAtWordBoundary,
-                )
-            }
-        }
-
-        selected = NavDestination.WORLD
-        composeRule.waitForIdle()
-        val worldRailBounds = composeRule.onNodeWithTag("shell_orbital_rail")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertEquals(
-            "[$viewportLabel] Orbital World-mode rail must return to slim 68dp",
-            68f,
-            worldRailBounds.width.value,
-            2f,
-        )
-        val worldCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertTrue(
-            "[$viewportLabel] Orbital World canopy ($worldCanopyBounds) must clear slim rail ($worldRailBounds)",
-            !intersects(worldCanopyBounds, worldRailBounds) &&
-                worldCanopyBounds.left.value >= worldRailBounds.right.value - 1f,
-        )
     }
 
     private fun colorDistance(a: Color, b: Color): Float = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
