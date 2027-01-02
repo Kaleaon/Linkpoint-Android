@@ -142,12 +142,16 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
+    automationBannerStateFlow.value = null
+    mcpController.clearUndoSnapshots()
+    parcelVenueProfileController.resetTransientState()
     eventReadyKitCoordinator.cancelAll()
     withStreamingCacheResetLocked(
         resetStreamingCache = true,
         audioMode = ViewerHost.StreamingCacheResetAudioMode.FULL_RELEASE,
         afterMainTeardown = {
             clearSessionTransientStateBridge(userInitiated = false, clearTransientUserStores = true)
+            parcelVenueProfileController.reloadForGrid(targetKey)
             if (session.state.value != ConnectionState.CONNECTED) {
                 reloadKeywordAlertAndAutoReplacePrefs()
             }
