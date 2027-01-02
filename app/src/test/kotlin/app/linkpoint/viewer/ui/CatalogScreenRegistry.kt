@@ -871,6 +871,29 @@ object CatalogScreenRegistry {
             setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> DebugSettingsScreen(host = host) },
         ),
+        CatalogScreenEntry(
+            id = "evidence_locker",
+            displayName = "Evidence Locker",
+            tier = "android_only",
+            composableName = "IncidentEvidenceLockerSheet",
+            primaryRootTag = "incident_evidence_locker_sheet",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                IncidentEvidenceLockerSheetBody(
+                    store = host.incidentEvidenceLockerStore,
+                    accountScope = "agni:catalog-fixture",
+                    initialSelectedId = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = {},
+                    onClose = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
     )
 
     val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }

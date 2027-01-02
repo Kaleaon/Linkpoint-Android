@@ -64,6 +64,8 @@ FIXTURE_FILES = (
     "app/src/test/resources/navigation/declutter-contracts.v1.json",
     "app/src/test/resources/navigation/navigation-taxonomy.v1.json",
     "app/src/test/resources/screen-catalog.json",
+    "app/src/test/resources/android-overlay-allowlist.json",
+    "tools/ci/feature_module_overlay_allowlist.json",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
