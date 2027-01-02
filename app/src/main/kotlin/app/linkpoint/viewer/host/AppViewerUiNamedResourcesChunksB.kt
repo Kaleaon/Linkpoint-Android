@@ -21,8 +21,6 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "error_recovery_reconnecting_attempt" -> R.string.error_recovery_reconnecting_attempt
     "error_recovery_waiting_network" -> R.string.error_recovery_waiting_network
     "event_reminder_cancel_short" -> R.string.event_reminder_cancel_short
-    "firebase_account_subtitle" -> R.string.firebase_account_subtitle
-    "firebase_account_title" -> R.string.firebase_account_title
     "frame_rate_cap_24" -> R.string.frame_rate_cap_24
     "frame_rate_cap_30" -> R.string.frame_rate_cap_30
     "frame_rate_cap_45" -> R.string.frame_rate_cap_45

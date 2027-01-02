@@ -242,20 +242,6 @@
     <string name="filament_api_opengl_es_subtitle">Forces Filament to use the OpenGL ES 3.0+ backend</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
-    <string name="firebase_account_create_action">Create account</string>
-    <string name="firebase_account_email_label">Email</string>
-    <string name="firebase_account_error_cancelled">Sign-in cancelled.</string>
-    <string name="firebase_account_error_generic">Firebase sign-in failed. Try again.</string>
-    <string name="firebase_account_error_invalid_email">Enter a valid email address.</string>
-    <string name="firebase_account_error_weak_password">Password must be at least 6 characters.</string>
-    <string name="firebase_account_google_action">Continue with Google</string>
-    <string name="firebase_account_not_configured">Firebase is not configured in this build.</string>
-    <string name="firebase_account_password_label">Password</string>
-    <string name="firebase_account_sign_in_action">Sign in</string>
-    <string name="firebase_account_sign_out_action">Sign out</string>
-    <string name="firebase_account_signed_in_as">Signed in as %1$s</string>
-    <string name="firebase_account_subtitle">Email, Google, and cloud profile</string>
-    <string name="firebase_account_title">Linkpoint account</string>
     <string name="outfits_choose_starter_avatar">Choose a Starter Avatar</string>
     <string name="quick_routine_photo_studio_name">Photo Studio</string>
     <string name="quick_routine_photo_studio_step_0">Front Camera</string>

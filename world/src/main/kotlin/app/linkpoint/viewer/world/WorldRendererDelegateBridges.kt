@@ -141,6 +141,8 @@ internal fun WorldRenderer.syncMonoOffscreenTargetSize(width: Int, height: Int) 
 
 internal fun WorldRenderer.recomputeDrawnLoadMetrics() = frameLoopDelegate.recomputeDrawnLoadMetrics()
 
+internal fun WorldRenderer.refreshVisibleDrawLoadForTelemetrySnapshot() = frameLoopDelegate.refreshVisibleDrawLoadForTelemetrySnapshot()
+
 internal fun WorldRenderer.estimateShadowAndPassBufferBytes(): Long = computeGpuMemoryBreakdown().passBufferBytes
 
 internal fun WorldRenderer.recordAndSkipFrame(

@@ -578,6 +578,11 @@ class MaterialYouDynamicColorTest {
                 // Void background enforcement
                 if (layout.useVoidBackground) {
                     assertEquals("$label void background must be pure black", Color(0xFF000000), scheme.background)
+                    assertEquals(
+                        "$label void surfaceContainerLow must match OledVoidTokens.SURF_LOW",
+                        OledVoidTokens.SURF_LOW,
+                        scheme.surfaceContainerLow,
+                    )
                     assertFalse("$label void layout must set extra.isLight = false", extra.isLight)
                 } else {
                     assertEquals("$label extra.isLight must match dynamic polarity", testCase.isLight, extra.isLight)
