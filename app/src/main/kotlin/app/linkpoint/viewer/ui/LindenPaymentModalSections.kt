@@ -523,6 +523,7 @@ private fun LindenPaymentEntryFooterSection(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_entry_buy_l_button"),
+                playInteractionSound = false,
             ) {
                 Text(stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l))
             }
@@ -687,6 +688,7 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_confirm_buy_l_button"),
+                playInteractionSound = false,
             ) {
                 Text(stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l))
             }

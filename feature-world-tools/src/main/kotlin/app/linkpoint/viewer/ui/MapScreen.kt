@@ -61,6 +61,66 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 fun Modifier.mapGridSummarySemantics(description: String): Modifier = this.semantics(properties = MapScreenAccessibility.buildMapGridSemantics(description))
 
+@Composable
+private fun MapTwoPaneContent(
+    availW: Dp,
+    availH: Dp,
+    mapViewTag: String,
+    hasTeleportFailure: Boolean,
+    movableCanvas: @Composable (Modifier) -> Unit,
+    movableTeleportRecovery: @Composable (Modifier) -> Unit,
+    movableInspector: @Composable (Modifier) -> Unit,
+) {
+    val cardPadding = LocalLinkpointDensity.current.cardPadding
+    val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
+    val rowInnerWidth = (availW - cardPadding * 2).coerceAtLeast(0.dp)
+    val inspectorPaneWidth = computeAdaptiveSidePaneWidth(
+        containerWidth = rowInnerWidth,
+        fraction = MAP_INSPECTOR_PANE_WIDTH_FRACTION,
+        minWidth = MAP_INSPECTOR_PANE_MIN_WIDTH,
+        maxWidth = ADAPTIVE_SPLIT_MAX_PANE_WIDTH,
+        minPrimaryWidth = MAP_CANVAS_MIN_PRIMARY_WIDTH,
+        dividerWidth = sectionSpacing,
+    )
+    Row(
+        Modifier
+            .fillMaxSize()
+            .padding(PaddingValues(cardPadding).withShellOverlayBottom())
+            .testTag(mapViewTag),
+        horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+    ) {
+        movableCanvas(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .testTag("map_primary_pane"),
+        )
+        Column(
+            modifier = Modifier
+                .width(inspectorPaneWidth)
+                .fillMaxHeight()
+                .testTag("map_inspector_pane"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (hasTeleportFailure) {
+                val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = twoPaneRecoveryMaxHeight),
+                ) {
+                    movableTeleportRecovery(Modifier.fillMaxWidth())
+                }
+            }
+            movableInspector(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+    }
+}
+
 /** Visible region-grid bounds covered by the current [WorldMapViewport]. */
 data class GridBounds(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int)
 
@@ -684,37 +744,15 @@ private fun MapScreenContentHost(
                     onDisableRlva = { host.setRlvaEnabled(false) },
                 )
             } else if (useTwoPaneMap) {
-                Row(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                        .testTag(mapViewTag),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                ) {
-                    movableCanvas(Modifier.weight(1.15f).fillMaxHeight())
-                    Column(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        if (activeTeleportFailure != null) {
-                            val twoPaneRecoveryMaxHeight = (availH * 0.45f).coerceAtLeast(160.dp)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = twoPaneRecoveryMaxHeight),
-                            ) {
-                                movableTeleportRecovery(Modifier.fillMaxWidth())
-                            }
-                        }
-                        movableInspector(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        )
-                    }
-                }
+                MapTwoPaneContent(
+                    availW = availW,
+                    availH = availH,
+                    mapViewTag = mapViewTag,
+                    hasTeleportFailure = activeTeleportFailure != null,
+                    movableCanvas = movableCanvas,
+                    movableTeleportRecovery = movableTeleportRecovery,
+                    movableInspector = movableInspector,
+                )
             } else {
                 val portraitRecoveryMaxHeight = if (availH < 360.dp) {
                     (availH - compactShellBottomPadding - 180.dp).coerceAtLeast(96.dp)

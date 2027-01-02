@@ -542,6 +542,7 @@ fun ProfileExtrasDialogState.GroupsTabContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_groups_invite_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

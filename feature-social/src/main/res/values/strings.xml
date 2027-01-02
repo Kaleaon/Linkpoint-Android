@@ -175,7 +175,7 @@
         <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connect to a region that supports uploads to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Swap</string>

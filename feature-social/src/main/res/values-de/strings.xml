@@ -175,7 +175,7 @@
         <item quantity="other">%1$d Bilder in Pictures/Linkpoint gespeichert</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Kontaktbogen gespeichert: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einem Grid mit Upload-Funktion, um in das SL-Fotoalbum hochzuladen.</string>
+    <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einer Region, die Uploads unterstützt, um in das SL-Fotoalbum hochzuladen.</string>
     <string name="contact_sheet_status_uploaded_sl">Kontaktbogen in das SL-Fotoalbum hochgeladen.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Tauschen</string>
