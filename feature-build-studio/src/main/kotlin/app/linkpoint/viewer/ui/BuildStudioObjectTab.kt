@@ -52,9 +52,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -690,14 +690,16 @@ private fun BuildStudioObjectSaleSection(
 ) {
     val resources = LocalContext.current.resources
     ThemedSectionTitle(viewerStringResource("inventory_properties_for_sale", "For Sale"))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+    ThemedRadioChipGroup(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) {
         listOf(
             0 to viewerStringResource("inventory_properties_sale_none", "Not for sale"),
             1 to viewerStringResource("inventory_properties_sale_original", "Original"),
             2 to viewerStringResource("inventory_properties_sale_copy", "Copy"),
             3 to viewerStringResource("inventory_properties_sale_contents", "Contents"),
         ).forEach { (code, label) ->
-            ThemedChip(
+            RadioChip(
                 selected = extendedFields.saleType == code,
                 onClick = { extendedFields.saleType = code },
                 label = { Text(label) },

@@ -84,7 +84,7 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioV
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 692
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 830
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 903
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 887
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 558
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 533
@@ -97,7 +97,7 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OfflineInventoryTab.kt
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt::OutfitLookbookSheet 725
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt::OutfitsSavedSubView 508
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 729
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 543
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 537
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 722
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::AppearanceBottomSheet 770
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754

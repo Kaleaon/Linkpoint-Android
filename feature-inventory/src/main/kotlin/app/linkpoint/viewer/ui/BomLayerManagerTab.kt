@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioChipLazyRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -127,6 +127,34 @@ private fun buildBomAttachmentSummaries(
  *   reordering, per-layer removal, and quick slot clearing.
  * - Filterable Inventory Wardrobe Picker for stacking/replacing BoM layers, clothing, and mesh attachments.
  */
+@Composable
+private fun BomLayerCategoryFilterStrip(
+    selectedCategory: LayerManagerCategory,
+    onSelectCategory: (LayerManagerCategory) -> Unit,
+) {
+    ThemedRadioChipLazyRow(
+        modifier = Modifier.testTag("bom_filter_strip"),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    ) {
+        items(LayerManagerCategory.entries, key = { it.name }) { cat ->
+            RadioChip(
+                label = stringResource(
+                    when (cat) {
+                        LayerManagerCategory.ALL -> FeatureInventoryR.string.bom_layer_cat_all
+                        LayerManagerCategory.BOM -> FeatureInventoryR.string.bom_layer_cat_bom
+                        LayerManagerCategory.CLOTHING -> FeatureInventoryR.string.bom_layer_cat_clothing
+                        LayerManagerCategory.BODY_PARTS -> FeatureInventoryR.string.bom_layer_cat_body_parts
+                        LayerManagerCategory.ATTACHMENTS -> FeatureInventoryR.string.bom_layer_cat_attachments
+                    },
+                ),
+                selected = selectedCategory == cat,
+                onClick = { onSelectCategory(cat) },
+                modifier = Modifier.testTag("bom_filter_${cat.name.lowercase()}"),
+            )
+        }
+    }
+}
+
 @Composable
 fun BomLayerManagerTab(
     host: ViewerHost,
@@ -644,26 +672,10 @@ fun BomLayerManagerTab(
                 }
             }
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                items(LayerManagerCategory.entries, key = { it.name }) { cat ->
-                    ThemedChip(
-                        label = stringResource(
-                            when (cat) {
-                                LayerManagerCategory.ALL -> FeatureInventoryR.string.bom_layer_cat_all
-                                LayerManagerCategory.BOM -> FeatureInventoryR.string.bom_layer_cat_bom
-                                LayerManagerCategory.CLOTHING -> FeatureInventoryR.string.bom_layer_cat_clothing
-                                LayerManagerCategory.BODY_PARTS -> FeatureInventoryR.string.bom_layer_cat_body_parts
-                                LayerManagerCategory.ATTACHMENTS -> FeatureInventoryR.string.bom_layer_cat_attachments
-                            },
-                        ),
-                        selected = categoryFilter == cat,
-                        onClick = { categoryFilter = cat },
-                        modifier = Modifier.testTag("bom_filter_${cat.name.lowercase()}"),
-                    )
-                }
-            }
+            BomLayerCategoryFilterStrip(
+                selectedCategory = categoryFilter,
+                onSelectCategory = { categoryFilter = it },
+            )
         }
     }
 

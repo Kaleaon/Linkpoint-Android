@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -30,8 +28,8 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -459,12 +457,12 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
             )
         }
         ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_mapping))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ThemedRadioChipGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) {
             for (option in LegacyMappingOption.entries) {
-                ThemedChip(
+                RadioChip(
                     selected = (state.texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
                     enabled = state.canEditTexture,
                     onClick = { state.texGen = option.wireValue },

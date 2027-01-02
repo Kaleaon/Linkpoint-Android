@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,7 +38,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
@@ -47,12 +45,14 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
+import app.linkpoint.viewer.ui.components.ThemedRadioChipStrip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -265,8 +265,8 @@ fun BuildStudioParticlesTab(
             ThemedSectionTitle(
                 title = stringResource(BuildStudioR.string.world_build_studio_particles_presets_label),
             )
-            ThemedChip(
-                selected = previewActive,
+            ThemedToggleChip(
+                checked = previewActive,
                 onClick = { previewActive = !previewActive },
                 label = stringResource(
                     if (previewActive) {
@@ -283,15 +283,15 @@ fun BuildStudioParticlesTab(
         }
 
         // Preset Chip Strip
-        LinkpointHorizontalScrollStrip(
+        ThemedRadioChipStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("particles_preset_strip"),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            horizontalSpacing = density.listSpacing,
         ) {
             for (preset in ParticlePreset.entries) {
                 val presetLabel = particlePresetLabel(preset)
-                ThemedChip(
+                RadioChip(
                     selected = activePreset == preset,
                     onClick = {
                         val presetParams = preset.toParticleParams()
@@ -462,12 +462,12 @@ private fun BuildStudioParticlesPatternRateSection(
                     .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = listSpacing,
+                    verticalSpacing = listSpacing,
                 ) {
                     for (pattern in ParticleParamsClamping.VALID_PATTERNS) {
-                        ThemedChip(
+                        RadioChip(
                             selected = params.pattern == pattern,
                             onClick = { onUpdateParams(params.copy(pattern = pattern)) },
                             label = particlePatternLabel(pattern),
@@ -780,12 +780,12 @@ private fun BuildStudioParticlesGlowBlendSection(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = listSpacing,
+                    verticalSpacing = listSpacing,
                 ) {
                     for (bf in ParticleParamsClamping.VALID_BLEND_FUNCS) {
-                        ThemedChip(
+                        RadioChip(
                             selected = params.blendFuncSource == bf,
                             onClick = { onUpdateParams(params.copy(blendFuncSource = bf)) },
                             label = particleBlendFuncLabel(bf),
@@ -802,12 +802,12 @@ private fun BuildStudioParticlesGlowBlendSection(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = listSpacing,
+                    verticalSpacing = listSpacing,
                 ) {
                     for (bf in ParticleParamsClamping.VALID_BLEND_FUNCS) {
-                        ThemedChip(
+                        RadioChip(
                             selected = params.blendFuncDest == bf,
                             onClick = { onUpdateParams(params.copy(blendFuncDest = bf)) },
                             label = particleBlendFuncLabel(bf),

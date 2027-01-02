@@ -63,11 +63,11 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioChipRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1083,12 +1083,14 @@ fun AvatarHealthCrowdDietCard(
                 color = cs.onSurfaceVariant,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ThemedRadioChipRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("avatar_health_crowd_diet_preset_row"),
+                horizontalSpacing = densityTokens.listSpacing,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedChip(
+                RadioChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
                     enabled = !crowdDietState.isBusy,
                     onClick = { onSelectPreset(CrowdDietPreset.UNDER_80K_ARC) },
@@ -1104,7 +1106,7 @@ fun AvatarHealthCrowdDietCard(
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_arc"),
                 )
-                ThemedChip(
+                RadioChip(
                     selected = crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
                     enabled = !crowdDietState.isBusy,
                     onClick = { onSelectPreset(CrowdDietPreset.TRIM_HEAVY_SCRIPTS) },
