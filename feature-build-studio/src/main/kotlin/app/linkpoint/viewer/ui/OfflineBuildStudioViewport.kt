@@ -316,15 +316,15 @@ fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, gizmoCallbacks) {
         activeRenderer?.setGizmoCallbacks(gizmoCallbacks)
     }
-    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableIntStateOf(0) }
-    LaunchedEffect(activeRenderer, sceneGeometryVersion, projectAssetsVersion) {
-        if (projectAssetsVersion > 0 && lastClearedProjectAssetsVersion != projectAssetsVersion) {
-            lastClearedProjectAssetsVersion = projectAssetsVersion
-            assetResolver?.clearAll()
-            session.clearCaches()
-        }
-        activeRenderer?.markSceneGeometryDirty()
-    }
+    // Route project asset reloads through invalidateGpuCaches instead of markSceneGeometryDirty
+    // so stale GPU textures and prior miss records are flushed before scheduling a decode batch.
+    SyncBuildStudioSceneAndAssetsEffect(
+        activeRenderer = activeRenderer,
+        assetResolver = assetResolver,
+        session = session,
+        sceneGeometryVersion = sceneGeometryVersion,
+        projectAssetsVersion = projectAssetsVersion,
+    )
     LaunchedEffect(activeRenderer, sceneTransformVersion) {
         if (sceneTransformVersion > 0) {
             activeRenderer?.markSceneTransformsDirty()
@@ -740,6 +740,32 @@ private fun SubObjectMeshOverlay(
                     center = center,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SyncBuildStudioSceneAndAssetsEffect(
+    activeRenderer: BuildStudioViewportRenderer?,
+    assetResolver: BuildStudioAsyncAssetResolver?,
+    session: OfflineBuildStudioSession,
+    sceneGeometryVersion: Int,
+    projectAssetsVersion: Int,
+) {
+    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableIntStateOf(0) }
+    LaunchedEffect(activeRenderer, sceneGeometryVersion, projectAssetsVersion) {
+        val projectAssetsChanged = projectAssetsVersion > 0 && lastClearedProjectAssetsVersion != projectAssetsVersion
+        if (projectAssetsChanged) {
+            lastClearedProjectAssetsVersion = projectAssetsVersion
+            assetResolver?.clearAll()
+            session.clearCaches()
+            activeRenderer?.invalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = true,
+                flushMedia = false,
+            )
+        } else {
+            activeRenderer?.markSceneGeometryDirty()
         }
     }
 }
