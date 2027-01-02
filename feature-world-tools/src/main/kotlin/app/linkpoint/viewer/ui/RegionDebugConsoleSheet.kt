@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -578,7 +579,13 @@ fun RegionDebugConsoleSheet(
                             items = state.entries,
                             state = listState,
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(density.cardPadding),
+                            contentPadding = PaddingValues(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                             key = { it.id },
                             emptyContent = {
@@ -637,34 +644,11 @@ fun RegionDebugConsoleSheet(
                                 }
 
                                 RegionDebugConsoleEntryKind.ERROR -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (entry.id == latestEntryId) {
-                                                    Modifier.linkpointAssertiveAlert()
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .testTag("region_debug_console_entry_${entry.id}"),
-                                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                                        verticalAlignment = Alignment.Top,
-                                    ) {
-                                        ThemedStatusBadge(
-                                            label = stringResource(ViewerResourceBridge.stringResByName("region_debug_console_error_badge", "ERROR")),
-                                            icon = LinkpointIcons.Status.ErrorOutline,
-                                            tone = StatusBadgeTone.ERROR,
-                                            surface = innerCs.surfaceContainerLowest,
-                                            modifier = Modifier.testTag("region_debug_console_error_badge_${entry.id}"),
-                                        )
-                                        Text(
-                                            text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
-                                            style = bodyMonoStyle,
-                                            color = innerCs.error,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
+                                    RegionDebugConsoleErrorEntryRow(
+                                        entry = entry,
+                                        isLatest = entry.id == latestEntryId,
+                                        bodyMonoStyle = bodyMonoStyle,
+                                    )
                                 }
 
                                 RegionDebugConsoleEntryKind.REGION_DIVIDER -> {
@@ -723,5 +707,37 @@ fun RegionDebugConsoleSheet(
                 transcriptContent(transcriptModifier)
             }
         }
+    }
+}
+
+@Composable
+private fun RegionDebugConsoleErrorEntryRow(
+    entry: RegionDebugConsoleEntry,
+    isLatest: Boolean,
+    bodyMonoStyle: androidx.compose.ui.text.TextStyle,
+) {
+    val density = LocalLinkpointDensity.current
+    val innerCs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isLatest) Modifier.linkpointAssertiveAlert() else Modifier)
+            .testTag("region_debug_console_entry_${entry.id}"),
+        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ThemedStatusBadge(
+            label = stringResource(ViewerResourceBridge.stringResByName("region_debug_console_error_badge", "ERROR")),
+            icon = LinkpointIcons.Status.ErrorOutline,
+            tone = StatusBadgeTone.ERROR,
+            surface = innerCs.surfaceContainerLowest,
+            modifier = Modifier.testTag("region_debug_console_error_badge_${entry.id}"),
+        )
+        Text(
+            text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
+            style = bodyMonoStyle,
+            color = innerCs.error,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

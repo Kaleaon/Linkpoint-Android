@@ -133,10 +133,9 @@ fun ParcelStatusQuickSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                Text(
-                    text = stringResource(R.string.shell_topbar_parcel_restrictions_heading),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = sheetCs.onSurface,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.shell_topbar_parcel_restrictions_heading),
+                    modifier = Modifier.testTag("parcel_status_restrictions_heading"),
                 )
                 if (snapshot.activeRestrictions.isEmpty()) {
                     Text(

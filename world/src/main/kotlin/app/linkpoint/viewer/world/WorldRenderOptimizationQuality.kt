@@ -174,8 +174,8 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     // (Publish #645), so callers pass fxaaSupported = false there and the view
     // falls back to AntiAliasing.NONE instead of crashing. Filament Options.h also
     // warns against pairing FXAA with SGSR/FSR1 spatial upscaling (edge ringing),
-    // so suppress FXAA whenever spatial upscaling is active and promote unthrottled
-    // FXAA presets to lightweight 2x MSAA for noise-free upscaler input.
+    // so suppress FXAA whenever spatial upscaling is active and keep single-sample
+    // rendering (msaaSampleCount = 1) to avoid silent 2x MSAA bandwidth overhead.
     val fxaaEnabled = fxaaSupported &&
         postProcessingSupported &&
         !effectiveSpatialUpscalingActive &&
@@ -184,7 +184,6 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         throttled -> 1
         antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
         wantTaa && !postProcessingActive -> 4
-        effectiveSpatialUpscalingActive && antiAliasingMode == AntiAliasingMode.FXAA -> 2
         else -> 1
     }
 

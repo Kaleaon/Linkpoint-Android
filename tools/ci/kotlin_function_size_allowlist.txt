@@ -25,7 +25,7 @@ core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processC
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 613
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 706
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 693
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 517
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 509
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 626
@@ -35,8 +35,8 @@ world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpda
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt::bindBucketItemMaterial 630
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderFrame 860
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 666
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderFrame 843
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 596
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt::buildDrawnObject 865
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererReflectionPass.kt::renderLocalProbeAndMirrorReflectionPasses 582
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt::updateSceneAndCamera 783
