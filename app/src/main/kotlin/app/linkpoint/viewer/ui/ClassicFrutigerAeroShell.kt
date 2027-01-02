@@ -193,6 +193,7 @@ internal fun FrutigerAeroStartOrb(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = false),
                 role = Role.Button,
+                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                 sound = null,
                 onClick = onClick,
             )

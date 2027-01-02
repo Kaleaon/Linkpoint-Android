@@ -27,7 +27,18 @@ enum class TextureUsage(
 
     /** Tangent-space normal map derived from inverted diffuse luminance (`BUMP_DARKNESS`): 128px max top-down normal mip chain. */
     LUMINANCE_BUMP_DARKNESS(cacheTag = "lumd", wireId = 4),
+
+    /** Alpha-masked sRGB color texture (foliage, hair, lace): alpha-weighted linear RGB + per-mip alpha-coverage preservation. */
+    SRGB_COLOR_ALPHA_MASK(cacheTag = "srgbm", wireId = 5),
     ;
+
+    /** True when this role carries sRGB color channels (standard or alpha-masked). */
+    val isSrgbColor: Boolean
+        get() = this == SRGB_COLOR || this == SRGB_COLOR_ALPHA_MASK
+
+    /** True when this role should preserve level-0 alpha-test coverage across lower mip levels. */
+    val preservesAlphaCoverage: Boolean
+        get() = this == SRGB_COLOR_ALPHA_MASK
 
     /** True when this role derives a tangent-space normal map from diffuse luminance. */
     val isLuminanceBump: Boolean
@@ -147,7 +158,7 @@ data class TextureCompressionProfile(
         if (usage.isTangentNormalMap) {
             return if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else normalMapFormat
         }
-        if (usage != TextureUsage.SRGB_COLOR || highPriority) {
+        if (!usage.isSrgbColor || highPriority) {
             return formatFor(hasAlpha)
         }
         if (distantOrPressured) {

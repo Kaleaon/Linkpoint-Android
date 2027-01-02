@@ -944,9 +944,9 @@
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
     <plurals name="venue_profile_avatar_budgets_attachments_cap">
-        <item quantity="one">%1$d all.</item>
-        <item quantity="many">%1$d all.</item>
-        <item quantity="other">%1$d all.</item>
+        <item quantity="one">%1$d allegato</item>
+        <item quantity="many">%1$d allegati</item>
+        <item quantity="other">%1$d allegati</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">All. illimitati</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
@@ -954,9 +954,9 @@
     <string name="venue_profile_avatar_budgets_draw">Distanza %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">Dettaglio %1$sx</string>
     <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
-        <item quantity="one">Max %1$d</item>
-        <item quantity="many">Max %1$d</item>
-        <item quantity="other">Max %1$d</item>
+        <item quantity="one">Max %1$d avatar completo</item>
+        <item quantity="many">Max %1$d avatar completi</item>
+        <item quantity="other">Max %1$d avatar completi</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatar illimitati</string>
     <string name="venue_profile_avatar_budgets_pbr">Materiale PBR %1$s</string>

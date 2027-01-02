@@ -659,6 +659,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">このバンドルにはコピー不可アイテムが含まれており、%1$s に送信するとインベントリから完全に削除されます。</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">コピー不可ギフトの送信確認</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">コピー不可アイテムが含まれているため宛先は1名までです。</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">転送が完了するまでコピー不可アイテムを保護するため、一時フォルダーはインベントリに保持されます。</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">送信するには宛先を1名にするかコピー不可アイテムの選択を外してください。</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">短い挨拶メッセージを入力…</string>
     <string name="inventory_gift_bundle_notecard_title_default">ギフトメッセージ</string>
@@ -672,9 +673,14 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s を削除</string>
     <string name="inventory_gift_bundle_result_cancelled">送信がキャンセルされました。一時フォルダは保持されています。</string>
     <string name="inventory_gift_bundle_result_failed">ギフトバンドルの送信に失敗しました。一時フォルダは削除されていません。</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">一時フォルダーをゴミ箱に移動しました。</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="other">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">ゴミ箱へ移動できなかったため、一時フォルダーはインベントリに保持されました。</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">ギフトフォルダーをインベントリに保持しました。</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">このグリッドにはゴミ箱フォルダーがないため、一時フォルダーはインベントリに保持されました。</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">転送が完了するまでコピー不可アイテムを保護するため、一時フォルダーはインベントリに保持されました。</string>
     <string name="inventory_gift_bundle_section_items">アイテムと権限</string>
     <string name="inventory_gift_bundle_section_package">ギフトパッケージ</string>
     <string name="inventory_gift_bundle_section_recipients">宛先 (%1$d)</string>

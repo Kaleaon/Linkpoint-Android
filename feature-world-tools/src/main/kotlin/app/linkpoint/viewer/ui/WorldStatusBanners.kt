@@ -84,6 +84,7 @@ fun DecoupledCameraResetPill(
         accent = MaterialTheme.colorScheme.primary,
         contentDescription = contentDesc,
         stateDescription = stateDesc,
+        // ui-audio-quiet: camera reset pill delegates audio feedback to caller onReset
         playInteractionSound = false,
         onClick = onReset,
         modifier = modifier

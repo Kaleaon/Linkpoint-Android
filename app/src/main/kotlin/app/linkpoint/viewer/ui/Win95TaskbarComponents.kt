@@ -155,6 +155,7 @@ internal fun Win95StartButtonWithMenu(
                     interactionSource = startInteractionSource,
                     indication = ripple(),
                     role = Role.Button,
+                    // ui-audio-quiet: start menu popup emits menu open and close transition audio
                     sound = null,
                     onClick = { startMenuExpanded = !startMenuExpanded },
                 )
@@ -292,6 +293,7 @@ private fun Win95StartMenuPopup(
                             icon = dest.icon,
                             selected = state.isDestinationActive(dest),
                             badgeCount = state.badgeCount(dest),
+                            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                             playInteractionSound = false,
                             onClick = {
                                 onDismissRequest()
@@ -308,6 +310,7 @@ private fun Win95StartMenuPopup(
                         icon = NavDestination.MORE.icon,
                         selected = state.isDestinationActive(NavDestination.MORE),
                         badgeCount = state.badgeCount(NavDestination.MORE),
+                        // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                         playInteractionSound = false,
                         onClick = {
                             onDismissRequest()
