@@ -1446,6 +1446,7 @@ internal class BuildStudioTrimCoordinator<T : Any>(
                 onBeforeDestroyTexture = host::onBeforeDestroyTexture,
                 destroyTexture = host::destroyTexture,
             )
+            textureController.clearUnresidentAttempts()
             val evictedAuxiliaryCount = host.evictAuxiliaryGpuTextures().coerceAtLeast(0)
             val evictedCount = evictedMainCount + evictedAuxiliaryCount
             host.trimMaterials(aggressive = false)

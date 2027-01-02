@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSlider
@@ -54,8 +55,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -370,10 +369,9 @@ fun BodyShapeMorphBlenderCard(
                         tone = StatusBadgeTone.PRIMARY,
                         icon = null,
                         leadingContent = {
-                            CrystalLoader(
+                            ThemedCircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
-                                variant = CrystalLoaderVariant.Inline,
-                                bounded = true,
+                                contentDescription = null,
                             )
                         },
                         modifier = Modifier.testTag("shape_morph_loading_banner"),

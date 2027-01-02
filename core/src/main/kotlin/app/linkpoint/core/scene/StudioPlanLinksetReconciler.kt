@@ -15,13 +15,14 @@ internal class StudioPlanLinksetReconciler(
         items: List<StudioBuildReconcileItem>,
         conflictResolution: StudioBuildConflictResolution,
     ): List<StudioBuildReconcileItem> {
-        fun isInPlaceUpdateItem(item: StudioBuildReconcileItem): Boolean = item.existingLocalId != null && (
-            item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
-                (
-                    item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT &&
-                        conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE
-                    )
-            )
+        fun isInPlaceUpdateItem(item: StudioBuildReconcileItem): Boolean = !item.requiresReplacement &&
+            item.existingLocalId != null && (
+                item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
+                    (
+                        item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT &&
+                            conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE
+                        )
+                )
 
         if (items.size < 2 || items.none(::isInPlaceUpdateItem)) return items
 
@@ -168,7 +169,7 @@ internal class StudioPlanLinksetReconciler(
         val expectedIds = HashMap<Long, UUID>(initialPlan.items.size)
         val newProjectPrimIds = HashSet<Long>()
         for (item in initialPlan.items) {
-            if (item.kind == StudioBuildReconcileActionKind.REZ_NEW) {
+            if (item.kind == StudioBuildReconcileActionKind.REZ_NEW || item.requiresReplacement) {
                 val _ = newProjectPrimIds.add(item.prim.localId)
             } else {
                 val liveId = item.existingLocalId

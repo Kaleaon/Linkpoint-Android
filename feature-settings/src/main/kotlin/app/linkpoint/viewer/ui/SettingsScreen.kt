@@ -126,19 +126,11 @@ fun SettingsScreen(
             ),
         )
     }
-    val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
-        stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
-    } else {
-        stringResource(
-            FeatureSettingsR.string.settings_graphics_subtitle_custom,
-            stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
-        )
-    }
-    val graphicsLabel = if (batterySaver) {
-        stringResource(FeatureSettingsR.string.settings_graphics_subtitle_eco, graphicsBaseLabel)
-    } else {
-        graphicsBaseLabel
-    }
+    val graphicsLabel = settingsGraphicsLabel(
+        matchingGraphicsPreset = matchingGraphicsPreset,
+        nearestGraphicsPreset = nearestGraphicsPreset,
+        batterySaver = batterySaver,
+    )
 
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
@@ -703,5 +695,26 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun settingsGraphicsLabel(
+    matchingGraphicsPreset: GraphicsPreset?,
+    nearestGraphicsPreset: GraphicsPreset,
+    batterySaver: Boolean,
+): String {
+    val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
+        stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
+    } else {
+        stringResource(
+            FeatureSettingsR.string.settings_graphics_subtitle_custom,
+            stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
+        )
+    }
+    return if (batterySaver) {
+        stringResource(FeatureSettingsR.string.settings_graphics_subtitle_eco, graphicsBaseLabel)
+    } else {
+        graphicsBaseLabel
     }
 }

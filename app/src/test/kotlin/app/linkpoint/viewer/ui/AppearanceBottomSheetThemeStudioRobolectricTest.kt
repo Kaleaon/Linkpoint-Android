@@ -492,8 +492,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             "ff6b7a" to "#FF6B7A",
             "dfe3e1" to "#DFE3E1",
             "0a0f0e" to "#0A0F0E",
-        )
-        // Scroll to the bottom row once so all 8 swatches are measured at the same scroll offset
+        ) // Scroll to the bottom row once so all 8 swatches are measured at the same scroll offset
         val _ = composeRule.onNodeWithTag("color_picker_swatch_0a0f0e").performScrollTo()
         composeRule.waitForIdle()
         val rowTops = expectedSwatches.map { (suffix, hex) ->

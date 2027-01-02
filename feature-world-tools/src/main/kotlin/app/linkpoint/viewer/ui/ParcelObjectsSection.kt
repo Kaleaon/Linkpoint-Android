@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -50,14 +51,13 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -266,44 +266,40 @@ fun ParcelObjectsSection(
     }
 
     ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_objects_section_title))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedTextField(
-            value = autoReturnText,
-            onValueChange = onAutoReturnTextChange,
-            readOnly = !canManage,
-            label = { Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_auto_return_label)) },
-            isError = autoReturnError != null,
-            supportingText = autoReturnError?.let { err -> { Text(err) } },
-            singleLine = true,
-            modifier =
-            Modifier
-                .weight(1f)
-                .linkpointFieldError(autoReturnError)
-                .testTag("parcel_auto_return_input"),
-        )
-        ThemedButton(
-            onClick = onApplyAutoReturn,
-            enabled = canManage && !saving,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_auto_return_apply"),
-        ) {
-            if (savingAutoReturn) {
-                CrystalLoader(
-                    modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+    AdaptiveInputActionRow(
+        input = { fieldModifier ->
+            ThemedTextField(
+                value = autoReturnText,
+                onValueChange = onAutoReturnTextChange,
+                readOnly = !canManage,
+                label = { Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_auto_return_label)) },
+                isError = autoReturnError != null,
+                supportingText = autoReturnError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier = fieldModifier
+                    .linkpointFieldError(autoReturnError)
+                    .testTag("parcel_auto_return_input"),
+            )
+        },
+        action = { buttonModifier ->
+            ThemedButton(
+                onClick = onApplyAutoReturn,
+                enabled = canManage && !saving,
+                modifier = buttonModifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_auto_return_apply"),
+            ) {
+                if (savingAutoReturn) {
+                    ThemedCircularProgressIndicator(
+                        modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                }
+                Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_auto_return_apply))
             }
-            Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_auto_return_apply))
-        }
-    }
+        },
+    )
 
     AdaptiveCompactEntityHeader(
         title = {

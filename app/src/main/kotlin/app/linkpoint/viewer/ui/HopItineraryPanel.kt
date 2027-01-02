@@ -154,6 +154,7 @@ fun ColumnScope.HopItineraryPanel(
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("hop_itinerary_create_button"),
+            playInteractionSound = false,
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
@@ -165,6 +166,7 @@ fun ColumnScope.HopItineraryPanel(
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("hop_itinerary_import_button"),
+            playInteractionSound = false,
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

@@ -267,24 +267,32 @@ class StudioPlanRezCoordinator(
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
                 val matchesLiveCurrent = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV4 = !matchesLiveCurrent &&
+                val matchesLiveV5 = !matchesLiveCurrent &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV5(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV4 = !matchesLiveCurrent && !matchesLiveV5 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV4(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV3 = !matchesLiveCurrent && !matchesLiveV4 &&
+                val matchesLiveV3 = !matchesLiveCurrent && !matchesLiveV5 && !matchesLiveV4 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV3(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 &&
+                val matchesLiveV2 = !matchesLiveCurrent && !matchesLiveV5 && !matchesLiveV4 && !matchesLiveV3 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 &&
+                val matchesLiveV1 = !matchesLiveCurrent && !matchesLiveV5 && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
                 val remoteChanged = record.lastLivePropertyHash != null &&
-                    !matchesLiveCurrent && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
+                    !matchesLiveCurrent && !matchesLiveV5 && !matchesLiveV4 && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
+                val desiredPcode = canonicalReconcilePCode(prim.pcode)
+                val livePcode = canonicalReconcilePCode(liveObj.pcode)
+                val desiredSpecies = FoliageMeshGenerator.normalizedSpeciesId(desiredPcode, prim.treeSpecies)
+                val liveSpecies = FoliageMeshGenerator.normalizedSpeciesId(livePcode, liveObj.treeSpecies)
+                val requiresReplacement = desiredPcode != livePcode || desiredSpecies != liveSpecies
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
-                    localChanged -> StudioBuildReconcileActionKind.UPDATE_IN_PLACE
+                    localChanged || requiresReplacement -> StudioBuildReconcileActionKind.UPDATE_IN_PLACE
                     else -> StudioBuildReconcileActionKind.SKIP_UNCHANGED
                 }
                 items += StudioBuildReconcileItem(
@@ -296,6 +304,7 @@ class StudioPlanRezCoordinator(
                     targetRotation = targetRot,
                     projectPropertyHash = projectHash,
                     livePropertyHash = currentLiveHash,
+                    requiresReplacement = requiresReplacement,
                 )
             }
         }
