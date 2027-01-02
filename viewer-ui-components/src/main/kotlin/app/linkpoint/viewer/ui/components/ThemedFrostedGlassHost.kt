@@ -237,6 +237,9 @@ fun ThemedFrostedGlassHost(
         glassEnabled &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedTint = tintOverride ?: containerTint
+    val effectiveGlassTint = resolvedTint.takeUnless {
+        it == Color.Unspecified || it == Color.Transparent
+    }
     val hostModifier = if (frostedActive) {
         modifier.themedLiquidGlass(
             cornerRadius = cornerRadius,
@@ -244,7 +247,7 @@ fun ThemedFrostedGlassHost(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
-            tintOverride = tintOverride,
+            tintOverride = effectiveGlassTint,
             rimWidth = rimWidth,
             drawRim = drawRim,
             cornerRadii = cornerRadii,

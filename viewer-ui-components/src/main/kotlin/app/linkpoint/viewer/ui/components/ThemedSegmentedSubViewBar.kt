@@ -488,7 +488,6 @@ fun <T> ThemedSegmentedSelector(
                 refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
                 borderColor = frostedOuterBorder,
                 containerTint = frostedTint,
-                tintOverride = frostedTint,
                 modifier = widthModifier
                     .then(
                         if (useFrostedGlass) {
