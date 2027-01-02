@@ -203,6 +203,7 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
             FeatureSettingsR.string.friend_presence_alerts_title,
             FeatureSettingsR.string.friend_presence_local_chat_title,
             FeatureSettingsR.string.friend_presence_toast_title,
+            FeatureSettingsR.string.friend_presence_history_title,
         ),
         category = SettingsPanelCategory.CHAT_ALERTS,
         defaultExpanded = false,
