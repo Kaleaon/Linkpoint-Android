@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.accountNotificationChannelRevision
+import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
@@ -241,8 +242,12 @@ object ReminderNotificationPolicyCoordinator {
         }.onFailure { throwable ->
             if (throwable is CancellationException) throw throwable
         }.getOrDefault(emptyList())
+        val customGrids = runCatching { prefs.loadCustomGrids() }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrDefault(emptyList())
         return profiles.firstOrNull { profile ->
-            prefs.canonicalAccountScope(profile.gridKey, profile.residentName) == accountScope ||
+            prefs.canonicalAccountScope(profile.gridKey, profile.residentName, customGrids)
+                .equals(accountScope, ignoreCase = true) ||
                 profile.normalizedIdentity().equals(accountScope, ignoreCase = true)
         }
     }
@@ -388,6 +393,9 @@ object ReminderNotificationPolicyCoordinator {
                 setAllowBubbles(sourceChannel.canBubble())
             } else {
                 setShowBadge(channel.showBadge)
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) {
+                    setAllowBubbles(true)
+                }
             }
             if (sourceChannel != null && preserveExistingSound) {
                 setSound(sourceChannel.sound, sourceChannel.audioAttributes)
