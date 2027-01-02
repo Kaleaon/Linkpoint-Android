@@ -75,6 +75,8 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveSplitCockpitToolsTriggerBorder(
     look: ResolvedLook,
@@ -423,6 +425,7 @@ fun AdaptiveSplitCockpitPane(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     onExpandFullScreen: (() -> Unit)? = null,
+    onPopOutToWindow: (() -> Unit)? = null,
     isStackedVertical: Boolean = LocalWindowPosture.current.isTabletop,
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
@@ -430,11 +433,6 @@ fun AdaptiveSplitCockpitPane(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
-    val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
-    val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
-        pane = selected,
-        activePeopleHubTab = activePeopleHubTab,
-    )
     val selectedLabel = stringResource(selected.labelRes)
     var toolsMenuExpanded by remember { mutableStateOf(false) }
     val toolsTriggerFocusRequester = remember { FocusRequester() }
@@ -468,7 +466,7 @@ fun AdaptiveSplitCockpitPane(
         headerActions = {
             val headerContentTint = LocalContentColor.current
             val toolsCd = stringResource(R.string.shell_root_split_cockpit_tools_cd)
-            val toolsLabel = stringResource(R.string.shell_root_split_cockpit_tools)
+            val toolsLabel = stringResource(FeatureWorldToolsR.string.shell_root_split_cockpit_tools)
             Box {
                 ThemedSurface(
                     onClick = {
@@ -494,8 +492,8 @@ fun AdaptiveSplitCockpitPane(
                         }
                         .linkpointExpandableState(
                             expanded = toolsMenuExpanded,
-                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                            expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                         )
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
@@ -601,6 +599,29 @@ fun AdaptiveSplitCockpitPane(
                     }
                 }
             }
+            if (onPopOutToWindow != null) {
+                ThemedIconButton(
+                    onClick = {
+                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                        onPopOutToWindow()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("split_cockpit_pop_out_window"),
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Layout.BringToFront,
+                        contentDescription = stringResource(
+                            R.string.companion_window_pop_out_cd,
+                            selectedLabel,
+                        ),
+                        tint = headerContentTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             if (onExpandFullScreen != null) {
                 ThemedIconButton(
                     onClick = {
@@ -642,13 +663,39 @@ fun AdaptiveSplitCockpitPane(
             }
             .testTag("adaptive_split_cockpit_pane"),
     ) {
-        val imeVisible = rememberEffectiveImeVisible()
-        val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
-            navChrome = LocalLinkpointLayout.current.navChrome,
-            screenKey = cockpitSubViewKey,
-            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
-            inSplitPane = true,
+        SplitCockpitPaneBody(
+            host = host,
+            selected = selected,
+            isStackedVertical = isStackedVertical,
+            modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/**
+ * Shared body for both the docked [AdaptiveSplitCockpitPane] and torn-off [app.linkpoint.viewer.CompanionPaneActivity]
+ * windows so all 9 [SplitCockpitPane] destinations render identically with live [SubViewBarHost] wiring.
+ */
+@Composable
+internal fun SplitCockpitPaneBody(
+    host: ViewerHost,
+    selected: SplitCockpitPane,
+    isStackedVertical: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val activePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
+    val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
+        pane = selected,
+        activePeopleHubTab = activePeopleHubTab,
+    )
+    val imeVisible = rememberEffectiveImeVisible()
+    val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
+        navChrome = LocalLinkpointLayout.current.navChrome,
+        screenKey = cockpitSubViewKey,
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        inSplitPane = true,
+    )
+    Column(modifier = modifier.fillMaxWidth()) {
         if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey) && !suppressTopSubViewBar) {
             SubViewBarHost(
                 host = host,

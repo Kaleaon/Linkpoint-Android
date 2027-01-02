@@ -58,6 +58,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PrivacyShieldComposeRobolectricTest {
@@ -418,7 +419,7 @@ class PrivacyShieldComposeRobolectricTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Maya Lin").assertDoesNotExist()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.notif_fallback_resident)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.notif_fallback_resident)).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("is now online").assertIsDisplayed()
             composeRule.onNodeWithText(app.getString(R.string.privacy_shield_redacted_notification_body)).assertDoesNotExist()
 
@@ -445,7 +446,7 @@ class PrivacyShieldComposeRobolectricTest {
         val previousFriends = host.session.friends.value
         val controllerId = UUID.randomUUID()
         val friendId = UUID.fromString("00000000-0000-0000-0000-000000000077")
-        val fallbackResident = app.getString(R.string.notif_fallback_resident)
+        val fallbackResident = app.getString(UiComponentsR.string.notif_fallback_resident)
         val onlineBody = app.getString(R.string.friend_presence_online)
         val initialChatCount = host.session.chat.value.size
 

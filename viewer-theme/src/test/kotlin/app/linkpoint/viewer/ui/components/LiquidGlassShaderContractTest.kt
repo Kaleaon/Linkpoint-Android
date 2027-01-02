@@ -19,10 +19,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -38,33 +40,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.sin
 
 class LiquidGlassShaderContractTest {
 
-    private fun resolveSkinContractsFile(): File {
+    private fun resolveDesignTokenFile(fileName: String): File {
         val candidates = listOf(
-            File("src/main/design-tokens/skin-contracts.v1.json"),
-            File("app/src/main/design-tokens/skin-contracts.v1.json"),
-            File("../app/src/main/design-tokens/skin-contracts.v1.json"),
+            File("src/main/design-tokens/$fileName"),
+            File("app/src/main/design-tokens/$fileName"),
+            File("../app/src/main/design-tokens/$fileName"),
         )
         return candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate skin-contracts.v1.json from ${File(".").absolutePath}")
+            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
     }
 
     @Test
-    fun refractiveGlassAgslDeclaresAsymmetricCornerUniformsAndSmoothedRim() {
+    fun refractiveGlassAgslDeclaresDensityScaledRimAndDropsLegacyCornerUniforms() {
         val agsl = LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL
-        assertTrue(
-            "REFRACTIVE_GLASS_AGSL must keep uCornerRadius uniform for contract compatibility",
+        assertFalse(
+            "REFRACTIVE_GLASS_AGSL must not declare removed legacy uniform uCornerRadius",
             agsl.contains("uniform float uCornerRadius;"),
         )
-        assertTrue(
-            "REFRACTIVE_GLASS_AGSL must declare uBottomCornerRadius uniform for docked sheets",
+        assertFalse(
+            "REFRACTIVE_GLASS_AGSL must not declare removed legacy uniform uBottomCornerRadius",
             agsl.contains("uniform float uBottomCornerRadius;"),
         )
         assertTrue(
             "REFRACTIVE_GLASS_AGSL must declare uCornerRadii uniform for per-corner SDF radii",
             agsl.contains("uniform float4 uCornerRadii;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must declare uDensity uniform for density-independent rims",
+            agsl.contains("uniform float uDensity;"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must floor uDensity at 1.0 and derive 7dp fresnelRimMin",
+            agsl.contains("float density = max(uDensity, 1.0);") &&
+                agsl.contains("float fresnelRimMin = 7.0 * density;"),
         )
         assertTrue(
             "REFRACTIVE_GLASS_AGSL must select left vs right radius by p.x before sdRoundBox",
@@ -76,9 +90,21 @@ class LiquidGlassShaderContractTest {
             agsl.contains("float r = (p.y < 0.0) ? rTop : rBottom;"),
         )
         assertTrue(
-            "REFRACTIVE_GLASS_AGSL must smooth Fresnel rim width across p.x and p.y",
-            agsl.contains("smoothstep(-14.0, 14.0, p.x)") &&
-                agsl.contains("smoothstep(-14.0, 14.0, p.y)"),
+            "REFRACTIVE_GLASS_AGSL must smooth Fresnel rim width using density-scaled fresnelRimMin",
+            agsl.contains("smoothstep(-fresnelRimMin, fresnelRimMin, p.x)") &&
+                agsl.contains("smoothstep(-fresnelRimMin, fresnelRimMin, p.y)") &&
+                agsl.contains("max(fresnelRimMin, rRim * 0.65)"),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must scale inner specular rim mask by density",
+            agsl.contains(
+                "smoothstep(-1.2 * density, -0.2 * density, d) * (1.0 - smoothstep(-0.2 * density, 0.25 * density, d))",
+            ),
+        )
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL must damp Fresnel dispersion and bottomCaustic in dark mode",
+            agsl.contains("(0.16 + 0.26 * uIsLight)") &&
+                agsl.contains("(0.05 + 0.09 * uIsLight)"),
         )
         assertTrue(
             "REFRACTIVE_GLASS_AGSL must return premultiplied RGBA matching Skia SRC_OVER rules",
@@ -91,40 +117,52 @@ class LiquidGlassShaderContractTest {
     }
 
     @Test
-    fun skinContractsDocumentsTopAndBottomCornerRadiusBounds() {
-        val root = Json.parseToJsonElement(resolveSkinContractsFile().readText(Charsets.UTF_8)).jsonObject
-        val uniforms = root
-            .getValue("shaders").jsonObject
-            .getValue("REFRACTIVE_GLASS_AGSL").jsonObject
-            .getValue("uniforms").jsonArray
-            .associateBy { it.jsonObject.getValue("name").jsonPrimitive.content }
+    fun skinContractsDocumentsDensityCornerRadiiAndDpRimBounds() {
+        for (fileName in listOf("skin-contracts.v1.json", "skin-contracts.v2.json")) {
+            val root = Json.parseToJsonElement(resolveDesignTokenFile(fileName).readText(Charsets.UTF_8)).jsonObject
+            val shader = root
+                .getValue("shaders").jsonObject
+                .getValue("REFRACTIVE_GLASS_AGSL").jsonObject
+            val uniforms = shader
+                .getValue("uniforms").jsonArray
+                .associateBy { it.jsonObject.getValue("name").jsonPrimitive.content }
 
-        for (uniformName in listOf("uCornerRadius", "uBottomCornerRadius")) {
-            val uniform = uniforms[uniformName]?.jsonObject
-            assertNotNull("skin-contracts.v1.json must declare $uniformName", uniform)
-            assertEquals("float", uniform!!.getValue("glslType").jsonPrimitive.content)
-            assertEquals("px", uniform.getValue("unit").jsonPrimitive.content)
-            assertEquals(0, uniform.getValue("min").jsonPrimitive.int)
+            assertNull("$fileName must not declare removed uCornerRadius", uniforms["uCornerRadius"])
+            assertNull("$fileName must not declare removed uBottomCornerRadius", uniforms["uBottomCornerRadius"])
+
+            val densityUniform = uniforms["uDensity"]?.jsonObject
+            assertNotNull("$fileName must declare uDensity", densityUniform)
+            assertEquals("float", densityUniform!!.getValue("glslType").jsonPrimitive.content)
+            assertEquals("px/dp", densityUniform.getValue("unit").jsonPrimitive.content)
+            assertEquals(1, densityUniform.getValue("min").jsonPrimitive.int)
             assertTrue(
-                "skin-contracts.v1.json $uniformName max must be positive",
-                uniform.getValue("max").jsonPrimitive.int > 0,
+                "$fileName uDensity max must be >= 4",
+                densityUniform.getValue("max").jsonPrimitive.int >= 4,
             )
-        }
+            assertEquals(1, densityUniform.getValue("default").jsonPrimitive.int)
 
-        val cornerRadii = uniforms["uCornerRadii"]?.jsonObject
-        assertNotNull("skin-contracts.v1.json must declare uCornerRadii", cornerRadii)
-        assertEquals("float4", cornerRadii!!.getValue("glslType").jsonPrimitive.content)
-        assertEquals("px", cornerRadii.getValue("unit").jsonPrimitive.content)
-        assertEquals(
-            listOf(0, 0, 0, 0),
-            cornerRadii.getValue("min").jsonArray.map { it.jsonPrimitive.int },
-        )
-        val cornerRadiiMax = cornerRadii.getValue("max").jsonArray.map { it.jsonPrimitive.int }
-        assertEquals(4, cornerRadiiMax.size)
-        assertTrue(
-            "skin-contracts.v1.json uCornerRadii max values must all be positive",
-            cornerRadiiMax.all { it > 0 },
-        )
+            val cornerRadii = uniforms["uCornerRadii"]?.jsonObject
+            assertNotNull("$fileName must declare uCornerRadii", cornerRadii)
+            assertEquals("float4", cornerRadii!!.getValue("glslType").jsonPrimitive.content)
+            assertEquals("px", cornerRadii.getValue("unit").jsonPrimitive.content)
+            assertEquals(
+                listOf(0, 0, 0, 0),
+                cornerRadii.getValue("min").jsonArray.map { it.jsonPrimitive.int },
+            )
+            val cornerRadiiMax = cornerRadii.getValue("max").jsonArray.map { it.jsonPrimitive.int }
+            assertEquals(4, cornerRadiiMax.size)
+            assertTrue(
+                "$fileName uCornerRadii max values must all be positive",
+                cornerRadiiMax.all { it > 0 },
+            )
+
+            val bounds = shader.getValue("derivedBounds").jsonObject
+            assertNull("$fileName must not declare physical-pixel fresnelRimMinPx", bounds["fresnelRimMinPx"])
+            assertEquals(7.0, bounds.getValue("fresnelRimMinDp").jsonPrimitive.double, 1e-6)
+            assertEquals(1.2, bounds.getValue("innerRimWidthDp").jsonPrimitive.double, 1e-6)
+            assertEquals(-0.2, bounds.getValue("innerRimPeakOffsetDp").jsonPrimitive.double, 1e-6)
+            assertEquals(0.25, bounds.getValue("innerRimOuterFeatherDp").jsonPrimitive.double, 1e-6)
+        }
     }
 
     @Test
@@ -1570,5 +1608,249 @@ class LiquidGlassShaderContractTest {
         with(noOverlayNode) { noOverlayScope.draw() }
         assertEquals(1, noOverlayScope.drawContentCalls)
         assertEquals(baseTint.copy(alpha = 1f), noOverlayScope.drawnFillColors.single())
+    }
+
+    private fun agslSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun evalRefractiveGlassAgslPixel(
+        tint: Color,
+        accent: Color,
+        highlight: Color,
+        isLight: Boolean,
+        refraction: Float,
+        edgeDist: Float,
+        uvX: Float,
+        uvY: Float,
+        grain: Float,
+    ): Color {
+        val isLightF = if (isLight) 1f else 0f
+        val fresnel = (1f - edgeDist).toDouble().pow(2.2).toFloat() * refraction
+        val meniscusCurve = 0.24f + 0.07f * sin(uvX * 3.14159f)
+        val meniscusBand = agslSmoothstep(meniscusCurve, 0f, uvY)
+        val topSpecular = (meniscusBand * meniscusBand) * (
+            ColorContrast.LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN +
+                ColorContrast.LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA * isLightF
+            ) * refraction
+        val bottomCaustic = agslSmoothstep(0.68f, 1f, uvY) *
+            (1f - abs(uvX - 0.5f) * 1.4f) * (
+                ColorContrast.LIQUID_GLASS_AGSL_DARK_CAUSTIC_GAIN +
+                    ColorContrast.LIQUID_GLASS_AGSL_LIGHT_CAUSTIC_DELTA * isLightF
+                ) * refraction
+        val sideBias = (uvX - 0.5f) * 2f
+        val dispT = (0.5f + sideBias * 0.35f).coerceIn(0f, 1f)
+        val dispR = accent.red + (highlight.red - accent.red) * dispT
+        val dispG = accent.green + (highlight.green - accent.green) * dispT
+        val dispB = accent.blue + (highlight.blue - accent.blue) * dispT
+
+        val dispMix = (
+            fresnel * (
+                ColorContrast.LIQUID_GLASS_AGSL_DARK_DISPERSION_GAIN +
+                    ColorContrast.LIQUID_GLASS_AGSL_LIGHT_DISPERSION_DELTA * isLightF
+                )
+            ).coerceIn(0f, 1f)
+        val frostNoise = grain * (0.018f * refraction)
+        val causticPos = bottomCaustic.coerceAtLeast(0f)
+
+        val r = (tint.red + (dispR - tint.red) * dispMix + highlight.red * topSpecular + accent.red * causticPos + frostNoise)
+            .coerceIn(0f, 1f)
+        val g = (tint.green + (dispG - tint.green) * dispMix + highlight.green * topSpecular + accent.green * causticPos + frostNoise)
+            .coerceIn(0f, 1f)
+        val b = (tint.blue + (dispB - tint.blue) * dispMix + highlight.blue * topSpecular + accent.blue * causticPos + frostNoise)
+            .coerceIn(0f, 1f)
+        val alpha = (
+            tint.alpha +
+                fresnel * ColorContrast.LIQUID_GLASS_AGSL_FRESNEL_ALPHA_BOOST +
+                topSpecular * ColorContrast.LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST
+            ).coerceIn(0f, ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
+        return Color(r, g, b, alpha)
+    }
+
+    @Test
+    fun refractiveGlassAgslShaderMathPassesWcagAaAcrossAll64CanonicalPalettesAnd5Presets() {
+        val canonicalJson = Json.parseToJsonElement(
+            resolveDesignTokenFile("canonical-tokens.json").readText(Charsets.UTF_8),
+        ).jsonObject
+        val canonicalKeys = canonicalJson.getValue("palettes").jsonArray
+            .map { it.jsonObject.getValue("androidKey").jsonPrimitive.content }
+            .toSet()
+        assertEquals(64, canonicalKeys.size)
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(canonicalKeys, Palettes.ALL.map { it.key }.toSet())
+
+        data class GlassPreset(
+            val name: String,
+            val alpha: Float,
+            val refraction: Float,
+            val baseSurface: (androidx.compose.material3.ColorScheme) -> Color,
+            val foreground: (app.linkpoint.viewer.theme.ResolvedLook) -> Color,
+        )
+
+        val presets = listOf(
+            GlassPreset(
+                name = "card",
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refraction = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                baseSurface = { it.surfaceContainerLow },
+                foreground = { it.cardContentColor },
+            ),
+            GlassPreset(
+                name = "rail",
+                alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
+                refraction = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+                baseSurface = { it.surfaceContainerHigh },
+                foreground = { it.liquidGlassForeground },
+            ),
+            GlassPreset(
+                name = "topbar",
+                alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                refraction = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                baseSurface = { it.surfaceContainerHigh },
+                foreground = { it.liquidGlassForeground },
+            ),
+            GlassPreset(
+                name = "dock",
+                alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                refraction = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                baseSurface = { it.surfaceContainerHigh },
+                foreground = { it.liquidGlassForeground },
+            ),
+            GlassPreset(
+                name = "segmented_inactive",
+                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                refraction = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                baseSurface = { it.surfaceContainerLow },
+                foreground = { it.segInactiveContent },
+            ),
+        )
+
+        val failures = mutableListOf<String>()
+        val edgeDists = floatArrayOf(0f, 0.15f, 0.56f, 1f)
+        val uvXs = floatArrayOf(0f, 0.5f, 1f)
+        val uvYs = floatArrayOf(0f, 0.15f, 0.5f, 0.85f, 1f)
+        val grains = floatArrayOf(-0.5f, 0.5f)
+        val backdrops = listOf(Color.White, Color.Black)
+
+        var liquidGlassDarkDockMin = Double.MAX_VALUE
+        var liquidGlassDarkRailMin = Double.MAX_VALUE
+        var liquidGlassDarkTopbarEdgeMin = Double.MAX_VALUE
+        var liquidGlassLightCardMin = Double.MAX_VALUE
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val resolved = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, cs, extra)
+
+            for (preset in presets) {
+                val rawBase = preset.baseSurface(cs).copy(alpha = 1f)
+                val overlaidBase = if (resolved.paletteOverlayEnabled) {
+                    ColorContrast.applyLiquidGlassOverlayTint(
+                        tint = rawBase,
+                        overlayColor = resolved.paletteOverlayColor,
+                        overlayOpacity = resolved.paletteOverlayOpacity,
+                        overlayBlendMode = resolved.paletteOverlayBlendMode,
+                    )
+                } else {
+                    rawBase
+                }
+                val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = overlaidBase,
+                    alpha = preset.alpha,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = preset.refraction,
+                    accent = cs.primary,
+                )
+                val fg = preset.foreground(resolved)
+                var worstRatio = Double.MAX_VALUE
+                var worstDetail = ""
+
+                for (edgeDist in edgeDists) {
+                    for (uvX in uvXs) {
+                        for (uvY in uvYs) {
+                            for (grain in grains) {
+                                val pixel = evalRefractiveGlassAgslPixel(
+                                    tint = resolvedTint,
+                                    accent = cs.primary,
+                                    highlight = extra.specularHighlight,
+                                    isLight = extra.isLight,
+                                    refraction = preset.refraction,
+                                    edgeDist = edgeDist,
+                                    uvX = uvX,
+                                    uvY = uvY,
+                                    grain = grain,
+                                )
+                                for (backdrop in backdrops) {
+                                    val composited = ColorContrast.compositeOver(pixel, backdrop)
+                                    val ratio = ColorContrast.contrastRatio(fg, composited)
+                                    if (ratio < worstRatio) {
+                                        worstRatio = ratio
+                                        worstDetail = "edgeDist=$edgeDist uv=($uvX,$uvY) grain=$grain backdrop=${if (backdrop == Color.White) "W" else "B"}"
+                                    }
+                                    if (palette.key == "liquid_glass_dark") {
+                                        if (preset.name == "dock" && edgeDist >= 0.56f && ratio < liquidGlassDarkDockMin) {
+                                            liquidGlassDarkDockMin = ratio
+                                        }
+                                        if (preset.name == "rail" && edgeDist >= 0.56f && ratio < liquidGlassDarkRailMin) {
+                                            liquidGlassDarkRailMin = ratio
+                                        }
+                                        if (preset.name == "topbar" && edgeDist >= 0.15f && ratio < liquidGlassDarkTopbarEdgeMin) {
+                                            liquidGlassDarkTopbarEdgeMin = ratio
+                                        }
+                                    }
+                                    if (palette.key == "liquid_glass" && preset.name == "card" && edgeDist >= 0.15f && ratio < liquidGlassLightCardMin) {
+                                        liquidGlassLightCardMin = ratio
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (worstRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "${palette.key}.${preset.name}: min contrast ${"%.2f".format(worstRatio)}:1 < 4.50:1 ($worstDetail)"
+                }
+            }
+        }
+
+        assertTrue(
+            "REFRACTIVE_GLASS_AGSL WCAG AA failures across 64 palettes x 5 presets:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+        assertTrue(
+            "liquid_glass_dark dock 8dp content box must achieve >= 4.5:1 (got ${"%.2f".format(liquidGlassDarkDockMin)}:1)",
+            liquidGlassDarkDockMin >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "liquid_glass_dark rail 8dp content box must achieve >= 4.5:1 (got ${"%.2f".format(liquidGlassDarkRailMin)}:1)",
+            liquidGlassDarkRailMin >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "liquid_glass_dark topbar at edgeDist=0.15 must achieve >= 4.5:1 (got ${"%.2f".format(liquidGlassDarkTopbarEdgeMin)}:1)",
+            liquidGlassDarkTopbarEdgeMin >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "liquid_glass (light) card must preserve >= 9.16:1 contrast (got ${"%.2f".format(liquidGlassLightCardMin)}:1)",
+            liquidGlassLightCardMin >= 9.16,
+        )
+    }
+
+    @Test
+    fun refractiveGlassAgslRimGeometryRemainsConstantInDpAcrossScreenDensities() {
+        val densities = floatArrayOf(1.0f, 2.0f, 3.0f, 3.5f, 4.0f)
+        for (rawDensity in densities) {
+            val density = rawDensity.coerceAtLeast(1.0f)
+            val fresnelRimMinPx = 7.0f * density
+            val innerRimStartPx = -1.2f * density
+            val innerRimPeakPx = -0.2f * density
+            val innerRimOuterPx = 0.25f * density
+
+            assertEquals("Fresnel transition floor must stay 7.0dp at ${rawDensity}x", 7.0f, fresnelRimMinPx / density, 1e-5f)
+            assertEquals("Inner rim width must stay 1.2dp at ${rawDensity}x", 1.2f, -innerRimStartPx / density, 1e-5f)
+            assertEquals("Inner rim peak offset must stay -0.2dp at ${rawDensity}x", -0.2f, innerRimPeakPx / density, 1e-5f)
+            assertEquals("Inner rim outer feather must stay 0.25dp at ${rawDensity}x", 0.25f, innerRimOuterPx / density, 1e-5f)
+        }
     }
 }

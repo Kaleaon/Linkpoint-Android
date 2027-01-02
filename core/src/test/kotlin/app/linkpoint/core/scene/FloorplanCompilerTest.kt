@@ -393,6 +393,54 @@ class FloorplanCompilerTest {
         assertNull(history.redo())
     }
 
+    @Test
+    fun floorplanEditorHistorySnapshotAndRestorePreserveStacksAndRespectBounds() {
+        val initDoc = FloorplanDocument(name = "Init")
+        val step1 = initDoc.copy(name = "Step 1", defaultWallHeightMeters = 3.4f)
+        val step2 = step1.copy(name = "Step 2", defaultWallHeightMeters = 3.6f)
+        val step3 = step2.copy(name = "Step 3", defaultWallHeightMeters = 3.8f)
+
+        val history = FloorplanEditorHistory(initDoc)
+        assertTrue(history.commit(step1))
+        assertTrue(history.commit(step2))
+        assertTrue(history.commit(step3))
+        assertEquals(step2, history.undo())
+
+        val snapshot = history.snapshot()
+        assertEquals(step2, snapshot.current)
+        assertEquals(listOf(initDoc, step1), snapshot.undoStack)
+        assertEquals(listOf(step3), snapshot.redoStack)
+
+        // Mutating original history afterwards must not affect the exported snapshot.
+        assertEquals(step1, history.undo())
+        assertEquals(step2, snapshot.current)
+        assertEquals(listOf(initDoc, step1), snapshot.undoStack)
+
+        // Rebuilding via fromSnapshot restores exact undo/redo behavior.
+        val restored = FloorplanEditorHistory.fromSnapshot(snapshot)
+        assertEquals(step2, restored.current)
+        assertTrue(restored.canUndo)
+        assertTrue(restored.canRedo)
+        assertEquals(step3, restored.redo())
+        assertNull(restored.redo())
+        assertEquals(step2, restored.undo())
+        assertEquals(step1, restored.undo())
+        assertEquals(initDoc, restored.undo())
+        assertNull(restored.undo())
+
+        // Snapshot capping keeps only the most recent entries per stack.
+        val cappedSnapshot = FloorplanEditorHistory.fromSnapshot(snapshot).snapshot(maxEntriesPerStack = 1)
+        assertEquals(listOf(step1), cappedSnapshot.undoStack)
+        assertEquals(listOf(step3), cappedSnapshot.redoStack)
+
+        // Restore respects target history maxEntries.
+        val boundedHistory = FloorplanEditorHistory(maxEntries = 1)
+        boundedHistory.restore(snapshot)
+        assertEquals(step2, boundedHistory.current)
+        assertEquals(step1, boundedHistory.undo())
+        assertNull(boundedHistory.undo())
+    }
+
     private fun assertNoAxisAlignedBoxOverlap(prims: List<app.linkpoint.core.sim.LocalScenePrim>) {
         val transforms = resolveLocalScenePrimWorldTransforms(prims)
         val eps = 0.002f
