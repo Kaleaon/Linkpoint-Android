@@ -897,6 +897,11 @@
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
     <string name="simulator_alert_dont_show_again">不再显示此提示</string>
+    <string name="snapshot_preview_360_back_cd">关闭全屏全景</string>
+    <string name="snapshot_preview_360_fullscreen_title">360° 全景预览</string>
+    <string name="snapshot_preview_360_missing_subtitle">拍摄新的 360° 全景以在此处查看。</string>
+    <string name="snapshot_preview_360_missing_title">全景不可用</string>
+    <string name="snapshot_preview_360_view">360° 视图</string>
     <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
@@ -923,6 +928,7 @@
     <string name="snapshot_preview_destination_group_label">导出目标</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">全屏展开</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
@@ -975,6 +981,8 @@
     <string name="snapshot_preview_framing_group_label">画面构图</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
     <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
+    <string name="snapshot_preview_gyro_label">陀螺仪</string>
+    <string name="snapshot_preview_gyro_off">关闭</string>
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
     <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
@@ -1022,6 +1030,8 @@
     <string name="snapshot_preview_profile_posting">正在发布到个人资料动态…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
+    <string name="snapshot_preview_raw_2d">2D 画面</string>
+    <string name="snapshot_preview_recenter_label">居中</string>
     <string name="snapshot_preview_resolution_group_label">快照分辨率</string>
     <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>

@@ -298,7 +298,15 @@ class InventoryRepository(
         return withFallback(
             operation = AisOperation.RENAME_FOLDER,
             aisCall = { it.renameFolder(folderId, newName) },
-            udpCall = { udpDataSource.renameFolder(folderId, parentId, newName, folderType).also { onUdpFolderMutated?.invoke(folderId) } },
+            udpCall = {
+                udpDataSource.renameFolder(folderId, parentId, newName, folderType).also {
+                    val trimmedParentId = parentId.trim()
+                    val parsedParentId = runCatching { UUID.fromString(trimmedParentId) }.getOrNull()
+                    if (trimmedParentId.isNotEmpty() && parsedParentId != Messages.NULL_UUID) {
+                        onUdpFolderMutated?.invoke(trimmedParentId)
+                    }
+                }
+            },
         )
     }
 

@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "7a0fdb05924e1dd635cb783a8eebf8e997f3fb7d",
-  "contentHash": "sha256:6638bd1b086ceb7a72496e0686e2ecf180720d2edc0d6a2bd65403847e5e0c0f",
-  "sourceContentHash": "sha256:6638bd1b086ceb7a72496e0686e2ecf180720d2edc0d6a2bd65403847e5e0c0f",
+  "sourceCommit": "7c0f64c3d3ec11fdb1e67249e8d722891fb53587",
+  "contentHash": "sha256:8ade4fc17ee027adb95f2037da747fb0abd5269d32f232ea8448d70574d88991",
+  "sourceContentHash": "sha256:8ade4fc17ee027adb95f2037da747fb0abd5269d32f232ea8448d70574d88991",
   "screens": [
     {
       "id": "Chat",
@@ -1322,6 +1322,21 @@
       "summary": "Inspect allowed, blocked, and admin-owned Second Life experiences and permissions."
     },
     {
+      "id": "EVIDENCE_LOCKER",
+      "label": "Evidence Locker",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.EVIDENCE_LOCKER",
+      "androidSource": "IncidentEvidenceLockerSheet.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Review saved grief panic snapshots and draft abuse reports from captured incident evidence."
+    },
+    {
       "id": "DEBUG_SETTINGS",
       "label": "Debug Settings",
       "sourceKind": "more-route",
@@ -2550,6 +2565,52 @@
         "phone": "Expandable 88vh bottom sheet",
         "tablet": "480px trailing detail sheet",
         "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "resident-pass-sheet",
+      "label": "Resident Pass Sheet",
+      "androidSource": "ResidentPassSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Profile",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "world-target-picker-sheet",
+      "label": "World Target Picker Sheet",
+      "androidSource": "WorldTargetPickerSheet.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet over 3D viewport",
+        "tablet": "340px trailing HUD drawer preserving 3D canvas",
+        "desktop": "Floating non-modal HUD panel"
       }
     }
   ],

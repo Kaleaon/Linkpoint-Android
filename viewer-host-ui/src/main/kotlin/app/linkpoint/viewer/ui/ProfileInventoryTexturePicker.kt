@@ -35,7 +35,6 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -326,7 +325,7 @@ fun InventoryTexturePickerDialog(
         maxWidth = 520.dp,
         maxHeight = 600.dp,
         scrollableBody = false,
-        compactBodyHeaderReserve = 220.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 220.dp,
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
         dismissButton = {
             ThemedButton(

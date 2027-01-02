@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LiquidGlassCanvasFrameCache
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -252,6 +253,7 @@ fun ProjectedWorldLabelOverlay(
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
     val pointerBorderPath = remember { Path() }
+    val liquidGlassFrameCache = remember { LiquidGlassCanvasFrameCache() }
     val drawConfig = ProjectedWorldLabelDrawConfig(
         look = look,
         frameStyle = frameStyle,
@@ -299,6 +301,7 @@ fun ProjectedWorldLabelOverlay(
         framePath = framePath,
         pointerPath = pointerPath,
         pointerBorderPath = pointerBorderPath,
+        liquidGlassFrameCache = liquidGlassFrameCache,
     )
 
     val canvasComposable: @Composable (Modifier) -> Unit = { canvasMod ->
@@ -408,6 +411,7 @@ private class ProjectedWorldLabelDrawConfig(
     val framePath: Path,
     val pointerPath: Path,
     val pointerBorderPath: Path,
+    val liquidGlassFrameCache: LiquidGlassCanvasFrameCache,
 )
 
 private fun DrawScope.drawProjectedWorldLabels(
@@ -435,14 +439,12 @@ private fun DrawScope.drawProjectedWorldLabels(
     val nameplateTitleStyle = config.nameplateTitleStyle
     val nameplateSubStyle = config.nameplateSubStyle
     val arcBadgeTextStyle = config.arcBadgeTextStyle
-    val hoverTextStyle = config.hoverTextStyle
     val chatBubbleTextStyle = config.chatBubbleTextStyle
     val nameplateDistanceTypingFormat = config.nameplateDistanceTypingFormat
     val arcPillFormat = config.arcPillFormat
     val arcPillJellyDollFormat = config.arcPillJellyDollFormat
     val budgetOverlayStrings = config.budgetOverlayStrings
     val nameplateFill = config.nameplateFill
-    val hoverFill = config.hoverFill
     val chatBubbleBaseFill = config.chatBubbleBaseFill
     val voiceBubbleBaseFill = config.voiceBubbleBaseFill
     val pillBorderColor = config.pillBorderColor
@@ -454,13 +456,13 @@ private fun DrawScope.drawProjectedWorldLabels(
     val chatBubbleTextColor = config.chatBubbleTextColor
     val voiceBubbleTextColor = config.voiceBubbleTextColor
     val aeroHighlightOrNull = config.aeroHighlightOrNull
-    val hoverColorCache = config.hoverColorCache
     val xraySeverityColors = config.xraySeverityColors
     val budgetSeverityColors = config.budgetSeverityColors
     val voiceIndicatorColors = config.voiceIndicatorColors
     val framePath = config.framePath
     val pointerPath = config.pointerPath
     val pointerBorderPath = config.pointerBorderPath
+    val liquidGlassFrameCache = config.liquidGlassFrameCache
 
     val padH = 12.dp.toPx()
     val padV = 6.dp.toPx()
@@ -760,6 +762,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 aeroBaseColor = voiceBubbleBaseFill,
                 aeroBorderColor = baseBorder,
                 alphaScale = fadeAlpha,
+                liquidGlassFrameCache = liquidGlassFrameCache,
             )
 
             drawSpeechBubblePointer(
@@ -849,6 +852,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 aeroBaseColor = chatBubbleBaseFill,
                 aeroBorderColor = chatBubbleBorderBaseColor,
                 alphaScale = fadeAlpha,
+                liquidGlassFrameCache = liquidGlassFrameCache,
             )
 
             drawSpeechBubblePointer(
@@ -975,6 +979,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 aeroBaseColor = nameplateFill,
                 aeroBorderColor = baseBorderColor,
                 alphaScale = labelAlpha,
+                liquidGlassFrameCache = liquidGlassFrameCache,
             )
             val textAreaLeft = left + padH + measured.voiceLeadingWidth
             val textAreaWidth = (pillW - padH * 2f - measured.voiceLeadingWidth).coerceAtLeast(0f)
@@ -1125,6 +1130,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 useAeroGloss = frameStyle.useAeroGloss,
                 useFrostedGlass = frameStyle.useFrostedGlass,
                 glassEnabled = glassEnabled,
+                liquidGlassFrameCache = liquidGlassFrameCache,
             )
             var cursorY = top + padV
             if (titleLayout != null) {
@@ -1177,54 +1183,84 @@ private fun DrawScope.drawProjectedWorldLabels(
                 labelBorderWidth = labelBorderWidth,
             )
         } else {
-            val alphaByte = (label.textColorArgb ushr 24) and 0xFF
-            if (alphaByte == 0) continue
-            val textColor = hoverColorCache.resolve(label.textColorArgb)
-            val hoverLayout = textMeasurer.measure(
-                text = AnnotatedString(label.text),
-                style = hoverTextStyle,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 6,
-                constraints = Constraints(maxWidth = maxTextWidthPx),
-            )
-            val pillW = hoverLayout.size.width.toFloat() + padH * 2f
-            val pillH = hoverLayout.size.height.toFloat() + padV * 2f
-            val left = (label.screenX - pillW * 0.5f)
-                .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
-            val top = (label.screenY - pillH)
-                .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-            val hoverCornerRadiusPx = if (hoverLayout.lineCount <= 2) {
-                minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
-            } else {
-                minOf(pillH * 0.5f, maxHoverCornerPx)
-            }
-            drawProjectedLabelFrame(
-                frameStyle = frameStyle,
-                framePath = framePath,
-                left = left,
-                top = top,
-                width = pillW,
-                height = pillH,
+            drawProjectedHoverTextLabel(
+                label = label,
+                config = config,
+                padH = padH,
+                padV = padV,
+                maxTextWidthPx = maxTextWidthPx,
+                minLeftBound = minLeftBound,
+                minTopBound = minTopBound,
+                edgeInset = edgeInset,
                 chamferCutPx = chamferCutPx,
-                cornerRadiusPx = hoverCornerRadiusPx,
-                fillColor = hoverFill,
-                borderColor = pillBorderColor,
-                borderWidthPx = labelBorderWidth,
-                useAeroGloss = frameStyle.useAeroGloss,
-                useFrostedGlass = frameStyle.useFrostedGlass,
-                useAquaPorcelain = frameStyle.useAquaPorcelain,
-                glassEnabled = glassEnabled,
-            )
-            drawText(
-                textLayoutResult = hoverLayout,
-                color = textColor,
-                topLeft = Offset(
-                    x = left + (pillW - hoverLayout.size.width) * 0.5f,
-                    y = top + padV,
-                ),
+                maxHoverCornerPx = maxHoverCornerPx,
+                labelBorderWidth = labelBorderWidth,
             )
         }
     }
+}
+
+private fun DrawScope.drawProjectedHoverTextLabel(
+    label: ProjectedWorldLabel,
+    config: ProjectedWorldLabelDrawConfig,
+    padH: Float,
+    padV: Float,
+    maxTextWidthPx: Int,
+    minLeftBound: Float,
+    minTopBound: Float,
+    edgeInset: Float,
+    chamferCutPx: Float,
+    maxHoverCornerPx: Float,
+    labelBorderWidth: Float,
+) {
+    val alphaByte = (label.textColorArgb ushr 24) and 0xFF
+    if (alphaByte == 0) return
+    val frameStyle = config.frameStyle
+    val textColor = config.hoverColorCache.resolve(label.textColorArgb)
+    val hoverLayout = config.textMeasurer.measure(
+        text = AnnotatedString(label.text),
+        style = config.hoverTextStyle,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 6,
+        constraints = Constraints(maxWidth = maxTextWidthPx),
+    )
+    val pillW = hoverLayout.size.width.toFloat() + padH * 2f
+    val pillH = hoverLayout.size.height.toFloat() + padV * 2f
+    val left = (label.screenX - pillW * 0.5f)
+        .coerceIn(minLeftBound, (size.width - config.safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+    val top = (label.screenY - pillH)
+        .coerceIn(minTopBound, (size.height - config.safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+    val hoverCornerRadiusPx = if (hoverLayout.lineCount <= 2) {
+        minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
+    } else {
+        minOf(pillH * 0.5f, maxHoverCornerPx)
+    }
+    drawProjectedLabelFrame(
+        frameStyle = frameStyle,
+        framePath = config.framePath,
+        left = left,
+        top = top,
+        width = pillW,
+        height = pillH,
+        chamferCutPx = chamferCutPx,
+        cornerRadiusPx = hoverCornerRadiusPx,
+        fillColor = config.hoverFill,
+        borderColor = config.pillBorderColor,
+        borderWidthPx = labelBorderWidth,
+        useAeroGloss = frameStyle.useAeroGloss,
+        useFrostedGlass = frameStyle.useFrostedGlass,
+        useAquaPorcelain = frameStyle.useAquaPorcelain,
+        glassEnabled = config.glassEnabled,
+        liquidGlassFrameCache = config.liquidGlassFrameCache,
+    )
+    drawText(
+        textLayoutResult = hoverLayout,
+        color = textColor,
+        topLeft = Offset(
+            x = left + (pillW - hoverLayout.size.width) * 0.5f,
+            y = top + padV,
+        ),
+    )
 }
 
 private fun DrawScope.drawProjectedRenderMetadataLabel(
@@ -1273,6 +1309,7 @@ private fun DrawScope.drawProjectedRenderMetadataLabel(
         useFrostedGlass = frameStyle.useFrostedGlass,
         useAquaPorcelain = frameStyle.useAquaPorcelain,
         glassEnabled = config.glassEnabled,
+        liquidGlassFrameCache = config.liquidGlassFrameCache,
     )
     drawText(
         textLayoutResult = metaLayout,
