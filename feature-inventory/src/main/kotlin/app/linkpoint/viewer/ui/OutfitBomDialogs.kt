@@ -203,10 +203,20 @@ fun SaveOutfitDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    val look = LocalLinkpointLook.current
+                    val density = LocalLinkpointDensity.current
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding).testTag("save_outfit_thumbnail_fallback"),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                        modifier = Modifier
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = look,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            )
+                            .testTag("save_outfit_thumbnail_fallback"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Outfit,
