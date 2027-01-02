@@ -3165,6 +3165,12 @@
     <string name="world_lsl_script_editor_file_saved">Сохранен %1$s</string>
     <string name="world_lsl_script_editor_goto_action">Перейти</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Строка №</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">Нет доступного браузера для открытия справки LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">Справка по ключевому слову</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Справка по слову: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Библиотека скриптов</string>
+    <string name="world_lsl_script_editor_help_menu">Справка</string>
+    <string name="world_lsl_script_editor_help_portal">Справка портала LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Скомпилировано</string>
     <string name="world_lsl_script_editor_history_badge_failed">Ошибка компиляции</string>
     <string name="world_lsl_script_editor_history_button">История версий и различия</string>
@@ -3245,6 +3251,11 @@
     <string name="world_lsl_script_editor_stopped">Остановлен</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Вставить %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Цель компилятора: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Размер текста</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Уменьшить размер текста</string>
+    <string name="world_lsl_script_editor_text_size_increase">Увеличить размер текста</string>
+    <string name="world_lsl_script_editor_text_size_reset">Сбросить</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Сбросить размер текста по умолчанию</string>
     <string name="world_lsl_script_editor_unsaved_changes">Несохранённые изменения</string>
     <string name="world_lsl_script_editor_upload_anyway">Загрузить всё равно</string>
     <string name="world_lsl_source_code_cd">Исходный код скрипта LSL</string>
