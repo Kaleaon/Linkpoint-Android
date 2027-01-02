@@ -629,7 +629,13 @@ internal class ViewerHostRuntime(
     internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
 
     @Volatile
+    internal var incidentEvidenceLockerStoreRef: IncidentEvidenceLockerStore? = null
+
+    @Volatile
     internal var explorationPassportStoreRef: ExplorationPassportStore? = null
+
+    @Volatile
+    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 

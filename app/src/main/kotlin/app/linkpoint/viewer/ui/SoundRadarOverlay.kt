@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -417,7 +417,7 @@ internal fun SoundRadarOverlayContent(
             }
             val ringDiameter = obstacleLayout.ringDiameterDp.dp
             if (showRadarRing && ringDiameter > 0.dp) {
-                Box(
+                PhysicalCanvasOverlayBox(
                     modifier = Modifier
                         .absolutePadding(
                             left = obstacleLayout.ringStartInsetDp.dp,
@@ -468,7 +468,7 @@ internal fun SoundRadarOverlayContent(
                                 val blipFocusRequester = remember { FocusRequester() }
                                 Box(
                                     modifier = Modifier
-                                        .offset(
+                                        .absoluteOffset(
                                             x = (centerDp.x - halfTargetDp).dp,
                                             y = (centerDp.y - halfTargetDp).dp,
                                         )

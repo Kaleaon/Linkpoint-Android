@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
@@ -223,6 +224,8 @@ class IncidentEvidenceLockerStore(
     private val rootDir: File,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    maxDossiersPerAccount: Int = DEFAULT_MAX_DOSSIERS_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
     private val persistDispatcher: CoroutineDispatcher =
@@ -230,6 +233,39 @@ class IncidentEvidenceLockerStore(
     private val persistScope = CoroutineScope(SupervisorJob() + persistDispatcher)
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    @Volatile
+    private var effectiveMaxDossiersPerAccount: Int = maxDossiersPerAccount.coerceAtLeast(1)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxDossiersPerAccount: Int get() = effectiveMaxDossiersPerAccount
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the per-account dossier cap and global byte cap in place, immediately enforcing
+     * the global byte cap across persisted account directories.
+     */
+    fun updateLimits(
+        maxDossiersPerAccount: Int = effectiveMaxDossiersPerAccount,
+        maxTotalBytes: Long = effectiveMaxTotalBytes,
+    ) {
+        synchronized(lock) {
+            effectiveMaxDossiersPerAccount = maxDossiersPerAccount.coerceAtLeast(1)
+            effectiveMaxTotalBytes = maxTotalBytes.coerceAtLeast(0L)
+            val reclaimed = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                allowProtectedEviction = true,
+                includeRootLevelFiles = true,
+                onBeforeDeleteAccountDir = ::invalidateAccountDirLocked,
+            )
+            if (reclaimed.filesRemoved > 0) {
+                bumpRevisionLocked()
+            }
+        }
+    }
 
     private val dossierCache = HashMap<String, List<IncidentEvidenceDossier>>()
     private val cacheGridKeyByAccount = HashMap<String, String?>()
@@ -707,6 +743,57 @@ class IncidentEvidenceLockerStore(
         cleared || hadCached
     }
 
+    /** Per-grid bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/` directories. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir = rootDir)
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under [rootDir]. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(rootDir)
+    }
+
+    /** Total bytes occupied by all persisted dossiers and media files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
+    /** Reclaims at least [bytesToFree] bytes, prioritizing inactive account scopes. */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val protectedDir = activeAccountScope
+                ?.takeIf { it.isNotBlank() }
+                ?.let { AccountGridStorageHelper.resolveAccountKey(rootDir, it)?.dir }
+            val result = AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = protectedDir,
+                allowProtectedFallback = true,
+                includeRootLevelFiles = true,
+                onBeforeDeleteAccountDir = ::invalidateAccountDirLocked,
+            )
+            if (result.filesRemoved > 0 || result.bytesFreed > 0L) {
+                bumpRevisionLocked()
+            }
+            result
+        }
+    }
+
+    private fun invalidateAccountDirLocked(stats: AccountGridStorageHelper.AccountDirStats) {
+        val dir = stats.dir
+        val key = if (dir.parentFile == rootDir) {
+            dir.name
+        } else {
+            val gridName = dir.parentFile?.name
+            if (gridName != null) "$gridName/${dir.name}" else dir.name
+        }
+        invalidateAccountCacheLocked(key)
+    }
+
     private fun loadOrGetCachedLocked(
         accountKey: AccountGridStorageHelper.AccountKey,
         bumpRevisionOnPrune: Boolean,
@@ -715,7 +802,7 @@ class IncidentEvidenceLockerStore(
         val cached = dossierCache[key]
         if (cached != null) {
             val cutoffMs = clockMs() - RETENTION_MS
-            val needsPrune = cached.size > MAX_DOSSIERS_PER_ACCOUNT || cached.any { it.updatedAtMs < cutoffMs }
+            val needsPrune = cached.size > effectiveMaxDossiersPerAccount || cached.any { it.updatedAtMs < cutoffMs }
             if (!needsPrune) {
                 return cached
             }
@@ -889,7 +976,7 @@ class IncidentEvidenceLockerStore(
         val kept = mutableListOf<IncidentEvidenceDossier>()
         val removed = mutableListOf<IncidentEvidenceDossier>()
         for (dossier in sorted) {
-            if (dossier.updatedAtMs < cutoffMs || kept.size >= MAX_DOSSIERS_PER_ACCOUNT) {
+            if (dossier.updatedAtMs < cutoffMs || kept.size >= effectiveMaxDossiersPerAccount) {
                 removed += dossier
             } else {
                 kept += dossier
@@ -967,11 +1054,21 @@ class IncidentEvidenceLockerStore(
             put("dossiers", arr)
         }
         val bytes = root.toString().toByteArray(Charsets.UTF_8)
-        val _ = AccountGridStorageHelper.writeAtomically(
+        val wrote = AccountGridStorageHelper.writeAtomically(
             target = File(accountDir, INDEX_FILE_NAME),
             bytes = bytes,
             fallbackToDirectWrite = true,
         )
+        if (wrote) {
+            val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                protectedDir = accountDir,
+                allowProtectedEviction = false,
+                includeRootLevelFiles = true,
+                onBeforeDeleteAccountDir = ::invalidateAccountDirLocked,
+            )
+        }
     }
 
     private fun serializeDossier(d: IncidentEvidenceDossier): JSONObject = JSONObject().apply {
@@ -1224,6 +1321,8 @@ class IncidentEvidenceLockerStore(
         const val THUMB_SUFFIX = "_thumb.jpg"
         const val SCHEMA_VERSION = 1
         const val MAX_DOSSIERS_PER_ACCOUNT = 20
+        const val DEFAULT_MAX_DOSSIERS_PER_ACCOUNT = MAX_DOSSIERS_PER_ACCOUNT
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 16L * 1024L * 1024L
         const val RETENTION_DAYS = 14L
         const val RETENTION_MS: Long = RETENTION_DAYS * 24L * 60L * 60L * 1000L
         const val MAX_TARGETS_PER_DOSSIER = 24

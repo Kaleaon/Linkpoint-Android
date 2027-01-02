@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
@@ -388,11 +389,17 @@ fun TryOnFloatingBar(
     val arcDeltaLabel = formatArcDeltaLabel(state.diff.complexity.deltaArc, numberFormat)
     val subtitleText = stringResource(ViewerResourceBridge.stringResByName("try_on_bar_subtitle", "%1\$s · %2\$s"), slotsLabel, arcDeltaLabel)
     val expandCd = stringResource(FeatureInventoryR.string.try_on_bar_expand_cd, state.activeDemoName)
+    val barInteractionSource = remember { MutableInteractionSource() }
+    val barBevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = barInteractionSource,
+    )
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        bevelRaised = barBevelRaised,
         modifier = modifier
             .widthIn(max = maxWidth)
             .fillMaxWidth()
@@ -403,7 +410,12 @@ fun TryOnFloatingBar(
             AdaptiveContentActionRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 56.dp)
-                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onExpandDiff)
+                    .themedAudioClickable(
+                        drawBorder = false,
+                        role = Role.Button,
+                        interactionSource = barInteractionSource,
+                        onClick = onExpandDiff,
+                    )
                     .semantics { contentDescription = expandCd },
                 contentPadding = PaddingValues(
                     horizontal = LocalLinkpointDensity.current.screenPadding,
@@ -571,52 +583,20 @@ fun TryOnDiffBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
+        title = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
+        closeTestTag = "try_on_diff_close_button",
+        closeContentDescription = stringResource(FeatureInventoryR.string.try_on_diff_close_cd),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("try_on_diff_sheet"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("try_on_diff_close_button"),
-                    // ui-audio-quiet: closing try-on diff sheet emits modal close transition audio
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(FeatureInventoryR.string.try_on_diff_close_cd),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider()
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
