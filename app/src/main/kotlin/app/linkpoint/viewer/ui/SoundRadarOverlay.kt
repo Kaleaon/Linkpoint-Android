@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LiquidGlassCanvasFrameCache
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
@@ -332,6 +333,7 @@ internal fun SoundRadarOverlayContent(
     val captionStyle = captionTextStyles.caption
     val chevronPath = remember { Path() }
     val pillPath = remember { Path() }
+    val liquidGlassFrameCache = remember { LiquidGlassCanvasFrameCache() }
     val interactiveBlipsEnabled = !editPreviewMode &&
         (onSetSourceGain != null || onToggleSessionMute != null || onOpenMixer != null)
     var selectedBlipSnapshot by remember { mutableStateOf<SoundRadarBlip?>(null) }
@@ -626,6 +628,7 @@ internal fun SoundRadarOverlayContent(
                         aquaShadow = pillFrameStyle.aquaShadow,
                         aquaIsLight = pillFrameStyle.aquaIsLight,
                         glassEnabled = glassEnabled,
+                        liquidGlassFrameCache = liquidGlassFrameCache,
                     )
                 }
             }

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.LiquidGlassCanvasFrameCache
 import app.linkpoint.viewer.ui.components.ResolvedBevel3DColors
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
@@ -179,6 +180,7 @@ fun ViewportHoverTooltipOverlay(
     val bevelTopLeftPath = remember { Path() }
     val bevelBottomRightPath = remember { Path() }
     val cornerFramePath = remember { Path() }
+    val liquidGlassFrameCache = remember { LiquidGlassCanvasFrameCache() }
 
     Canvas(
         modifier = modifier
@@ -313,6 +315,7 @@ fun ViewportHoverTooltipOverlay(
                         glassEnabled = glassEnabled,
                         borderWidthPx = borderWidth,
                         drawRim = !frameStyle.surfaceCornerFrame.ownsOuterBorder,
+                        drawCache = liquidGlassFrameCache,
                     )
                 } else {
                     drawMacAquaPorcelainCanvasFrame(
