@@ -208,4 +208,124 @@ class BodyShapeMorphBlendTest {
         assertArrayEquals(base, undone.params)
         assertTrue(undone.canRedo)
     }
+
+    @Test
+    fun `appearance update resets active morph blend when clean shape changes and preserves it on unchanged shape echo`() {
+        val avatarId = UUID.randomUUID()
+        val base = VisualParams.defaultParams().apply {
+            this[VisualParams.IDX_HEIGHT] = 100.toByte()
+        }
+        val morphTarget = VisualParams.defaultParams().apply {
+            this[VisualParams.IDX_HEIGHT] = 200.toByte()
+        }
+        val serverChangedShape = VisualParams.defaultParams().apply {
+            this[VisualParams.IDX_HEIGHT] = 140.toByte()
+        }
+        val targetWearable = LLWearable.createDefault(WearableType.SHAPE, name = "Tall Target")
+
+        val scrubbing = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = base.copyOf(), revision = 1L),
+        ).onMorphTargetLoaded(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Tall Target",
+            wearable = targetWearable,
+            targetParams = morphTarget,
+            initialBlendFactor = 0.5f,
+        )
+        assertTrue(scrubbing.morphBlend.active)
+        assertEquals(150, scrubbing.previewParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+
+        // Echo with new revision and identical SHAPE bytes keeps active morph blend.
+        val afterEcho = scrubbing.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = base.copyOf(), revision = 2L),
+        )
+        assertTrue(afterEcho.morphBlend.active)
+        assertEquals(150, afterEcho.previewParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF)
+
+        // Authoritative appearance update changing SHAPE clears morph blend and unblends previewParams.
+        val afterShapeChange = afterEcho.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = serverChangedShape.copyOf(), revision = 3L),
+        )
+        assertEquals(BodyShapeMorphBlendState(), afterShapeChange.morphBlend)
+        assertFalse(afterShapeChange.morphBlend.active)
+        assertArrayEquals(serverChangedShape, afterShapeChange.params)
+        assertArrayEquals(serverChangedShape, afterShapeChange.previewParams)
+    }
+
+    @Test
+    fun `saving or discarding shape resets morph blend while non-shape save and discard preserve it`() {
+        val shapeId = UUID.randomUUID()
+        val shirtId = UUID.randomUUID()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+
+        var base = VisualParams.defaultParams()
+        base = VisualParams.writeSlider(base, heightSpec, 0.40f)
+        base = VisualParams.writeSlider(base, shirtSpec, 0.30f)
+        val morphTargetParams = VisualParams.writeSlider(base, heightSpec, 0.90f)
+
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, name = "Base Shape")
+            .withSliderNormalized(heightSpec, 0.40f)
+        val savedShape = LLWearable.createDefault(WearableType.SHAPE, name = "Saved Shape")
+            .withSliderNormalized(heightSpec, 0.65f)
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, name = "Base Shirt")
+            .withSliderNormalized(shirtSpec, 0.30f)
+        val savedShirt = LLWearable.createDefault(WearableType.SHIRT, name = "Saved Shirt")
+            .withSliderNormalized(shirtSpec, 0.75f)
+        val targetWearable = LLWearable.createDefault(WearableType.SHAPE, name = "Morph Target")
+
+        val scrubbingWithShirtEdit = hydratedState(base)
+            .onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+            .onWearableLoaded(WearableType.SHIRT, baseShirt, shirtId)
+            .onSliderCommitted(shirtSpec, 0.75f, shirtId)
+            .onMorphTargetLoaded(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Morph Target",
+                wearable = targetWearable,
+                targetParams = morphTargetParams,
+                initialBlendFactor = 0.5f,
+            )
+        assertTrue(scrubbingWithShirtEdit.morphBlend.active)
+        assertFalse(scrubbingWithShirtEdit.previewParams.contentEquals(scrubbingWithShirtEdit.params))
+
+        // Saving a non-shape slot preserves active morphBlend.
+        val afterShirtSaved = scrubbingWithShirtEdit.onWearableSaved(
+            slot = WearableType.SHIRT,
+            savedWearable = savedShirt,
+            itemId = shirtId,
+        )
+        assertEquals(scrubbingWithShirtEdit.morphBlend, afterShirtSaved.morphBlend)
+        assertTrue(afterShirtSaved.morphBlend.active)
+        assertFalse(afterShirtSaved.previewParams.contentEquals(afterShirtSaved.params))
+
+        // Discarding a non-shape slot preserves active morphBlend.
+        val afterShirtDiscarded = scrubbingWithShirtEdit.onWearableDiscarded(
+            slot = WearableType.SHIRT,
+            itemId = shirtId,
+        )
+        assertEquals(scrubbingWithShirtEdit.morphBlend, afterShirtDiscarded.morphBlend)
+        assertTrue(afterShirtDiscarded.morphBlend.active)
+        assertFalse(afterShirtDiscarded.previewParams.contentEquals(afterShirtDiscarded.params))
+
+        // Saving SHAPE resets morphBlend and immediately restores unblended previewParams.
+        val afterShapeSaved = scrubbingWithShirtEdit.onWearableSaved(
+            slot = WearableType.SHAPE,
+            savedWearable = savedShape,
+            itemId = shapeId,
+        )
+        assertEquals(BodyShapeMorphBlendState(), afterShapeSaved.morphBlend)
+        assertFalse(afterShapeSaved.morphBlend.active)
+        assertArrayEquals(afterShapeSaved.params, afterShapeSaved.previewParams)
+
+        // Discarding SHAPE resets morphBlend and immediately restores unblended previewParams.
+        val afterShapeDiscarded = scrubbingWithShirtEdit.onWearableDiscarded(
+            slot = WearableType.SHAPE,
+            itemId = shapeId,
+        )
+        assertEquals(BodyShapeMorphBlendState(), afterShapeDiscarded.morphBlend)
+        assertFalse(afterShapeDiscarded.morphBlend.active)
+        assertArrayEquals(afterShapeDiscarded.params, afterShapeDiscarded.previewParams)
+    }
 }

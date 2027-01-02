@@ -1016,6 +1016,7 @@ class BackgroundNotificationManager constructor(
             bucket.entries.toList()
         }
         if (drained.isEmpty()) return false
+        val resolvedAccountScope = accountScope?.let(companionNotificationScopeResolver) ?: activeAccountScopeProvider()
         var latestSnapshot: UnreadConversationSnapshot? = null
         var anyOpenInBubble = currentlyOpenInBubble
         for (item in drained) {
@@ -1031,6 +1032,7 @@ class BackgroundNotificationManager constructor(
                 entryKey = item.entryKey,
                 senderName = item.senderName,
                 countAsUnread = !(item.isOpenInBubble || currentlyOpenInBubble),
+                accountScope = resolvedAccountScope,
             )
             if (snapshot != null) {
                 latestSnapshot = snapshot
@@ -1041,7 +1043,6 @@ class BackgroundNotificationManager constructor(
         val postSnapshot = finalSnapshot.copy(
             suppressBubbleNotification = anyOpenInBubble || finalSnapshot.suppressBubbleNotification,
             allowReply = if (accountScope != null) false else lastItem.allowReply,
-            accountScope = accountScope?.let(companionNotificationScopeResolver),
         )
         postIncomingConversation(
             snapshot = postSnapshot,

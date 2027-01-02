@@ -64,6 +64,7 @@ internal fun WorldRendererMaterialTextureDelegate.hideWaterPrimFaces(
                 d.appliedIsBom[i] = false
                 touchIfUnbound(d.appliedNormal[i], null)
                 d.appliedNormal[i] = null
+                touchIfUnbound(d.appliedLuminanceBump[i], null)
                 d.appliedLuminanceBump[i] = null
                 d.appliedLuminanceBumpUsage[i] = null
                 touchIfUnbound(d.appliedMr[i], null)
@@ -868,6 +869,7 @@ private fun WorldRendererMaterialTextureDelegate.tryEarlySkipOrHidePrimFace(
                     d.appliedIsBom[i] = isBom
                     touchIfUnbound(d.appliedNormal[i], normalId)
                     d.appliedNormal[i] = normalId
+                    touchIfUnbound(d.appliedLuminanceBump[i], null)
                     d.appliedLuminanceBump[i] = null
                     d.appliedLuminanceBumpUsage[i] = null
                     touchIfUnbound(d.appliedMr[i], mrId)
@@ -1481,6 +1483,7 @@ private fun WorldRendererMaterialTextureDelegate.tryPostFetchSkipOrRiggedHidePri
                         d.appliedIsBom[i] = isBom
                         touchIfUnbound(d.appliedNormal[i], normalId)
                         d.appliedNormal[i] = normalId
+                        touchIfUnbound(d.appliedLuminanceBump[i], null)
                         d.appliedLuminanceBump[i] = null
                         d.appliedLuminanceBumpUsage[i] = null
                         touchIfUnbound(d.appliedMr[i], mrId)
@@ -1751,9 +1754,11 @@ private fun WorldRendererMaterialTextureDelegate.commitLivePrimFaceMaterial(
                         d.desiredNormal[i] = normalId
                     }
                     if (luminanceBumpId == null || liveLuminanceBumpTex != null) {
+                        touchIfUnbound(d.appliedLuminanceBump[i], luminanceBumpId)
                         d.appliedLuminanceBump[i] = luminanceBumpId
                         d.appliedLuminanceBumpUsage[i] = luminanceBumpUsage
                     } else {
+                        touchIfUnbound(d.appliedLuminanceBump[i], null)
                         d.appliedLuminanceBump[i] = null
                         d.appliedLuminanceBumpUsage[i] = null
                         if (d.desiredNormal[i] == null) {

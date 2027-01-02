@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.itemsIndexed
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
@@ -180,6 +181,8 @@ internal fun WearImThreadScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSendReply: (WearCommand.SendImReply) -> Unit,
     modifier: Modifier = Modifier,
+    fallbackPeerName: String? = null,
+    onMarkThreadRead: (WearCommand.MarkThreadRead) -> Unit = {},
 ) {
     val canMutate = isConnected && !isSending
     var dictateUnavailable by remember { mutableStateOf(false) }
@@ -189,17 +192,20 @@ internal fun WearImThreadScreen(
 
     val selectedThread: WearImPreview? = unreadIms.normalized().threads
         .firstOrNull { it.peerId == peerId }
+    val effectivePeerName = selectedThread?.peerName
+        ?: fallbackPeerName?.trim()?.takeIf { it.isNotEmpty() }
+    val hasTargetPeer = selectedThread != null || (peerId.isNotBlank() && effectivePeerName != null)
 
     val remoteInputLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { activityResult ->
-        val thread = selectedThread ?: return@rememberLauncherForActivityResult
+        if (!hasTargetPeer) return@rememberLauncherForActivityResult
         val dictated = extractImReplyText(activityResult.data) ?: return@rememberLauncherForActivityResult
         onSendReply(
             WearCommand.SendImReply(
-                peerId = thread.peerId,
+                peerId = selectedThread?.peerId ?: peerId,
                 message = dictated,
-                peerName = thread.peerName,
+                peerName = effectivePeerName,
             ),
         )
     }
@@ -225,7 +231,7 @@ internal fun WearImThreadScreen(
                 transformation = SurfaceTransformation(transformationSpec),
             ) {
                 Text(
-                    text = selectedThread?.peerName?.let { isolateWearDynamicName(it) }
+                    text = effectivePeerName?.let { isolateWearDynamicName(it) }
                         ?: stringResource(R.string.wear_im_title),
                     color = palette.textPrimary,
                     maxLines = 2,
@@ -254,8 +260,13 @@ internal fun WearImThreadScreen(
             }
         }
 
-        if (selectedThread != null) {
+        if (hasTargetPeer) {
+            val targetPeerId = selectedThread?.peerId ?: peerId
+            val targetPeerName = effectivePeerName.orEmpty()
+
             item {
+                val previewText = selectedThread?.lastMessagePreview
+                    ?: stringResource(R.string.wear_im_no_unread_preview)
                 WearInfoCard(
                     containerColor = palette.cardSurface,
                     contentColor = palette.textSecondary,
@@ -263,7 +274,7 @@ internal fun WearImThreadScreen(
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
-                            text = isolateWearDynamicName(selectedThread.peerName),
+                            text = isolateWearDynamicName(targetPeerName),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -274,19 +285,19 @@ internal fun WearImThreadScreen(
                         .testTag(WearCompanionTestTags.IM_THREAD_PREVIEW_CARD),
                 ) {
                     Text(
-                        text = selectedThread.lastMessagePreview,
+                        text = previewText,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            item {
+            item(key = WearCompanionTestTags.IM_DICTATE_CHIP) {
                 val prompt = stringResource(
                     R.string.wear_im_reply_prompt,
-                    isolateWearDynamicName(selectedThread.peerName),
+                    isolateWearDynamicName(targetPeerName),
                 )
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = {
                         dictateUnavailable = false
                         val launched = runCatching {
@@ -296,6 +307,8 @@ internal fun WearImThreadScreen(
                             dictateUnavailable = true
                         }
                     },
+                    iconRes = R.drawable.ic_wear_voice_mic,
+                    iconTagKey = "im_dictate",
                     enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -313,6 +326,28 @@ internal fun WearImThreadScreen(
                 )
             }
 
+            item {
+                WearAudioButton(
+                    onClick = {
+                        onMarkThreadRead(WearCommand.MarkThreadRead(peerId = targetPeerId))
+                    },
+                    enabled = canMutate && (selectedThread?.unreadCount ?: 0) > 0,
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_im_mark_read),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_MARK_READ_CHIP),
+                )
+            }
+
             if (dictateUnavailable) {
                 item {
                     Text(
@@ -327,17 +362,19 @@ internal fun WearImThreadScreen(
                 }
             }
 
-            items(cannedReplies) { replyText ->
-                WearAudioButton(
+            itemsIndexed(cannedReplies, key = { index, _ -> "im_canned_$index" }) { index, replyText ->
+                WearPrimaryActionChip(
                     onClick = {
                         onSendReply(
                             WearCommand.SendImReply(
-                                peerId = selectedThread.peerId,
+                                peerId = targetPeerId,
                                 message = replyText,
-                                peerName = selectedThread.peerName,
+                                peerName = targetPeerName,
                             ),
                         )
                     },
+                    iconRes = R.drawable.ic_wear_reply,
+                    iconTagKey = "im_canned_$index",
                     enabled = canMutate,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),

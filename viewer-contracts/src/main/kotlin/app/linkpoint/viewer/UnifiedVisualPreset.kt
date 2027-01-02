@@ -140,9 +140,7 @@ fun resolveEffectiveUnifiedQuality(
         return EffectiveUnifiedQualityPolicy(quality = clean, clampReason = null)
     }
 
-    val sunMoonDisabledByPolicy = effectiveBatterySaver ||
-        isThermalPressured ||
-        (isGlesActive && isConstrainedTier)
+    val sunMoonDisabledByPolicy = effectiveBatterySaver || isThermalPressured
     val sunMoonShadowEnabled = !isGles2Only && !sunMoonDisabledByPolicy
     val projectorsShadowEnabled = !isGles2Only &&
         !effectiveBatterySaver &&

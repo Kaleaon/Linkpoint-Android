@@ -264,16 +264,119 @@ data class GlossedSurfaceTreatmentSpec(
     val secondary: Color,
     val tertiary: Color,
     val error: Color,
+    val linkpointColors: LinkpointColors? = null,
 )
+
+/**
+ * Calibrates the semantic foreground tokens on [linkpointColors] (`ok`, `warn`, `info`,
+ * `mutedOnSurface`, and `mutedTabOnBackground`) against every stop in [compositeEnvelope] so
+ * direct `LocalLinkpoint.current` consumers inside glossed hosts satisfy [minTextContrast].
+ * Keeps `warn` distinct from `ok` via [ColorContrast.ensureStatusDistinctFromAnchor] with
+ * [ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG], and updates `onOk`, `onWarn`, and `onInfo`
+ * via [ColorContrast.bestOnColor] when their corresponding status fill changes.
+ */
+fun calibrateGlossedLinkpointColors(
+    linkpointColors: LinkpointColors,
+    compositeEnvelope: List<Color>,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): LinkpointColors {
+    if (compositeEnvelope.isEmpty()) return linkpointColors
+    val calibratedOk = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.ok,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedWarnRaw = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.warn,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedWarn = ColorContrast.ensureStatusDistinctFromAnchor(
+        status = calibratedWarnRaw,
+        anchor = calibratedOk,
+        backgrounds = compositeEnvelope,
+        minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+        minRatio = minTextContrast,
+    )
+    val calibratedInfo = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.info,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedOnSurface,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedMutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
+        fg = linkpointColors.mutedTabOnBackground,
+        backgrounds = compositeEnvelope,
+        minRatio = minTextContrast,
+    )
+    val calibratedOnOk = if (calibratedOk != linkpointColors.ok) {
+        ColorContrast.bestOnColor(
+            container = calibratedOk,
+            preferred = linkpointColors.onOk,
+            alternate = if (ColorContrast.isLightSurface(calibratedOk)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onOk
+    }
+    val calibratedOnWarn = if (calibratedWarn != linkpointColors.warn) {
+        ColorContrast.bestOnColor(
+            container = calibratedWarn,
+            preferred = linkpointColors.onWarn,
+            alternate = if (ColorContrast.isLightSurface(calibratedWarn)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onWarn
+    }
+    val calibratedOnInfo = if (calibratedInfo != linkpointColors.info) {
+        ColorContrast.bestOnColor(
+            container = calibratedInfo,
+            preferred = linkpointColors.onInfo,
+            alternate = if (ColorContrast.isLightSurface(calibratedInfo)) ColorContrast.BLACK else ColorContrast.WHITE,
+            minRatio = minTextContrast,
+        )
+    } else {
+        linkpointColors.onInfo
+    }
+    return if (
+        calibratedOk != linkpointColors.ok ||
+        calibratedWarn != linkpointColors.warn ||
+        calibratedInfo != linkpointColors.info ||
+        calibratedMutedOnSurface != linkpointColors.mutedOnSurface ||
+        calibratedMutedTabOnBackground != linkpointColors.mutedTabOnBackground ||
+        calibratedOnOk != linkpointColors.onOk ||
+        calibratedOnWarn != linkpointColors.onWarn ||
+        calibratedOnInfo != linkpointColors.onInfo
+    ) {
+        linkpointColors.copy(
+            ok = calibratedOk,
+            warn = calibratedWarn,
+            info = calibratedInfo,
+            onOk = calibratedOnOk,
+            onWarn = calibratedOnWarn,
+            onInfo = calibratedOnInfo,
+            mutedOnSurface = calibratedMutedOnSurface,
+            mutedTabOnBackground = calibratedMutedTabOnBackground,
+        )
+    } else {
+        linkpointColors
+    }
+}
 
 /**
  * Pure, JVM-testable resolver for Frutiger Aero glossed ([SurfaceTreatment.GLOSS]) containers.
  * Builds the full specular gloss composite envelope via [ColorContrast.aeroGlossCompositeEnvelope]
  * (covering both AGSL sRGB `mix()` and Compose Oklab compositing, plus `#000000`/`#FFFFFF`
  * backdrop compositing when [containerAlpha] is below `1f`) and calibrates primary content,
- * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, and `error` colors to at
- * least [minTextContrast], keeping `error` distinct from `primary` via
- * [ColorContrast.ensureStatusDistinctFromAnchor].
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, and optional
+ * [linkpointColors] (`ok`, `warn`, `info`, `mutedOnSurface`, `mutedTabOnBackground`, plus
+ * `onOk`/`onWarn`/`onInfo`) to at least [minTextContrast], keeping `error` distinct from `primary`
+ * and `warn` distinct from `ok` via [ColorContrast.ensureStatusDistinctFromAnchor].
  */
 fun resolveGlossedSurfaceTreatment(
     resolvedContainer: Color,
@@ -282,6 +385,7 @@ fun resolveGlossedSurfaceTreatment(
     rawContentColor: Color = colorScheme.onSurface,
     containerAlpha: Float = resolvedContainer.alpha,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    linkpointColors: LinkpointColors? = null,
 ): GlossedSurfaceTreatmentSpec {
     val isFallbackContainer = resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent
     val effectiveContainer = if (isFallbackContainer) {
@@ -345,6 +449,13 @@ fun resolveGlossedSurfaceTreatment(
             minRatio = minTextContrast,
         ),
         error = calibratedError,
+        linkpointColors = linkpointColors?.let { lp ->
+            calibrateGlossedLinkpointColors(
+                linkpointColors = lp,
+                compositeEnvelope = envelope,
+                minTextContrast = minTextContrast,
+            )
+        },
     )
 }
 

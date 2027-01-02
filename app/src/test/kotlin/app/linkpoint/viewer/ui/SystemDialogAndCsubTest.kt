@@ -2381,7 +2381,6 @@ class SystemDialogAndCsubTest {
             "ControllerMappingDiagram.kt",
             "ControlsSettingsScreen.kt",
             "DeveloperSettingsScreen.kt",
-            "EepEditorDialog.kt",
             "EstateAdminTabs.kt",
             "EstatePathfindingTab.kt",
             "ExperiencesScreen.kt",
