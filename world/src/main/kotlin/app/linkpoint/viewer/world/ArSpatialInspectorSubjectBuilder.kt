@@ -1,17 +1,21 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.ArSpatialInspectorRenderer.Companion.MAX_PRIM_FACES
@@ -30,6 +34,179 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+
+/** Pure-Kotlin resolved face descriptor for [ArSpatialInspectorRenderer.uploadPrimList]. */
+internal data class ArInspectorPreparedPrimFace(
+    val faceIndex: Int,
+    val meshFace: MeshFace,
+    val faceApp: FaceAppearance,
+    val pbr: ResolvedPbr?,
+    val resolvedMaterial: BuildStudioFaceMaterialResolution,
+    val decision: BuildStudioFaceDecision,
+    val effectiveShader: WorldRenderOptimization.FilamentFaceShader,
+)
+
+/**
+ * Build unit-space prim geometry for AR Spatial Inspector, apply [PlanarUvProjector.applyIfNeeded],
+ * resolve per-face [ResolvedPbr] and `LegacyMaterial` bindings, and filter out hidden/degenerate faces.
+ */
+internal fun prepareArInspectorPrimFaces(
+    prim: ArSpatialRenderablePrim,
+    allowLit: Boolean,
+    allowExtendedPbr: Boolean,
+    allowScreenSpaceRefraction: Boolean,
+    allowLitBlend: Boolean,
+    allowLitRefraction: Boolean,
+    metadataFor: (UUID) -> TextureData? = { null },
+): List<ArInspectorPreparedPrimFace> {
+    val unprojectedFaces = PrimVolume.build(prim.params).faces
+    if (unprojectedFaces.isEmpty()) return emptyList()
+    val faces = PlanarUvProjector.applyIfNeeded(unprojectedFaces, prim.scale, prim.textures)
+    val prepared = ArrayList<ArInspectorPreparedPrimFace>(faces.size)
+    faces.forEachIndexed { idx, meshFace ->
+        if (meshFace.vertexCount <= 0 || meshFace.indices.isEmpty()) return@forEachIndexed
+        val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
+        val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_AR_INSPECTOR_FACE_APPEARANCE
+        val pbr = prim.pbrByFace[faceIdx]
+        val legacyMat = prim.legacyMaterialsByFace[faceIdx]
+        val resolvedMaterial = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = pbr,
+            legacyMaterial = legacyMat,
+            allowExtendedPbr = allowExtendedPbr,
+        )
+        val baseTexId = resolvedMaterial.baseTextureId
+        val meta = baseTexId?.let(metadataFor)
+        val decision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = meta?.hasAlpha == true,
+            textureFullyTransparent = meta?.isFullyTransparent == true,
+            allowLit = allowLit,
+            pbrAlphaMode = pbr?.alphaMode,
+            pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
+            pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+            transmissionFactor = pbr?.transmissionFactor ?: 0f,
+            allowLitRefraction = allowLitRefraction,
+            isUnlit = pbr?.unlit == true,
+            legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
+            legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
+            thicknessFactor = pbr?.thicknessFactor ?: 0f,
+        )
+        if (decision.isHidden) return@forEachIndexed
+        val effectiveShader = resolveArInspectorFaceShader(
+            shader = decision.shader,
+            allowScreenSpaceRefraction = allowScreenSpaceRefraction,
+            allowLitBlend = allowLitBlend,
+        )
+        val _ = prepared.add(
+            ArInspectorPreparedPrimFace(
+                faceIndex = faceIdx,
+                meshFace = meshFace,
+                faceApp = faceApp,
+                pbr = pbr,
+                resolvedMaterial = resolvedMaterial,
+                decision = decision,
+                effectiveShader = effectiveShader,
+            ),
+        )
+    }
+    return prepared
+}
+
+/** Resolve per-face [FaceAppearance] (including bound texture UUID and diffuse tint) for a [ArSpatialInspectorSubject.MeshUpload] face. */
+internal fun resolveArInspectorMeshFaceAppearance(
+    meshSubject: ArSpatialInspectorSubject.MeshUpload,
+    faceIndex: Int,
+): FaceAppearance {
+    val texId = meshSubject.faceTextureIds[faceIndex]?.takeIf { it != FaceAppearance.NULL_ID }
+        ?: FaceAppearance.NULL_ID
+    val diffuse = meshSubject.faceDiffuseColors[faceIndex]
+        ?.takeIf { it.size >= 4 }
+        ?.copyOf(4)
+        ?: DEFAULT_AR_INSPECTOR_MESH_APPEARANCE.color
+    return DEFAULT_AR_INSPECTOR_MESH_APPEARANCE.copy(
+        textureId = texId,
+        color = diffuse,
+    )
+}
+
+/** Collect all required [TextureUsage]s for [subject] across prims (including PBR/legacy maps) and uploaded mesh faces. */
+internal fun collectArInspectorSubjectTextureUsages(
+    subject: ArSpatialInspectorSubject,
+    deviceTier: DeviceTier,
+    allowLit: Boolean,
+): Map<UUID, Set<TextureUsage>> {
+    val usages = LinkedHashMap<UUID, MutableSet<TextureUsage>>()
+    fun addUsage(id: UUID?, usage: TextureUsage) {
+        if (id == null || id == FaceAppearance.NULL_ID) return
+        val _ = usages.getOrPut(id) { LinkedHashSet() }.add(usage)
+    }
+    when (subject) {
+        is ArSpatialInspectorSubject.MeshUpload -> {
+            for (texId in subject.faceTextureIds.values) {
+                addUsage(texId, TextureUsage.SRGB_COLOR)
+            }
+        }
+
+        is ArSpatialInspectorSubject.OfflineBuild,
+        is ArSpatialInspectorSubject.WorldObject,
+        -> {
+            val prims = when (subject) {
+                is ArSpatialInspectorSubject.OfflineBuild -> subject.prims
+                is ArSpatialInspectorSubject.WorldObject -> subject.prims
+                is ArSpatialInspectorSubject.MeshUpload -> emptyList()
+            }
+            val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
+                deviceTier = deviceTier,
+                allowLit = allowLit,
+            )
+            for (prim in prims) {
+                val te = prim.textures
+                val faceIndices = LinkedHashSet<Int>(MAX_PRIM_FACES)
+                for (faceIdx in 0 until MAX_PRIM_FACES) {
+                    val _ = faceIndices.add(faceIdx)
+                }
+                for (faceIdx in prim.pbrByFace.keys) {
+                    val _ = faceIndices.add(faceIdx)
+                }
+                for (faceIdx in prim.legacyMaterialsByFace.keys) {
+                    val _ = faceIndices.add(faceIdx)
+                }
+                for (faceIdx in faceIndices) {
+                    val faceApp = te?.face(faceIdx) ?: DEFAULT_AR_INSPECTOR_FACE_APPEARANCE
+                    val pbr = prim.pbrByFace[faceIdx]
+                    val legacyMat = prim.legacyMaterialsByFace[faceIdx]
+                    val resolved = resolveBuildStudioFaceMaterial(
+                        faceApp = faceApp,
+                        pbr = pbr,
+                        legacyMaterial = legacyMat,
+                        allowExtendedPbr = allowExtendedPbr,
+                    )
+                    addUsage(resolved.baseTextureId, TextureUsage.SRGB_COLOR)
+                    addUsage(resolved.normalTextureId, TextureUsage.TANGENT_NORMAL)
+                    addUsage(resolved.mrOrSpecTextureId, TextureUsage.LINEAR_DATA)
+                    addUsage(resolved.emissiveTextureId, TextureUsage.SRGB_COLOR)
+                    addUsage(resolved.occlusionTextureId, TextureUsage.LINEAR_DATA)
+                    val ext = resolved.extendedPbr
+                    addUsage(ext.clearcoatId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.clearcoatRoughnessId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.clearcoatNormalId, TextureUsage.TANGENT_NORMAL)
+                    addUsage(
+                        ext.sheenId,
+                        if (ext.sheenUsesSrgb) TextureUsage.SRGB_COLOR else TextureUsage.LINEAR_DATA,
+                    )
+                    addUsage(ext.sheenRoughnessId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.anisotropyId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.iridescenceId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.iridescenceThicknessId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.diffuseTransmissionId, TextureUsage.LINEAR_DATA)
+                    addUsage(ext.diffuseTransmissionColorId, TextureUsage.SRGB_COLOR)
+                }
+            }
+        }
+    }
+    return usages
+}
 
 internal fun ArSpatialInspectorRenderer.rebuildSubjectGeometry() {
     val sc = scene ?: return
@@ -58,6 +235,14 @@ internal fun ArSpatialInspectorRenderer.uploadPrimList(
     lighting: Lighting,
 ) {
     val profile = renderProfile
+    val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
+        deviceTier = deviceTier,
+        allowLit = litMaterialSupported,
+    )
+    val allowLitRefraction = profile.screenSpaceRefractionEnabled &&
+        mats.primLitRefract != null &&
+        mats.primLitRefractThin != null
+    val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
     for (prim in prims) {
         val transform = composeTrsMatrix(
             prim.localPosition,
@@ -66,30 +251,87 @@ internal fun ArSpatialInspectorRenderer.uploadPrimList(
             prim.scale.y,
             prim.scale.z,
         )
-        val primMesh = PrimVolume.build(prim.params)
-        if (primMesh.faces.isEmpty()) continue
-        primMesh.faces.forEachIndexed { faceIdx, meshFace ->
-            val faceApp = prim.textures?.face(faceIdx) ?: DEFAULT_AR_INSPECTOR_FACE_APPEARANCE
-            val texId = faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
-            val meta = texId?.let { textureBudgetController.metadataFor(it) }
-            val decision = resolveBuildStudioFaceDecision(
-                faceApp = faceApp,
-                textureHasAlpha = meta?.hasAlpha == true,
-                textureFullyTransparent = meta?.isFullyTransparent == true,
-                allowLit = litMaterialSupported,
-            )
-            if (decision.isHidden) return@forEachIndexed
-            val effectiveShader = resolveArInspectorFaceShader(
-                shader = decision.shader,
-                allowScreenSpaceRefraction = profile.screenSpaceRefractionEnabled,
-                allowLitBlend = profile.allowLitBlend,
-            )
-            val gpuFace = Geometry.upload(engine, meshFace)
-            val baseTex = texId?.let { textureBudgetController.colorTexture(it) }
+        val preparedFaces = prepareArInspectorPrimFaces(
+            prim = prim,
+            allowLit = litMaterialSupported,
+            allowExtendedPbr = allowExtendedPbr,
+            allowScreenSpaceRefraction = profile.screenSpaceRefractionEnabled,
+            allowLitBlend = profile.allowLitBlend,
+            allowLitRefraction = allowLitRefraction,
+            metadataFor = textureBudgetController::metadataFor,
+        )
+        if (preparedFaces.isEmpty()) continue
+        val gpuFaces = Geometry.uploadConsolidatedStatic(
+            engine = engine,
+            faces = preparedFaces.map { it.meshFace },
+        )
+        if (gpuFaces.size != preparedFaces.size) {
+            for (gpuFace in gpuFaces) {
+                gpuFace.destroy(engine)
+            }
+            continue
+        }
+        preparedFaces.forEachIndexed { idx, entry ->
+            val gpuFace = gpuFaces[idx]
+            val resolvedMaterial = entry.resolvedMaterial
+            val baseTexId = resolvedMaterial.baseTextureId
+            val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
+            val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.normalTexture(it) }
+            val normalMapIsRg8 = normalTex != null &&
+                textureBudgetController.normalTextureIsRg8(resolvedMaterial.normalTextureId)
+            val mrTex = resolvedMaterial.mrOrSpecTextureId?.let { textureBudgetController.linearTexture(it) }
+            val emissiveTex = resolvedMaterial.emissiveTextureId?.let { textureBudgetController.colorTexture(it) }
+            val occlusionTex = resolvedMaterial.occlusionTextureId?.let { textureBudgetController.linearTexture(it) }
+            val khr = resolvedMaterial.baseKhr
+            val normalKhr = normalTex?.let { resolvedMaterial.normalKhr }
+            val mrKhr = mrTex?.let { resolvedMaterial.mrKhr }
+            val emissiveKhr = emissiveTex?.let { resolvedMaterial.emissiveKhr }
+            val occlusionKhr = occlusionTex?.let { resolvedMaterial.occlusionKhr }
+            val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
             val baseNeedsSrgb = baseTex != null &&
-                textureBudgetController.colorTextureRequiresShaderSrgbDecode(texId)
-            val mi = buildMaterialInstance(mats, faceApp, decision, effectiveShader, baseTex, baseNeedsSrgb, lighting)
-            val shadowFlags = resolveStudioFaceShadowFlags(effectiveShader)
+                textureBudgetController.colorTextureRequiresShaderSrgbDecode(baseTexId)
+            val emissiveNeedsSrgb = emissiveTex != null &&
+                textureBudgetController.colorTextureRequiresShaderSrgbDecode(resolvedMaterial.emissiveTextureId)
+            val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
+                plan = resolvedMaterial.extendedPbr,
+                shader = entry.effectiveShader,
+                deviceTier = deviceTier,
+                allowLit = litMaterialSupported,
+                colorRequiresShaderSrgbDecode = textureBudgetController.colorRequiresShaderSrgbDecode,
+                colorTexture = textureBudgetController::colorTexture,
+                linearTexture = textureBudgetController::linearTexture,
+                normalTexture = textureBudgetController::normalTexture,
+                normalTextureIsRg8 = textureBudgetController::normalTextureIsRg8,
+                targetMaxDimension = splitTargetDim,
+                packedClearcoat = { null },
+                packedSheen = { null },
+            )
+            val mi = buildMaterialInstance(
+                mats = mats,
+                faceApp = entry.faceApp,
+                decision = entry.decision,
+                effectiveShader = entry.effectiveShader,
+                baseTex = baseTex,
+                baseNeedsSrgbDecode = baseNeedsSrgb,
+                lighting = lighting,
+                pbr = entry.pbr,
+                effectivePbr = resolvedMaterial.effectivePbr,
+                khr = khr,
+                normalTex = normalTex,
+                normalKhr = normalKhr,
+                normalMapIsRg8 = normalMapIsRg8,
+                mrTex = mrTex,
+                mrKhr = mrKhr,
+                emissiveTex = emissiveTex,
+                emissiveKhr = emissiveKhr,
+                emissiveMask = resolvedMaterial.emissiveMask,
+                legacyNormalUv = legacyNormalUv,
+                emissiveNeedsSrgbDecode = emissiveNeedsSrgb,
+                occlusionTex = occlusionTex,
+                occlusionKhr = occlusionKhr,
+                extendedPbr = extendedPbrBinding,
+            )
+            val shadowFlags = resolveStudioFaceShadowFlags(entry.effectiveShader)
             val entity = createSubjectEntity(
                 sc = sc,
                 gpuFace = gpuFace,
@@ -116,6 +358,15 @@ internal fun ArSpatialInspectorRenderer.uploadMeshUploadLod(
         llMeshBytes = meshSubject.llMeshBytes,
         lod = lod,
     ) ?: return
+    val validFaces = normalized.faces.filter { it.vertexCount > 0 && it.indices.isNotEmpty() }
+    if (validFaces.isEmpty()) return
+    val gpuFaces = Geometry.uploadConsolidatedStatic(engine = engine, faces = validFaces)
+    if (gpuFaces.size != validFaces.size) {
+        for (gpuFace in gpuFaces) {
+            gpuFace.destroy(engine)
+        }
+        return
+    }
     val transform = composeTrsMatrix(
         normalized.translationOffset,
         Quat.IDENTITY,
@@ -123,34 +374,48 @@ internal fun ArSpatialInspectorRenderer.uploadMeshUploadLod(
         1f,
         1f,
     )
-    val allowShadows = renderProfile.shadowsEnabled && litMaterialSupported
-    for (face in normalized.faces) {
-        if (face.vertexCount == 0 || face.indices.isEmpty()) continue
-        val gpuFace = Geometry.upload(engine, face)
-        val mi = if (litMaterialSupported) {
-            mats.faceLit(
-                app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
-                texture = null,
-                baseTextureRequiresShaderSrgbDecode = false,
-            )
-        } else {
-            mats.face(
-                app = DEFAULT_AR_INSPECTOR_MESH_APPEARANCE,
-                texture = null,
-                blend = false,
-                light = lighting,
-                doubleSided = true,
-                outputLinear = postProcessingSupported,
-            )
+    val profile = renderProfile
+    gpuFaces.forEachIndexed { idx, gpuFace ->
+        val faceIdx = if (gpuFace.faceIndex >= 0) gpuFace.faceIndex else idx
+        val faceApp = resolveArInspectorMeshFaceAppearance(meshSubject, faceIdx)
+        val texId = faceApp.textureId.takeIf { it != FaceAppearance.NULL_ID }
+        val meta = texId?.let { textureBudgetController.metadataFor(it) }
+        val decision = resolveBuildStudioFaceDecision(
+            faceApp = faceApp,
+            textureHasAlpha = meta?.hasAlpha == true,
+            textureFullyTransparent = meta?.isFullyTransparent == true,
+            allowLit = litMaterialSupported,
+        )
+        if (decision.isHidden) {
+            gpuFace.destroy(engine)
+            return@forEachIndexed
         }
+        val effectiveShader = resolveArInspectorFaceShader(
+            shader = decision.shader,
+            allowScreenSpaceRefraction = profile.screenSpaceRefractionEnabled,
+            allowLitBlend = profile.allowLitBlend,
+        )
+        val baseTex = texId?.let { textureBudgetController.colorTexture(it) }
+        val baseNeedsSrgb = baseTex != null &&
+            textureBudgetController.colorTextureRequiresShaderSrgbDecode(texId)
+        val mi = buildMaterialInstance(
+            mats = mats,
+            faceApp = faceApp,
+            decision = decision,
+            effectiveShader = effectiveShader,
+            baseTex = baseTex,
+            baseNeedsSrgbDecode = baseNeedsSrgb,
+            lighting = lighting,
+        )
+        val shadowFlags = resolveStudioFaceShadowFlags(effectiveShader)
         val entity = createSubjectEntity(
             sc = sc,
             gpuFace = gpuFace,
             mi = mi,
             transform = transform,
             bounds = gpuFace.bounds,
-            castShadows = allowShadows,
-            receiveShadows = allowShadows,
+            castShadows = profile.shadowsEnabled && shadowFlags.castShadows,
+            receiveShadows = profile.shadowsEnabled && shadowFlags.receiveShadows,
         )
         val _ = subjectEntities.add(entity)
         val _ = subjectFaces.add(gpuFace)
@@ -165,78 +430,211 @@ internal fun ArSpatialInspectorRenderer.buildMaterialInstance(
     baseTex: Texture?,
     baseNeedsSrgbDecode: Boolean,
     lighting: Lighting,
+    pbr: ResolvedPbr? = null,
+    effectivePbr: ResolvedPbr = pbr ?: LitMaterial.LEGACY_PRIM_PBR,
+    khr: TextureTransform? = null,
+    normalTex: Texture? = null,
+    normalKhr: TextureTransform? = null,
+    normalMapIsRg8: Boolean = false,
+    mrTex: Texture? = null,
+    mrKhr: TextureTransform? = null,
+    emissiveTex: Texture? = null,
+    emissiveKhr: TextureTransform? = null,
+    emissiveMask: Boolean = false,
+    legacyNormalUv: Boolean = false,
+    emissiveNeedsSrgbDecode: Boolean = false,
+    occlusionTex: Texture? = null,
+    occlusionKhr: TextureTransform? = null,
+    extendedPbr: BuildStudioExtendedPbrBinding<Texture> = BuildStudioExtendedPbrBinding(),
 ): MaterialInstance = when (effectiveShader) {
     WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
         mats.faceLitMasked(
             app = faceApp,
             texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
             cutoff = decision.resolvedAlpha.alphaCutoff,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
+            clearcoatTexture = extendedPbr.clearcoatTexture,
+            clearcoatKhr = extendedPbr.clearcoatKhr,
+            clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
+            clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
+            clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
+            sheenTexture = extendedPbr.sheenTexture,
+            sheenKhr = extendedPbr.sheenKhr,
+            sheenChannelMask = extendedPbr.sheenChannelMask,
+            sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
+            anisotropyTexture = extendedPbr.anisotropyTexture,
+            anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
         mats.faceLitBlend(
             app = faceApp,
             texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
+            clearcoatTexture = extendedPbr.clearcoatTexture,
+            clearcoatKhr = extendedPbr.clearcoatKhr,
+            clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
+            clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
+            clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
+            sheenTexture = extendedPbr.sheenTexture,
+            sheenKhr = extendedPbr.sheenKhr,
+            sheenChannelMask = extendedPbr.sheenChannelMask,
+            sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
+            anisotropyTexture = extendedPbr.anisotropyTexture,
+            anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
         mats.faceLitRefract(
             app = faceApp,
             texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
         )
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
         mats.faceLitRefractThin(
             app = faceApp,
             texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
         )
 
     WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
         mats.faceLit(
             app = faceApp,
             texture = baseTex,
+            pbr = effectivePbr,
+            khr = khr,
+            normalTexture = normalTex,
+            normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
+            mrTexture = mrTex,
+            mrKhr = mrKhr,
+            emissiveTexture = emissiveTex,
+            emissiveKhr = emissiveKhr,
+            emissiveMask = emissiveMask,
+            legacyNormalUv = legacyNormalUv,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+            occlusionTexture = occlusionTex,
+            occlusionKhr = occlusionKhr,
+            clearcoatTexture = extendedPbr.clearcoatTexture,
+            clearcoatKhr = extendedPbr.clearcoatKhr,
+            clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
+            clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
+            clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
+            sheenTexture = extendedPbr.sheenTexture,
+            sheenKhr = extendedPbr.sheenKhr,
+            sheenChannelMask = extendedPbr.sheenChannelMask,
+            sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
+            anisotropyTexture = extendedPbr.anisotropyTexture,
+            anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
+            diffuseTransmissionKhr = extendedPbr.diffuseTransmissionKhr,
+            diffuseTransmissionChannelMask = extendedPbr.diffuseTransmissionChannelMask,
         )
 
-    WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
-        mats.face(
-            app = faceApp,
-            texture = baseTex,
-            blend = false,
-            light = lighting,
-            doubleSided = true,
-            outputLinear = postProcessingSupported,
-            masked = true,
-            cutoff = decision.resolvedAlpha.alphaCutoff,
-            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-        )
-
-    WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
-        mats.face(
-            app = faceApp,
-            texture = baseTex,
-            blend = true,
-            light = lighting,
-            doubleSided = true,
-            outputLinear = postProcessingSupported,
-            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-        )
-
+    WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+    WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
     WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
     WorldRenderOptimization.FilamentFaceShader.HIDDEN,
-    -> mats.face(
-        app = faceApp,
-        texture = baseTex,
-        blend = false,
-        light = lighting,
-        doubleSided = true,
+    -> resolveBuildStudioUnlitFaceArgs(
+        faceApp = faceApp,
+        decision = decision.copy(shader = effectiveShader),
+        baseTex = baseTex,
+        baseNeedsSrgbDecode = baseNeedsSrgbDecode,
+        lighting = lighting,
         outputLinear = postProcessingSupported,
-        baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-    )
+        pbr = pbr,
+        khr = khr,
+        emissiveTex = emissiveTex,
+        emissiveKhr = emissiveKhr,
+        emissiveNeedsSrgbDecode = emissiveNeedsSrgbDecode,
+    ).let { args ->
+        mats.face(
+            app = args.app,
+            texture = args.texture,
+            blend = args.blend,
+            light = args.light,
+            doubleSided = args.doubleSided,
+            outputLinear = args.outputLinear,
+            pbr = args.pbr,
+            khr = args.khr,
+            masked = args.masked,
+            cutoff = args.cutoff,
+            baseTextureRequiresShaderSrgbDecode = args.baseTextureRequiresShaderSrgbDecode,
+            emissiveTexture = args.emissiveTexture,
+            emissiveKhr = args.emissiveKhr,
+            emissiveTextureRequiresShaderSrgbDecode = args.emissiveTextureRequiresShaderSrgbDecode,
+        )
+    }
 }
 
 internal fun ArSpatialInspectorRenderer.createSubjectEntity(
@@ -251,7 +649,14 @@ internal fun ArSpatialInspectorRenderer.createSubjectEntity(
     val entity = EntityManager.get().create()
     RenderableManager.Builder(1)
         .boundingBox(bounds)
-        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+        .geometry(
+            0,
+            RenderableManager.PrimitiveType.TRIANGLES,
+            gpuFace.vb,
+            gpuFace.ib,
+            gpuFace.indexOffset,
+            gpuFace.indexCount,
+        )
         .material(0, mi)
         .culling(false)
         .castShadows(castShadows)
@@ -382,30 +787,22 @@ internal fun ArSpatialInspectorRenderer.clear3dFallbackBoundsWireframe() {
 }
 
 internal fun ArSpatialInspectorRenderer.enqueueSubjectTextures() {
-    val caches = assetCacheManager ?: return
-    val prims = when (subject) {
-        is ArSpatialInspectorSubject.OfflineBuild -> subject.prims
-        is ArSpatialInspectorSubject.WorldObject -> subject.prims
-        is ArSpatialInspectorSubject.MeshUpload -> return
-    }
-    val ids = LinkedHashSet<UUID>()
-    for (prim in prims) {
-        val te = prim.textures ?: continue
-        val defaultId = te.default.textureId
-        if (defaultId != FaceAppearance.NULL_ID) {
-            val _ = ids.add(defaultId)
-        }
-        for (faceIdx in 0 until MAX_PRIM_FACES) {
-            val faceId = te.face(faceIdx).textureId
-            if (faceId != FaceAppearance.NULL_ID) {
-                val _ = ids.add(faceId)
-            }
-        }
-    }
-    if (ids.isEmpty()) return
-    val missingIds = textureBudgetController.selectMissingIdsToLoad(
-        activeTextureIds = ids,
+    val caches = assetCacheManager
+    val embeddedBytes = (subject as? ArSpatialInspectorSubject.MeshUpload)?.embeddedTextureBytesById.orEmpty()
+    if (caches == null && embeddedBytes.isEmpty()) return
+    val requiredUsages = collectArInspectorSubjectTextureUsages(
+        subject = subject,
         deviceTier = deviceTier,
+        allowLit = litMaterialSupported,
+    )
+    activeRequiredUsages = requiredUsages
+    if (requiredUsages.isEmpty()) return
+    val activeTextureIds = LinkedHashSet(requiredUsages.keys)
+    textureBudgetController.clearAttemptsForMissingUsages(requiredUsages)
+    val missingIds = textureBudgetController.selectMissingIdsToLoadForUsages(
+        activeTextureIds = activeTextureIds,
+        deviceTier = deviceTier,
+        requiredUsages = requiredUsages,
     )
     if (missingIds.isNotEmpty()) {
         val _ = textureLoadQueue.enqueue(missingIds)
@@ -415,9 +812,13 @@ internal fun ArSpatialInspectorRenderer.enqueueSubjectTextures() {
     }
 }
 
-internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheManager) {
+internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheManager?) {
     if (destroyed || textureLoadJob?.isActive == true) return
+    val embeddedBytesById = (subject as? ArSpatialInspectorSubject.MeshUpload)?.embeddedTextureBytesById.orEmpty()
+    if (caches == null && embeddedBytesById.isEmpty()) return
     val currentTier = deviceTier
+    val initialMaxSlots = textureBudgetController.maxTextureCount(currentTier)
+    val initialMaxBytes = textureBudgetController.maxDecodedBytes(currentTier)
     val remainingSlots = textureBudgetController.remainingTextureSlots(currentTier)
     val remainingBytes = textureBudgetController.remainingDecodedBytes(currentTier)
     if (remainingSlots <= 0 || remainingBytes <= 0L) {
@@ -425,6 +826,11 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
         return
     }
     val batch = textureLoadQueue.startNextBatch() ?: return
+    val batchRequiredUsages = LinkedHashMap<UUID, Set<TextureUsage>>(batch.ids.size)
+    for (id in batch.ids) {
+        batchRequiredUsages[id] = activeRequiredUsages[id]?.toSet()
+            ?: setOf(TextureUsage.SRGB_COLOR)
+    }
     val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
     val effectiveGrid = OfflineDressingRoomAssetLoader.resolveGridCacheKey(
         snapshotGridKey = "",
@@ -435,91 +841,55 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
     textureLoadJob = loadScope.launch {
         var completed = false
         try {
-            val preparedMap = LinkedHashMap<DressingRoomTextureKey, TextureData>()
-            val missedIds = ArrayList<UUID>()
             val targetMax = budget.maxTextureDim.coerceAtLeast(64)
-            var preparedBytes = 0L
-            for (id in batch.ids) {
-                if (preparedMap.size >= remainingSlots || preparedBytes >= remainingBytes) break
-                val bytes = caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
-                if (bytes == null) {
-                    val _ = missedIds.add(id)
-                    continue
-                }
-                val prepared = try {
-                    val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
-                    val img = J2kDecoder.decode(
-                        bytes = bytes,
-                        discardLevels = discardLevels,
-                        maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L),
-                    )
-                    val sized = TextureOps.downsampleToMaxDimension(img, targetMax, TextureUsage.SRGB_COLOR)
-                    val topDown = TextureOps.toTopDownRgba(sized)
-                    val base = TextureData(
-                        width = sized.width,
-                        height = sized.height,
-                        hasAlpha = topDown.hasAlpha,
-                        levels = listOf(topDown.rgba),
-                        isFullyTransparent = topDown.isFullyTransparent,
-                        isTopDown = true,
-                    )
-                    prepareStudioTextureMipChain(
-                        base = base,
-                        usage = TextureUsage.SRGB_COLOR,
-                        capabilities = capabilities,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    null
-                }
-                if (prepared == null) {
-                    val _ = missedIds.add(id)
-                    continue
-                }
-                val texBytes = TextureEviction.gpuBytes(prepared).coerceAtLeast(
-                    prepared.levels.sumOf { it.size.toLong() },
+            val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
+            val decodeResult = decodeBuildStudioPreparedTextureLoadBatch(
+                batchIds = batch.ids,
+                batchRequiredUsages = batchRequiredUsages,
+                remainingSlots = remainingSlots,
+                remainingBytes = remainingBytes,
+                capabilities = capabilities,
+            ) { id ->
+                decodeArInspectorTexture(
+                    id = id,
+                    targetMax = targetMax,
+                    maxSourcePixels = maxSourcePixels,
+                    embeddedBytesById = embeddedBytesById,
+                    assetCacheManager = caches,
+                    effectiveGrid = effectiveGrid,
                 )
-                if (texBytes <= 0L || preparedBytes + texBytes > remainingBytes) break
-                preparedMap[DressingRoomTextureKey.forUsage(id, TextureUsage.SRGB_COLOR)] = prepared
-                preparedBytes += texBytes
             }
             withContext(Dispatchers.Main) {
                 if (destroyed || !textureLoadQueue.isActiveBatch(batch)) return@withContext
-                val completedIds = LinkedHashSet<UUID>()
-                for (id in missedIds) {
-                    textureBudgetController.markAttempted(id)
-                    val _ = completedIds.add(id)
+                val commitResult = finishBuildStudioPreparedTextureLoadBatch(
+                    batch = batch,
+                    preparedMap = decodeResult.preparedMap,
+                    missedIds = decodeResult.missedIds,
+                    activeRequiredUsages = activeRequiredUsages,
+                    initialMaxSlots = initialMaxSlots,
+                    initialMaxBytes = initialMaxBytes,
+                    currentDeviceTier = deviceTier,
+                    textureBudgetController = textureBudgetController,
+                    textureLoadQueue = textureLoadQueue,
+                ) { key, texData ->
+                    uploadStudioTexture(
+                        engine = engine,
+                        texData = texData,
+                        colorSpace = key.colorSpace,
+                        usage = key.usage,
+                        capabilities = capabilities,
+                        stagingBufferPool = stagingBufferPool,
+                    )
                 }
-                var uploadedCount = 0
-                if (preparedMap.isNotEmpty()) {
-                    uploadedCount = textureBudgetController.commitPreparedTextures(
-                        prepared = preparedMap,
-                        deviceTier = deviceTier,
-                    ) { key, texData ->
-                        uploadStudioTexture(
-                            engine = engine,
-                            texData = texData,
-                            colorSpace = key.colorSpace,
-                            usage = key.usage,
-                            capabilities = capabilities,
-                            stagingBufferPool = stagingBufferPool,
-                        )
-                    }
-                    for (key in preparedMap.keys) {
-                        if (textureBudgetController.colorTexture(key.id) != null) {
-                            val _ = completedIds.add(key.id)
-                        }
-                    }
-                }
-                val _ = textureLoadQueue.completeBatch(batch, completedIds)
                 completed = true
                 textureLoadJob = null
-                if (uploadedCount > 0) {
+                if (commitResult.uploadedCount > 0) {
                     trimCoordinator.onTexturesUploaded()
                     subjectGeometryDirty = true
                 }
-                if (!destroyed && textureLoadQueue.hasPending) {
+                if (!destroyed && commitResult.shouldLaunchNextBatch) {
+                    launchTextureBatch(caches)
+                } else if (!destroyed && textureLoadQueue.hasPending) {
                     launchTextureBatch(caches)
                 }
             }
@@ -529,4 +899,50 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
             }
         }
     }
+}
+
+private fun decodeArInspectorTexture(
+    id: UUID,
+    targetMax: Int,
+    maxSourcePixels: Long,
+    embeddedBytesById: Map<UUID, ByteArray>,
+    assetCacheManager: AssetCacheManager?,
+    effectiveGrid: String,
+): TextureData? {
+    val embedded = embeddedBytesById[id]
+    if (embedded != null && embedded.isNotEmpty()) {
+        val decodedImage = runCatching { decodeAndroidPngOrWebpToTopDown(embedded, targetMax) }.getOrNull()
+        if (decodedImage != null) return decodedImage
+        return decodeJ2kBytesToTopDown(embedded, targetMax, maxSourcePixels)
+    }
+    val cache = assetCacheManager ?: return null
+    val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id") ?: return null
+    return decodeJ2kBytesToTopDown(bytes, targetMax, maxSourcePixels)
+}
+
+private fun decodeJ2kBytesToTopDown(
+    bytes: ByteArray,
+    targetMax: Int,
+    maxSourcePixels: Long,
+): TextureData? = try {
+    val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
+    val img = J2kDecoder.decode(
+        bytes = bytes,
+        discardLevels = discardLevels,
+        maxSourcePixels = maxSourcePixels.coerceAtLeast(1L),
+    )
+    val sized = TextureOps.downsampleToMaxDimension(img, targetMax)
+    val topDown = TextureOps.toTopDownRgba(sized)
+    TextureData(
+        width = sized.width,
+        height = sized.height,
+        hasAlpha = topDown.hasAlpha,
+        levels = listOf(topDown.rgba),
+        isFullyTransparent = topDown.isFullyTransparent,
+        isTopDown = true,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    null
 }

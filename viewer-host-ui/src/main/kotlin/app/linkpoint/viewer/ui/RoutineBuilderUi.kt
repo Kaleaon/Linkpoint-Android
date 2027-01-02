@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -65,7 +66,9 @@ private fun RoutineIconPicker(
     selectedIcon: QuickRoutineIcon,
     onIconSelected: (QuickRoutineIcon) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isRoutinesAndRulesSectionDefaultExpanded(RoutinesAndRulesSectionIds.ROUTINE_ICON_PICKER))
+    }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_icon_section_title),
         expanded = expanded,
@@ -152,7 +155,9 @@ private fun RoutineGraphicsAdvancedAccordion(
     onSelectPocketMode: (Boolean?) -> Unit,
 ) {
     val contentCs = MaterialTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isRoutinesAndRulesSectionDefaultExpanded(RoutinesAndRulesSectionIds.ROUTINE_ADVANCED_STEP_OPTIONS))
+    }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_endurance_fps_cap_label),
         expanded = expanded,
