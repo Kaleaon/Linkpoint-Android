@@ -347,6 +347,7 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
     snapshotId: UUID,
     seeAvatars: Boolean,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()

@@ -930,6 +930,7 @@ data class ResolvedFloaterChrome(
     val isStargateTacticalFrame: Boolean = false,
     val isMacAquaChrome: Boolean = false,
     val isCyberpunkCornerTicksFrame: Boolean = false,
+    val isPipBoyBracketsFrame: Boolean = false,
     val isWinampClassicChrome: Boolean = false,
     val isPspXmbChrome: Boolean = false,
     val isCompactDockChrome: Boolean = false,
@@ -980,7 +981,8 @@ data class ResolvedFloaterChrome(
             !isTitlebarChrome &&
             !isSweepDesk &&
             !isStargateTacticalFrame &&
-            !isMacAquaChrome
+            !isMacAquaChrome &&
+            !isPipBoyBracketsFrame
 }
 
 /**

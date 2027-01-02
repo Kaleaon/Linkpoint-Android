@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
@@ -281,7 +282,15 @@ fun PoseStandControlCard(
             role = ThemedSurfaceRole.CARD,
             modifier = cardModifier,
         ) {
-            cardContent(PaddingValues(LocalLinkpointDensity.current.cardPadding))
+            cardContent(
+                PaddingValues(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
+            )
         }
     }
 }

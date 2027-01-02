@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.RegionWaterMeshConfig
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterTransitionEvaluator
 import kotlin.math.abs
@@ -153,11 +155,22 @@ internal class EnvironmentFrameAnimationState {
  */
 internal class RegionWaterMeshTierState<B : Any>(
     initialTier: DeviceTier = DeviceTier.STANDARD,
+    initialConfig: RegionWaterMeshConfig = RegionWaterMeshPolicy.resolve(deviceTier = initialTier),
+    private val upgradeHysteresisFrames: Int = DEFAULT_UPGRADE_HYSTERESIS_FRAMES,
 ) {
+    init {
+        require(upgradeHysteresisFrames >= 1) {
+            "upgradeHysteresisFrames must be >= 1, got $upgradeHysteresisFrames"
+        }
+    }
+
     var currentDeviceTier: DeviceTier = initialTier
         private set
 
-    var usesLodGrid: Boolean = usesLodGridForTier(initialTier)
+    var activeConfig: RegionWaterMeshConfig = initialConfig
+        private set
+
+    var usesLodGrid: Boolean = initialConfig.usesLodGrid
         private set
 
     var buffers: B? = null
@@ -166,18 +179,21 @@ internal class RegionWaterMeshTierState<B : Any>(
     var indexCount: Int = 0
         private set
 
+    private var pendingUpgradeFrames: Int = 0
+
     val waterCameraFollow: Boolean get() = usesLodGrid
 
     val waveDisplacementScale: Float
-        get() = WaterMaterialDriver.waveDisplacementScaleForTier(currentDeviceTier)
+        get() = if (usesLodGrid) activeConfig.waveDisplacementScale else 0f
 
     fun initialize(upload: (WaterLodGrid.Mesh) -> B): B {
-        val nextUsesLodGrid = usesLodGridForTier(currentDeviceTier)
-        val mesh = meshForTier(currentDeviceTier)
+        val nextUsesLodGrid = activeConfig.usesLodGrid
+        val mesh = meshForConfig(activeConfig)
         val uploaded = upload(mesh)
         usesLodGrid = nextUsesLodGrid
         buffers = uploaded
         indexCount = mesh.indexCount
+        pendingUpgradeFrames = 0
         return uploaded
     }
 
@@ -189,29 +205,134 @@ internal class RegionWaterMeshTierState<B : Any>(
         destroy: (B) -> Unit,
     ): Boolean {
         if (currentDeviceTier == tier) return false
-        val nextUsesLodGrid = usesLodGridForTier(tier)
-        if (nextUsesLodGrid != usesLodGrid && canSwapGeometry) {
-            val mesh = meshForTier(tier)
-            val nextBuffers = upload(mesh)
+        val nextConfig = RegionWaterMeshPolicy.resolve(deviceTier = tier)
+        val swappedOrUpdated = applyConfig(
+            config = nextConfig,
+            canSwapGeometry = canSwapGeometry,
+            applyUpgradeImmediately = true,
+            upload = upload,
+            bindGeometry = bindGeometry,
+            destroy = destroy,
+        )
+        currentDeviceTier = tier
+        return swappedOrUpdated || true
+    }
+
+    /**
+     * Applies a per-frame resolved [RegionWaterMeshConfig].
+     *
+     * Downgrades to [RegionWaterMeshConfig.FLAT_QUAD] apply immediately and reset the upgrade
+     * cooldown. Upgrades back to [app.linkpoint.core.env.RegionWaterMeshMode.LOD_GRID] wait for
+     * [upgradeHysteresisFrames] consecutive unconstrained frames so transient load spikes do not
+     * cause repeated GPU buffer uploads.
+     *
+     * Returns `true` only when the active mesh mode or wave displacement scale changed.
+     */
+    fun updatePolicy(
+        config: RegionWaterMeshConfig,
+        canSwapGeometry: Boolean,
+        upload: (WaterLodGrid.Mesh) -> B,
+        bindGeometry: (buffers: B, indexCount: Int) -> Unit,
+        destroy: (B) -> Unit,
+    ): Boolean = applyConfig(
+        config = config,
+        canSwapGeometry = canSwapGeometry,
+        applyUpgradeImmediately = false,
+        upload = upload,
+        bindGeometry = bindGeometry,
+        destroy = destroy,
+    )
+
+    private fun applyConfig(
+        config: RegionWaterMeshConfig,
+        canSwapGeometry: Boolean,
+        applyUpgradeImmediately: Boolean,
+        upload: (WaterLodGrid.Mesh) -> B,
+        bindGeometry: (buffers: B, indexCount: Int) -> Unit,
+        destroy: (B) -> Unit,
+    ): Boolean {
+        val nextUsesLodGrid = config.usesLodGrid
+        if (!nextUsesLodGrid) {
+            pendingUpgradeFrames = 0
+            if (!usesLodGrid && activeConfig == config) return false
+            if (usesLodGrid && canSwapGeometry) {
+                swapGeometry(config, upload, bindGeometry, destroy)
+                return true
+            }
+            if (buffers == null) {
+                usesLodGrid = false
+                activeConfig = config
+                return true
+            }
+            return false
+        }
+
+        if (usesLodGrid) {
+            pendingUpgradeFrames = 0
+            if (activeConfig == config) return false
+            activeConfig = config
+            return true
+        }
+
+        if (!applyUpgradeImmediately) {
+            if (pendingUpgradeFrames < upgradeHysteresisFrames) {
+                pendingUpgradeFrames++
+            }
+            if (pendingUpgradeFrames < upgradeHysteresisFrames) {
+                return false
+            }
+        }
+
+        if (canSwapGeometry) {
             try {
-                bindGeometry(nextBuffers, mesh.indexCount)
+                swapGeometry(config, upload, bindGeometry, destroy)
             } catch (e: Throwable) {
-                destroy(nextBuffers)
+                pendingUpgradeFrames = 0
                 throw e
             }
-            val oldBuffers = buffers
-            buffers = nextBuffers
-            indexCount = mesh.indexCount
-            usesLodGrid = nextUsesLodGrid
-            oldBuffers?.let(destroy)
+            pendingUpgradeFrames = 0
+            return true
         }
-        currentDeviceTier = tier
-        return true
+
+        if (buffers == null) {
+            usesLodGrid = true
+            activeConfig = config
+            pendingUpgradeFrames = 0
+            return true
+        }
+        return false
+    }
+
+    private fun swapGeometry(
+        config: RegionWaterMeshConfig,
+        upload: (WaterLodGrid.Mesh) -> B,
+        bindGeometry: (buffers: B, indexCount: Int) -> Unit,
+        destroy: (B) -> Unit,
+    ) {
+        val mesh = meshForConfig(config)
+        val nextBuffers = upload(mesh)
+        try {
+            bindGeometry(nextBuffers, mesh.indexCount)
+        } catch (e: Throwable) {
+            destroy(nextBuffers)
+            throw e
+        }
+        val oldBuffers = buffers
+        buffers = nextBuffers
+        indexCount = mesh.indexCount
+        usesLodGrid = config.usesLodGrid
+        activeConfig = config
+        oldBuffers?.let(destroy)
     }
 
     companion object {
-        fun usesLodGridForTier(deviceTier: DeviceTier): Boolean = WaterMaterialDriver.waveDisplacementScaleForTier(deviceTier) > 0f
+        /** Consecutive unconstrained frames required before upgrading from flat quad back to LOD grid. */
+        const val DEFAULT_UPGRADE_HYSTERESIS_FRAMES: Int = 60
 
-        fun meshForTier(deviceTier: DeviceTier): WaterLodGrid.Mesh = if (usesLodGridForTier(deviceTier)) WaterLodGrid.build() else WaterLodGrid.buildFlatQuad()
+        fun usesLodGridForTier(deviceTier: DeviceTier): Boolean = RegionWaterMeshPolicy.resolve(deviceTier = deviceTier).usesLodGrid
+
+        fun meshForTier(deviceTier: DeviceTier): WaterLodGrid.Mesh = meshForConfig(RegionWaterMeshPolicy.resolve(deviceTier = deviceTier))
+
+        fun meshForConfig(config: RegionWaterMeshConfig): WaterLodGrid.Mesh = if (config.usesLodGrid) WaterLodGrid.build() else WaterLodGrid.buildFlatQuad()
     }
 }

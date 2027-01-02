@@ -57,11 +57,11 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -516,7 +516,7 @@ private fun EstateTopObjectCard(
     val coordsLabel = EstateTopObjectsState.formatCoordinates(entry.locationX, entry.locationY, entry.locationZ)
     val itemTagPrefix = "estate_top_object_${entry.taskLocalId}"
 
-    ThemedSurface(
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -524,7 +524,6 @@ private fun EstateTopObjectCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
