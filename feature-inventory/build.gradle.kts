@@ -12,8 +12,6 @@ val isImportBuild = isImportBuild(project)
 val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
-val hasWorldTestFixtures =
-    !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
 val hasViewerDataTestFixtures =
@@ -35,6 +33,7 @@ dependencies {
     implementation(project(":viewer-host-ui"))
     implementation(project(":core"))
     implementation(project(":viewer-data"))
+    implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -48,9 +47,6 @@ dependencies {
     if (hasFeatureInventoryTestSources) {
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
-        }
-        if (hasWorldTestFixtures) {
-            testImplementation(testFixtures(project(":world")))
         }
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
@@ -67,6 +63,7 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
+        testImplementation(libs.androidx.window)
         testImplementation(libs.compose.ui.test.junit4)
         debugImplementation(platform(libs.compose.bom))
         debugImplementation(libs.compose.ui.test.manifest)
