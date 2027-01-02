@@ -43,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Compose Robolectric tests verifying:
@@ -202,7 +203,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
                 app.getString(R.string.hud_layout_orientation_portrait),
             ),
         ).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -297,7 +298,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         )
 
         val _ = composeRule.onNodeWithText(app.getString(R.string.hud_layout_reset_undo)).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -422,7 +423,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
                 app.getString(R.string.hud_layout_orientation_landscape),
             ),
         ).assertIsDisplayed()
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()
@@ -473,7 +474,7 @@ class HudLayoutQuickLaunchAndUndoComposeRobolectricTest {
         assertTrue(host.hudOverlayLayoutSettings.value.clusterPositions.isEmpty())
         assertTrue(host.hudOverlayLayoutSettings.value.landscapeClusterPositions.isEmpty())
 
-        val undoNode = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val undoNode = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = undoNode.assertIsDisplayed()
         val _ = undoNode.performClick()
         composeRule.waitForIdle()

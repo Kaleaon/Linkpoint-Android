@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
   "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
-  "contentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
-  "sourceContentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
+  "contentHash": "sha256:a342f8ae5f5e6d7b83ffdd540173c29215c578ebd9ebb1be82a7396f70e2cce4",
+  "sourceContentHash": "sha256:a342f8ae5f5e6d7b83ffdd540173c29215c578ebd9ebb1be82a7396f70e2cce4",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
@@ -48,24 +48,6 @@
           "description": "Surface width and height in pixels, clamped to >= (1.0, 1.0)."
         },
         {
-          "name": "uCornerRadius",
-          "glslType": "float",
-          "unit": "px",
-          "min": 0,
-          "max": 128,
-          "default": 22,
-          "description": "Top rounded-rectangle SDF corner radius in pixels, clamped to min(halfSize.x, halfSize.y) and 128px."
-        },
-        {
-          "name": "uBottomCornerRadius",
-          "glslType": "float",
-          "unit": "px",
-          "min": 0,
-          "max": 128,
-          "default": 22,
-          "description": "Bottom rounded-rectangle SDF corner radius in pixels (0 for flat-bottom docked sheets), clamped to min(halfSize.x, halfSize.y) and 128px."
-        },
-        {
           "name": "uCornerRadii",
           "glslType": "float4",
           "unit": "px",
@@ -88,6 +70,15 @@
             22
           ],
           "description": "Per-corner physical rounded-rectangle SDF radii in pixels ordered as (topLeft, topRight, bottomRight, bottomLeft), each clamped to min(halfSize.x, halfSize.y) and 128px."
+        },
+        {
+          "name": "uDensity",
+          "glslType": "float",
+          "unit": "px/dp",
+          "min": 1,
+          "max": 6,
+          "default": 1,
+          "description": "Screen density scale factor (px per dp), floored to >= 1.0 so Fresnel transition width (fresnelRimMinDp) and inner specular rim geometry remain density-independent across mdpi through xxxhdpi displays."
         },
         {
           "name": "uTint",
@@ -133,9 +124,12 @@
         }
       ],
       "derivedBounds": {
-        "fresnelRimMinPx": 14,
+        "fresnelRimMinDp": 7,
         "fresnelCornerRatio": 0.65,
         "fresnelExponent": 2.2,
+        "innerRimWidthDp": 1.2,
+        "innerRimPeakOffsetDp": -0.2,
+        "innerRimOuterFeatherDp": 0.25,
         "meniscusBaseY": 0.24,
         "meniscusCurveAmplitude": 0.07,
         "frostGrainAmplitude": 0.018,
@@ -415,7 +409,7 @@
         "checkboxStyle": "ORBITAL_BEACON",
         "radioStyle": "ORBITAL_BEACON",
         "sliderThumbStyle": "ORBITAL_BEACON",
-        "sliderTrackStyle": "ROUNDED",
+        "sliderTrackStyle": "SEGMENTED_PILLS",
         "progressStyle": "GLASS_SPECULAR"
       },
       "requiresExplicitControlBranch": true,

@@ -79,6 +79,7 @@ private fun ViewerHost.clearGuestHandoffSensitiveOverlays() {
     pendingChatDropPayload.value = null
     pendingInventoryReveal.value = null
     pendingBuildStudioEdit.value = null
+    pendingAttachmentFitter.value = null
     pendingDesktopBuildCommand.value = null
     abuseReportTarget.value = null
     groupTarget.value = null

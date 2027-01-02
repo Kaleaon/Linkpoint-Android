@@ -22,7 +22,6 @@ import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.ActionWheelCategory
@@ -47,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class WorldActionDispatcherMigrationComposeRobolectricTest {
@@ -99,7 +99,7 @@ class WorldActionDispatcherMigrationComposeRobolectricTest {
     @Test
     fun phototoolsForceRebakeShowsErrorOnFailureAndSentOnlyOnSuccess() {
         val host = createHost("phototools_rebake_feedback")
-        val sentText = host.app.getString(R.string.phototools_avatar_rebake_sent)
+        val sentText = host.app.getString(FeatureWorldToolsR.string.phototools_avatar_rebake_sent)
         var shouldFail = true
 
         composeRule.setContent {

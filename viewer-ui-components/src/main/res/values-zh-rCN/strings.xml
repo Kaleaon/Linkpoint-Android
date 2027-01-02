@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
+    <string name="a11y_state_collapsed">已折叠</string>
+    <string name="a11y_state_expanded">已展开</string>
     <string name="account_scope_grid_subtitle">%1$s · 更改仅适用于此账号</string>
     <string name="account_scope_reset_action">重置此账号设置</string>
     <string name="account_scope_reset_confirm_action">重置</string>
     <string name="account_scope_reset_confirm_message">将 %2$s 上 %1$s 的这些设置重置为默认值？此设备上的其他账户不受影响。</string>
     <string name="account_scope_reset_confirm_title">重置账户设置？</string>
     <string name="account_scope_saved_for">已为 %1$s 保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
+    <string name="action_retry">重试</string>
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
     <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
@@ -385,11 +390,14 @@
     <string name="automation_hint_pick_or_enter_hud_macro">选择已固定的 HUD 宏或输入宏名称以添加此步骤。</string>
     <string name="automation_hint_pick_or_enter_landmark">请选择主页、地标，或输入区域名称或 SLURL。</string>
     <string name="automation_hint_pick_or_enter_outfit">请选择已保存的穿搭或输入穿搭文件夹名称。</string>
+    <string name="automation_hint_pick_outbound_broadcast">请输入外部广播的事件名称。</string>
+    <string name="automation_hint_pick_outbound_webhook">请选择已保存的 Webhook 端点并输入事件名称。</string>
     <string name="automation_icon_club">俱乐部</string>
     <string name="automation_icon_custom">自定义</string>
     <string name="automation_icon_safety">安全</string>
     <string name="automation_icon_section_title">图标</string>
     <string name="automation_icon_stealth">隐身</string>
+    <string name="automation_import_recipe_button">导入配方</string>
     <string name="automation_match_bt_device_label">蓝牙设备名称筛选（可选）</string>
     <string name="automation_match_parcel_label">地块名称过滤（留空匹配任意）</string>
     <string name="automation_match_region_label">区域名称过滤（留空匹配任意）</string>
@@ -402,6 +410,23 @@
     <string name="automation_new_button">新建</string>
     <string name="automation_nfc_write_button">写入 NFC</string>
     <string name="automation_nfc_write_dialog_summary">轻触可写入的 NDEF 标签以写入 %1$s（%2$s）。</string>
+    <string name="automation_outbound_all_allowlisted_packages">所有允许列表中的应用包</string>
+    <string name="automation_outbound_broadcast_card_title">外部广播</string>
+    <string name="automation_outbound_event_name_label">事件名称</string>
+    <string name="automation_outbound_include_context_label">包含区域与人群上下文</string>
+    <string name="automation_outbound_no_packages_hint">请先在 MCP 控制中心添加允许列表中的 Android 应用包。</string>
+    <string name="automation_outbound_no_webhooks_hint">请先在 MCP 控制中心添加已保存的 Webhook 端点。</string>
+    <string name="automation_outbound_saved_endpoint_label">已保存的端点</string>
+    <string name="automation_outbound_saved_package_label">目标应用包</string>
+    <string name="automation_outbound_scope_explicit_pkg">显式包名</string>
+    <string name="automation_outbound_scope_local_lan">本地局域网</string>
+    <string name="automation_outbound_send_test_button">发送测试事件</string>
+    <string name="automation_outbound_sending_test">正在发送测试…</string>
+    <string name="automation_outbound_sign_hmac_label">使用 HMAC 签名</string>
+    <string name="automation_outbound_test_delivered_broadcast">测试广播已发送 (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">测试已送达 · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">测试失败：%1$s</string>
+    <string name="automation_outbound_webhook_card_title">智能家居 Webhook</string>
     <string name="automation_param_ao_set_label">AO 套装名称</string>
     <string name="automation_param_hud_macro_label">HUD 宏名称</string>
     <string name="automation_param_landmark_label">区域名称或 SLURL</string>
@@ -411,11 +436,32 @@
     <string name="automation_pin_shortcut_unsupported">当前启动器不支持固定快捷方式。</string>
     <string name="automation_routine_name_label">例程名称</string>
     <string name="automation_routines_subtitle">点按即可运行或创建多步骤自定义例程。</string>
+    <string name="automation_rule_dry_run_battery_label">电池电量 (%)</string>
+    <string name="automation_rule_dry_run_blocked">已阻止 · 零实时操作</string>
+    <string name="automation_rule_dry_run_charging_label">已连接充电器</string>
+    <string name="automation_rule_dry_run_check_fail">未通过</string>
+    <string name="automation_rule_dry_run_check_pass">通过</string>
+    <string name="automation_rule_dry_run_cooldown_check">冷却与锁存</string>
+    <string name="automation_rule_dry_run_grid_check">网格范围</string>
+    <string name="automation_rule_dry_run_guards_header">保护与安全检查</string>
+    <string name="automation_rule_dry_run_nearby_label">附近虚拟形象数</string>
+    <string name="automation_rule_dry_run_parcel_label">模拟地块</string>
+    <string name="automation_rule_dry_run_region_label">模拟区域</string>
+    <string name="automation_rule_dry_run_sample_context">示例上下文</string>
+    <string name="automation_rule_dry_run_steps_header">关联例程试运行</string>
+    <string name="automation_rule_dry_run_title">规则试运行模拟器</string>
+    <string name="automation_rule_dry_run_trigger_check">触发器转换</string>
+    <string name="automation_rule_dry_run_would_fire">将会触发 · 零实时操作</string>
+    <string name="automation_rule_dry_run_would_not_trigger">不会触发 · 零实时操作</string>
     <string name="automation_rule_editor_edit_title">编辑自动规则</string>
     <string name="automation_rule_editor_new_title">新建自动规则</string>
     <string name="automation_rule_enabled_label">启用规则</string>
+    <string name="automation_rule_mirror_outbound_badge">出站桥接</string>
+    <string name="automation_rule_mirror_outbound_label">镜像到出站事件桥接</string>
+    <string name="automation_rule_mirror_outbound_summary">触发此规则时，同时向允许列表中的应用和 Webhook 发送签名事件。</string>
     <string name="automation_rule_missing_routine">关联例程不可用</string>
     <string name="automation_rule_name_label">规则名称</string>
+    <string name="automation_rule_simulate_button">试运行</string>
     <string name="automation_rules_empty_body">点按“新建”将例程绑定到区域、地块、省电/温控或后台切换。</string>
     <string name="automation_rules_empty_title">暂无自动规则</string>
     <string name="automation_rules_subtitle">在区域、地块、省电、温控或后台切换时自动运行例程。</string>
@@ -432,11 +478,14 @@
     <string name="automation_schedule_end_label">结束 (HH:MM)</string>
     <string name="automation_schedule_invalid_hint">请使用 24 小时制 HH:MM 格式（例如 20:00）。</string>
     <string name="automation_seconds_short">%1$d 秒</string>
+    <string name="automation_share_button">分享</string>
     <string name="automation_step_ao_set">AO 套装</string>
     <string name="automation_step_camera">镜头</string>
     <string name="automation_step_eep">EEP 天空</string>
+    <string name="automation_step_external_broadcast">外部广播</string>
     <string name="automation_step_hud_tap">HUD 点击</string>
     <string name="automation_step_landmark">地标</string>
+    <string name="automation_step_local_webhook">智能家居 Webhook</string>
     <string name="automation_step_look">电影滤镜</string>
     <string name="automation_step_outfit">服装</string>
     <string name="automation_step_pose">化身姿势</string>
@@ -563,6 +612,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
+    <string name="chat_action_back_cd">回来</string>
+    <string name="chat_action_unblock">解锁</string>
     <string name="chat_im_inbox_filter_all">全部</string>
     <string name="chat_im_inbox_filter_clear_cd">清除会话筛选</string>
     <string name="chat_im_inbox_filter_empty">没有匹配 \"%1$s\" 的会话。</string>
@@ -867,6 +918,7 @@
     <string name="commerce_grid_search_fallback_event">活动 #%1$s</string>
     <string name="commerce_grid_search_fallback_group">群组</string>
     <string name="commerce_grid_search_fallback_parcel">地块</string>
+    <string name="commerce_grid_search_filters">筛选</string>
     <string name="commerce_grid_search_filters_count">筛选 (%1$d)</string>
     <string name="commerce_grid_search_find">查找</string>
     <string name="commerce_grid_search_invite_only">只邀请</string>
@@ -920,11 +972,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">替换临时附着物会永久销毁它，因为物品栏中不存在副本。</string>
-    <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">区域事件队列已过期 (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">区域事件队列已停止响应</string>
+    <string name="core_disconnect_capabilities_expired">区域会话已过期。请重新连接以继续。</string>
+    <string name="core_disconnect_capabilities_unreachable">无法连接到区域服务。请检查网络连接并重试。</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">无法连接到区域服务（%1$s）。请检查网络连接并重试。</string>
+    <string name="core_disconnect_event_queue_expired">区域会话已过期。请重新连接以恢复。</string>
+    <string name="core_disconnect_event_queue_unresponsive">区域更新已停止响应。请重新连接以恢复。</string>
     <string name="core_disconnect_in_region">在 %2$s 中%1$s。</string>
     <string name="core_disconnect_kicked_detail">已被模拟器断开连接：%1$s</string>
     <string name="core_disconnect_kicked_generic">您已被模拟器断开连接</string>
@@ -959,7 +1011,7 @@
     <string name="core_login_tos_not_accepted">登录前请先同意 %1$s 的服务条款</string>
     <string name="core_login_tos_required">您必须先同意网格的服务条款才能登录</string>
     <string name="core_login_update_required">此网格需要更新版本的客户端</string>
-    <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
+    <string name="core_login_xmlrpc_fault">登录服务器返回错误：%1$s。请稍后重试。</string>
     <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
     <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">文件夹 %1$s 包含正在穿戴的不可复制物品 %2$s，无法添加到对象。请先脱下或卸下。</string>
@@ -997,8 +1049,8 @@
     <string name="core_notice_cannot_target_avatar_take">无法拿取虚拟形象。</string>
     <string name="core_notice_cannot_target_avatar_take_copy">无法拿取虚拟形象的副本。</string>
     <string name="core_notice_cannot_target_avatar_trash">无法将虚拟形象移至回收站。</string>
-    <string name="core_notice_capabilities_expired_restoring">会话功能已过期。正在恢复连接…</string>
-    <string name="core_notice_circuit_unanswered">模拟器未响应电路请求</string>
+    <string name="core_notice_capabilities_expired_restoring">区域会话已过期。正在恢复连接…</string>
+    <string name="core_notice_circuit_unanswered">区域未响应您的连接请求。请尝试重新连接。</string>
     <string name="core_notice_cof_folder_cannot_remove">无法移除当前服装文件夹。</string>
     <string name="core_notice_cof_folder_cannot_update">无法直接更新当前服装文件夹。</string>
     <string name="core_notice_cof_folder_cannot_wear">无法直接穿戴当前服装文件夹。</string>
@@ -1144,6 +1196,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">RLVa 限制生效中：传送请求已被阻止</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
+    <string name="core_notice_rlva_viewscript_restricted">查看或编辑脚本已被 RLVa 限制阻止。</string>
     <string name="core_notice_save_new_shape_failed">无法保存新体型。</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="other">已部分保存 %1$s（成功 %2$d 个，失败 %3$d 个）。</item>
@@ -1445,7 +1498,7 @@
     <plurals name="core_syschat_updated_bulk_content_perms">
         <item quantity="other">已更新 %2$s 中 %1$d 个项目的内容权限</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">已通过 EstateChangeInfo 能力更新庄园设置</string>
+    <string name="core_syschat_updated_estate_settings">已更新领地设置。</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="other">已更新群组封禁列表（已封禁 %1$d 人）</item>
     </plurals>
@@ -1462,7 +1515,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">已更新地块“%1$s”（%2$s）的出售信息</string>
     <string name="core_syschat_updated_pbr_terrain">已更新区域 PBR 地形材质</string>
-    <string name="core_syschat_updated_region_combat">已通过 DispatchRegionInfo 能力更新区域战斗设置</string>
+    <string name="core_syschat_updated_region_combat">已更新区域战斗设置。</string>
     <string name="core_syschat_updated_resident_profile">已更新居民个人资料</string>
     <string name="core_syschat_updated_wearable_layer_order">已更新 %1$s 的图层顺序</string>
     <string name="core_syschat_uploaded_asset">已上传 %1$s“%2$s”</string>
@@ -1645,7 +1698,7 @@
     <string name="enum_bom_channel_skirt">裙子</string>
     <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="enum_bug_report_severity_fatal_crash">致命崩溃</string>
-    <string name="enum_bug_report_severity_native_or_anr">原生 / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">应用卡死 / 崩溃</string>
     <string name="enum_bug_report_severity_network_error">网络 / 网格</string>
     <string name="enum_bug_report_severity_non_fatal_error">非致命错误</string>
     <string name="enum_bug_report_severity_user_feedback">用户报告</string>
@@ -1993,6 +2046,7 @@
     <string name="group_ability_session_join">加入群组聊天</string>
     <string name="group_ability_session_moderate">管理群组聊天</string>
     <string name="group_ability_session_voice">加入群组语音聊天</string>
+    <string name="group_mute_chip_label">静音</string>
     <string name="hud_toolbar_action_ao">动画覆盖</string>
     <string name="hud_toolbar_action_build_studio">建造工作室</string>
     <string name="hud_toolbar_action_cam">镜头</string>
@@ -2137,6 +2191,14 @@
     <string name="inventory_marketplace_error_invalid_response">收到来自 Marketplace 的无效响应。</string>
     <string name="inventory_marketplace_error_load_failed">无法加载 Marketplace 商品。</string>
     <string name="inventory_marketplace_error_unsupported_grid">此网格不支持市场直接交付。</string>
+    <string name="inventory_multi_select_select_all">全部选择</string>
+    <string name="inventory_properties_creator">创建者</string>
+    <string name="inventory_properties_description">说明</string>
+    <string name="inventory_properties_for_sale">销售</string>
+    <string name="inventory_properties_owner">拥有者</string>
+    <string name="inventory_properties_sale_contents">目录</string>
+    <string name="inventory_properties_sale_copy">复制</string>
+    <string name="inventory_properties_sale_original">原样</string>
     <string name="inventory_redo_applied">已重做%1$s</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="other">已对%2$d个项目重做%1$s（%3$d个失败）。</item>
@@ -2148,6 +2210,9 @@
         <item quantity="other">已对%2$d个项目重做%1$s（%3$d个不存在）。</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">群组公告附件需要复制和转让权限。</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\"是无拷贝的,交给%2$s会永远从你的库存中移除.</string>
+    <string name="inventory_share_nocopy_confirm">给定项目</string>
+    <string name="inventory_share_nocopy_title">没有复制品吗?</string>
     <string name="inventory_share_picker_empty">此处没有库存物品或文件夹。</string>
     <string name="inventory_share_picker_folder_confirm_action">分享文件夹</string>
     <string name="inventory_share_picker_folder_confirm_body">要将文件夹“%1$s”及其内容发送给 %2$s 吗？</string>
@@ -2159,6 +2224,7 @@
     <string name="inventory_share_picker_item_share_cd">分享物品 %1$s</string>
     <string name="inventory_share_picker_search_hint">搜索库存物品或文件夹…</string>
     <string name="inventory_share_picker_sending">正在将“%1$s”发送给 %2$s…</string>
+    <string name="inventory_share_tab_nearby">近处</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个失败）。</item>
     </plurals>
@@ -2209,6 +2275,7 @@
     <string name="notecard_replace_action">替换</string>
     <string name="notecard_replace_all_action">全部替换</string>
     <string name="notecard_replace_placeholder">替换为</string>
+    <string name="notif_fallback_resident">居民</string>
     <string name="outfits_action_add_count">添加 (%1$d)</string>
     <string name="outfits_action_more">更多</string>
     <string name="outfits_action_wear_count">穿戴 (%1$d)</string>
@@ -2378,9 +2445,11 @@
     <string name="radar_always_render_toggle_enable">始终渲染</string>
     <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
     <string name="radar_always_render_toggle_restore_cd">恢复 %1$s 的自动渲染</string>
+    <string name="radar_clear_filters">清除筛选</string>
     <string name="radar_jellydoll_toggle_enable_cd">将 %1$s 简化为果冻人</string>
     <string name="radar_jellydoll_toggle_restore">恢复</string>
     <string name="radar_jellydoll_toggle_restore_cd">恢复 %1$s 的完整渲染</string>
+    <string name="radar_search_clear_cd">清除搜索</string>
     <string name="region_restart_countdown_cd">距离区域重启还剩 %1$s</string>
     <string name="region_restart_evacuate_landmark_label">撤离至已保存的地标</string>
     <string name="region_restart_from_favorites">来自收藏夹</string>
@@ -2399,7 +2468,54 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan无法在这个GPU(%1$s)上初始化. Filament自动切换到OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">这个设备上没有Vulkan 1.1+硬件支持. Filament自动切换到OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">这个设备报告Vulkan %1$d. %2$d,而Linkpoint则需要Vulkan 1.1+. Filament自动切换到OpenGL ES.</string>
+    <string name="report_abuse_title">举报虐待</string>
     <string name="roleplay_dice_private_result">（私密）%1$s</string>
+    <string name="routine_dry_run_adjust_button">调整</string>
+    <string name="routine_dry_run_complete_title">试运行完成</string>
+    <string name="routine_dry_run_empty_steps">请在“构建”标签页中至少添加一个步骤以运行试运行检查。</string>
+    <string name="routine_dry_run_fix_button">修复</string>
+    <string name="routine_dry_run_kill_switch_banner">紧急终止开关已开启。在重置前所有步骤均被阻止。</string>
+    <string name="routine_dry_run_rerun_button">重新运行</string>
+    <string name="routine_dry_run_status_ask_policy">需策略确认</string>
+    <string name="routine_dry_run_status_blocked">已阻止</string>
+    <string name="routine_dry_run_status_ready">就绪</string>
+    <string name="routine_dry_run_status_warning">警告</string>
+    <plurals name="routine_dry_run_summary_zero_live">
+        <item quantity="other">已检查 %1$d 个步骤 · 零实时操作</item>
+    </plurals>
+    <string name="routine_dry_run_zero_side_effects_note">模拟仅验证参数架构和策略，不会在世界中执行任何实时操作。</string>
+    <string name="routine_recipe_copied_notice">已复制到剪贴板</string>
+    <string name="routine_recipe_copy_json_button">复制 JSON</string>
+    <string name="routine_recipe_copy_link_button">复制链接</string>
+    <string name="routine_recipe_import_confirm_button">确认并保存例程</string>
+    <string name="routine_recipe_import_error_empty">请粘贴配方链接或 JSON 内容以进行检查。</string>
+    <string name="routine_recipe_import_error_malformed">无法解析配方内容。请检查链接或 JSON 后重试。</string>
+    <string name="routine_recipe_import_error_no_steps">移除受限工具后，此配方没有剩余的安全步骤。</string>
+    <string name="routine_recipe_import_error_too_large">配方内容超出安全大小限制。</string>
+    <string name="routine_recipe_import_error_version">此配方使用了不受支持的架构版本。</string>
+    <string name="routine_recipe_import_input_label">配方链接或 JSON</string>
+    <string name="routine_recipe_import_input_placeholder">粘贴 linkpoint://routine-recipe?v=1&amp;d=… 或 JSON</string>
+    <string name="routine_recipe_import_local_refs_header">需要检查的本地引用</string>
+    <string name="routine_recipe_import_local_refs_hint">装扮、AO 套装和 HUD 宏因账号而异。如有需要，请在保存前在下方重新映射。</string>
+    <string name="routine_recipe_import_parse_button">检查配方</string>
+    <string name="routine_recipe_import_remap_label">重新映射 %1$s (%2$s)</string>
+    <string name="routine_recipe_import_stripped_warning">出于安全考虑已移除受限工具 (%1$d)：%2$s</string>
+    <string name="routine_recipe_import_title">导入例程配方</string>
+    <string name="routine_recipe_share_intent_button">分享…</string>
+    <string name="routine_recipe_share_subtitle">扫描此二维码或分享链接。配方仅包含允许列表中的步骤，绝不包含凭据。</string>
+    <string name="routine_recipe_share_title">分享例程配方</string>
+    <string name="routine_recipe_unavailable_notice">请至少添加一个安全步骤以生成可分享的配方。</string>
+    <string name="routine_studio_all_categories">全部</string>
+    <string name="routine_studio_no_params_needed">此工具无需参数。</string>
+    <string name="routine_studio_no_tools_match">没有匹配的安全例程工具。</string>
+    <string name="routine_studio_required_suffix">%1$s *</string>
+    <string name="routine_studio_schema_params_header">工具参数</string>
+    <string name="routine_studio_share_recipe_button">分享配方</string>
+    <string name="routine_studio_tab_build">构建</string>
+    <string name="routine_studio_tab_dry_run">试运行</string>
+    <string name="routine_studio_tab_share">分享</string>
+    <string name="routine_studio_tool_search_label">搜索安全例程工具</string>
+    <string name="routine_studio_tool_search_placeholder">按工具名称或分类筛选</string>
     <string name="script_dialog_delete_macro_cd">删除宏 %1$s</string>
     <string name="script_dialog_history_close_preview">隐藏</string>
     <plurals name="script_dialog_macro_chip_label">
@@ -2427,7 +2543,7 @@
     <string name="script_dialog_shortcuts_heading">此对象的快捷方式</string>
     <string name="script_dialog_unpin_action_cd">取消置顶 %1$s</string>
     <string name="settings_auto_replace_import_empty">所选文件为空。</string>
-    <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
+    <string name="settings_auto_replace_import_invalid_schema">所选文件不是有效的 Firestorm 自动替换 XML 文件。请选择导出的 autoreplace.xml 文件并重试。</string>
     <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_automation_default_rule_name">自动规则</string>
@@ -2569,6 +2685,7 @@
     <string name="settings_graphics_power_os_saver">系统省电模式</string>
     <string name="settings_graphics_power_thermal_limit">温度限制</string>
     <string name="settings_graphics_sky_aurora_summary">在夜空与暮色天空中呈现动态极光幕布</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (当前 %2$s)</string>
     <string name="settings_graphics_ssao_summary">在角和裂缝中添加软接触阴影(低/中半分,高半分)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
@@ -2623,6 +2740,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">此网格未提供分级偏好更新功能。</string>
     <string name="settings_maturity_error_update_failed">更新账号分级失败。</string>
     <string name="settings_maturity_error_update_failed_detail">更新账号分级失败：%1$s</string>
+    <string name="settings_maturity_option_adult">成人 (A)</string>
+    <string name="settings_maturity_option_general">普通 (G)</string>
+    <string name="settings_maturity_option_moderate">适度 (M)</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
     <string name="settings_outfit_bom_adds_alongside">保留所选挂点上的现有附件并额外添加。</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -2724,7 +2844,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">展开 %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">所选 XML 文件不是有效的 Firestorm linden_genepool 体型文件。</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">所选文件不是有效的 Firestorm 体型 XML 文件。请选择导出的体型文件并重试。</string>
     <string name="settings_outfits_appearance_xml_import_malformed">所选文件不是有效的 XML。</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">此 XML 文件中的所有体型滑块均与当前草稿一致。</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">当前穿戴的体型不可修改。请先应用以预览，然后使用“另存为新形状”。</string>
@@ -2737,7 +2857,7 @@
     <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
         <item quantity="other">%1$d 个滑块未更改</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的 linden_genepool XML 版本。需要版本 1.0。</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的体型 XML 版本。请以 1.0 版本格式导出体型后重试。</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
     <string name="settings_outfits_restored_shape_edits">已恢复先前的体型编辑</string>
     <string name="settings_outfits_restored_slot_edits">已恢复%1$s的编辑</string>
@@ -2930,6 +3050,7 @@
     <string name="shell_desktop_window_state_open">已打开</string>
     <string name="shell_logo_full_content_description">Linkpoint，SecondLife 通讯工具</string>
     <string name="shell_master_audio_mute_label">静音世界音频</string>
+    <string name="shell_more_block">块</string>
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
@@ -2962,6 +3083,8 @@
     <string name="shell_reader_dyslexia_state_off">阅读障碍阅读模式已关闭</string>
     <string name="shell_reader_dyslexia_state_on">阅读障碍阅读模式已开启</string>
     <string name="shell_reader_dyslexia_toggle_cd">阅读障碍阅读模式</string>
+    <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
+    <string name="shell_root_location_hidden">隐藏位置</string>
     <string name="shell_slider_decrease_cd">减少 %1$s</string>
     <string name="shell_slider_increase_cd">增加 %1$s</string>
     <string name="shell_slider_numeric_dialog_label">数值</string>
@@ -2980,6 +3103,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">最近传送口</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">你从这里传送或到达的区域请到这里。</string>
     <string name="shell_teleport_history_dropd_show_all">显示全部( %1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">允许伤害</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">出售中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">禁止建造</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">禁止飞行</string>
+    <string name="shell_topbar_parcel_restriction_no_push">禁止推搡</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">禁止脚本</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">禁止语音</string>
+    <string name="shell_undo_action">撤销</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="other">所选的 %1$d 位好友当前离线。开启下方开关以改为发送 SLURL 私聊。</item>
     </plurals>
@@ -3073,6 +3204,8 @@
     <string name="social_identity_unlink_alt_action">取消关联</string>
     <string name="social_identity_unlink_alt_cd">取消关联 %1$s</string>
     <string name="social_identity_unlinked_alt_notice">已将 %1$s 从小号分组中取消关联</string>
+    <string name="social_info_by_sender">由%1$s编辑</string>
+    <string name="social_info_close">关闭</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="other">警告：已保存“%1$s”（成功链接 %2$d 项，失败 %3$d 项）；当前装扮未更改</item>
     </plurals>
@@ -3086,6 +3219,9 @@
     <string name="social_notifications_close_cd">关闭通知</string>
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
     <string name="social_outfits_status_discarded">已放弃未保存的更改</string>
+    <string name="social_people_pay_l">给 L$ 付款</string>
+    <string name="social_people_profile">简介</string>
+    <string name="social_people_radar_legend_resident">居民</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>
@@ -3098,6 +3234,8 @@
     <string name="social_profile_display_name_saving">更新…</string>
     <string name="social_profile_display_name_too_long_error">显示名称必须是31个字符或更少的字符 。</string>
     <string name="social_profile_display_name_unavailable">此网格不支持自定义显示名称 。</string>
+    <string name="social_profile_extras_add_friend">添加朋友</string>
+    <string name="social_profile_extras_offer_tp">提供TP</string>
     <string name="social_profile_group_charter_empty">没有提供集体章程。</string>
     <string name="social_profile_group_fee">收费:%1$d</string>
     <string name="social_profile_group_free">免费</string>
@@ -3374,6 +3512,9 @@
     <string name="social_texture_picker_search_label">搜索目录纹理</string>
     <string name="social_texture_picker_title_fl">选择第一人生相片</string>
     <string name="social_texture_picker_title_sl">选择 Second Life 相向图</string>
+    <string name="split_detail_label_region">区域</string>
+    <string name="split_detail_label_type">类型</string>
+    <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="technical_details_hide">隐藏技术详情</string>
     <string name="technical_details_missing_capability">缺少能力：%1$s</string>
     <string name="technical_details_show">技术详情</string>
@@ -3382,6 +3523,22 @@
     <string name="telemetry_resume_live_cd">恢复实时遥测</string>
     <string name="telemetry_state_live">实时</string>
     <string name="telemetry_state_paused">已暂停</string>
+    <string name="teleport_error_access_denied">无法访问该传送目的地。</string>
+    <string name="teleport_error_cancelled">传送已取消。</string>
+    <string name="teleport_error_couldnt_start">无法启动传送。请稍后重试。</string>
+    <string name="teleport_error_in_progress">另一项传送已在进行中。</string>
+    <string name="teleport_error_invalid_tport">处理您的传送请求时遇到问题。请重试，如果问题仍然存在，请退出并重新登录。</string>
+    <string name="teleport_error_landmark_not_found">无法找到该地标目的地。</string>
+    <string name="teleport_error_maturity_restricted">您的账号分级设置不允许访问此目的地。</string>
+    <string name="teleport_error_no_home">您尚未设置家位置。</string>
+    <string name="teleport_error_no_host">无法定位传送目的地。该区域可能已离线或不再存在。</string>
+    <string name="teleport_error_no_response">目标区域未响应传送请求。</string>
+    <string name="teleport_error_parcel_full">目标地块已满。</string>
+    <string name="teleport_error_payment_info_required">此目的地需要绑定付款信息。</string>
+    <string name="teleport_error_region_full">目标区域已满。</string>
+    <string name="teleport_error_region_restarting">目标区域正在重启。请几分钟后重试。</string>
+    <string name="teleport_error_sitting">坐着时无法传送。请站起来后重试。</string>
+    <string name="teleport_error_too_many_requests">传送请求过多。请稍等片刻后重试。</string>
     <string name="teleport_keypad_backspace_cd">退格</string>
     <string name="teleport_keypad_bounds_error">坐标范围必须为 %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">清除坐标</string>
@@ -3454,6 +3611,7 @@
     <string name="world_ao_sit_mode_off_summary">从不覆盖家具坐姿；坐下时暂停 AO</string>
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
+    <string name="world_area_search_action_more">更多操作</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="other">%1$d 个植被对象包含模拟器无法应用于树木或草地的图元专用属性或链接集父子关系，将被忽略。</item>
     </plurals>
@@ -3707,6 +3865,12 @@
     <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
         <item quantity="other">\'%1$s\' 需要 %2$d 个参数，实际收到 %3$d 个：%4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">成人</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">中等</string>
+    <string name="world_map_sim_rating_unknown">未知</string>
+    <string name="world_map_sim_status_offline">离线</string>
+    <string name="world_map_sim_status_water">水域</string>
     <string name="world_minimap_autopilot_announce_arrived">已到达 %1$s</string>
     <string name="world_minimap_autopilot_announce_following">正在跟随 %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">自动驾驶已停止</string>
@@ -3744,6 +3908,7 @@
     <string name="world_outfit_lookbook_unpin_action">取消置顶装扮</string>
     <string name="world_outfit_lookbook_wear">穿戴</string>
     <string name="world_outfit_replace_chip">替换</string>
+    <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
     <string name="world_physics_legend_convex_hull">凸包</string>
     <string name="world_physics_legend_none">无</string>
     <string name="world_physics_legend_prim">基础体</string>
@@ -3754,6 +3919,7 @@
     <string name="world_places_history_copy_slurl_cd">复制 %1$s 的 SLurl</string>
     <string name="world_places_history_save_landmark">保存为地标</string>
     <string name="world_places_history_save_landmark_cd">将 %1$s 保存为地标</string>
+    <string name="world_places_landmark_unresolved">地标坐标暂不可用。</string>
     <string name="world_places_unpin_from_favorites">从收藏夹取消固定</string>
     <string name="world_pose_stand_ao_paused">AO 已暂停</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD 动画覆盖 (AO)</string>
@@ -3783,6 +3949,8 @@
     <string name="world_tp_history_clear_recent_cd">清除最近传送历史</string>
     <string name="world_tp_history_close_recent_cd">关闭最近传送历史</string>
     <string name="world_tp_history_teleport_to_cd">传送至 %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">语音听写需要麦克风权限。</string>
+    <string name="world_world_up">上边</string>
     <string name="world_zen_mode_enter_cd">进入 Zen 3D 模式</string>
     <string name="world_zen_mode_exit_cd">退出 Zen 3D 模式</string>
 </resources>

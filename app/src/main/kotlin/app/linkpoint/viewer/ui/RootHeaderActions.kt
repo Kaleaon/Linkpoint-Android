@@ -66,6 +66,7 @@ import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.enterGuestHandoffMode
 import app.linkpoint.viewer.exitGuestHandoffModeVerified
 import app.linkpoint.viewer.guestHandoffState
+import app.linkpoint.viewer.isGuestHandoffActive
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -107,6 +108,8 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldCollapseHeaderActions(
     windowClass: LinkpointWindowClass,
@@ -185,11 +188,14 @@ internal val LocalRootHeaderActionModalHostPresent = compositionLocalOf { false 
  * to open the shared Account Hub sheet and Unified Sound sheet hosted by [HeaderActionIcons].
  */
 @Stable
-internal class HeaderActionIconsController {
+internal class HeaderActionIconsController(
+    private val isGuestHandoffActive: () -> Boolean = { false },
+) {
     var showAccountHub by mutableStateOf(false)
     var showSoundSheet by mutableStateOf(false)
 
     fun openAccountHub() {
+        if (isGuestHandoffActive()) return
         showAccountHub = true
     }
 
@@ -199,8 +205,12 @@ internal class HeaderActionIconsController {
 }
 
 @Composable
-internal fun rememberHeaderActionIconsController(): HeaderActionIconsController = remember {
-    HeaderActionIconsController()
+internal fun rememberHeaderActionIconsController(
+    host: ViewerHost? = null,
+): HeaderActionIconsController = remember(host) {
+    HeaderActionIconsController(
+        isGuestHandoffActive = { host?.isGuestHandoffActive == true },
+    )
 }
 
 @Composable
@@ -274,7 +284,7 @@ internal fun HeaderActionIcons(
         } else {
             false
         }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val reportDisconnected: (String) -> Unit = { msg ->
         val _ = coroutineScope.launch {
             val _ = resolvedSnack?.showSnackbar(msg)
@@ -621,7 +631,7 @@ private fun HeaderSoundButtonSlot(
 
         HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
     }
-    val soundCd = stringResource(R.string.shell_login_sound)
+    val soundCd = stringResource(FeatureWorldToolsR.string.shell_login_sound)
     val soundContainerColor = resolveHeaderSoundContainerColor(
         state = soundIndicator.state,
         look = look,
@@ -737,7 +747,7 @@ private fun HeaderAccountHubSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+    val residentName = host?.activeAccountLabel() ?: stringResource(UiComponentsR.string.notif_fallback_resident)
     val gridLabel =
         if (host != null) {
             val customGrids by host.customGrids.collectAsStateWithLifecycle()
@@ -882,6 +892,8 @@ private fun HeaderAccountHubSheet(
                             },
                             modifier = Modifier.testTag("account_hub_autoreply_button"),
                             variant = ThemedButtonVariant.TEXT,
+                            // ui-audio-quiet: opens presence/auto-reply dialog which emits DRAWER_OPEN
+                            playInteractionSound = false,
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

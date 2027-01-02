@@ -185,6 +185,14 @@ internal fun StargateCommandShell(
         fontScale = effectiveFontScale,
     )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val headerLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(
         lineHeight = MaterialTheme.typography.labelLarge.lineHeight,
         fallback = 20.dp,
@@ -195,6 +203,8 @@ internal fun StargateCommandShell(
         dividerThickness = chromeRuleWidth,
         fontScale = effectiveFontScale,
         headerLabelLineHeight = headerLabelLineHeight,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
 
     Row(
