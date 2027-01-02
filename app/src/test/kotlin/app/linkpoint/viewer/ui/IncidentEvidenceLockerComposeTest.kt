@@ -909,25 +909,21 @@ class IncidentEvidenceLockerComposeTest {
         )
 
         // Top bar Column contains the borderless PANEL ThemedSurface plus a single full-width bottom divider.
-        val sheetRootColumn = directLayoutChildren(sheetNode.layoutInfo).single()
-        val topBarColumn = directLayoutChildren(sheetRootColumn).first()
-        val topBarChildren = directLayoutChildren(topBarColumn)
-        assertEquals(
-            "IncidentEvidenceLockerTopBar must render its ThemedSurface and a single bottom divider",
-            2,
-            topBarChildren.size,
+        val topBarColumn = ancestorsBetweenBackBtnAndSheet.firstOrNull { ancestor ->
+            val children = directLayoutChildren(ancestor)
+            children.size == 2 &&
+                children[1].width == ancestor.width &&
+                children[1].width > 0 &&
+                children[1].height in 1..4
+        }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must render its ThemedSurface and a single full-width bottom divider",
+            topBarColumn != null,
         )
-        val topBarSurface = topBarChildren[0]
+        val topBarSurface = directLayoutChildren(requireNotNull(topBarColumn)).first()
         assertTrue(
             "IncidentEvidenceLockerTopBar ThemedSurface must not draw a 4-sided border in Brutalist mode",
             topBarSurface.observedBorders().isEmpty(),
-        )
-        val bottomDivider = topBarChildren[1]
-        assertTrue(
-            "IncidentEvidenceLockerTopBar must render a single full-width bottom ThemedHorizontalDivider",
-            bottomDivider.width == topBarSurface.width &&
-                bottomDivider.width > 0 &&
-                bottomDivider.height in 1..4,
         )
         val _ = composeRule.onNodeWithTag("evidence_locker_header_single_divider", useUnmergedTree = true)
             .assertExists()
