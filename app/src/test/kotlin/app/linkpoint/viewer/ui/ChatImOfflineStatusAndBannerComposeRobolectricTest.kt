@@ -21,7 +21,6 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.setContactNote
@@ -35,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -97,7 +97,7 @@ class ChatImOfflineStatusAndBannerComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val offlineLabel = app.getString(R.string.presence_status_offline)
+        val offlineLabel = app.getString(FeatureSocialR.string.presence_status_offline)
         val _ = composeRule.onNodeWithTag("im_header_presence_status_$peerId", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertTextContains(offlineLabel)
@@ -152,7 +152,7 @@ class ChatImOfflineStatusAndBannerComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val offlineLabel = app.getString(R.string.presence_status_offline)
+        val offlineLabel = app.getString(FeatureSocialR.string.presence_status_offline)
         val registeredSubtitle = shellController.activeHeader?.subtitle
         assertEquals("$offlineLabel · Sandbox builder", registeredSubtitle)
         val _ = composeRule.onNodeWithTag("im_offline_recipient_banner").assertIsDisplayed()
