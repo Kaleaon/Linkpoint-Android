@@ -619,6 +619,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">In pausa mentre il risparmio energetico è attivo</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disattivato sui dispositivi limitati mentre il bloom è bloccato</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Attiva Bagliore / Bloom sopra per applicare l’intensità del bloom</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">In pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_bounce_light_off">Disattivato</string>
@@ -634,6 +635,7 @@
     <string name="settings_graphics_glow_bloom">Bagliore / bloom</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per preservare la batteria</string>
     <string name="settings_graphics_god_rays_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti opzionali sono bloccati</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_god_rays_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
     <string name="settings_graphics_governor_priority_title">Priorità di carico</string>
     <string name="settings_graphics_local_attached_lights_synced">Sincronizzato con Preferenze rapide e Phototools</string>
@@ -653,11 +655,17 @@
     <string name="settings_graphics_panel_title">Grafica e qualità</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Risparmio energetico attivo — i controlli di raggi solari, aurora e bloom sono in pausa fino alla disattivazione.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Livello dispositivo limitato attivo — i controlli di raggi solari, aurora e bloom sono disattivati per proteggere il framerate.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">Regolatore di frame in modalità Risparmio — i controlli di raggi solari, aurora celeste e bloom sono in pausa per proteggere la fluidità.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protezione termica attiva — i controlli di raggi solari, aurora e bloom sono in pausa finché il dispositivo non si raffredda.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Livello dispositivo limitato attivo — TAA, 4x MSAA, SSAO e SSR sono disattivati; Nessuno e FXAA restano disponibili su Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Risparmio energetico attivo — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa fino alla disattivazione.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Livello dispositivo limitato attivo — i controlli meteo restano attivi con precipitazioni limitate a %1$d gocce per proteggere il framerate.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Livello dispositivo limitato attivo — i controlli meteo restano attivi con precipitazioni limitate a %1$d goccia per proteggere il framerate.</item>
+        <item quantity="many">Livello dispositivo limitato attivo — i controlli meteo restano attivi con precipitazioni limitate a %1$d gocce per proteggere il framerate.</item>
+        <item quantity="other">Livello dispositivo limitato attivo — i controlli meteo restano attivi con precipitazioni limitate a %1$d gocce per proteggere il framerate.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modalità Gioco (Batteria) attiva — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa finché non si esce dalla modalità Batteria.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">Regolatore di frame in modalità Risparmio — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa per proteggere la fluidità.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Risparmio energetico di sistema attivo — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa fino alla disattivazione.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">Protezione termica attiva — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa finché il dispositivo non si raffredda.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -672,11 +680,13 @@
     <string name="settings_graphics_render_attached_lights_title">Luci allegate (luci viso)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per preservare la batteria</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti opzionali sono bloccati</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
     <string name="settings_graphics_slider_effective_value">%1$s (attivo %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">In pausa mentre Risparmio energetico è attivo per mantenere stabile il framerate</string>
     <string name="settings_graphics_ssr_summary_constrained">Disattivato sui dispositivi limitati per mantenere i tempi di frame GPU entro il budget</string>
     <string name="settings_graphics_ssr_summary_gles">I riflessi screen-space richiedono OpenGL ES 3.0+ (non disponibili su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_ssr_summary_thermal">In pausa mentre la protezione termica è attiva per mantenere sicure le temperature del dispositivo</string>
     <string name="settings_graphics_status_custom">Personalizzato (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Economico</string>
