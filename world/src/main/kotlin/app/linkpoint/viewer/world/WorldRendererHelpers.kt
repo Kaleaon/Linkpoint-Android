@@ -49,6 +49,56 @@ internal inline fun renderSecondaryExternalFramePasses(
 
 internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
 
+internal fun buildSunShadowOptions(
+    requestedMapSize: Int,
+    maxMapSize: Int,
+    cascades: Int,
+    splitFractions: FloatArray,
+    shadowFar: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val clampedCascades = cascades.coerceIn(1, 4)
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = quantizeSunShadowMapSize(requestedMapSize, maxMapSize)
+    shadowOptions.shadowCascades = clampedCascades
+    if (clampedCascades > 1) {
+        shadowOptions.setCascadeSplitPositions(
+            FilamentRenderPolicy.selectCascadeSplitPositions(splitFractions, clampedCascades),
+        )
+    }
+    shadowOptions.stable = true
+    shadowOptions.shadowFar = shadowFar
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
+internal fun shouldApplySunShadowOptions(
+    enabled: Boolean,
+    applied: SunShadowOptions?,
+    quantizedMapSize: Int,
+    appliedCascades: Int,
+    cascades: Int,
+    appliedContactShadows: Boolean?,
+    contactShadows: Boolean,
+    appliedShadowFar: Float,
+    shadowFar: Float,
+    splitFractions: FloatArray,
+): Boolean = enabled && (
+    applied == null ||
+        applied.mapSize != quantizedMapSize ||
+        appliedCascades != cascades ||
+        appliedContactShadows != contactShadows ||
+        shouldUpdateSunShadowFar(appliedShadowFar, shadowFar) ||
+        applied.splitFractions.size != splitFractions.size ||
+        applied.splitFractions.indices.any {
+            abs(applied.splitFractions[it] - splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
+        }
+    )
+
 internal fun buildSpotShadowOptions(
     mapSize: Int,
     falloffMeters: Float,
@@ -60,6 +110,7 @@ internal fun buildSpotShadowOptions(
     shadowOptions.normalBias = 1.0f
     shadowOptions.shadowBulbRadius = SPOT_SHADOW_BULB_RADIUS_METERS
     shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
     shadowOptions.screenSpaceContactShadows = contactShadows
     return shadowOptions
 }
@@ -79,6 +130,7 @@ internal fun buildPointShadowOptions(
     shadowOptions.normalBias = 1.0f
     shadowOptions.shadowBulbRadius = POINT_SHADOW_BULB_RADIUS_METERS
     shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.shadowFarHint = SHADOW_FAR_HINT_DEFAULT
     shadowOptions.screenSpaceContactShadows = contactShadows
     return shadowOptions
 }

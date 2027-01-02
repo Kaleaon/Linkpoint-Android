@@ -13,7 +13,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
-import kotlin.math.abs
 
 internal fun resolveFilamentAdaptiveExposureEnabled(
     requestedEnabled: Boolean,
@@ -479,6 +478,7 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaver = effectiveBatterySaver,
                 deviceTier = deviceTier,
             )
+            val quantizedMapSize = quantizeSunShadowMapSize(options.mapSize, maxMapSize)
             val contactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
                 shadowDetail = effectiveShadowDetail,
                 sunShadowsActive = enabled,
@@ -487,35 +487,29 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
             )
             val applied = appliedSunShadowOptions
-            val needsOptions = enabled && (
-                applied == null ||
-                    applied.mapSize != options.mapSize ||
-                    appliedSunCascades != cascades ||
-                    appliedSunMaxMapSize != maxMapSize ||
-                    appliedSunContactShadows != contactShadows ||
-                    shouldUpdateSunShadowFar(appliedSunShadowFar, shadowFar) ||
-                    applied.splitFractions.indices.any {
-                        abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
-                    }
-                )
+            val needsOptions = shouldApplySunShadowOptions(
+                enabled = enabled,
+                applied = applied,
+                quantizedMapSize = quantizedMapSize,
+                appliedCascades = appliedSunCascades,
+                cascades = cascades,
+                appliedContactShadows = appliedSunContactShadows,
+                contactShadows = contactShadows,
+                appliedShadowFar = appliedSunShadowFar,
+                shadowFar = shadowFar,
+                splitFractions = options.splitFractions,
+            )
             if (needsOptions) {
-                val clampedCascades = cascades.coerceIn(1, 4)
-                val shadowOptions = LightManager.ShadowOptions()
-                shadowOptions.mapSize = options.mapSize.coerceIn(512, maxMapSize)
-                shadowOptions.shadowCascades = clampedCascades
-                if (clampedCascades > 1) {
-                    shadowOptions.setCascadeSplitPositions(
-                        FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, clampedCascades),
-                    )
-                }
-                shadowOptions.stable = true
-                shadowOptions.shadowFar = shadowFar
-                shadowOptions.constantBias = 0.001f
-                shadowOptions.normalBias = 1.0f
-                shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
-                shadowOptions.screenSpaceContactShadows = contactShadows
+                val shadowOptions = buildSunShadowOptions(
+                    requestedMapSize = options.mapSize,
+                    maxMapSize = maxMapSize,
+                    cascades = cascades,
+                    splitFractions = options.splitFractions,
+                    shadowFar = shadowFar,
+                    contactShadows = contactShadows,
+                )
                 lm.setShadowOptions(sunInst, shadowOptions)
-                appliedSunShadowOptions = options
+                appliedSunShadowOptions = options.copy(mapSize = quantizedMapSize)
                 appliedSunCascades = cascades
                 appliedSunMaxMapSize = maxMapSize
                 appliedSunContactShadows = contactShadows
