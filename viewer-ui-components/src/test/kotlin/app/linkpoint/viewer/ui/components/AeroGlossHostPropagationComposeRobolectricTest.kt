@@ -14,9 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,8 +40,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AeroGlossHostPropagationComposeRobolectricTest {
 
     @get:Rule
@@ -351,5 +357,334 @@ class AeroGlossHostPropagationComposeRobolectricTest {
             explicitBorder,
             resolveChromeSurfaceBorder(pack, explicitBorder, inAeroGlossHost = true),
         )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun interactiveControlsSuppressAeroGlossInsideGlossedHostsAndWhenGlassOrHighContrastToggled() {
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        val standaloneEntries = listOf(
+            SubViewEntry(id = "standalone_seg_one", label = "One"),
+            SubViewEntry(id = "standalone_seg_two", label = "Two"),
+        )
+        val surfaceEntries = listOf(
+            SubViewEntry(id = "surface_seg_one", label = "One"),
+            SubViewEntry(id = "surface_seg_two", label = "Two"),
+        )
+        val cardEntries = listOf(
+            SubViewEntry(id = "card_seg_one", label = "One"),
+            SubViewEntry(id = "card_seg_two", label = "Two"),
+        )
+        val panelEntries = listOf(
+            SubViewEntry(id = "panel_seg_one", label = "One"),
+            SubViewEntry(id = "panel_seg_two", label = "Two"),
+        )
+        val dialogEntries = listOf(
+            SubViewEntry(id = "dialog_seg_one", label = "One"),
+            SubViewEntry(id = "dialog_seg_two", label = "Two"),
+        )
+        val sheetEntries = listOf(
+            SubViewEntry(id = "sheet_seg_one", label = "One"),
+            SubViewEntry(id = "sheet_seg_two", label = "Two"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aero"),
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = highContrast,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column {
+                        // Standalone controls (LocalAeroGlossHost.current == false)
+                        ThemedChip(
+                            onClick = {},
+                            selected = true,
+                            label = { Text("Standalone Chip") },
+                            modifier = Modifier.testTag("standalone_chip"),
+                        )
+                        ThemedIconButton(
+                            onClick = {},
+                            checked = true,
+                            modifier = Modifier.testTag("standalone_icon_btn"),
+                        ) {
+                            Text("I")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            modifier = Modifier.testTag("standalone_tonal_btn"),
+                        ) {
+                            Text("T")
+                        }
+                        ThemedHudIconButton(
+                            onClick = {},
+                            active = true,
+                            modifier = Modifier.testTag("standalone_hud_btn"),
+                        ) {
+                            Text("H")
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = standaloneEntries,
+                            selectedId = "standalone_seg_one",
+                            onSelect = {},
+                            testTagProvider = { it.id },
+                        )
+
+                        // Nested inside ThemedSurface
+                        ThemedSurface {
+                            Column {
+                                ThemedChip(
+                                    onClick = {},
+                                    selected = true,
+                                    label = { Text("Surface Chip") },
+                                    modifier = Modifier.testTag("surface_chip"),
+                                )
+                                ThemedIconButton(
+                                    onClick = {},
+                                    checked = true,
+                                    modifier = Modifier.testTag("surface_icon_btn"),
+                                ) {
+                                    Text("I")
+                                }
+                                ThemedFilledTonalIconButton(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("surface_tonal_btn"),
+                                ) {
+                                    Text("T")
+                                }
+                                ThemedHudIconButton(
+                                    onClick = {},
+                                    active = true,
+                                    modifier = Modifier.testTag("surface_hud_btn"),
+                                ) {
+                                    Text("H")
+                                }
+                                ThemedSegmentedSubViewBar(
+                                    entries = surfaceEntries,
+                                    selectedId = "surface_seg_one",
+                                    onSelect = {},
+                                    testTagProvider = { it.id },
+                                )
+                            }
+                        }
+
+                        // Nested inside ThemedCard
+                        ThemedCard {
+                            Column {
+                                ThemedChip(
+                                    onClick = {},
+                                    selected = true,
+                                    label = { Text("Card Chip") },
+                                    modifier = Modifier.testTag("card_chip"),
+                                )
+                                ThemedIconButton(
+                                    onClick = {},
+                                    checked = true,
+                                    modifier = Modifier.testTag("card_icon_btn"),
+                                ) {
+                                    Text("I")
+                                }
+                                ThemedFilledTonalIconButton(
+                                    onClick = {},
+                                    modifier = Modifier.testTag("card_tonal_btn"),
+                                ) {
+                                    Text("T")
+                                }
+                                ThemedHudIconButton(
+                                    onClick = {},
+                                    active = true,
+                                    modifier = Modifier.testTag("card_hud_btn"),
+                                ) {
+                                    Text("H")
+                                }
+                                ThemedSegmentedSubViewBar(
+                                    entries = cardEntries,
+                                    selectedId = "card_seg_one",
+                                    onSelect = {},
+                                    testTagProvider = { it.id },
+                                )
+                            }
+                        }
+
+                        // Nested inside ThemedToolPanel
+                        ThemedToolPanel(title = "Aero Panel") {
+                            ThemedChip(
+                                onClick = {},
+                                selected = true,
+                                label = { Text("Panel Chip") },
+                                modifier = Modifier.testTag("panel_chip"),
+                            )
+                            ThemedIconButton(
+                                onClick = {},
+                                checked = true,
+                                modifier = Modifier.testTag("panel_icon_btn"),
+                            ) {
+                                Text("I")
+                            }
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("panel_tonal_btn"),
+                            ) {
+                                Text("T")
+                            }
+                            ThemedHudIconButton(
+                                onClick = {},
+                                active = true,
+                                modifier = Modifier.testTag("panel_hud_btn"),
+                            ) {
+                                Text("H")
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = panelEntries,
+                                selectedId = "panel_seg_one",
+                                onSelect = {},
+                                testTagProvider = { it.id },
+                            )
+                        }
+
+                        // Nested inside ThemedDialog
+                        ThemedDialog(
+                            title = "Aero Dialog",
+                            onDismissRequest = {},
+                        ) {
+                            ThemedChip(
+                                onClick = {},
+                                selected = true,
+                                label = { Text("Dialog Chip") },
+                                modifier = Modifier.testTag("dialog_chip"),
+                            )
+                            ThemedIconButton(
+                                onClick = {},
+                                checked = true,
+                                modifier = Modifier.testTag("dialog_icon_btn"),
+                            ) {
+                                Text("I")
+                            }
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("dialog_tonal_btn"),
+                            ) {
+                                Text("T")
+                            }
+                            ThemedHudIconButton(
+                                onClick = {},
+                                active = true,
+                                modifier = Modifier.testTag("dialog_hud_btn"),
+                            ) {
+                                Text("H")
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = dialogEntries,
+                                selectedId = "dialog_seg_one",
+                                onSelect = {},
+                                testTagProvider = { it.id },
+                            )
+                        }
+
+                        // Nested inside ThemedBottomSheet
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Aero Sheet",
+                            archetype = AdaptiveSheetArchetype.DEFAULT,
+                        ) {
+                            ThemedChip(
+                                onClick = {},
+                                selected = true,
+                                label = { Text("Sheet Chip") },
+                                modifier = Modifier.testTag("sheet_chip"),
+                            )
+                            ThemedIconButton(
+                                onClick = {},
+                                checked = true,
+                                modifier = Modifier.testTag("sheet_icon_btn"),
+                            ) {
+                                Text("I")
+                            }
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("sheet_tonal_btn"),
+                            ) {
+                                Text("T")
+                            }
+                            ThemedHudIconButton(
+                                onClick = {},
+                                active = true,
+                                modifier = Modifier.testTag("sheet_hud_btn"),
+                            ) {
+                                Text("H")
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = sheetEntries,
+                                selectedId = "sheet_seg_one",
+                                onSelect = {},
+                                testTagProvider = { it.id },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun modifierNames(tag: String): List<String> = composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+
+        val standaloneTags = listOf(
+            "standalone_chip",
+            "standalone_icon_btn",
+            "standalone_tonal_btn",
+            "standalone_hud_btn",
+            "standalone_seg_one",
+        )
+        val nestedTags = listOf("surface", "card", "panel", "dialog", "sheet").flatMap { host ->
+            listOf(
+                "${host}_chip",
+                "${host}_icon_btn",
+                "${host}_tonal_btn",
+                "${host}_hud_btn",
+                "${host}_seg_one",
+            )
+        }
+
+        composeRule.waitForIdle()
+        for (tag in standaloneTags) {
+            assertTrue(
+                "$tag must attach ThemedFrutigerAeroGlossElement when standalone in FRUTIGER_AERO (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertHeightIsAtLeast(48.dp)
+        }
+        for (tag in nestedTags) {
+            assertFalse(
+                "$tag inside glossed Aero host must NOT attach ThemedFrutigerAeroGlossElement (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertHeightIsAtLeast(48.dp)
+        }
+
+        // Disabling glass effects suppresses Aero gloss on both standalone and nested controls
+        glassEnabled = false
+        composeRule.waitForIdle()
+        for (tag in standaloneTags + nestedTags) {
+            assertFalse(
+                "$tag must omit ThemedFrutigerAeroGlossElement when LocalGlassEffectsEnabled = false (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // High-contrast mode suppresses Aero gloss on both standalone and nested controls
+        glassEnabled = true
+        highContrast = true
+        composeRule.waitForIdle()
+        for (tag in standaloneTags + nestedTags) {
+            assertFalse(
+                "$tag must omit ThemedFrutigerAeroGlossElement when highContrastOverride = true (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
     }
 }
