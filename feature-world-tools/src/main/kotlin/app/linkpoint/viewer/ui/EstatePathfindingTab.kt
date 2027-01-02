@@ -152,10 +152,16 @@ fun EstatePathfindingTabContent(
     val pathfindingState by host.session.pathfindingState.collectAsStateWithLifecycle()
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaLandEditBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
+        host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled)
+    }
 
     val isAvailable = pathfindingState.isAvailable ||
         !capabilities[Caps.CAP_RETRIEVE_NAV_MESH_SRC].isNullOrBlank()
     val canModifyNavMesh = isConnected && isAvailable && pathfindingState.canModifyNavMesh
+    val canModifyLandByRlva = rlvaLandEditBlockReason == null
 
     var activeSubView by remember { mutableStateOf(PathfindingSubView.LINKSETS) }
     var filterQuery by remember { mutableStateOf("") }
@@ -198,43 +204,14 @@ fun EstatePathfindingTabContent(
             .testTag("estate_pathfinding_tab"),
     ) {
         if (!isAvailable) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .testTag("pathfinding_unavailable_banner"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
-                ) {
-                    Text(
-                        text = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_unavailable_title", "Pathfinding unavailable")),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = contentCs.onSurface,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_unavailable_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    CapabilityTechnicalDetailsDisclosure(
-                        missingCapability = "RetrieveNavMeshSrc",
-                        testTagPrefix = "pathfinding_capability_details",
-                    )
-                }
-            }
+            PathfindingUnavailableCard()
             return@Column
         }
 
         // 1. Live Navmesh Status Banner + Rebake region CTA
         PathfindingNavMeshStatusBanner(
             state = pathfindingState.navMeshStatus.state,
-            canRebake = canModifyNavMesh && !pathfindingState.rebaking,
+            canRebake = canModifyNavMesh && canModifyLandByRlva && !pathfindingState.rebaking,
             rebaking = pathfindingState.rebaking,
             onRebake = {
                 if (!isConnected) {
@@ -244,6 +221,14 @@ fun EstatePathfindingTabContent(
                 showRebakeConfirmDialog = true
             },
         )
+
+        rlvaLandEditBlockReason?.let { reason ->
+            ThemedInlineStatusBanner(
+                message = reason.formatLocalized(context),
+                tone = StatusBadgeTone.WARNING,
+                modifier = Modifier.testTag("pathfinding_rlva_warning_banner"),
+            )
+        }
 
         LinkpointInlineStatusBanner(
             feedback = feedback,
@@ -351,12 +336,23 @@ fun EstatePathfindingTabContent(
                         )
                     }
                 } else {
+                    val allowedLinksetIds = remember(rlvaEnabled, rlvaRestrictions, filteredLinksets) {
+                        if (!rlvaEnabled) {
+                            null
+                        } else {
+                            filteredLinksets.mapNotNull { ls ->
+                                ls.objectId.takeIf {
+                                    host.session.rlvaLandEditBlockReason(objectId = it, rlvaEnabled = true) == null
+                                }
+                            }.toSet()
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                         for (linkset in filteredLinksets) {
                             PathfindingLinksetCard(
                                 linkset = linkset,
                                 ownerName = resolveOwnerName(linkset.ownerId),
-                                canEdit = canModifyNavMesh,
+                                canEdit = canModifyNavMesh && (allowedLinksetIds == null || linkset.objectId in allowedLinksetIds),
                                 onEditClick = { editingLinkset = linkset },
                             )
                         }
@@ -364,62 +360,11 @@ fun EstatePathfindingTabContent(
                 }
 
                 // 4. Terrain Walkability Footer Card (collapsed by default per contract)
-                val terrainWalkability = pathfindingState.terrainWalkability
-                var terrainWalkabilityExpanded by rememberSaveable {
-                    mutableStateOf(
-                        isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PATHFINDING_TERRAIN_WALKABILITY),
-                    )
-                }
-                val walkabilitySummary = stringResource(
-                    FeatureWorldToolsR.string.settings_estate_pathfinding_walkability_summary,
-                    terrainWalkability.a,
-                    terrainWalkability.b,
-                    terrainWalkability.c,
-                    terrainWalkability.d,
+                PathfindingTerrainWalkabilitySection(
+                    terrainWalkability = pathfindingState.terrainWalkability,
+                    canEdit = canModifyNavMesh && canModifyLandByRlva,
+                    onEditClick = { showTerrainWalkabilityDialog = true },
                 )
-                ThemedAccordionSection(
-                    title = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_terrain_walkability", "Terrain Walkability")),
-                    summary = walkabilitySummary,
-                    expanded = terrainWalkabilityExpanded,
-                    onToggle = { terrainWalkabilityExpanded = !terrainWalkabilityExpanded },
-                    count = 4,
-                    modifier = Modifier.testTag("pathfinding_terrain_walkability_accordion"),
-                    containerModifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pathfinding_terrain_walkability_bar"),
-                ) {
-                    ThemedAccordionBodyContainer(
-                        containerColor = cs.surfaceContainer,
-                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { contentPadding ->
-                        val innerCs = MaterialTheme.colorScheme
-                        AdaptiveCompactEntityHeader(
-                            horizontalSpacing = density.itemSpacing,
-                            modifier = Modifier.padding(contentPadding),
-                            title = {
-                                Text(
-                                    text = walkabilitySummary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = innerCs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
-                                )
-                            },
-                            trailing = {
-                                ThemedButton(
-                                    onClick = { showTerrainWalkabilityDialog = true },
-                                    enabled = canModifyNavMesh,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("pathfinding_terrain_walkability_edit_btn"),
-                                ) {
-                                    Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
-                                }
-                            },
-                        )
-                    }
-                }
             }
 
             PathfindingSubView.CHARACTERS -> {
@@ -707,6 +652,107 @@ fun EstatePathfindingTabContent(
                 "pathfinding_character_return_dismiss_btn"
             },
         )
+    }
+}
+
+@Composable
+private fun PathfindingUnavailableCard() {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("pathfinding_unavailable_banner"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
+        ) {
+            Text(
+                text = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_unavailable_title", "Pathfinding unavailable")),
+                style = MaterialTheme.typography.titleSmall,
+                color = contentCs.onSurface,
+                modifier = Modifier.linkpointHeading(),
+            )
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_unavailable_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+            )
+            CapabilityTechnicalDetailsDisclosure(
+                missingCapability = "RetrieveNavMeshSrc",
+                testTagPrefix = "pathfinding_capability_details",
+            )
+        }
+    }
+}
+
+@Composable
+private fun PathfindingTerrainWalkabilitySection(
+    terrainWalkability: PathfindingWalkability,
+    canEdit: Boolean,
+    onEditClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    var terrainWalkabilityExpanded by rememberSaveable {
+        mutableStateOf(
+            isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PATHFINDING_TERRAIN_WALKABILITY),
+        )
+    }
+    val walkabilitySummary = stringResource(
+        FeatureWorldToolsR.string.settings_estate_pathfinding_walkability_summary,
+        terrainWalkability.a,
+        terrainWalkability.b,
+        terrainWalkability.c,
+        terrainWalkability.d,
+    )
+    ThemedAccordionSection(
+        title = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_terrain_walkability", "Terrain Walkability")),
+        summary = walkabilitySummary,
+        expanded = terrainWalkabilityExpanded,
+        onToggle = { terrainWalkabilityExpanded = !terrainWalkabilityExpanded },
+        count = 4,
+        modifier = Modifier.testTag("pathfinding_terrain_walkability_accordion"),
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("pathfinding_terrain_walkability_bar"),
+    ) {
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainer,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            val innerCs = MaterialTheme.colorScheme
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.itemSpacing,
+                modifier = Modifier.padding(contentPadding),
+                title = {
+                    Text(
+                        text = walkabilitySummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = innerCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
+                    )
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onEditClick,
+                        enabled = canEdit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("pathfinding_terrain_walkability_edit_btn"),
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
+                    }
+                },
+            )
+        }
     }
 }
 

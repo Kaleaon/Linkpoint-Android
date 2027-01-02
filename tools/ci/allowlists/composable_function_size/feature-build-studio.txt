@@ -20,4 +20,4 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptur
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 832
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 635
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 512
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 692

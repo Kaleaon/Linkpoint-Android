@@ -10,9 +10,8 @@
 # Format: <repo-relative-path>::<function_name> <max_lines>
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 815
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 887
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt::EstatePathfindingTabContent 570
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt::EstatePathfindingTabContent 515
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 519
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt::FilterControlsSection 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
@@ -25,6 +24,6 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSh
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt::WorldCamFlyActionCluster 778
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 586
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 580
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 569
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt::WorldToolsMenuSheetContent 837

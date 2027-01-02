@@ -216,6 +216,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         secondaryProjector = secondaryProjector,
         cubemapActive = activeFrameCubemapToken.pose != null,
         stereoActive = isEffectiveStereoPreviewActive(),
+        studioOverride = studioOverride,
+        godRaysStrength = aurora.godRaysStrength,
     )
     val sunShadowOpaqueItems = reflectionCulling.filterSunShadowOpaque(buckets.opaque)
     env.renderSunShadowMap(
@@ -896,6 +898,8 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     secondaryProjector: app.linkpoint.core.scene.SpotProjector?,
     cubemapActive: Boolean,
     stereoActive: Boolean,
+    studioOverride: Boolean,
+    godRaysStrength: Float,
 ): OffscreenPassFramePlan {
     val thermalThrottling = isThermalThrottling
     val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
@@ -943,6 +947,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     var localProbeMissingTarget = false
     var mirrorEligible = false
     var mirrorMissingTarget = false
+    var godRaysEligible = false
 
     if (!cubemapActive && !stereoActive) {
         val allowOptionalPostForViewport =
@@ -1077,6 +1082,22 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 )
             }
         }
+
+        godRaysEligible = post != null &&
+            softwareRendererCaps.allowOffscreenPostProcessing &&
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = effectiveFilter.showSky,
+                studioOverride = studioOverride,
+                showGodRays = effectiveFilter.showGodRays,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                godRaysStrength = godRaysStrength,
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = thermalThrottling,
+            )
     }
 
     return offscreenPassCoordinator.planFrame(
@@ -1099,6 +1120,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
             localProbeMissingTarget = localProbeMissingTarget,
             planarMirrorEligible = mirrorEligible,
             planarMirrorMissingTarget = mirrorMissingTarget,
+            godRaysEligible = godRaysEligible,
         ),
     )
 }
@@ -1680,7 +1702,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     }
 
     // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
-    if (softwareRendererCaps.allowOffscreenPostProcessing &&
+    val godRaysEligible = softwareRendererCaps.allowOffscreenPostProcessing &&
         shouldDrawGlesGodRays(
             allowScreenSpaceOverlays = allowScreenSpaceOverlays,
             showSky = effectiveFilter.showSky,
@@ -1694,78 +1716,88 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = isThermalThrottling,
         )
-    ) {
-        // Track whether particles captured the depth snapshot when particles block ran above.
-        val allowGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
-            isEs3 = es3Pipeline,
-            fboBroken = post?.isFboBroken == true,
-            depthTexUnsupported = post?.isDepthTexUnsupported == true,
-            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
-            pictureInPictureMode = pictureInPictureMode,
-            drawGodRays = true,
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
-        )
-        val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
-        val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
-            isEs3 = es3Pipeline,
-            allowDepthOcclusion = allowGodRaysDepth,
-            drawGodRays = true,
-            depthSnapshotCapturedThisFrame = waterDepthCapturedInPass,
-            refractDepthTexReady = candidateGodRaysDepthTexId != 0,
-        )
-        val godRaysDepthTexId =
-            when {
-                !godRaysDepthPlan.enabled -> 0
+    when (resolveGlesGodRaysFrameAction(godRaysEligible = godRaysEligible, offscreenPlan = offscreenPlan)) {
+        GlesGodRaysFrameAction.EXECUTE -> {
+            // Track whether particles captured the depth snapshot when particles block ran above.
+            val allowGodRaysDepth = shouldUseGlesGodRaysDepthOcclusion(
+                isEs3 = es3Pipeline,
+                fboBroken = post?.isFboBroken == true,
+                depthTexUnsupported = post?.isDepthTexUnsupported == true,
+                allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+                pictureInPictureMode = pictureInPictureMode,
+                drawGodRays = true,
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = isThermalThrottling,
+            )
+            val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
+            val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
+                isEs3 = es3Pipeline,
+                allowDepthOcclusion = allowGodRaysDepth,
+                drawGodRays = true,
+                depthSnapshotCapturedThisFrame = waterDepthCapturedInPass,
+                refractDepthTexReady = candidateGodRaysDepthTexId != 0,
+            )
+            val godRaysDepthTexId =
+                when {
+                    !godRaysDepthPlan.enabled -> 0
 
-                godRaysDepthPlan.shouldBlitDepthOnly -> {
-                    if (post?.captureSceneDepthSnapshot(vx, vy, vw, vh) == true) {
-                        post.waterRefractionDepthTexId
-                    } else {
-                        0
+                    godRaysDepthPlan.shouldBlitDepthOnly -> {
+                        if (post?.captureSceneDepthSnapshot(vx, vy, vw, vh) == true) {
+                            post.waterRefractionDepthTexId
+                        } else {
+                            0
+                        }
                     }
-                }
 
-                else -> candidateGodRaysDepthTexId
+                    else -> candidateGodRaysDepthTexId
+                }
+            val godRaysSampleCount = resolveGlesGodRaysSampleCount(
+                deviceTier = deviceTier,
+                thermalTier = appliedThermalTier,
+                budgetTier = currentBudget.tier,
+            )
+            val useHalfResGodRays = shouldUseGlesHalfResGodRays(
+                isEs3 = es3Pipeline,
+                activeOffscreen = post?.isOffscreenActive == true,
+                fboBroken = post?.isFboBroken == true,
+                godRaysFboUnsupported = post?.isGodRaysFboUnsupported == true,
+                deviceTier = deviceTier,
+                godRaysStrength = aurora.godRaysStrength,
+            )
+            val drewGodRays = post?.drawGodRays(
+                program = lib[GlesShaderProgramId.GOD_RAYS],
+                frame = aurora,
+                timeSeconds = shaderTimeSeconds,
+                aspect = vpAspect,
+                linearOutput = linearSceneOutput,
+                counters = offscreenFrameCounters,
+                sceneDepthTexId = godRaysDepthTexId,
+                cameraNear = CAMERA_NEAR,
+                cameraFar = CAMERA_FAR,
+                sampleCount = godRaysSampleCount,
+                allowHalfRes = useHalfResGodRays,
+                sceneViewportX = vx,
+                sceneViewportY = vy,
+                sceneViewportW = vw,
+                sceneViewportH = vh,
+            ) == true
+            if (drewGodRays) {
+                godRaysExecutedThisFrame = true
             }
-        val godRaysSampleCount = resolveGlesGodRaysSampleCount(
-            deviceTier = deviceTier,
-            thermalTier = appliedThermalTier,
-            budgetTier = currentBudget.tier,
-        )
-        val useHalfResGodRays = shouldUseGlesHalfResGodRays(
-            isEs3 = es3Pipeline,
-            activeOffscreen = post?.isOffscreenActive == true,
-            fboBroken = post?.isFboBroken == true,
-            godRaysFboUnsupported = post?.isGodRaysFboUnsupported == true,
-            deviceTier = deviceTier,
-            godRaysStrength = aurora.godRaysStrength,
-        )
-        val drewGodRays = post?.drawGodRays(
-            program = lib[GlesShaderProgramId.GOD_RAYS],
-            frame = aurora,
-            timeSeconds = shaderTimeSeconds,
-            aspect = vpAspect,
-            linearOutput = linearSceneOutput,
-            counters = offscreenFrameCounters,
-            sceneDepthTexId = godRaysDepthTexId,
-            cameraNear = CAMERA_NEAR,
-            cameraFar = CAMERA_FAR,
-            sampleCount = godRaysSampleCount,
-            allowHalfRes = useHalfResGodRays,
-            sceneViewportX = vx,
-            sceneViewportY = vy,
-            sceneViewportW = vw,
-            sceneViewportH = vh,
-        ) == true
-        if (drewGodRays) {
-            godRaysExecutedThisFrame = true
         }
-    } else {
-        post?.releaseGodRaysTarget()
+
+        GlesGodRaysFrameAction.DEFER_SKIP_DRAW -> {
+            // Deferred by OffscreenPassBudgetArbiter: skip drawGodRays completely so GLES never
+            // falls back to full-resolution inline raymarching, and retain any allocated target
+            // across transient deferrals.
+        }
+
+        GlesGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET -> {
+            post?.releaseGodRaysTarget()
+        }
     }
 }

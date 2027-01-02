@@ -9,5 +9,5 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 706
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 520
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 517
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 509

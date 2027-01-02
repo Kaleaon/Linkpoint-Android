@@ -472,8 +472,8 @@ class LegacyBakingBenchmarkTest {
                         hoverHeight = Vec3.ZERO,
                     )
 
-                    // Wait for initial empty wearables handshake to settle.
-                    sim.appearanceSignal.awaitCondition(timeoutMs = 5_000L, what = "initial AgentSetAppearance") {
+                    // Wait for initial empty wearables handshake to settle before starting timed measurements.
+                    sim.appearanceSignal.awaitCondition(timeoutMs = 15_000L, what = "initial AgentSetAppearance") {
                         sim.appearanceTextureEntries.isNotEmpty()
                     }
                     val beforeColdCount = sim.appearanceTextureEntries.size

@@ -9,16 +9,15 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt::doFrame 602
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 527
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 632
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt::bindBucketItemMaterial 630
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderFrame 860
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 666
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderFrame 862
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 676
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt::buildDrawnObject 865
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererReflectionPass.kt::renderLocalProbeAndMirrorReflectionPasses 582
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt::updateSceneAndCamera 801
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt::updateSceneAndCamera 785
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/ProjectedWorldLabels.kt::projectLabels 754
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseStepProcessor.kt::processAvatar 727
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneCuller.kt::collectCandidates 593

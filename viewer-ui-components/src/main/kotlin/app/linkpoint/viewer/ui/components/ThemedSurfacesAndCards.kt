@@ -176,11 +176,15 @@ fun ThemedViewportOverlay(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = shape,
-        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(look),
+        containerColor = containerColor ?: MaterialTheme.colorScheme.hudOverlaySurface(
+            look = look,
+            glassEnabled = glassEnabled,
+        ),
         contentColor = contentColor,
         border = border,
         borderColor = borderColor,
@@ -447,6 +451,7 @@ fun ThemedSurface(
                 bevelRaised = bevelRaised,
                 enabled = enabled,
                 minChromeContrast = look.chromeFloor,
+                bevelInset = if (LookResolver.isSharpBevel(layout)) resolvedSurfaceColors.border?.width ?: 0.dp else 0.dp,
             )
         } else {
             Modifier
