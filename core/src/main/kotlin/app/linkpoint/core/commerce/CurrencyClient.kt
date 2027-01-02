@@ -7,8 +7,11 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponseTooLargeException
 import kotlinx.coroutines.CancellationException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.UUID
+import java.util.concurrent.TimeoutException
 
 /**
  * Parsed live quote returned by the grid's XML-RPC `getCurrencyQuote` endpoint (`currency.php`).
@@ -23,18 +26,42 @@ data class CurrencyQuote(
     val quoteId: String? = null,
 )
 
+/** Typed failure classification for [CurrencyQuoteResult.NetworkError] and [CurrencyPurchaseResult.NetworkError]. */
+enum class CurrencyFailureReason {
+    DISCONNECTED,
+    SERVICE_UNAVAILABLE,
+    INVALID_AMOUNT,
+    INVALID_ENDPOINT,
+    ENDPOINT_BLOCKED,
+    TIMEOUT,
+    NETWORK,
+    RESPONSE_TOO_LARGE,
+    REDIRECT_BLOCKED,
+    HTTP_ERROR,
+    INVALID_RESPONSE,
+    UNKNOWN,
+}
+
 /** Result of an XML-RPC `getCurrencyQuote` request. */
 sealed interface CurrencyQuoteResult {
     data class Success(val quote: CurrencyQuote) : CurrencyQuoteResult
     data class BillingError(val message: String, val errorUri: String? = null) : CurrencyQuoteResult
-    data class NetworkError(val message: String) : CurrencyQuoteResult
+    data class NetworkError(
+        val message: String,
+        val reason: CurrencyFailureReason = CurrencyFailureReason.UNKNOWN,
+        val cause: Throwable? = null,
+    ) : CurrencyQuoteResult
 }
 
 /** Result of an XML-RPC `buyCurrency` request. */
 sealed interface CurrencyPurchaseResult {
     data class Success(val currencyBought: Int, val estimatedCostCents: Int) : CurrencyPurchaseResult
     data class BillingError(val message: String, val errorUri: String? = null) : CurrencyPurchaseResult
-    data class NetworkError(val message: String) : CurrencyPurchaseResult
+    data class NetworkError(
+        val message: String,
+        val reason: CurrencyFailureReason = CurrencyFailureReason.UNKNOWN,
+        val cause: Throwable? = null,
+    ) : CurrencyPurchaseResult
 }
 
 /**
@@ -70,7 +97,10 @@ class CurrencyClient(
         allowCleartext: Boolean = false,
     ): CurrencyQuoteResult {
         if (currencyBuy <= 0) {
-            return CurrencyQuoteResult.NetworkError("Purchase amount must be greater than zero.")
+            return CurrencyQuoteResult.NetworkError(
+                message = "Purchase amount must be greater than zero.",
+                reason = CurrencyFailureReason.INVALID_AMOUNT,
+            )
         }
         val endpoint = try {
             resolveCurrencyEndpoint(
@@ -78,8 +108,18 @@ class CurrencyClient(
                 allowCleartext = allowCleartext,
                 endpointPolicy = endpointPolicy,
             )
+        } catch (e: EndpointBlockedException) {
+            return CurrencyQuoteResult.NetworkError(
+                message = e.message ?: "Currency helper endpoint blocked by policy.",
+                reason = CurrencyFailureReason.ENDPOINT_BLOCKED,
+                cause = e,
+            )
         } catch (e: Exception) {
-            return CurrencyQuoteResult.NetworkError(e.message ?: "Invalid currency helper URI.")
+            return CurrencyQuoteResult.NetworkError(
+                message = e.message ?: "Invalid currency helper URI.",
+                reason = CurrencyFailureReason.INVALID_ENDPOINT,
+                cause = e,
+            )
         }
 
         val requestXml = XmlRpc.methodCall(
@@ -94,7 +134,12 @@ class CurrencyClient(
 
         val responseMap = when (val call = executeXmlRpc(endpoint, requestXml)) {
             is RpcCallOutcome.Parsed -> call.struct
-            is RpcCallOutcome.Failure -> return CurrencyQuoteResult.NetworkError(call.message)
+
+            is RpcCallOutcome.Failure -> return CurrencyQuoteResult.NetworkError(
+                message = call.message,
+                reason = call.reason,
+                cause = call.cause,
+            )
         }
 
         return parseQuoteResponse(responseMap, requestedCurrencyBuy = currencyBuy)
@@ -113,10 +158,16 @@ class CurrencyClient(
         allowCleartext: Boolean = false,
     ): CurrencyPurchaseResult {
         if (currencyBuy <= 0) {
-            return CurrencyPurchaseResult.NetworkError("Purchase amount must be greater than zero.")
+            return CurrencyPurchaseResult.NetworkError(
+                message = "Purchase amount must be greater than zero.",
+                reason = CurrencyFailureReason.INVALID_AMOUNT,
+            )
         }
         if (estimatedCostCents < 0) {
-            return CurrencyPurchaseResult.NetworkError("Estimated cost must not be negative.")
+            return CurrencyPurchaseResult.NetworkError(
+                message = "Estimated cost must not be negative.",
+                reason = CurrencyFailureReason.INVALID_AMOUNT,
+            )
         }
         val endpoint = try {
             resolveCurrencyEndpoint(
@@ -124,8 +175,18 @@ class CurrencyClient(
                 allowCleartext = allowCleartext,
                 endpointPolicy = endpointPolicy,
             )
+        } catch (e: EndpointBlockedException) {
+            return CurrencyPurchaseResult.NetworkError(
+                message = e.message ?: "Currency helper endpoint blocked by policy.",
+                reason = CurrencyFailureReason.ENDPOINT_BLOCKED,
+                cause = e,
+            )
         } catch (e: Exception) {
-            return CurrencyPurchaseResult.NetworkError(e.message ?: "Invalid currency helper URI.")
+            return CurrencyPurchaseResult.NetworkError(
+                message = e.message ?: "Invalid currency helper URI.",
+                reason = CurrencyFailureReason.INVALID_ENDPOINT,
+                cause = e,
+            )
         }
 
         val requestXml = XmlRpc.methodCall(
@@ -140,7 +201,12 @@ class CurrencyClient(
 
         val responseMap = when (val call = executeXmlRpc(endpoint, requestXml)) {
             is RpcCallOutcome.Parsed -> call.struct
-            is RpcCallOutcome.Failure -> return CurrencyPurchaseResult.NetworkError(call.message)
+
+            is RpcCallOutcome.Failure -> return CurrencyPurchaseResult.NetworkError(
+                message = call.message,
+                reason = call.reason,
+                cause = call.cause,
+            )
         }
 
         return parseBuyResponse(
@@ -152,7 +218,11 @@ class CurrencyClient(
 
     private sealed interface RpcCallOutcome {
         data class Parsed(val struct: Map<*, *>) : RpcCallOutcome
-        data class Failure(val message: String) : RpcCallOutcome
+        data class Failure(
+            val message: String,
+            val reason: CurrencyFailureReason = CurrencyFailureReason.UNKNOWN,
+            val cause: Throwable? = null,
+        ) : RpcCallOutcome
     }
 
     private suspend fun executeXmlRpc(endpoint: String, requestXml: String): RpcCallOutcome {
@@ -168,31 +238,69 @@ class CurrencyClient(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (_: HttpResponseTooLargeException) {
-            return RpcCallOutcome.Failure("Currency helper response exceeded size limit.")
+        } catch (e: HttpResponseTooLargeException) {
+            return RpcCallOutcome.Failure(
+                message = "Currency helper response exceeded size limit.",
+                reason = CurrencyFailureReason.RESPONSE_TOO_LARGE,
+                cause = e,
+            )
         } catch (e: EndpointBlockedException) {
-            return RpcCallOutcome.Failure(e.message ?: "Currency helper endpoint blocked by policy.")
+            return RpcCallOutcome.Failure(
+                message = e.message ?: "Currency helper endpoint blocked by policy.",
+                reason = CurrencyFailureReason.ENDPOINT_BLOCKED,
+                cause = e,
+            )
         } catch (e: Exception) {
-            return RpcCallOutcome.Failure(e.message ?: "Could not reach currency helper service.")
+            val reason = if (
+                e is SocketTimeoutException ||
+                e is InterruptedIOException ||
+                e is TimeoutException
+            ) {
+                CurrencyFailureReason.TIMEOUT
+            } else {
+                CurrencyFailureReason.NETWORK
+            }
+            return RpcCallOutcome.Failure(
+                message = e.message ?: "Could not reach currency helper service.",
+                reason = reason,
+                cause = e,
+            )
         }
 
         if (response.status in 300..399) {
-            return RpcCallOutcome.Failure("Blocked redirect from currency helper endpoint (HTTP ${response.status}).")
+            return RpcCallOutcome.Failure(
+                message = "Blocked redirect from currency helper endpoint (HTTP ${response.status}).",
+                reason = CurrencyFailureReason.REDIRECT_BLOCKED,
+            )
         }
         if (!response.ok) {
-            return RpcCallOutcome.Failure("Currency helper returned HTTP ${response.status}.")
+            return RpcCallOutcome.Failure(
+                message = "Currency helper returned HTTP ${response.status}.",
+                reason = CurrencyFailureReason.HTTP_ERROR,
+            )
         }
 
         val parsed = try {
             XmlRpc.parseResponse(response.text)
         } catch (e: XmlRpc.Fault) {
-            return RpcCallOutcome.Failure("Currency helper fault (${e.code}).")
-        } catch (_: Exception) {
-            return RpcCallOutcome.Failure("Currency helper returned an invalid XML-RPC response.")
+            return RpcCallOutcome.Failure(
+                message = "Currency helper fault (${e.code}).",
+                reason = CurrencyFailureReason.INVALID_RESPONSE,
+                cause = e,
+            )
+        } catch (e: Exception) {
+            return RpcCallOutcome.Failure(
+                message = "Currency helper returned an invalid XML-RPC response.",
+                reason = CurrencyFailureReason.INVALID_RESPONSE,
+                cause = e,
+            )
         }
 
         val struct = parsed as? Map<*, *>
-            ?: return RpcCallOutcome.Failure("Currency helper returned an unexpected payload.")
+            ?: return RpcCallOutcome.Failure(
+                message = "Currency helper returned an unexpected payload.",
+                reason = CurrencyFailureReason.INVALID_RESPONSE,
+            )
         return RpcCallOutcome.Parsed(struct)
     }
 
@@ -265,9 +373,15 @@ class CurrencyClient(
 
             val currencyStruct = struct["currency"] as? Map<*, *> ?: struct
             val estimatedCost = parseIntField(currencyStruct["estimatedCost"])
-                ?: return CurrencyQuoteResult.NetworkError("Currency quote did not include an estimated cost.")
+                ?: return CurrencyQuoteResult.NetworkError(
+                    message = "Currency quote did not include an estimated cost.",
+                    reason = CurrencyFailureReason.INVALID_RESPONSE,
+                )
             if (estimatedCost < 0) {
-                return CurrencyQuoteResult.NetworkError("Currency quote returned an invalid cost.")
+                return CurrencyQuoteResult.NetworkError(
+                    message = "Currency quote returned an invalid cost.",
+                    reason = CurrencyFailureReason.INVALID_RESPONSE,
+                )
             }
             val quotedBuy = parseIntField(currencyStruct["currencyBuy"])
                 ?.takeIf { it > 0 }

@@ -112,11 +112,14 @@ internal fun WinampClassicShell(
     )
     val showStartRail = compactPolicy.useStartRail
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val effectiveFontScale = currentEffectiveFontScale()
+    val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
     val railBudget = resolveWinampRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
-        fontScale = currentEffectiveFontScale(),
+        fontScale = effectiveFontScale,
+        labelLineHeight = railLabelLineHeight,
     )
 
     Row(
@@ -126,8 +129,6 @@ internal fun WinampClassicShell(
             .testTag("shell_winamp_root"),
     ) {
         if (showStartRail) {
-            val effectiveFontScale = currentEffectiveFontScale()
-            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier

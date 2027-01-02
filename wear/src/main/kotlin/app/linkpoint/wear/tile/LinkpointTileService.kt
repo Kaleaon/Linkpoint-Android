@@ -33,6 +33,7 @@ import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearChromeStyle
+import app.linkpoint.wear.ui.WearLayoutPackMode
 import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.WearSnapshotFreshness
 import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
@@ -182,10 +183,9 @@ internal fun buildLinkpointTileLayout(
         colorVisionMode = model.colorVisionMode,
     )
     val chrome = WearChromeStyle.resolve(model.layoutPackKey, palette)
-    val tileCornerRadius = if (chrome.isRuleRail) {
-        WearSpacingTokens.TileRuleRailCornerRadius
-    } else {
-        WearSpacingTokens.TilePillCornerRadius
+    val tileCornerRadius = when (chrome.mode) {
+        WearLayoutPackMode.RULE_RAIL -> WearSpacingTokens.TileRuleRailCornerRadius
+        WearLayoutPackMode.LCARS, WearLayoutPackMode.DEFAULT -> WearSpacingTokens.TilePillCornerRadius
     }
     val tileCorner = ModifiersBuilders.Corner.Builder()
         .setRadius(tileCornerRadius)
@@ -301,22 +301,48 @@ internal fun buildLinkpointTileLayout(
                     .build(),
             )
             .apply {
-                if (chrome.isRuleRail) {
-                    val _ = addContent(
-                        LayoutElementBuilders.Box.Builder()
-                            .setWidth(WearSpacingTokens.TileRuleRailHairlineWidth)
-                            .setHeight(WearSpacingTokens.TileRuleRailHairlineThickness)
-                            .setModifiers(
-                                ModifiersBuilders.Modifiers.Builder()
-                                    .setBackground(
-                                        ModifiersBuilders.Background.Builder()
-                                            .setColor(ColorBuilders.argb(palette.outlineArgb))
-                                            .build(),
-                                    )
-                                    .build(),
-                            )
-                            .build(),
-                    )
+                when (chrome.mode) {
+                    WearLayoutPackMode.RULE_RAIL -> {
+                        val _ = addContent(
+                            LayoutElementBuilders.Box.Builder()
+                                .setWidth(WearSpacingTokens.TileRuleRailHairlineWidth)
+                                .setHeight(WearSpacingTokens.TileRuleRailHairlineThickness)
+                                .setModifiers(
+                                    ModifiersBuilders.Modifiers.Builder()
+                                        .setBackground(
+                                            ModifiersBuilders.Background.Builder()
+                                                .setColor(ColorBuilders.argb(palette.outlineArgb))
+                                                .build(),
+                                        )
+                                        .build(),
+                                )
+                                .build(),
+                        )
+                    }
+
+                    WearLayoutPackMode.LCARS -> {
+                        val lcarsBarCorner = ModifiersBuilders.Corner.Builder()
+                            .setRadius(WearSpacingTokens.TileLcarsAccentBarCornerRadius)
+                            .build()
+                        val _ = addContent(
+                            LayoutElementBuilders.Box.Builder()
+                                .setWidth(WearSpacingTokens.TileLcarsAccentBarWidth)
+                                .setHeight(WearSpacingTokens.TileLcarsAccentBarHeight)
+                                .setModifiers(
+                                    ModifiersBuilders.Modifiers.Builder()
+                                        .setBackground(
+                                            ModifiersBuilders.Background.Builder()
+                                                .setColor(ColorBuilders.argb(palette.primaryArgb))
+                                                .setCorner(lcarsBarCorner)
+                                                .build(),
+                                        )
+                                        .build(),
+                                )
+                                .build(),
+                        )
+                    }
+
+                    WearLayoutPackMode.DEFAULT -> Unit
                 }
             }
             .addContent(
