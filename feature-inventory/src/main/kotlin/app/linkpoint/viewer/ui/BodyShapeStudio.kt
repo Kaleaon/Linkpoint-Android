@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,8 +61,8 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -85,6 +86,9 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -97,8 +101,8 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
-/** Number of control items emitted by `controlsItems()` before `sliderItems()` in single-column mode (`shape_header`, `shape_search`, `shape_category_chips`). */
-private const val SINGLE_COLUMN_CONTROL_ITEM_COUNT = 3
+/** Number of control items emitted before `sliderItems()` in single-column mode (`shape_controls_slot`). */
+private const val SINGLE_COLUMN_CONTROL_ITEM_COUNT = 1
 
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 fun canSyncBodyShapeToGrid(
@@ -549,16 +553,18 @@ fun BodyShapeStudioContent(
         )
     }
 
+    val controlsListState = rememberLazyListState()
     val shapeListState = rememberLazyListState()
     val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     val useTwoColumnLayout = adaptiveSheetSpec.twoColumn && !unifiedScroll
-    LaunchedEffect(trimmedQuery, useTwoColumnLayout) {
-        // Single-column search scrolls past controls to the first matching category accordion.
-        if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
-            shapeListState.scrollToItem(if (useTwoColumnLayout) 0 else SINGLE_COLUMN_CONTROL_ITEM_COUNT)
-        }
-    }
+    val searchFocusController = rememberMovableFocusController(useTwoColumnLayout)
+    BodyShapeSearchScrollAndFoldEffect(
+        trimmedQuery = trimmedQuery,
+        hasGroupedResults = grouped.isNotEmpty(),
+        useTwoColumnLayout = useTwoColumnLayout,
+        shapeListState = shapeListState,
+    )
     val listContentPadding = PaddingValues(
         horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
         vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding,
@@ -568,9 +574,11 @@ fun BodyShapeStudioContent(
         sectionId = AppearanceEditorsDeclutterLogic.SECTION_UTILITIES,
         manualOverrides = manualSectionOverrides,
     )
-    // Emits SINGLE_COLUMN_CONTROL_ITEM_COUNT (3) items: shape_header, shape_search, shape_category_chips.
-    val controlsItems: LazyListScope.() -> Unit = {
-        item(key = "shape_header") {
+    val controlsContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
+        ) {
             val headerContent: @Composable () -> Unit = {
                 BodyShapePrimaryHeaderBar(
                     editorState = editorState,
@@ -697,47 +705,15 @@ fun BodyShapeStudioContent(
                     headerContent()
                 }
             }
-        }
 
-        item(key = "shape_search") {
-            ThemedSearchTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_label", "Search shape sliders")),
-                placeholder = {
-                    Text(
-                        pluralStringResource(
-                            ViewerResourceBridge.pluralResByName("settings_outfits_appearance_shape_search_placeholder", "Search %1\$d shape slider…", "Search %1\$d shape sliders…"),
-                            sexFilteredCount,
-                            sexFilteredCount,
-                        ),
-                    )
-                },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.testTag("shape_slider_search_clear"),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_clear_cd", "Clear search")),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("shape_slider_search"),
+            BodyShapeSearchField(
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                sexFilteredCount = sexFilteredCount,
+                searchFocusController = searchFocusController,
+                worldInput = host.worldInput,
             )
-        }
 
-        item(key = "shape_category_chips") {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -935,12 +911,13 @@ fun BodyShapeStudioContent(
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
         BodyShapeStudioTwoPaneContainer(
+            controlsListState = controlsListState,
             shapeListState = shapeListState,
             listContentPadding = listContentPadding,
             listSpacing = listSpacing,
             useTwoColumnLayout = useTwoColumnLayout,
             unifiedScroll = unifiedScroll,
-            controlsItems = controlsItems,
+            controlsContent = controlsContent,
             sliderItems = sliderItems,
         )
         if (hostSnack == null) {
@@ -971,62 +948,163 @@ fun BodyShapeStudioContent(
 }
 
 @Composable
+private fun BodyShapeSearchField(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    sexFilteredCount: Int,
+    searchFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .movableFocusPreserving(searchFocusController),
+    ) {
+        ThemedSearchTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_label", "Search shape sliders")),
+            placeholder = {
+                Text(
+                    pluralStringResource(
+                        ViewerResourceBridge.pluralResByName("settings_outfits_appearance_shape_search_placeholder", "Search %1\$d shape slider…", "Search %1\$d shape sliders…"),
+                        sexFilteredCount,
+                        sexFilteredCount,
+                    ),
+                )
+            },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { onSearchQueryChange("") },
+                        modifier = Modifier.testTag("shape_slider_search_clear"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_shape_search_clear_cd", "Clear search")),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .worldTextInputFocus(worldInput)
+                .testTag("shape_slider_search"),
+        )
+    }
+}
+
+@Composable
+private fun BodyShapeSearchScrollAndFoldEffect(
+    trimmedQuery: String,
+    hasGroupedResults: Boolean,
+    useTwoColumnLayout: Boolean,
+    shapeListState: androidx.compose.foundation.lazy.LazyListState,
+) {
+    var lastScrolledQuery by remember { mutableStateOf("") }
+    LaunchedEffect(trimmedQuery, useTwoColumnLayout) {
+        // Single-column search scrolls past the movable controls item to the first matching
+        // category accordion when the query changes; layout-only folds preserve index 0 so
+        // focused search controls stay composed and visible.
+        if (trimmedQuery.isNotEmpty() && hasGroupedResults) {
+            if (useTwoColumnLayout) {
+                shapeListState.scrollToItem(0)
+            } else if (trimmedQuery != lastScrolledQuery) {
+                shapeListState.scrollToItem(SINGLE_COLUMN_CONTROL_ITEM_COUNT)
+            }
+            lastScrolledQuery = trimmedQuery
+        } else {
+            lastScrolledQuery = ""
+        }
+    }
+    PreserveScrollTopOnFold(
+        folded = !useTwoColumnLayout,
+        isAtTop = { shapeListState.firstVisibleItemIndex == 0 && shapeListState.firstVisibleItemScrollOffset == 0 },
+        requestScrollToTop = { shapeListState.requestScrollToItem(0) },
+    )
+}
+
+@Composable
 private fun BodyShapeStudioTwoPaneContainer(
+    controlsListState: androidx.compose.foundation.lazy.LazyListState,
     shapeListState: androidx.compose.foundation.lazy.LazyListState,
     listContentPadding: PaddingValues,
     listSpacing: androidx.compose.ui.unit.Dp,
     useTwoColumnLayout: Boolean,
     unifiedScroll: Boolean,
-    controlsItems: LazyListScope.() -> Unit,
+    controlsContent: @Composable () -> Unit,
     sliderItems: LazyListScope.() -> Unit,
 ) {
-    MovableTwoPaneLayout(
-        primaryContent = { controlsModifier ->
-            LazyColumn(
-                modifier = controlsModifier.testTag("shape_studio_controls_column"),
-                contentPadding = listContentPadding,
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                controlsItems()
+    val movableControlsSlot = rememberMovableHeaderSlot(transitionKey = useTwoColumnLayout) {
+        controlsContent()
+    }
+    Layout(
+        modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+            .then(if (useTwoColumnLayout) Modifier.testTag("body_shape_two_column") else Modifier),
+        content = {
+            if (useTwoColumnLayout) {
+                LazyColumn(
+                    state = controlsListState,
+                    modifier = Modifier.testTag("shape_studio_controls_column"),
+                    contentPadding = listContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    item(key = "shape_controls_slot", contentType = "movable_foldable_header") {
+                        movableControlsSlot()
+                    }
+                }
             }
-        },
-        secondaryContent = { slidersModifier ->
             LazyColumn(
                 state = shapeListState,
-                modifier = slidersModifier.testTag("shape_studio_list"),
+                modifier = if (unifiedScroll && !useTwoColumnLayout) {
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .testTag("shape_studio_list")
+                } else {
+                    Modifier.testTag("shape_studio_list")
+                },
                 contentPadding = listContentPadding,
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 if (!useTwoColumnLayout) {
-                    controlsItems()
+                    item(key = "shape_controls_slot", contentType = "movable_foldable_header") {
+                        movableControlsSlot()
+                    }
                 }
                 sliderItems()
             }
         },
-        layoutKey = useTwoColumnLayout,
-    ) { controlsPane, slidersPane ->
-        if (useTwoColumnLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("body_shape_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                controlsPane(
-                    Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight(),
-                )
-                slidersPane(
-                    Modifier
-                        .weight(0.58f)
-                        .fillMaxHeight(),
-                )
+    ) { measurables, constraints ->
+        if (useTwoColumnLayout && measurables.size == 2) {
+            val spacingPx = listSpacing.roundToPx()
+            val totalWidth = constraints.maxWidth
+            val availableWidth = (totalWidth - spacingPx).coerceAtLeast(0)
+            val controlsWidth = (availableWidth * 0.42f).roundToInt()
+            val slidersWidth = (availableWidth - controlsWidth).coerceAtLeast(0)
+            // Measure slidersPane FIRST so unfolding from single-column releases
+            // movableControlsSlot from shape_studio_list before controlsPane claims it.
+            val slidersPlaceable = measurables[1].measure(
+                constraints.copy(minWidth = slidersWidth, maxWidth = slidersWidth),
+            )
+            val controlsPlaceable = measurables[0].measure(
+                constraints.copy(minWidth = controlsWidth, maxWidth = controlsWidth),
+            )
+            val height = maxOf(controlsPlaceable.height, slidersPlaceable.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(totalWidth, height) {
+                controlsPlaceable.placeRelative(0, 0)
+                slidersPlaceable.placeRelative(controlsWidth + spacingPx, 0)
             }
         } else {
-            slidersPane(
-                if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
-            )
+            val slidersPlaceable = measurables.last().measure(constraints)
+            layout(slidersPlaceable.width, slidersPlaceable.height) {
+                slidersPlaceable.placeRelative(0, 0)
+            }
         }
     }
 }

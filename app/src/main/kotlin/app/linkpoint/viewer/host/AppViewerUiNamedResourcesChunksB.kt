@@ -27,8 +27,16 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "frame_rate_cap_60" -> R.string.frame_rate_cap_60
     "frame_rate_cap_auto" -> R.string.frame_rate_cap_auto
     "frame_rate_cap_title" -> R.string.frame_rate_cap_title
+    "hud_layout_edit_2d_banner_hint_freeform" -> R.string.hud_layout_edit_2d_banner_hint_freeform
     "hud_layout_edit_2d_button" -> R.string.hud_layout_edit_2d_button
     "hud_layout_edit_2d_reset_undo" -> R.string.hud_layout_edit_2d_reset_undo
+    "hud_layout_grid_density_cd" -> R.string.hud_layout_grid_density_cd
+    "hud_layout_grid_density_coarse" -> R.string.hud_layout_grid_density_coarse
+    "hud_layout_grid_density_fine" -> R.string.hud_layout_grid_density_fine
+    "hud_layout_grid_density_label" -> R.string.hud_layout_grid_density_label
+    "hud_layout_grid_density_standard" -> R.string.hud_layout_grid_density_standard
+    "hud_layout_grid_density_ultra_fine" -> R.string.hud_layout_grid_density_ultra_fine
+    "hud_layout_grid_section_label" -> R.string.hud_layout_grid_section_label
     "hud_layout_one_handed_custom_positions_paused" -> R.string.hud_layout_one_handed_custom_positions_paused
     "hud_layout_one_handed_label" -> R.string.hud_layout_one_handed_label
     "hud_layout_one_handed_off" -> R.string.hud_layout_one_handed_off
@@ -40,6 +48,8 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_layout_reset_button" -> R.string.hud_layout_reset_button
     "hud_layout_reset_undo" -> R.string.hud_layout_reset_undo
     "hud_layout_section_title" -> R.string.hud_layout_section_title
+    "hud_layout_snap_to_grid_summary" -> R.string.hud_layout_snap_to_grid_summary
+    "hud_layout_snap_to_grid_title" -> R.string.hud_layout_snap_to_grid_title
     "hud_toolbar_action_inventory" -> R.string.hud_toolbar_action_inventory
     "hud_toolbar_available_section_header" -> R.string.hud_toolbar_available_section_header
     "hud_toolbar_button_style_label" -> R.string.hud_toolbar_button_style_label

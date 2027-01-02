@@ -100,7 +100,7 @@ class ViewerHost private constructor(
         ViewerHostSocialPresenceDomainImpl(runtime),
         ViewerHostNotificationsDomainImpl(runtime),
         ViewerHostWorldNavigationDomainImpl(runtime),
-        ViewerHostExplorationDomainImpl(runtime.app),
+        ViewerHostExplorationDomainImpl(runtime),
         ViewerHostInventoryAppearanceDomainImpl(runtime),
         ViewerHostAccountGridDomainImpl(runtime),
         ViewerHostSettingsDiagnosticsDomainImpl(runtime),

@@ -94,6 +94,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -962,6 +963,178 @@ class HingeSafeModalFrameComposeRobolectricTest {
             assertTrue(
                 "Relocated inset SystemDialogSheetHost must keep usable height (got $relocatedHeightDp)",
                 relocatedHeightDp >= 120.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    fun systemDialogSheetHostKeepsFullUpperPaneHeightOn720dpTabletopBelowHingeIme() {
+        RuntimeEnvironment.setQualifiers("w600dp-h720dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tallBody = (1..36).joinToString(separator = "\n") { line ->
+            "Simulator notice line $line: verifying full upper-pane height when IME sits below the hinge."
+        }
+        val alert = NotificationRecord(
+            id = "hinge-720dp-tabletop-ime-alert",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Tall Tabletop Notice",
+            body = tallBody,
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                val hingeTopPx = with(density) { 352.dp.roundToPx() }
+                val hingeBottomPx = with(density) { 368.dp.roundToPx() }
+                val hingeRightPx = with(density) { 600.dp.roundToPx() }
+                val tabletopPosture = WindowPostureState(
+                    kind = DevicePostureKind.TABLETOP,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = 0,
+                        top = hingeTopPx,
+                        right = hingeRightPx,
+                        bottom = hingeBottomPx,
+                    ),
+                    isSeparating = true,
+                )
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        SystemDialogSheetHost(
+                            host = app.host,
+                            modifier = Modifier.fillMaxSize(),
+                            isZen = false,
+                            renderPaymentModal = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val statusBarHeightPx = with(density) { 24.dp.roundToPx() }
+            val imeHeightPx = with(density) { 340.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarHeightPx, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+            }
+            composeRule.waitForIdle()
+
+            val sheetBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            val sheetHeightDp = sheetBounds.bottom - sheetBounds.top
+            val bodyBounds = composeRule.onNodeWithTag("simulator_alert_sheet").getUnclippedBoundsInRoot()
+            val bodyHeightDp = bodyBounds.bottom - bodyBounds.top
+
+            assertTrue(
+                "Relocated 720dp tabletop sheet must clear 24dp status bar (got top=${sheetBounds.top})",
+                sheetBounds.top >= 24.dp - 1.dp,
+            )
+            assertTrue(
+                "Relocated 720dp tabletop sheet must stay above 352dp hinge (got bottom=${sheetBounds.bottom})",
+                sheetBounds.bottom <= 352.dp + 1.dp,
+            )
+            assertTrue(
+                "Relocated 720dp tabletop body must not be compressed to 240dp by below-hinge IME (got bodyHeight=$bodyHeightDp, sheetHeight=$sheetHeightDp)",
+                bodyHeightDp >= 270.dp,
+            )
+            assertTrue(
+                "Relocated 720dp tabletop sheet must stay within 328dp usable upper pane (got sheetHeight=$sheetHeightDp)",
+                sheetHeightDp <= 328.dp + 1.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun systemDialogSheetHostClears48dpStatusBarOn800dpEdgeToEdgeTabletopRelocation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tallBody = (1..40).joinToString(separator = "\n") { line ->
+            "Edge-to-edge alert line $line: verifying relocated sheet stops below 48dp status bar."
+        }
+        val alert = NotificationRecord(
+            id = "hinge-800dp-edge-to-edge-top-inset-alert",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Edge-to-Edge Tabletop Alert",
+            body = tallBody,
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                val hingeTopPx = with(density) { 390.dp.roundToPx() }
+                val hingeBottomPx = with(density) { 410.dp.roundToPx() }
+                val hingeRightPx = with(density) { 600.dp.roundToPx() }
+                val tabletopPosture = WindowPostureState(
+                    kind = DevicePostureKind.TABLETOP,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = 0,
+                        top = hingeTopPx,
+                        right = hingeRightPx,
+                        bottom = hingeBottomPx,
+                    ),
+                    isSeparating = true,
+                )
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        SystemDialogSheetHost(
+                            host = app.host,
+                            modifier = Modifier.fillMaxSize(),
+                            isZen = false,
+                            renderPaymentModal = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val statusBarHeightPx = with(density) { 48.dp.roundToPx() }
+            val imeHeightPx = with(density) { 220.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarHeightPx, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+            }
+            composeRule.waitForIdle()
+
+            val sheetBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            val sheetHeightDp = sheetBounds.bottom - sheetBounds.top
+
+            assertTrue(
+                "Relocated 800dp edge-to-edge sheet must clear 48dp status bar (got top=${sheetBounds.top})",
+                sheetBounds.top >= 48.dp - 1.dp,
+            )
+            assertTrue(
+                "Relocated 800dp edge-to-edge sheet must stay above 390dp hinge (got bottom=${sheetBounds.bottom})",
+                sheetBounds.bottom <= 390.dp + 1.dp,
+            )
+            assertTrue(
+                "Relocated 800dp edge-to-edge sheet must stay within 342dp usable upper pane (got sheetHeight=$sheetHeightDp)",
+                sheetHeightDp <= 342.dp + 1.dp,
             )
         } finally {
             app.host.session.dismissNotification(alert.id)

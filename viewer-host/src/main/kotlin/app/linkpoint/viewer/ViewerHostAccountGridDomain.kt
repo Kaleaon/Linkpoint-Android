@@ -24,6 +24,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialGateway
@@ -230,7 +231,7 @@ internal class ViewerHostAccountGridDomainImpl(
     override fun evictAllHttpIdleConnections() {
         with(host) {
             val sharedPool = runtime.sharedHttpConnectionPool
-            sharedPool?.evictAll()
+            sharedPool?.let(::evictConnectionPoolOffMainThread)
             runtime.evictFallbackHttpPoolIfInitialized()
             for (client in activeHttpClients) {
                 if (sharedPool == null || (client as? OkHttpViewerHttp)?.activeConnectionPool !== sharedPool) {
