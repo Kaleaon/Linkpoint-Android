@@ -4,6 +4,7 @@ import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.Instant
+import java.util.UUID
 
 internal class StudioPlanRezPrimPhaseState(
     val pendingMaterials: PendingMaterialBatches,
@@ -162,8 +163,14 @@ internal class StudioPlanRezPrimPhaseRunner(
                 )
             }
 
-            val isInPlaceUpdate = item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
-                item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
+            val isInPlaceUpdate = !item.requiresReplacement && (
+                item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
+                    item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
+                )
+            val isReplacement = item.requiresReplacement && item.existingLocalId != null && (
+                item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
+                    item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
+                )
 
             if (isInPlaceUpdate && item.existingLocalId != null) {
                 val existingLocalId = item.existingLocalId
@@ -499,6 +506,52 @@ internal class StudioPlanRezPrimPhaseRunner(
                     )
                     manifestDirty = true
                     persistManifestSnapshot()
+
+                    if (isReplacement &&
+                        session.state.value == ConnectionState.CONNECTED &&
+                        canonicalRegionIdentity(session.region.value) == regionId
+                    ) {
+                        val supersededFullId = item.existingFullId?.takeUnless { it == UUID(0L, 0L) }
+                        val supersededObj = supersededFullId?.let { fullId ->
+                            session.scene.findByFullId(fullId)
+                                ?.takeIf { it.fullId == fullId && session.scene.get(it.localId)?.fullId == fullId }
+                        } ?: session.scene.get(item.existingLocalId)?.takeIf {
+                            supersededFullId == null || it.fullId == supersededFullId
+                        }
+                        if (supersededObj != null && supersededObj.localId != assignedLocalId) {
+                            val oldLiveId = supersededObj.localId
+                            val expectedOldFullId = supersededObj.fullId
+                            val survivingLiveIds = buildSet {
+                                val _ = addAll(liveLocalIdsByProjectPrim.values)
+                                for (planItem in reconcilePlan.items) {
+                                    if (planItem.prim.localId != prim.localId && !planItem.requiresReplacement) {
+                                        planItem.existingLocalId?.let { val _ = add(it) }
+                                    }
+                                }
+                            }
+                            val liveChildren = linksetReconciler.findLiveChildren(oldLiveId)
+                            val isChild = supersededObj.parentId != 0L
+                            if (isChild || liveChildren.isNotEmpty()) {
+                                val idsToDelink = when {
+                                    isChild && liveChildren.isNotEmpty() -> listOf(oldLiveId) + liveChildren
+                                    isChild -> listOf(oldLiveId)
+                                    else -> liveChildren
+                                }
+                                if (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) {
+                                    session.delinkObjects(idsToDelink)
+                                    val _ = linksetReconciler.awaitPrimSafeToDelete(oldLiveId, survivingLiveIds)
+                                }
+                            }
+                            if (session.state.value == ConnectionState.CONNECTED &&
+                                canonicalRegionIdentity(session.region.value) == regionId &&
+                                (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) &&
+                                linksetReconciler.isPrimSafeToDelete(oldLiveId, survivingLiveIds)
+                            ) {
+                                session.deleteObject(oldLiveId)
+                                deletedCount += 1
+                            }
+                        }
+                    }
                 }
                 completedSteps += 1
             }

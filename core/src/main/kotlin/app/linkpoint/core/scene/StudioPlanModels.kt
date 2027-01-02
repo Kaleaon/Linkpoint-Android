@@ -237,6 +237,7 @@ data class StudioBuildReconcileItem(
     val targetRotation: Quat = prim.rotation.normalized(),
     val projectPropertyHash: String,
     val livePropertyHash: String? = null,
+    val requiresReplacement: Boolean = false,
 )
 
 /** Persisted manifest prim that was removed from the `.pfs` project since the last sync. */
@@ -265,7 +266,8 @@ data class StudioBuildReconcilePlan(
     val liveRemovedCount: Int get() = removedItems.count { it.isLiveInScene }
     val hasConflicts: Boolean get() = conflictCount > 0
     val hasRemovals: Boolean get() = removedItems.isNotEmpty()
-    val primsToRezCount: Int get() = newCount
+    val primsToRezCount: Int
+        get() = items.count { it.kind == StudioBuildReconcileActionKind.REZ_NEW || it.requiresReplacement }
     val conflictedItems: List<StudioBuildReconcileItem>
         get() = items.filter { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
 }
