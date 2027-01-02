@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +15,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
@@ -232,5 +237,48 @@ class TopBarLocationClusterAndSheetRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("top_bar_location_cluster").performClick()
         assertTrue(tapped)
+    }
+
+    @Test
+    fun parcelStatusQuickSheetUsesThemedSectionTitleWithMetroHeadingStyling() {
+        val snapshot = restrictedAhernSnapshot()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.byKey("metro"),
+            ) {
+                ParcelStatusQuickSheet(
+                    snapshot = snapshot,
+                    onDismiss = {},
+                    onAboutLand = {},
+                    onCopySlurl = {},
+                    onAddLandmark = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headingNode = composeRule.onNodeWithTag("parcel_status_restrictions_heading")
+            .assertIsDisplayed()
+            .assertTextEquals("parcel restrictions")
+            .fetchSemanticsNode()
+        assertTrue(
+            "Expected restrictions heading to expose Heading semantics via ThemedSectionTitle",
+            headingNode.config.getOrNull(SemanticsProperties.Heading) != null,
+        )
+        val _ = composeRule.onNodeWithTag("section_title_metro_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        val getLayout = headingNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue("Expected text layout action on restrictions heading", getLayout != null)
+        val _ = getLayout?.action?.invoke(layouts)
+        assertTrue("Expected at least one TextLayoutResult", layouts.isNotEmpty())
+        assertEquals(
+            "Expected Metro HeadStyle.PIVOT Light font weight on restrictions heading",
+            FontWeight.Light,
+            layouts.first().layoutInput.style.fontWeight,
+        )
     }
 }

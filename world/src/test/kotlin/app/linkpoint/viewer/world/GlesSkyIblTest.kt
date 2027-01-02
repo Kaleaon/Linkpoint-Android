@@ -1731,6 +1731,214 @@ class GlesSkyIblTest {
         assertTrue(manualExecutor.isShutdown)
         assertTrue(gl.deletedTextures.isEmpty())
     }
+
+    @Test
+    fun disabledStaticIblStartupKeeps28BytePlaceholdersAndSpawnsZeroThreadsEvenWhenCacheWarm() {
+        val staticExec = ManualExecutorService()
+        var prepareCalls = 0
+        val coldCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                testStaticAssets()
+            },
+        )
+        var dynamicExecCreated = 0
+        val gl = FakeGlesSkyIblGlOps()
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = gl,
+            executorFactory = {
+                dynamicExecCreated++
+                ManualExecutorService()
+            },
+            staticIblCache = coldCache,
+            staticIblEnabled = false,
+        )
+
+        manager.initGlResources()
+        assertEquals("Disabled static IBL must not submit cache tasks", 0, staticExec.runAll())
+        assertEquals("Disabled static IBL must not run prepareAssets", 0, prepareCalls)
+        assertEquals("Disabled static IBL must not spawn dynamic worker", 0, dynamicExecCreated)
+        assertFalse(manager.isReady)
+        assertFalse(manager.isStaticIblEnabled)
+        assertEquals(28L, manager.estimatedGpuBytes)
+        assertEquals(7, gl.texUploads.size)
+        assertTrue(gl.texUploads.all { it.width == 1 && it.height == 1 && it.internalFormat == GLES30.GL_RGBA8 })
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false, staticEnabled = false)
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
+        assertEquals(0, staticExec.runAll())
+        assertEquals(0, prepareCalls)
+        assertEquals(0, dynamicExecCreated)
+        assertEquals(28L, manager.estimatedGpuBytes)
+
+        manager.bindForLocations(
+            paramsLoc = 1,
+            shLoc = 2,
+            envLoc = 3,
+            lutLoc = 4,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 0.8f,
+        )
+        assertEquals(0f, gl.uniform4fCalls[1]!![0], 0f)
+        manager.destroy()
+
+        // Even when the shared cache is already warm, a disabled session must stay on 28 B placeholders.
+        assertTrue(coldCache.ensureStarted())
+        assertEquals(1, staticExec.runAll())
+        assertTrue(coldCache.isReady)
+        val warmGl = FakeGlesSkyIblGlOps()
+        val warmDisabledManager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = warmGl,
+            staticIblCache = coldCache,
+            staticIblEnabled = false,
+        )
+        warmDisabledManager.initGlResources()
+        assertFalse(warmDisabledManager.isReady)
+        assertEquals(28L, warmDisabledManager.estimatedGpuBytes)
+        assertFalse(warmDisabledManager.pollAndUpload(allowDynamicUpload = false))
+        assertEquals(28L, warmDisabledManager.estimatedGpuBytes)
+        warmDisabledManager.destroy()
+    }
+
+    @Test
+    fun lazyActivationOnReEnableAndConstrainedDowngradeRestores28BytePlaceholders() {
+        val staticExec = ManualExecutorService()
+        var prepareCalls = 0
+        val staticCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                testStaticAssets()
+            },
+        )
+        val gl = FakeGlesSkyIblGlOps()
+        val manager = GlesSkyIblManager(
+            workerExecutor = ManualExecutorService(),
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize,
+            glOps = gl,
+            staticIblCache = staticCache,
+            staticIblEnabled = false,
+        )
+        manager.initGlResources()
+        assertEquals(28L, manager.estimatedGpuBytes)
+        assertEquals(0, staticExec.runAll())
+
+        // Re-enabling static IBL lazily starts cache preparation and uploads full static textures.
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false, staticEnabled = true)
+        assertTrue(manager.isStaticIblEnabled)
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
+        assertEquals(1, staticExec.runAll())
+        assertEquals(1, prepareCalls)
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = false))
+        assertTrue(manager.isReady)
+        assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
+
+        manager.bindForLocations(1, 2, 3, 4, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, 0.9f)
+        assertEquals(1f, gl.uniform4fCalls[1]!![0], 0f)
+
+        // Downgrading to CONSTRAINED while dynamic mode is off deletes full static textures and binds 28 B placeholders.
+        val deletedBefore = gl.deletedTextures.size
+        manager.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertFalse(manager.isStaticIblEnabled)
+        assertFalse(manager.isReady)
+        assertFalse(manager.isBrdfLutReady)
+        assertFalse(manager.isNeutralCubemapReady)
+        assertEquals(28L, manager.estimatedGpuBytes)
+        assertEquals(deletedBefore + 2, gl.deletedTextures.size)
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
+        manager.bindForLocations(1, 2, 3, 4, GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, 0.9f)
+        assertEquals(0f, gl.uniform4fCalls[1]!![0], 0f)
+
+        // Upgrading back and re-enabling staticEnabled uploads immediately from the warm cache, then disabling resets to 28 B.
+        manager.updateDeviceTier(DeviceTier.STANDARD)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false, staticEnabled = true)
+        assertTrue(manager.pollAndUpload(allowDynamicUpload = false))
+        assertTrue(manager.isReady)
+        assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
+
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = false, allowRebuild = false, staticEnabled = false)
+        assertFalse(manager.isReady)
+        assertEquals(28L, manager.estimatedGpuBytes)
+        manager.destroy()
+    }
+
+    @Test
+    fun staticIblCacheClearGuardsInFlightGenerationAndAggressiveTrimEvictsProcessStaticBuffers() {
+        val staticExec = ManualExecutorService()
+        var prepareCalls = 0
+        lateinit var staticCache: GlesStaticIblCache
+        var clearDuringFirstPrepare = true
+        staticCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                val assets = testStaticAssets()
+                if (clearDuringFirstPrepare) {
+                    clearDuringFirstPrepare = false
+                    // Simulate trimMemory(aggressive = true) racing with an in-flight background worker.
+                    staticCache.clear()
+                }
+                assets
+            },
+        )
+
+        assertTrue(staticCache.ensureStarted())
+        assertEquals(1, staticExec.runAll())
+        assertEquals(1, prepareCalls)
+        assertFalse("Stale in-flight prepare must not repopulate cache after clear()", staticCache.isReady)
+        assertNull(staticCache.getIfReady())
+
+        // Subsequent ensureStarted() after clear() populates the new generation cleanly.
+        assertTrue(staticCache.ensureStarted())
+        assertEquals(1, staticExec.runAll())
+        assertEquals(2, prepareCalls)
+        assertTrue(staticCache.isReady)
+        assertNotNull(staticCache.getIfReady())
+
+        // Populate process-wide static buffers and verify trimMemory(aggressive = true) evicts all of them.
+        val _ = GlesBrdfLutGenerator.cachedRg16fBuffer()
+        val _ = GlesBrdfLutGenerator.cachedRgba8Buffer()
+        val _ = GlesSkyIblManager.getOrCreateCachedNeutralPackedCubemap()
+        assertTrue(GlesBrdfLutGenerator.hasCachedFloatData)
+        assertTrue(GlesBrdfLutGenerator.hasCachedRg16fBuffer)
+        assertTrue(GlesBrdfLutGenerator.hasCachedRgba8Buffer)
+        assertTrue(GlesSkyIblManager.hasCachedNeutralPackedCubemap)
+
+        val gl = FakeGlesSkyIblGlOps()
+        val manager = GlesSkyIblManager(
+            workerExecutor = ManualExecutorService(),
+            cubemapSize = 8,
+            glOps = gl,
+            staticIblCache = staticCache,
+        )
+        manager.initGlResources()
+        assertTrue(manager.isReady)
+
+        manager.trimMemory(aggressive = true)
+        assertFalse("Aggressive trim must clear staticIblCache", staticCache.isReady)
+        assertFalse("Aggressive trim must evict BRDF float LUT", GlesBrdfLutGenerator.hasCachedFloatData)
+        assertFalse("Aggressive trim must evict BRDF RG16F buffer", GlesBrdfLutGenerator.hasCachedRg16fBuffer)
+        assertFalse("Aggressive trim must evict BRDF RGBA8 buffer", GlesBrdfLutGenerator.hasCachedRgba8Buffer)
+        assertFalse("Aggressive trim must evict neutral packed cubemap", GlesSkyIblManager.hasCachedNeutralPackedCubemap)
+
+        // Subsequent calls recompute cleanly on demand.
+        val rebuiltRg16f = GlesBrdfLutGenerator.cachedRg16fBuffer()
+        assertEquals(128 * 128 * 4, rebuiltRg16f.remaining())
+        assertTrue(GlesBrdfLutGenerator.hasCachedRg16fBuffer)
+        assertEquals(GlesSkyIblManager.NEUTRAL_CUBEMAP_SIZE, GlesSkyIblManager.getOrCreateCachedNeutralPackedCubemap().size)
+        assertTrue(GlesSkyIblManager.hasCachedNeutralPackedCubemap)
+        manager.destroy()
+    }
 }
 
 /**
