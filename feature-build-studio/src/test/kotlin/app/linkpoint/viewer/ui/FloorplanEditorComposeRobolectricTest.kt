@@ -19,13 +19,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -37,6 +46,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -62,6 +74,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -849,5 +863,207 @@ class FloorplanEditorComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
         assertTrue(statuses.last().second)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floorplanCanvasExposesSemanticsAndDpadCaptureStateDescription() {
+        var doc by mutableStateOf(FloorplanDocument(name = "Empty Plan"))
+        var tool by mutableStateOf(FloorplanEditorTool.DRAW_WALL)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanCanvas(
+                    document = doc,
+                    activeTool = tool,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    chainAnchor = null,
+                    onCanvasTapMeters = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val captureNode = composeRule.onNode(SemanticsMatcher.keyIsDefined(DpadCaptureActiveKey))
+        val _ = captureNode.assertContentDescriptionEquals("2D floorplan drawing canvas")
+        val initialState = captureNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("Wall tool, 0 walls, grid 0.5m", initialState)
+
+        // Focus and enter D-pad capture: stateDescription keeps base state and appends captured status.
+        val _ = captureNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = captureNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        val capturedState = captureNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertNotNull(capturedState)
+        assertTrue(
+            "Expected captured stateDescription to include base state, got: $capturedState",
+            capturedState!!.startsWith("Wall tool, 0 walls, grid 0.5m."),
+        )
+        assertTrue(
+            "Expected captured stateDescription to append capture status beyond base state, got: $capturedState",
+            capturedState.length > "Wall tool, 0 walls, grid 0.5m.".length,
+        )
+
+        // Exit capture and update to 1 wall with Doorway tool to verify singular pluralization & live updates.
+        val _ = captureNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.runOnUiThread {
+            tool = FloorplanEditorTool.ADD_DOORWAY
+            doc = doc.copy(
+                walls = listOf(
+                    FloorplanWallSegment(
+                        id = "wall_1",
+                        start = FloorplanPoint(0f, 0f),
+                        end = FloorplanPoint(4f, 0f),
+                    ),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val singleWallState = captureNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("Doorway tool, 1 wall, grid 0.5m", singleWallState)
+    }
+
+    @Test
+    fun floorplanStepperChipsExposeDescriptiveContentDescriptions() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedDescriptions = linkedMapOf(
+            "floorplan_zoom_out" to "Zoom out floorplan",
+            "floorplan_zoom_in" to "Zoom in floorplan",
+            "floorplan_height_dec" to "Decrease wall height",
+            "floorplan_height_inc" to "Increase wall height",
+            "floorplan_thickness_dec" to "Decrease wall thickness",
+            "floorplan_thickness_inc" to "Increase wall thickness",
+        )
+        for ((tag, expectedCd) in expectedDescriptions) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo()
+                .assertIsDisplayed()
+                .assertContentDescriptionEquals(expectedCd)
+            val textEntries = node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+                ?.map { it.text }
+                .orEmpty()
+            assertFalse(
+                "Stepper $tag should not expose bare punctuation text semantics, found: $textEntries",
+                textEntries.any { it == "-" || it == "+" },
+            )
+        }
+    }
+
+    @Test
+    fun floorplanToolPickerExposesRadioGroupSemantics() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_tool_group")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        val toolTags = listOf(
+            "floorplan_tool_draw_wall",
+            "floorplan_tool_add_doorway",
+            "floorplan_tool_add_window",
+            "floorplan_tool_erase",
+            "floorplan_tool_pan",
+        )
+        for (tag in toolTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_tool_draw_wall").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_doorway")
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_tool_draw_wall").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_doorway").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun floorplanPreflightSummariesWrapWithoutEllipsisAtLargeFontScale() {
+        val roomDoc = FloorplanDocument(
+            name = "Large Text Room",
+            walls = FloorplanGeometryUtils.createRectangularRoomWalls(8f, 6f),
+            slabs = FloorplanSlabOptions(includeFloor = true, includeCeiling = false),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                    FloorplanEditorDialog(
+                        mode = FloorplanEditorMode.OFFLINE,
+                        gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                        initialDocument = roomDoc,
+                        onDismiss = {},
+                        onInsertOfflineProject = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("floorplan_budget_summary", "floorplan_dimensions_summary")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+            val semanticsNode = node.fetchSemanticsNode()
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val getTextLayoutResult = semanticsNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            assertNotNull("Expected GetTextLayoutResult semantics action on $tag", getTextLayoutResult)
+            val populated = getTextLayoutResult!!.action?.invoke(layoutResults) == true
+            assertTrue("Expected TextLayoutResult to be populated for $tag", populated && layoutResults.isNotEmpty())
+            val layoutResult = layoutResults.first()
+            assertEquals(
+                "Expected $tag to allow unlimited line wrapping at fontScale=2f",
+                Int.MAX_VALUE,
+                layoutResult.layoutInput.maxLines,
+            )
+            assertTrue(
+                "Expected $tag to enable softWrap at fontScale=2f",
+                layoutResult.layoutInput.softWrap,
+            )
+            assertNotEquals(
+                "Expected $tag not to clamp with TextOverflow.Ellipsis at fontScale=2f",
+                TextOverflow.Ellipsis,
+                layoutResult.layoutInput.overflow,
+            )
+            assertFalse(
+                "Expected $tag not to ellipsize any rendered line at fontScale=2f",
+                (0 until layoutResult.lineCount).any { line -> layoutResult.isLineEllipsized(line) },
+            )
+            assertFalse(
+                "Expected $tag not to overflow vertically at fontScale=2f",
+                layoutResult.didOverflowHeight,
+            )
+        }
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline")
+            .assertIsDisplayed()
+            .assertIsEnabled()
     }
 }

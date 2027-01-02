@@ -256,6 +256,11 @@
     <string name="world_build_floorplan_auto_partition">Diviser automatiquement le grand plan en plusieurs linksets</string>
     <string name="world_build_floorplan_budget_summary">Prims : %1$d · Impact terrain : ~%2$d · Linksets : %3$d</string>
     <string name="world_build_floorplan_canvas_cd">Canevas de dessin de plan 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Outil %1$s, %2$d mur, grille %3$sm</item>
+        <item quantity="many">Outil %1$s, %2$d murs, grille %3$sm</item>
+        <item quantity="other">Outil %1$s, %2$d murs, grille %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Inclure la dalle de plafond</string>
     <string name="world_build_floorplan_clear">Effacer</string>
     <string name="world_build_floorplan_dimensions_summary">Emprise : %1$sm × %2$sm · Envergure max. : %3$sm (limite %4$dm)</string>
@@ -305,7 +310,13 @@
     <string name="world_build_floorplan_tool_window">Fenêtre</string>
     <string name="world_build_floorplan_undo">Annuler</string>
     <string name="world_build_floorplan_wall_height">Hauteur %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Réduire la hauteur des murs</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Augmenter la hauteur des murs</string>
     <string name="world_build_floorplan_wall_thickness">Épaisseur %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Réduire l\'épaisseur des murs</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Augmenter l\'épaisseur des murs</string>
+    <string name="world_build_floorplan_zoom_in_cd">Zoomer sur le plan</string>
+    <string name="world_build_floorplan_zoom_out_cd">Dézoomer sur le plan</string>
     <string name="world_build_foliage_grass">Herbe</string>
     <string name="world_build_foliage_grass_catalog_hint">6 espèces d\'herbe ou Aléatoire</string>
     <string name="world_build_foliage_rez_grass">Créer de l\'herbe (%1$s)</string>

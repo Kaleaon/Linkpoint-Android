@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlin.math.abs
@@ -103,9 +105,27 @@ fun FloorplanCanvas(
     val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
 
     val gridStepMeters = gridSettings.effectiveLinearStepMeters.coerceIn(0.1f, 5f)
+    val gridStepLabel = LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2)
     val canvasCd = viewerStringResource(
         "world_build_floorplan_canvas_cd",
         "2D floorplan drawing canvas",
+    )
+    val activeToolLabel = when (activeTool) {
+        FloorplanEditorTool.DRAW_WALL -> viewerStringResource("world_build_floorplan_tool_wall", "Wall")
+        FloorplanEditorTool.ADD_DOORWAY -> viewerStringResource("world_build_floorplan_tool_door", "Doorway")
+        FloorplanEditorTool.ADD_WINDOW -> viewerStringResource("world_build_floorplan_tool_window", "Window")
+        FloorplanEditorTool.ERASE -> viewerStringResource("world_build_floorplan_tool_erase", "Erase")
+        FloorplanEditorTool.PAN -> viewerStringResource("world_build_floorplan_tool_pan", "Pan")
+    }
+    val wallCount = document.walls.size
+    val canvasState = viewerPluralStringResource(
+        "world_build_floorplan_canvas_state",
+        "%1\$s tool, %2\$d wall, grid %3\$sm",
+        "%1\$s tool, %2\$d walls, grid %3\$sm",
+        wallCount,
+        activeToolLabel,
+        wallCount,
+        gridStepLabel,
     )
 
     val surfaceColor = cs.surfaceContainerLowest
@@ -157,8 +177,7 @@ fun FloorplanCanvas(
                 .fillMaxSize()
                 .background(surfaceColor)
                 .clipToBounds()
-                .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = canvasCd },
+                .onSizeChanged { canvasSize = it },
         ) {
             Canvas(
                 modifier = Modifier
@@ -166,6 +185,7 @@ fun FloorplanCanvas(
                     .edgeDragGestureExclusion()
                     .linkpointDpadCapture(
                         shape = LocalLinkpointLook.current.cardShape,
+                        baseStateDescription = canvasState,
                         onCaptureChanged = { isCanvasCaptured = it },
                         onCapturedKeyEvent = { event ->
                             when (classifyKeypadZoomKey(event.key, event.type)) {
@@ -226,6 +246,10 @@ fun FloorplanCanvas(
                             }
                         },
                     )
+                    .semantics {
+                        contentDescription = canvasCd
+                        stateDescription = canvasState
+                    }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val isZooming = zoom != 1f
@@ -478,7 +502,7 @@ fun FloorplanCanvas(
             val gridLabel = viewerStringResource(
                 "world_build_floorplan_grid_badge",
                 "Grid %1\$sm",
-                LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
+                gridStepLabel,
             )
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -510,6 +534,10 @@ fun FloorplanCanvas(
                 ThemedChip(
                     label = "-",
                     icon = LinkpointIcons.Action.Decrease,
+                    contentDescription = viewerStringResource(
+                        "world_build_floorplan_zoom_out_cd",
+                        "Zoom out floorplan",
+                    ),
                     onClick = {
                         pixelsPerMeter = (pixelsPerMeter / 1.25f)
                             .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
@@ -521,6 +549,10 @@ fun FloorplanCanvas(
                 ThemedChip(
                     label = "+",
                     icon = LinkpointIcons.Action.Add,
+                    contentDescription = viewerStringResource(
+                        "world_build_floorplan_zoom_in_cd",
+                        "Zoom in floorplan",
+                    ),
                     onClick = {
                         pixelsPerMeter = (pixelsPerMeter * 1.25f)
                             .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)

@@ -255,6 +255,10 @@
     <string name="world_build_floorplan_auto_partition">Auto-Split Large Floorplan into Multiple Linksets</string>
     <string name="world_build_floorplan_budget_summary">Prims: %1$d · Land Impact: ~%2$d · Linksets: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D floorplan drawing canvas</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">%1$s tool, %2$d wall, grid %3$sm</item>
+        <item quantity="other">%1$s tool, %2$d walls, grid %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Include Ceiling Slab</string>
     <string name="world_build_floorplan_clear">Clear</string>
     <string name="world_build_floorplan_dimensions_summary">Footprint: %1$sm × %2$sm · Max span: %3$sm (limit %4$dm)</string>
@@ -301,7 +305,13 @@
     <string name="world_build_floorplan_tool_window">Window</string>
     <string name="world_build_floorplan_undo">Undo</string>
     <string name="world_build_floorplan_wall_height">Height %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Decrease wall height</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Increase wall height</string>
     <string name="world_build_floorplan_wall_thickness">Thick %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Decrease wall thickness</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Increase wall thickness</string>
+    <string name="world_build_floorplan_zoom_in_cd">Zoom in floorplan</string>
+    <string name="world_build_floorplan_zoom_out_cd">Zoom out floorplan</string>
     <string name="world_build_foliage_grass">Grass</string>
     <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
     <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>

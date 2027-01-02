@@ -250,6 +250,9 @@
     <string name="world_build_floorplan_auto_partition">큰 평면도를 여러 링크셋으로 자동 분할</string>
     <string name="world_build_floorplan_budget_summary">프림: %1$d · 토지 영향도: ~%2$d · 링크셋: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D 평면도 그리기 캔버스</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="other">%1$s 도구, 벽 %2$d개, 그리드 %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">천장 슬래브 포함</string>
     <string name="world_build_floorplan_clear">지우기</string>
     <string name="world_build_floorplan_dimensions_summary">바닥 면적: %1$sm × %2$sm · 최대 길이: %3$sm (한도 %4$dm)</string>
@@ -293,7 +296,13 @@
     <string name="world_build_floorplan_tool_window">창문</string>
     <string name="world_build_floorplan_undo">실행 취소</string>
     <string name="world_build_floorplan_wall_height">높이 %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">벽 높이 줄이기</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">벽 높이 늘리기</string>
     <string name="world_build_floorplan_wall_thickness">두께 %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">벽 두께 줄이기</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">벽 두께 늘리기</string>
+    <string name="world_build_floorplan_zoom_in_cd">평면도 확대</string>
+    <string name="world_build_floorplan_zoom_out_cd">평면도 축소</string>
     <string name="world_build_foliage_grass">풀</string>
     <string name="world_build_foliage_grass_catalog_hint">6종의 풀 또는 무작위</string>
     <string name="world_build_foliage_rez_grass">풀 생성 (%1$s)</string>

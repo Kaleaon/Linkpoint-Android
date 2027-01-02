@@ -250,6 +250,9 @@
     <string name="world_build_floorplan_auto_partition">将大型平面图自动拆分为多个链接组</string>
     <string name="world_build_floorplan_budget_summary">基本体: %1$d · 土地影响: ~%2$d · 链接组: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D 平面图绘制画布</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="other">%1$s工具，%2$d 面墙，网格 %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">包含天花板</string>
     <string name="world_build_floorplan_clear">清除</string>
     <string name="world_build_floorplan_dimensions_summary">占地: %1$sm × %2$sm · 最大跨度: %3$sm (上限 %4$dm)</string>
@@ -293,7 +296,13 @@
     <string name="world_build_floorplan_tool_window">窗户</string>
     <string name="world_build_floorplan_undo">撤销</string>
     <string name="world_build_floorplan_wall_height">高度 %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">减小墙体高度</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">增加墙体高度</string>
     <string name="world_build_floorplan_wall_thickness">厚度 %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">减小墙体厚度</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">增加墙体厚度</string>
+    <string name="world_build_floorplan_zoom_in_cd">放大平面图</string>
+    <string name="world_build_floorplan_zoom_out_cd">缩小平面图</string>
     <string name="world_build_foliage_grass">草丛</string>
     <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
     <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
