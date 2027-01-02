@@ -493,6 +493,7 @@
     <string name="im_merchant_templates_new_heading">Neue Antwortvorlage</string>
     <string name="im_merchant_templates_toggle_cd">Händler-Antwortvorlagen umschalten</string>
     <string name="im_merchant_templates_update_action">Änderungen speichern</string>
+    <string name="im_offline_recipient_banner">%1$s ist offline. Nachrichten werden für die spätere Zustellung gespeichert (bis zu 25 Offline-Nachrichten).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d Bild über %2$d MB wurde übersprungen.</item>
         <item quantity="other">%1$d Bilder über %2$d MB wurden übersprungen.</item>

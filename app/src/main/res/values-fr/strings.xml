@@ -512,6 +512,7 @@
     <string name="im_merchant_templates_new_heading">Nouveau modèle de réponse</string>
     <string name="im_merchant_templates_toggle_cd">Afficher ou masquer les modèles de réponse marchand</string>
     <string name="im_merchant_templates_update_action">Enregistrer</string>
+    <string name="im_offline_recipient_banner">%1$s est hors ligne. Les messages seront conservés pour une remise ultérieure (jusqu’à 25 messages hors ligne).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d image dépassant %2$d Mo a été ignorée.</item>
         <item quantity="many">%1$d images dépassant la limite de %2$d Mo ont été ignorées.</item>

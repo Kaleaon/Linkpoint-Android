@@ -495,6 +495,7 @@
     <string name="im_merchant_templates_new_heading">New reply template</string>
     <string name="im_merchant_templates_toggle_cd">Toggle merchant reply templates</string>
     <string name="im_merchant_templates_update_action">Save changes</string>
+    <string name="im_offline_recipient_banner">%1$s is offline. Messages will be stored for later delivery (up to 25 offline messages).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Skipped %1$d image larger than %2$d MB.</item>
         <item quantity="other">Skipped %1$d images larger than %2$d MB.</item>

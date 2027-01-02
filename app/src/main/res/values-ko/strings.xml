@@ -474,6 +474,7 @@
     <string name="im_merchant_templates_new_heading">새 답장 템플릿</string>
     <string name="im_merchant_templates_toggle_cd">판매자 답장 템플릿 전환</string>
     <string name="im_merchant_templates_update_action">변경사항 저장</string>
+    <string name="im_offline_recipient_banner">%1$s님은 오프라인 상태입니다. 메시지는 나중에 전달되도록 저장됩니다(오프라인 메시지 최대 25개).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">%2$d MB를 초과하는 이미지 %1$d개를 건너뛰었습니다.</item>
     </plurals>

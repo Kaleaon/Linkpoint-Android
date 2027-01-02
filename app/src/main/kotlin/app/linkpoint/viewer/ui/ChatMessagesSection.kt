@@ -20,6 +20,8 @@ import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -78,6 +81,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun isRlvaRestrictedIncomingServerDm(
     entry: ChatEntry,
@@ -98,6 +102,20 @@ internal fun filterRlvaRestrictedServerDmEntries(
 ): List<ChatEntry> {
     if (!rlvaEnabled) return ims
     return ims.filterNot { isRlvaRestrictedIncomingServerDm(it, rlvaEnabled = true, rlva = rlva) }
+}
+
+internal fun resolveImPeerOnline(
+    peerId: UUID,
+    friendsById: Map<UUID, Friend>,
+    nearby: List<NearbyAvatar>,
+): Boolean? {
+    val friend = friendsById[peerId]
+    val isNearby = nearby.any { it.id == peerId }
+    return when {
+        friend?.online == true || isNearby -> true
+        friend != null -> false
+        else -> null
+    }
 }
 
 @Composable
@@ -131,6 +149,7 @@ internal fun Messages(
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendsById = remember(friends) { friends.associateBy { it.id } }
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
@@ -768,10 +787,9 @@ internal fun Messages(
                         imError = null
                     }
                 }
-                val imCallScopeKey = "im:$id"
                 val imCallController = rememberChatVoiceCallController(
                     host = host,
-                    scopeKey = imCallScopeKey,
+                    scopeKey = "im:$id",
                     sessionId = sid,
                     label = openName,
                     isGroupCall = false,
@@ -791,7 +809,6 @@ internal fun Messages(
                         }
                     }
                 }
-
                 val visibleOpenName = redactPeerDisplayName(
                     name = openName,
                     peerId = id,
@@ -819,6 +836,7 @@ internal fun Messages(
                     sid = sid,
                     openName = openName,
                     visibleOpenName = visibleOpenName,
+                    peerOnline = resolveImPeerOnline(id, friendsById, nearby),
                     blocked = blocked,
                     isConnected = isConnected,
                     imAiThreadKey = imAiThreadKey,
@@ -1084,6 +1102,7 @@ private fun ImThreadHeaderAndBanners(
     sid: UUID?,
     openName: String,
     visibleOpenName: String,
+    peerOnline: Boolean?,
     blocked: Boolean,
     isConnected: Boolean,
     imAiThreadKey: String,
@@ -1114,6 +1133,22 @@ private fun ImThreadHeaderAndBanners(
     }
     val imNotePreview = remember(resolvedContact.privateNote) {
         resolvedContact.privateNote?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() }
+    }
+    val offlineStatusLabel = if (peerOnline == false && !blocked) {
+        stringResource(R.string.presence_status_offline)
+    } else {
+        null
+    }
+    val imHeaderSubtitle = remember(offlineStatusLabel, imNotePreview) {
+        listOfNotNull(offlineStatusLabel, imNotePreview).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
+    var dismissedOfflineBannerPeerIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val peerIdKey = id.toString()
+    val offlineBannerDismissed = peerIdKey in dismissedOfflineBannerPeerIds
+    LaunchedEffect(peerIdKey, peerOnline) {
+        if (peerOnline == true && peerIdKey in dismissedOfflineBannerPeerIds) {
+            dismissedOfflineBannerPeerIds = dismissedOfflineBannerPeerIds - peerIdKey
+        }
     }
     val imBackCd = stringResource(R.string.chat_action_back_cd)
     val imMoreCd = stringResource(R.string.tab_more)
@@ -1162,7 +1197,7 @@ private fun ImThreadHeaderAndBanners(
         sid,
         openName,
         visibleOpenName,
-        imNotePreview,
+        imHeaderSubtitle,
         resolvedContact,
         imContactSetState,
         imKnownNames,
@@ -1186,7 +1221,7 @@ private fun ImThreadHeaderAndBanners(
                 "chat_im",
                 ShellSubscreenHeader(
                     title = visibleOpenName,
-                    subtitle = imNotePreview,
+                    subtitle = imHeaderSubtitle,
                     onBack = { currentOnBack() },
                     backContentDescription = imBackCd,
                     backButtonTestTag = "im_header_back_button",
@@ -1314,7 +1349,14 @@ private fun ImThreadHeaderAndBanners(
                     }
                 },
                 title = {
-                    ImHeaderTitleWithContactContext(id, visibleOpenName, imContactSetState, imKnownNames, blocked)
+                    ImHeaderTitleWithContactContext(
+                        peerId = id,
+                        displayName = visibleOpenName,
+                        contactSetState = imContactSetState,
+                        knownNames = imKnownNames,
+                        blocked = blocked,
+                        peerOnline = peerOnline,
+                    )
                 },
                 primaryAction = AdaptiveActionItem(
                     label = stringResource(R.string.chat_inline_search_open_cd),
@@ -1380,6 +1422,79 @@ private fun ImThreadHeaderAndBanners(
             onDismiss = onDismissShareFeedback,
             testTag = "im_share_feedback_banner",
         )
+    }
+    if (peerOnline == false && !blocked && id != me && id != Messages.NULL_UUID && !offlineBannerDismissed) {
+        ImOfflineRecipientBanner(
+            visibleOpenName = visibleOpenName,
+            onDismiss = {
+                if (peerIdKey !in dismissedOfflineBannerPeerIds) {
+                    dismissedOfflineBannerPeerIds = dismissedOfflineBannerPeerIds + peerIdKey
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ImOfflineRecipientBanner(
+    visibleOpenName: String,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointDensity.current
+    val bannerMessage = stringResource(
+        R.string.im_offline_recipient_banner,
+        LocaleFormatters.isolateBidi(visibleOpenName),
+    )
+    ResponsiveReadingChromeContainer {
+        ThemedCard(
+            accentBarColor = cs.primary,
+            contentPadding = PaddingValues(
+                horizontal = densityTokens.cardPadding,
+                vertical = densityTokens.compactSpacing,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = densityTokens.screenPadding,
+                    vertical = densityTokens.microSpacing,
+                )
+                .linkpointPoliteStatus(mergeDescendants = false)
+                .testTag("im_offline_recipient_banner"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Info,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = bannerMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("im_offline_recipient_banner_dismiss"),
+                ) {
+                    Text(
+                        text = stringResource(UiComponentsR.string.quick_reply_dismiss),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
     }
 }
 
