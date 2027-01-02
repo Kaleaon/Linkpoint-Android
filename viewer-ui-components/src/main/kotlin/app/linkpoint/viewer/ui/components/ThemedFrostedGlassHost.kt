@@ -82,18 +82,34 @@ fun FrostedSurfaceContentTheme(
         frostedSpec.onSurface != colorScheme.onSurface ||
             frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
             frostedSpec.primary != colorScheme.primary ||
+            frostedSpec.onPrimary != colorScheme.onPrimary ||
             frostedSpec.secondary != colorScheme.secondary ||
+            frostedSpec.onSecondary != colorScheme.onSecondary ||
             frostedSpec.tertiary != colorScheme.tertiary ||
+            frostedSpec.onTertiary != colorScheme.onTertiary ||
             frostedSpec.error != colorScheme.error ||
+            frostedSpec.onError != colorScheme.onError ||
+            frostedSpec.onPrimaryContainer != colorScheme.onPrimaryContainer ||
+            frostedSpec.onSecondaryContainer != colorScheme.onSecondaryContainer ||
+            frostedSpec.onTertiaryContainer != colorScheme.onTertiaryContainer ||
+            frostedSpec.onErrorContainer != colorScheme.onErrorContainer ||
             frostedSpec.outline != colorScheme.outline ||
             frostedSpec.outlineVariant != colorScheme.outlineVariant
 
     if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
+            onPrimary = frostedSpec.onPrimary,
             secondary = frostedSpec.secondary,
+            onSecondary = frostedSpec.onSecondary,
             tertiary = frostedSpec.tertiary,
+            onTertiary = frostedSpec.onTertiary,
             error = frostedSpec.error,
+            onError = frostedSpec.onError,
+            onPrimaryContainer = frostedSpec.onPrimaryContainer,
+            onSecondaryContainer = frostedSpec.onSecondaryContainer,
+            onTertiaryContainer = frostedSpec.onTertiaryContainer,
+            onErrorContainer = frostedSpec.onErrorContainer,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
             outline = frostedSpec.outline,
