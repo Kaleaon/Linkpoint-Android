@@ -85,6 +85,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -106,6 +107,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    supports timed Undo on removal, and stays open with an error when apply returns `false`.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CameraMicLocalTextureComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -182,7 +184,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     fun cameraCaptureDialogBindsOnceAndSupportsRetryAndBusyIndicator() {
         val bindCalls = AtomicInteger(0)
         var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CameraTextureCaptureDialog(
@@ -251,7 +252,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
         val allowEncodeFinish = CountDownLatch(1)
         val ranOnMainThread = AtomicBoolean(true)
         var deliveredBytes: ByteArray? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 AssetUploadCaptureDialogs(

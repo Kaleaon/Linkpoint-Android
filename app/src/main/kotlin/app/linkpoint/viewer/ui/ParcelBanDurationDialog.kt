@@ -512,7 +512,6 @@ internal fun ParcelSharedMediaCard(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_media_url_input"),
             )
             ThemedFlowActionRow(

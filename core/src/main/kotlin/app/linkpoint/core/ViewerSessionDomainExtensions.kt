@@ -900,7 +900,7 @@ internal fun ViewerSession.hasItemFetchCapability(): Boolean = !_capabilities.va
 
 internal suspend fun ViewerSession.syncStackableLayerOrders(
     stackableOrderBySlot: Map<WearableType, List<UUID>>,
-): Boolean = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
+): CofMutationOutcome = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
 
 internal fun ViewerSession.currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
     appearanceDirtyState
