@@ -293,6 +293,72 @@ class DesignTokenCodegenTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
+    fun renderEmitsSliderTrackStyleForAll21PacksAndWinampSharp() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val generated = DesignTokenCodegen.render(snapshot)
+        val layoutPackShards =
+            generated.filterKeys { it.startsWith(DesignTokenCodegen.LAYOUT_PACK_SHARD_DIR_PREFIX) }
+        assertTrue("Expected non-empty layout pack shards", layoutPackShards.isNotEmpty())
+        val allLayoutPackShardSources = layoutPackShards.values.joinToString("\n")
+
+        val sliderTrackStyleCount =
+            Regex("""sliderTrackStyle = SliderTrackStyle\.[A-Z_]+,""").findAll(allLayoutPackShardSources).count()
+        assertEquals(
+            "Expected all 21 canonical layout packs to emit explicit sliderTrackStyle",
+            21,
+            sliderTrackStyleCount,
+        )
+
+        val winampBlock =
+            allLayoutPackShardSources
+                .substringAfter("internal fun layoutPackWinamp(): LayoutPack =")
+                .substringBefore("internal fun layoutPack")
+        assertTrue(
+            "Expected WINAMP LayoutPack to emit sliderTrackStyle = SliderTrackStyle.SHARP",
+            winampBlock.contains("sliderTrackStyle = SliderTrackStyle.SHARP,"),
+        )
+
+        val missingParsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val missingLayouts = missingParsed["layouts"] as List<MutableMap<String, Any?>>
+        missingLayouts.first().remove("sliderTrackStyle")
+        val missingFile = Files.createTempFile("canonical-tokens-missing-slider-", ".json").toFile()
+        try {
+            missingFile.writeText(JsonOutput.toJson(missingParsed))
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    DesignTokenCodegen.render(missingFile)
+                }
+            assertTrue(
+                "Expected missing sliderTrackStyle to fail fast, got: ${error.message}",
+                error.message.orEmpty().contains("Missing required 'sliderTrackStyle'"),
+            )
+        } finally {
+            missingFile.delete()
+        }
+
+        val invalidParsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val invalidLayouts = invalidParsed["layouts"] as List<MutableMap<String, Any?>>
+        invalidLayouts.first()["sliderTrackStyle"] = "INVALID_TRACK_STYLE"
+        val invalidFile = Files.createTempFile("canonical-tokens-invalid-slider-", ".json").toFile()
+        try {
+            invalidFile.writeText(JsonOutput.toJson(invalidParsed))
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    DesignTokenCodegen.render(invalidFile)
+                }
+            assertTrue(
+                "Expected invalid sliderTrackStyle to fail fast, got: ${error.message}",
+                error.message.orEmpty().contains("Invalid 'sliderTrackStyle'"),
+            )
+        } finally {
+            invalidFile.delete()
+        }
+    }
+
+    @Test
     fun renderShardsWearDesignTokensByFamilyWithinLineCeiling() {
         val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
