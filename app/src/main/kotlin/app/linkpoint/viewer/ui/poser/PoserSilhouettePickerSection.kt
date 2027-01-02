@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -213,7 +214,11 @@ fun PoserSilhouettePickerSection(
                 },
                 value = { valueModifier ->
                     Text(
-                        text = stringResource(R.string.world_poser_modified_badge_legend, modifiedBones.size),
+                        text = pluralStringResource(
+                            R.plurals.world_poser_modified_badge_legend,
+                            modifiedBones.size,
+                            modifiedBones.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.tertiary,
                         maxLines = 1,
@@ -366,8 +371,9 @@ private fun PoserBodySilhouetteCanvas(
     val bodyModifiedCount = remember(modifiedBones) {
         nodes.count { it.boneName in modifiedBones }
     }
-    val canvasCd = stringResource(
-        R.string.world_poser_silhouette_body_cd,
+    val canvasCd = pluralStringResource(
+        R.plurals.world_poser_silhouette_body_cd,
+        bodyModifiedCount,
         selectedBoneLabel,
         bodyModifiedCount,
     )
@@ -599,8 +605,9 @@ private fun PoserBentoHandCanvas(
     val handModifiedCount = remember(nodes, modifiedBones) {
         nodes.count { it.boneName in modifiedBones }
     }
-    val canvasCd = stringResource(
-        R.string.world_poser_silhouette_hand_cd,
+    val canvasCd = pluralStringResource(
+        R.plurals.world_poser_silhouette_hand_cd,
+        handModifiedCount,
         sideLabel,
         selectedBoneLabel,
         handModifiedCount,

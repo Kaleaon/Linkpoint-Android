@@ -443,15 +443,14 @@ fun resolveTabletopPaneHeightsDp(
 }
 
 @Composable
-private fun resolveTabletopBottomInsetsModifier(
+private fun Modifier.tabletopBottomInsets(
     isRelocatingBottomAboveHinge: Boolean,
     bottomConsumedSeamSides: WindowInsetsSides,
 ): Modifier = if (isRelocatingBottomAboveHinge) {
-    Modifier
-        .safeAreaChromePadding(WindowInsetsSides.Top)
+    safeAreaChromePadding(WindowInsetsSides.Top)
         .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
 } else {
-    Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(bottomConsumedSeamSides))
+    consumeWindowInsets(WindowInsets.safeDrawing.only(bottomConsumedSeamSides))
 }
 
 /**
@@ -975,7 +974,7 @@ fun FoldableTwoPaneScaffold(
                 Modifier
             }
             // Apply and consume top safe-area chrome padding when relocating the bottom pane above the hinge.
-            val bottomInsetsModifier = resolveTabletopBottomInsetsModifier(
+            val bottomInsetsModifier = Modifier.tabletopBottomInsets(
                 isRelocatingBottomAboveHinge = isRelocatingFocusedPaneAboveHinge && !focusedIsTopSlot,
                 bottomConsumedSeamSides = bottomConsumedSeamSides,
             )
