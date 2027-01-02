@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.LinkpointWindowClass
 import app.linkpoint.viewer.ui.SplitCockpitPane
@@ -28,14 +27,7 @@ object CompanionWindowLauncher {
     ): Boolean = !windowClass.isCompactPhone || isInMultiWindowMode
 
     /** Returns `true` when [context] is hosted in an [Activity] currently in multi-window mode. */
-    fun isHostInMultiWindowMode(context: Context?): Boolean {
-        val activity = context?.findHostActivity() ?: return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            activity.isInMultiWindowMode
-        } else {
-            false
-        }
-    }
+    fun isHostInMultiWindowMode(context: Context?): Boolean = context?.findHostActivity()?.isInMultiWindowMode == true
 
     /**
      * Returns `true` when launching adjacent via [Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT] is
@@ -44,8 +36,7 @@ object CompanionWindowLauncher {
     fun shouldLaunchAdjacent(
         windowClass: LinkpointWindowClass,
         isInMultiWindowMode: Boolean = false,
-    ): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-        canPopOutCompanionWindow(windowClass = windowClass, isInMultiWindowMode = isInMultiWindowMode)
+    ): Boolean = canPopOutCompanionWindow(windowClass = windowClass, isInMultiWindowMode = isInMultiWindowMode)
 
     /** Maps a desktop floater [panelId] to its corresponding tear-off [SplitCockpitPane], if any. */
     fun resolveSplitCockpitPaneForFloaterPanel(panelId: String): SplitCockpitPane? = when (panelId) {
@@ -84,7 +75,7 @@ object CompanionWindowLauncher {
         data = Uri.parse("linkpoint://companion-pane/${pane.name.lowercase(Locale.ROOT)}")
         putExtra(CompanionPaneActivity.EXTRA_PANE_KEY, pane.name)
         var launchFlags = Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
-        if (launchAdjacent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        if (launchAdjacent) {
             launchFlags = launchFlags or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
         }
         if (context !is Activity) {
