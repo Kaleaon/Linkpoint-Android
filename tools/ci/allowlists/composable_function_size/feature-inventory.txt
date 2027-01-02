@@ -11,11 +11,11 @@
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 830
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 903
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 558
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 557
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 533
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDetailInspector.kt::InventoryDetailInspector 634
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt::InventoryLandmarkInspectorSheet 778
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt::InventoryLandmarkInspectorSheet 776
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt::InventoryLinkManagerSheetContent 661
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt::InventoryTexturePreviewDialog 738
