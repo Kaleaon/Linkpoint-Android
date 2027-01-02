@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,6 +55,7 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -64,6 +66,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +83,7 @@ import java.net.SocketTimeoutException
 import java.util.UUID
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -89,6 +93,20 @@ class LslScriptEditorComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun installResourceBridge() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { name ->
+                val id = app.resources.getIdentifier(name, "string", app.packageName)
+                if (id != 0) id else FeatureWorldToolsR.string.commerce_buy_land_title
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
 
     private fun sampleInventoryScript(): InventoryItem = InventoryItem(
         id = UUID.fromString("11111111-2222-4333-8444-555555555555"),
@@ -979,7 +997,7 @@ class LslScriptEditorComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun ctrlFOpensSearchAndEscapeClosesOnlySearchReturningFocusInCleanEditor() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
         var dismissed = false
 
         composeRule.setContent {
@@ -1070,7 +1088,7 @@ class LslScriptEditorComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun escapeClosesSearchWithoutPromptingDiscardOnDirtyEditorThenSecondEscapePromptsDiscard() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
         var dismissed = false
 
         composeRule.setContent {
@@ -1128,7 +1146,7 @@ class LslScriptEditorComposeRobolectricTest {
 
     @Test
     fun ctrlFIsNoOpInRestrictedTaskReadOnlyMode() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
         val restrictedTaskScript = TaskInventoryItem(
             itemId = UUID.fromString("22222222-3333-4444-8555-666666666666"),
             parentId = UUID.fromString("00000000-0000-4000-8000-000000000002"),
