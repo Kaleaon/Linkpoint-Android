@@ -351,6 +351,7 @@ fun AoDanceDeckPane(
                             .fillMaxWidth()
                             .testTag("ao_dance_pending_invite"),
                     ) {
+                        val inviteCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -363,7 +364,7 @@ fun AoDanceDeckPane(
                                     pendingInvite.hostName,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = frostedCs.onSurface,
+                                color = inviteCs.onSurface,
                             )
                             ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
                                 ThemedButton(

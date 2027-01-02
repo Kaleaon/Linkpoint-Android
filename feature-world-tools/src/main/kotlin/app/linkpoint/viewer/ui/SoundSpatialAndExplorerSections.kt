@@ -55,10 +55,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -171,14 +171,16 @@ fun LiveSpatialMixerSection(
                 )
                 val sliderStateDesc = if (isMuted) mutedBadgeLabel else "$gainPercent%"
 
-                ThemedCard(
+                ThemedAccordionBodyContainer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("live_mixer_row_$sourceKey"),
-                ) {
+                ) { contentPadding ->
                     val contentCs = MaterialTheme.colorScheme
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         Row(
