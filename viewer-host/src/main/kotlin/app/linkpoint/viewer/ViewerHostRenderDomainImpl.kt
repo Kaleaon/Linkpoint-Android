@@ -186,6 +186,10 @@ internal class ViewerHostRenderDomainImpl(
         maxEntriesPerAccount = prefs.deviceTierDefaults.snapshotJournalMaxEntriesPerAccount,
     ).also { snapshotJournalStoreRef = it }
 
+    override val virtualTourStore = VirtualTourStore(
+        rootDir = File(app.filesDir, VirtualTourStore.DIRECTORY_NAME),
+    )
+
     /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
     override val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
 

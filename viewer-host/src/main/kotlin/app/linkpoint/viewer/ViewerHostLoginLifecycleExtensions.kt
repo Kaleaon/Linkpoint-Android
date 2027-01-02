@@ -711,6 +711,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     voiceLiveCaptions.resetForDisconnect()
+    voiceActionCoordinator.reset()
+    parcelVideo.dismissPopOut()
     silencedIncomingCallId.value = null
     incomingCallRingtone.stop()
     VoiceCallNotifications.dismissIncomingCall(app)

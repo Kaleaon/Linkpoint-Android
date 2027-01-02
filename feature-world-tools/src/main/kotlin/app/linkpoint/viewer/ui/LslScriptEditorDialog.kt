@@ -31,12 +31,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -78,6 +81,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.launch
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -169,6 +173,19 @@ private fun LslScriptEditorDialogContent(
         canCopy = canCopy,
     )
 
+    var searchFocusRequestToken by remember(itemId) { mutableIntStateOf(0) }
+    val editorFocusRequester = remember(itemId) { FocusRequester() }
+    val openSearch: () -> Unit = {
+        if (ui.canShowEditorTools) {
+            ui.onOpenSearchToolbar()
+            searchFocusRequestToken += 1
+        }
+    }
+    val closeSearch: () -> Unit = {
+        ui.onClearSearch()
+        editorFocusRequester.tryRequestFocus()
+    }
+
     ThemedBottomSheet(
         title = scriptName,
         subtitle = ui.scriptStatusLabel,
@@ -185,13 +202,18 @@ private fun LslScriptEditorDialogContent(
         scrollableBody = false,
         compactHeightScrollAdaptive = false,
         closeTestTag = "lsl_close_button",
+        modifier = Modifier.transcriptSearchKeyShortcuts(
+            isOpen = ui.showSearchToolbar && ui.canShowEditorTools,
+            onOpen = openSearch,
+            onClose = closeSearch,
+        ),
         headerActions = {
             LslScriptEditorHeaderActions(
                 host = host,
                 context = ui.context,
                 objectId = objectId,
                 itemId = itemId,
-                readOnly = readOnly,
+                readOnly = ui.effectiveReadOnly,
                 isDirty = ui.isDirty,
                 running = ui.running,
                 onRunningChange = ui.onRunningChange,
@@ -212,9 +234,13 @@ private fun LslScriptEditorDialogContent(
             host = host,
             objectId = objectId,
             itemId = itemId,
-            readOnly = readOnly,
+            readOnly = ui.effectiveReadOnly,
             adaptiveDialogTwoColumn = adaptiveSheetSpec.twoColumn,
             ui = ui,
+            editorFocusRequester = editorFocusRequester,
+            searchFocusRequestToken = searchFocusRequestToken,
+            onOpenSearch = openSearch,
+            onCloseSearch = closeSearch,
         )
     }
 
@@ -264,6 +290,10 @@ private fun LslScriptEditorSheetBody(
     readOnly: Boolean,
     adaptiveDialogTwoColumn: Boolean,
     ui: LslScriptEditorUiState,
+    editorFocusRequester: FocusRequester,
+    searchFocusRequestToken: Int,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
@@ -312,6 +342,7 @@ private fun LslScriptEditorSheetBody(
                     }
                 },
                 editorPaneFocusController = editorPaneFocusController,
+                editorFocusRequester = editorFocusRequester,
             )
         }
 
@@ -359,7 +390,9 @@ private fun LslScriptEditorSheetBody(
                 experienceController = ui.experienceController,
                 source = ui.source,
                 showSearchToolbar = ui.showSearchToolbar,
-                onShowSearchToolbarChange = ui.onShowSearchToolbarChange,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                searchFocusRequestToken = searchFocusRequestToken,
                 showReplaceRow = ui.showReplaceRow,
                 onToggleReplaceRow = ui.onToggleReplaceRow,
                 searchQuery = ui.searchQuery,
@@ -632,6 +665,7 @@ private fun LslScriptEditorCodePane(
     onTextLayout: (TextLayoutResult) -> Unit,
     onEditorValueChange: (TextFieldValue) -> Unit,
     editorPaneFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    editorFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val frostedCs = MaterialTheme.colorScheme
@@ -823,6 +857,7 @@ private fun LslScriptEditorCodePane(
                             visualTransformation = lslTransformation,
                             modifier = Modifier
                                 .weight(1f)
+                                .focusRequester(editorFocusRequester)
                                 .movableFocusPreserving(editorPaneFocusController)
                                 .linkpointFocusRing(interactionSource = editorInteractionSource)
                                 .horizontalScroll(hScroll)
@@ -855,6 +890,14 @@ private fun LslScriptEditorCodePane(
                 }
             }
         }
+    }
+}
+
+private fun FocusRequester.tryRequestFocus() {
+    try {
+        requestFocus()
+    } catch (_: Exception) {
+        // Focus target may not be attached (e.g., Preprocessed tab or headless test).
     }
 }
 

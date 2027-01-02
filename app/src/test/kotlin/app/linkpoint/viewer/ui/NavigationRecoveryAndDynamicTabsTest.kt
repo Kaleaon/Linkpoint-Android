@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,5 +175,67 @@ class NavigationRecoveryAndDynamicTabsTest {
             listOf(NavDestination.CHAT, NavDestination.FRIENDS),
             resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, radarVisibleFriendsHidden),
         )
+    }
+
+    @Test
+    fun moreHubDynamicResolution_deduplicatesPromotedDestinationsAcrossPresetsCustomAndDesktopEmptyList() {
+        val promotableMappings = linkedMapOf(
+            MoreScreen.INVENTORY to NavDestination.INVENTORY,
+            MoreScreen.GROUPS to NavDestination.GROUPS,
+            MoreScreen.OUTFITS to NavDestination.OUTFITS,
+            MoreScreen.AREA_SEARCH to NavDestination.OBJECTS,
+            MoreScreen.PARCEL to NavDestination.PARCEL,
+            MoreScreen.TRANSACTIONS to NavDestination.TRANSACTIONS,
+            MoreScreen.BLOCKED to NavDestination.MUTE_LIST,
+        )
+
+        // SOCIAL preset promotes GROUPS into primary nav slots.
+        val socialCompact = NavigationLayoutPreset.SOCIAL.toSettings().toProjection().compactItems
+        assertTrue(NavDestination.GROUPS in socialCompact)
+        assertNull(resolveMoreScreenSection(MoreScreen.GROUPS, socialCompact))
+        assertFalse(MoreScreen.GROUPS in resolveMoreSectionScreens(MoreSection.SOCIAL_AND_GRID, socialCompact))
+        assertEquals(NavDestination.GROUPS, resolvePromotedPrimaryDestinationForMoreItem(MoreScreen.GROUPS, socialCompact))
+        assertEquals(MoreSection.WORLD_AND_ASSETS, resolveMoreScreenSection(MoreScreen.OUTFITS, socialCompact))
+        assertNull(resolvePromotedPrimaryDestinationForMoreItem(MoreScreen.OUTFITS, socialCompact))
+
+        // BUILDER preset promotes INVENTORY, OBJECTS, and PARCEL into primary nav slots.
+        val builderCompact = NavigationLayoutPreset.BUILDER.toSettings().toProjection().compactItems
+        assertTrue(NavDestination.INVENTORY in builderCompact)
+        assertTrue(NavDestination.OBJECTS in builderCompact)
+        assertTrue(NavDestination.PARCEL in builderCompact)
+        assertNull(resolveMoreScreenSection(MoreScreen.INVENTORY, builderCompact))
+        assertNull(resolveMoreScreenSection(MoreScreen.AREA_SEARCH, builderCompact))
+        assertNull(resolveMoreScreenSection(MoreScreen.PARCEL, builderCompact))
+        assertEquals(NavDestination.OBJECTS, resolvePromotedPrimaryDestinationForMoreItem(MoreScreen.AREA_SEARCH, builderCompact))
+        assertEquals(NavDestination.PARCEL, resolvePromotedPrimaryDestinationForMoreItem(MoreScreen.PARCEL, builderCompact))
+        assertEquals(MoreSection.SOCIAL_AND_GRID, resolveMoreScreenSection(MoreScreen.GROUPS, builderCompact))
+
+        // Custom promotion of each individual promotable destination deduplicates that screen and routes it to primary nav.
+        for ((screen, dest) in promotableMappings) {
+            val customVisible = listOf(NavDestination.WORLD, dest, NavDestination.MORE)
+            assertNull("Expected $screen to be deduplicated when $dest is visible", resolveMoreScreenSection(screen, customVisible))
+            assertEquals(dest, resolvePromotedPrimaryDestinationForMoreItem(screen, customVisible))
+            assertFalse(
+                "Expected $screen to be omitted from ${screen.section} when $dest is visible",
+                screen in resolveMoreSectionScreens(requireNotNull(screen.section), customVisible),
+            )
+        }
+
+        // Non-promotable screens are never redirected to a primary destination.
+        assertNull(resolvePromotableNavDestination(MoreScreen.SETTINGS))
+        assertNull(resolvePromotedPrimaryDestinationForMoreItem(MoreScreen.SETTINGS, NavDestination.ALL_ITEMS))
+
+        // Desktop workspace passes an empty visibleNavDestinations list: all seven tiles remain visible.
+        val desktopVisible = resolveVisibleNavDestinations(
+            navLayout = NavigationLayoutPreset.BUILDER.toSettings().toProjection(),
+            chromeMode = RenderedNavChromeMode.DESKTOP_WORKSPACE,
+        )
+        assertTrue(desktopVisible.isEmpty())
+        for ((screen, _) in promotableMappings) {
+            val expectedSection = requireNotNull(screen.section)
+            assertEquals(expectedSection, resolveMoreScreenSection(screen, desktopVisible))
+            assertTrue(screen in resolveMoreSectionScreens(expectedSection, desktopVisible))
+            assertNull(resolvePromotedPrimaryDestinationForMoreItem(screen, desktopVisible))
+        }
     }
 }

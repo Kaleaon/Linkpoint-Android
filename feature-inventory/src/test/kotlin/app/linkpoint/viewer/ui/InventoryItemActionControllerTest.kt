@@ -467,4 +467,39 @@ class InventoryItemActionControllerTest {
         assertEquals(customFolderId, preDeleteState?.findItem(notecardItem.id)?.parentId)
         assertEquals(trashId, delegate.inventory.findItem(notecardItem.id)?.parentId)
     }
+
+    @Test
+    fun canRezRequiresConnectedIdleAndUnrestrictedRlva() {
+        val gateway = FakeGateway(inventory = baseState())
+        val controller = InventoryItemActionController(gateway, InventoryUndoCoordinator())
+
+        val baseline = controller.evaluate(crateObject)
+        assertTrue(baseline.isRezEligible)
+        assertTrue(baseline.canRez)
+
+        // Offline blocks live rez/restore/unpack while static eligibility remains true
+        gateway.connected = false
+        val offline = controller.evaluate(crateObject)
+        assertTrue(offline.isRezEligible)
+        assertFalse(offline.canRez)
+
+        // Busy mutation blocks live rez/restore/unpack while connected
+        gateway.connected = true
+        val busy = controller.evaluate(crateObject, isBusy = true)
+        assertTrue(busy.isRezEligible)
+        assertFalse(busy.canRez)
+
+        // RLVa @showinv=n blocks both static and live rez eligibility
+        gateway.rlvaLocked = true
+        val showInvLocked = controller.evaluate(crateObject)
+        assertFalse(showInvLocked.isRezEligible)
+        assertFalse(showInvLocked.canRez)
+
+        // RLVa @rez=n blocks both static and live rez eligibility
+        gateway.rlvaLocked = false
+        gateway.rlvaRezAllowed = false
+        val rezRestricted = controller.evaluate(crateObject)
+        assertFalse(rezRestricted.isRezEligible)
+        assertFalse(rezRestricted.canRez)
+    }
 }

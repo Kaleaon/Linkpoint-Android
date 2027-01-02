@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -537,8 +538,6 @@ private fun TargetPickerRow(
     val containerColor = if (highlighted) cs.primaryContainer else Color.Transparent
     val contentColor = if (highlighted) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (highlighted) cs.primary else Color.Transparent
-    val iconTint = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
-    val metaColor = if (highlighted) cs.onPrimaryContainer else cs.onSurfaceVariant
 
     ThemedClickableSurface(
         onClick = onClick,
@@ -557,6 +556,8 @@ private fun TargetPickerRow(
             .testTag("world_target_picker_row_${entry.localId}"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val resolvedContentColor = LocalContentColor.current
+        val resolvedMetaColor = if (highlighted) resolvedContentColor else contentCs.onSurfaceVariant
         AdaptiveCompactEntityHeader(
             modifier = Modifier
                 .fillMaxWidth()
@@ -575,7 +576,7 @@ private fun TargetPickerRow(
                 Icon(
                     imageVector = rowIcon,
                     contentDescription = null,
-                    tint = iconTint,
+                    tint = resolvedMetaColor,
                     modifier = Modifier.size(20.dp),
                 )
             },
@@ -584,7 +585,7 @@ private fun TargetPickerRow(
                     text = entry.displayName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                    color = contentColor,
+                    color = resolvedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -596,7 +597,7 @@ private fun TargetPickerRow(
                 Text(
                     text = metadata,
                     style = MaterialTheme.typography.bodySmall,
-                    color = metaColor,
+                    color = resolvedMetaColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,

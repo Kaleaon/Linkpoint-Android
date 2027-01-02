@@ -321,6 +321,11 @@ ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH = Path(
     "tools/ci/robolectric_native_graphics_allowlist.txt"
 )
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
+SCREEN_CATALOG_REL_PATH = Path("app/src/test/resources/screen-catalog.json")
+OVERLAY_ALLOWLIST_REL_PATH = Path("app/src/test/resources/android-overlay-allowlist.json")
+FEATURE_MODULE_OVERLAY_ALLOWLIST_REL_PATH = Path(
+    "tools/ci/feature_module_overlay_allowlist.json"
+)
 COMPOSE_STABILITY_CONF_REL_PATH = COMPOSE_STABILITY_CONF_DIR_REL_PATH
 
 _ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
@@ -2561,6 +2566,7 @@ def check_repo(
     ]
     ui_sources: dict[str, str] = {}
     ui_display_paths: dict[str, str] = {}
+    viewer_ui_sources_by_repo_path: dict[str, str] = {}
     for ui_rel_path, ui_root, kt_file in ui_files:
         rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
@@ -2568,6 +2574,8 @@ def check_repo(
         source_key = rel_ui if rel_ui not in ui_sources else rel_repo
         ui_sources[source_key] = source
         ui_display_paths[source_key] = rel_repo
+        if not ui_rel_path.as_posix().startswith("wear/"):
+            viewer_ui_sources_by_repo_path[rel_repo] = source
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -2582,6 +2590,7 @@ def check_repo(
         violations.extend(find_double_scaled_compact_header_reserve_violations(source, rel_repo))
         violations.extend(find_unguarded_sheet_state_with_can_dismiss_violations(source, rel_repo))
         violations.extend(find_adaptive_dialog_list_without_reserve_violations(source, rel_repo))
+        violations.extend(find_non_adaptive_bottom_sheet_chrome_violations(source, rel_repo))
         if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
             violations.extend(
                 find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
@@ -2607,6 +2616,13 @@ def check_repo(
             )
 
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
+    if strict_manifest_checks:
+        violations.extend(
+            find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+                ui_sources,
+                ui_display_paths,
+            )
+        )
 
     violations.extend(
         check_ui_semantic_token_invariants(
@@ -2715,6 +2731,17 @@ def check_repo(
             violations.extend(find_untyped_core_system_chat_literal_violations(source, rel_repo))
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
     violations.extend(find_migrated_radio_chip_picker_violations(main_sources))
+
+    overlay_allowlist_path = repo_root / OVERLAY_ALLOWLIST_REL_PATH
+    screen_catalog_path = repo_root / SCREEN_CATALOG_REL_PATH
+    if overlay_allowlist_path.is_file() and screen_catalog_path.is_file():
+        violations.extend(
+            find_overlay_allowlist_parity_violations(
+                repo_root=repo_root,
+                viewer_ui_sources=viewer_ui_sources_by_repo_path,
+                check_missing_entries=strict_manifest_checks,
+            )
+        )
 
     discovered_prod_roots = discover_production_kotlin_roots(repo_root)
     checked_ime_rel_paths: set[str] = set()
@@ -3409,25 +3436,20 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
     return violations
 
 
-DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
-        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
-        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt",
-        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
-    }
-)
+DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset()
 
 UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST: frozenset[str] = frozenset()
+
+NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PostUnpackTriageSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/TryOnSandboxUi.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PreTeleportReadinessSheet.kt",
+    }
+)
 
 ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
     {
@@ -3449,6 +3471,11 @@ _REMEMBER_MODAL_SHEET_STATE_RE = re.compile(r"\brememberModalBottomSheetState\s*
 _CONFIRM_VALUE_CHANGE_ARG_RE = re.compile(r"\bconfirmValueChange\s*=")
 _SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _FUN_NAME_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_COMPACT_HEIGHT_ADAPTIVE_FALSE_ARG_RE = re.compile(r"^\s*compactHeightScrollAdaptive\s*=\s*false\b")
+_TITLE_NAMED_ARG_RE = re.compile(r"^\s*title\s*=\s*(?!null\b)")
+_FOOTER_NAMED_ARG_RE = re.compile(r"^\s*footer\s*=\s*(?!null\b)")
+_CONTENT_NAMED_ARG_RE = re.compile(r"^\s*content\s*=")
+_INNER_VERTICAL_SCROLL_RE = re.compile(r"\bverticalScroll\s*\(")
 
 
 def _extract_named_arg_value_end(text: str, value_start: int) -> int:
@@ -3641,6 +3668,85 @@ def find_adaptive_dialog_list_without_reserve_violations(
     return violations
 
 
+def _find_non_adaptive_bottom_sheet_chrome_sites(source: str, rel_repo: str) -> list[str]:
+    """Return violations for ThemedBottomSheet calls combining compactHeightScrollAdaptive = false with pinned title+footer or inner verticalScroll."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedBottomSheet" not in masked or "compactHeightScrollAdaptive" not in masked:
+        return []
+    violations: list[str] = []
+    for match in _THEMED_BOTTOM_SHEET_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, call_end = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        if not any(_COMPACT_HEIGHT_ADAPTIVE_FALSE_ARG_RE.match(arg) for arg in top_args):
+            continue
+        has_title = any(_TITLE_NAMED_ARG_RE.match(arg) for arg in top_args)
+        has_footer = any(_FOOTER_NAMED_ARG_RE.match(arg) for arg in top_args)
+        body_parts = [arg for arg in top_args if _CONTENT_NAMED_ARG_RE.match(arg)]
+        pos = call_end
+        while pos < len(masked) and masked[pos].isspace():
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            brace_end = _skip_balanced_braces(masked, pos)
+            if brace_end >= 0:
+                body_parts.append(masked[pos:brace_end])
+        body_region = "\n".join(body_parts)
+        has_inner_vertical_scroll = _INNER_VERTICAL_SCROLL_RE.search(body_region) is not None
+        if (has_title and has_footer) or has_inner_vertical_scroll:
+            reasons: list[str] = []
+            if has_title and has_footer:
+                reasons.append("pinned title + footer")
+            if has_inner_vertical_scroll:
+                reasons.append("inner verticalScroll")
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: ThemedBottomSheet(compactHeightScrollAdaptive = false) "
+                f"combines {' and '.join(reasons)} (use scrollableBody = true with "
+                "compactHeightScrollAdaptive = true so compact/IME viewports unpin chrome)"
+            )
+    return violations
+
+
+def find_non_adaptive_bottom_sheet_chrome_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+) -> list[str]:
+    """Flag ThemedBottomSheet calls combining compactHeightScrollAdaptive = false with pinned title+footer or inner verticalScroll."""
+    if rel_repo in allowlist:
+        return []
+    return _find_non_adaptive_bottom_sheet_chrome_sites(source, rel_repo)
+
+
+def find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+    ui_sources: Mapping[str, str],
+    ui_display_paths: Mapping[str, str],
+    allowlist: Collection[str] = NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+) -> list[str]:
+    """Flag allowlisted files that no longer exist or have zero non-adaptive bottom sheet chrome sites."""
+    by_repo_path: dict[str, str] = {}
+    for key, source in ui_sources.items():
+        rel_repo = ui_display_paths.get(key, key)
+        by_repo_path[rel_repo] = source
+    violations: list[str] = []
+    for rel_path in sorted(allowlist):
+        source = by_repo_path.get(rel_path)
+        if source is None:
+            violations.append(
+                f"{rel_path}: stale NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST entry "
+                "(file not found under scanned UI roots; remove it)"
+            )
+        elif not _find_non_adaptive_bottom_sheet_chrome_sites(source, rel_path):
+            violations.append(
+                f"{rel_path}: stale NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST entry "
+                "(0 matching ThemedBottomSheet sites remaining; remove it)"
+            )
+    return violations
+
+
 WEAR_VOICE_LIVE_ALLOWED_FILES: frozenset[str] = frozenset(
     {
         "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
@@ -3815,6 +3921,369 @@ def find_filament_sun_shadow_far_tier_ceiling_violations(
                     f"{rel_path}:{line}: {fun_name}(...) must not call resolveSunShadowFar(...) "
                     "directly; use WorldRenderOptimization.resolveFilamentSunShadowFar(...)"
                 )
+    return violations
+
+
+_OVERLAY_ALLOWLIST_FILENAME_RE = re.compile(r"(Sheet|Overlay|Dialog)\.kt$")
+_NON_DEFAULT_ADAPTIVE_ARCHETYPE_RE = re.compile(
+    r"\b(?:AdaptiveSheetArchetype\.(?:WORLD_HUD_DRAWER|CONTENT_READER|CREATIVE_STUDIO)"
+    r"|LocalAdaptiveSheetSpec)\b"
+)
+_RAW_LEGACY_OVERLAY_SHELL_RE = re.compile(r"\b(?:ThemedDialog|ThemedToolPanel)\s*\(")
+_EXPORTED_COMPOSABLE_FUN_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_.]+\.)?([A-Z][A-Za-z0-9_]*)\s*\("
+)
+_UPPER_FUN_CALL_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\s*\(")
+_SHARED_OVERLAY_PRIMITIVE_PREFIX = (
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/"
+)
+
+
+def _collect_archetype_wrapper_funs(
+    masked_sources: Mapping[str, str],
+    direct_arch_files: frozenset[str],
+) -> dict[str, set[str]]:
+    """Collect UI functions whose own body references a non-DEFAULT AdaptiveSheetArchetype."""
+    wrapper_funs: dict[str, set[str]] = {}
+    for rel_path in sorted(direct_arch_files):
+        masked = masked_sources[rel_path]
+        n = len(masked)
+        for match in _EXPORTED_COMPOSABLE_FUN_RE.finditer(masked):
+            fn_name = match.group(1)
+            paren_end = _skip_balanced_parens(masked, match.end() - 1)
+            if paren_end < 0:
+                continue
+            pos = paren_end
+            while pos < n and masked[pos] not in "{=":
+                pos += 1
+            if pos >= n:
+                continue
+            if masked[pos] == "{":
+                brace_end = _skip_balanced_braces(masked, pos)
+                body = masked[pos:brace_end] if brace_end >= 0 else masked[pos:]
+            else:
+                body = masked[pos : pos + 500]
+            if _NON_DEFAULT_ADAPTIVE_ARCHETYPE_RE.search(body):
+                wrapper_funs.setdefault(fn_name, set()).add(rel_path)
+    return wrapper_funs
+
+
+def _paren_depth_at(masked: str, offset: int) -> int:
+    """Return parenthesis nesting depth at offset in masked Kotlin source."""
+    return masked.count("(", 0, offset) - masked.count(")", 0, offset)
+
+
+def _file_uses_archetype_direct_or_wrapper(
+    rel_path: str,
+    masked_sources: Mapping[str, str],
+    direct_arch_files: frozenset[str],
+    archetype_wrapper_funs: Mapping[str, set[str]],
+) -> str | None:
+    """Return usage reason ('direct' or 'wrapper:<Fn>') if rel_path uses AdaptiveSheetArchetype."""
+    if rel_path in direct_arch_files:
+        return "direct"
+    masked = masked_sources[rel_path]
+    # Files that render their own legacy ThemedDialog/ThemedToolPanel shell do not inherit
+    # an archetype simply by opening a sub-sheet helper from inside a button callback.
+    if _RAW_LEGACY_OVERLAY_SHELL_RE.search(masked):
+        return None
+    for call_match in _UPPER_FUN_CALL_RE.finditer(masked):
+        callee = call_match.group(1)
+        defining_files = archetype_wrapper_funs.get(callee)
+        if not defining_files or not any(defn != rel_path for defn in defining_files):
+            continue
+        # Ignore sub-sheet helpers passed as callback/slot arguments inside another call's
+        # parameter list (e.g. PostGroupNoticeDialogContent(..., attachmentPickerSheet = { ... })).
+        if _paren_depth_at(masked, call_match.start()) > 0:
+            continue
+        return f"wrapper:{callee}"
+    return None
+
+
+def _extract_allowlist_sources(
+    doc: Mapping[str, object],
+    section: str,
+    source_label: str,
+    violations: list[str],
+) -> tuple[list[str], dict[str, str]]:
+    """Extract ordered androidSource filenames and optional repoPath hints from a JSON section."""
+    raw_entries = doc.get(section)
+    if raw_entries is None:
+        return [], {}
+    if not isinstance(raw_entries, list):
+        violations.append(f"{source_label}: '{section}' must be a JSON array")
+        return [], {}
+    names: list[str] = []
+    repo_paths: dict[str, str] = {}
+    seen: set[str] = set()
+    for entry in raw_entries:
+        if not isinstance(entry, dict):
+            violations.append(f"{source_label}: '{section}' contains non-object entry")
+            continue
+        android_source = entry.get("androidSource")
+        if not isinstance(android_source, str) or not android_source.strip():
+            violations.append(f"{source_label}: '{section}' entry missing non-blank 'androidSource'")
+            continue
+        name = android_source.strip()
+        if name in seen:
+            violations.append(f"{source_label}: duplicate entry '{name}' in '{section}'")
+            continue
+        seen.add(name)
+        names.append(name)
+        repo_path = entry.get("repoPath")
+        if isinstance(repo_path, str) and repo_path.strip():
+            repo_paths[name] = repo_path.strip()
+    return names, repo_paths
+
+
+def find_overlay_allowlist_parity_violations(
+    repo_root: Path,
+    viewer_ui_sources: Mapping[str, str],
+    *,
+    screen_catalog: Mapping[str, object] | None = None,
+    overlay_allowlist: Mapping[str, object] | None = None,
+    feature_module_allowlist: Mapping[str, object] | None = None,
+    check_missing_entries: bool = True,
+) -> list[str]:
+    """Enforce file-level overlay allowlist parity and stale-entry checks across all viewer UI roots."""
+    violations: list[str] = []
+
+    if screen_catalog is None:
+        catalog_path = repo_root / SCREEN_CATALOG_REL_PATH
+        try:
+            parsed_catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return [f"{SCREEN_CATALOG_REL_PATH.as_posix()}: failed to parse JSON: {exc}"]
+        if not isinstance(parsed_catalog, dict):
+            return [f"{SCREEN_CATALOG_REL_PATH.as_posix()}: root JSON value must be an object"]
+        screen_catalog = parsed_catalog
+
+    if overlay_allowlist is None:
+        allowlist_path = repo_root / OVERLAY_ALLOWLIST_REL_PATH
+        try:
+            parsed_allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return [f"{OVERLAY_ALLOWLIST_REL_PATH.as_posix()}: failed to parse JSON: {exc}"]
+        if not isinstance(parsed_allowlist, dict):
+            return [f"{OVERLAY_ALLOWLIST_REL_PATH.as_posix()}: root JSON value must be an object"]
+        overlay_allowlist = parsed_allowlist
+
+    if feature_module_allowlist is None:
+        feature_allowlist_path = repo_root / FEATURE_MODULE_OVERLAY_ALLOWLIST_REL_PATH
+        if feature_allowlist_path.is_file():
+            try:
+                parsed_feature = json.loads(feature_allowlist_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                return [
+                    f"{FEATURE_MODULE_OVERLAY_ALLOWLIST_REL_PATH.as_posix()}: failed to parse JSON: {exc}"
+                ]
+            if not isinstance(parsed_feature, dict):
+                return [
+                    f"{FEATURE_MODULE_OVERLAY_ALLOWLIST_REL_PATH.as_posix()}: root JSON value must be an object"
+                ]
+            feature_module_allowlist = parsed_feature
+        else:
+            feature_module_allowlist = {}
+
+    catalog_overlays_raw = screen_catalog.get("androidOverlays")
+    catalog_sources: set[str] = set()
+    if isinstance(catalog_overlays_raw, list):
+        for item in catalog_overlays_raw:
+            if isinstance(item, dict):
+                src_name = item.get("androidSource")
+                if isinstance(src_name, str) and src_name.strip():
+                    catalog_sources.add(src_name.strip())
+
+    allowlist_label = OVERLAY_ALLOWLIST_REL_PATH.as_posix()
+    feature_label = FEATURE_MODULE_OVERLAY_ALLOWLIST_REL_PATH.as_posix()
+
+    mirrored_viewport, _ = _extract_allowlist_sources(
+        overlay_allowlist, "viewportAndHudPrimitives", allowlist_label, violations
+    )
+    mirrored_legacy, _ = _extract_allowlist_sources(
+        overlay_allowlist, "legacyNonArchetypeOverlays", allowlist_label, violations
+    )
+    mirrored_exemptions, _ = _extract_allowlist_sources(
+        overlay_allowlist, "legacyArchetypeExemptions", allowlist_label, violations
+    )
+
+    feature_viewport, feature_viewport_paths = _extract_allowlist_sources(
+        feature_module_allowlist, "viewportAndHudPrimitives", feature_label, violations
+    )
+    feature_legacy, feature_legacy_paths = _extract_allowlist_sources(
+        feature_module_allowlist, "legacyNonArchetypeOverlays", feature_label, violations
+    )
+    migrated_pending, migrated_pending_paths = _extract_allowlist_sources(
+        feature_module_allowlist, "migratedPendingUpstreamRemoval", feature_label, violations
+    )
+
+    mirrored_viewport_set = set(mirrored_viewport)
+    mirrored_legacy_set = set(mirrored_legacy)
+    mirrored_exemptions_set = set(mirrored_exemptions)
+    feature_viewport_set = set(feature_viewport)
+    feature_legacy_set = set(feature_legacy)
+    migrated_pending_set = set(migrated_pending)
+
+    # 1. Section non-overlap checks.
+    for name in sorted(mirrored_viewport_set & mirrored_legacy_set):
+        violations.append(
+            f"{allowlist_label}: '{name}' appears in both viewportAndHudPrimitives and legacyNonArchetypeOverlays"
+        )
+    for name in sorted((mirrored_viewport_set | mirrored_legacy_set) & mirrored_exemptions_set):
+        violations.append(
+            f"{allowlist_label}: '{name}' appears in legacyArchetypeExemptions and another allowlist section"
+        )
+    for name in sorted(feature_viewport_set & feature_legacy_set):
+        violations.append(
+            f"{feature_label}: '{name}' appears in both viewportAndHudPrimitives and legacyNonArchetypeOverlays"
+        )
+    for name in sorted((feature_viewport_set | feature_legacy_set) & migrated_pending_set):
+        violations.append(
+            f"{feature_label}: '{name}' appears in migratedPendingUpstreamRemoval and another allowlist section"
+        )
+    mirrored_all = mirrored_viewport_set | mirrored_legacy_set | mirrored_exemptions_set
+    mirrored_legacy_or_exemption = mirrored_legacy_set | mirrored_exemptions_set
+    feature_all = feature_viewport_set | feature_legacy_set
+    for name in sorted(mirrored_all & feature_all):
+        violations.append(
+            f"{feature_label}: '{name}' is already listed in {allowlist_label} (remove duplicate entry)"
+        )
+    for name in sorted(migrated_pending_set - mirrored_legacy_or_exemption):
+        violations.append(
+            f"{feature_label}: stale migratedPendingUpstreamRemoval entry '{name}' is no longer in "
+            f"{allowlist_label} legacyNonArchetypeOverlays/legacyArchetypeExemptions; remove it"
+        )
+
+    # 2. Catalog vs allowlist duplicate & exemption membership checks.
+    non_catalog_mirrored = mirrored_viewport_set | mirrored_legacy_set
+    for name in sorted(non_catalog_mirrored & catalog_sources):
+        violations.append(
+            f"{allowlist_label}: overlay '{name}' appears in both {SCREEN_CATALOG_REL_PATH.as_posix()} "
+            f"androidOverlays and {allowlist_label}"
+        )
+    for name in sorted(feature_all & catalog_sources):
+        violations.append(
+            f"{feature_label}: overlay '{name}' appears in both {SCREEN_CATALOG_REL_PATH.as_posix()} "
+            f"androidOverlays and {feature_label}"
+        )
+    for name in sorted(mirrored_exemptions_set - catalog_sources):
+        violations.append(
+            f"{allowlist_label}: legacyArchetypeExemptions entry '{name}' is not registered in "
+            f"{SCREEN_CATALOG_REL_PATH.as_posix()} androidOverlays"
+        )
+
+    # Index all scanned viewer UI files by filename and compute archetype usage.
+    files_by_name: dict[str, list[str]] = {}
+    masked_sources: dict[str, str] = {}
+    for rel_path, source in viewer_ui_sources.items():
+        files_by_name.setdefault(Path(rel_path).name, []).append(rel_path)
+        masked_sources[rel_path] = mask_kotlin_strings_and_comments_fast(source)
+
+    direct_arch_files = frozenset(
+        rel_path
+        for rel_path, masked in masked_sources.items()
+        if _NON_DEFAULT_ADAPTIVE_ARCHETYPE_RE.search(masked)
+    )
+    archetype_wrapper_funs = _collect_archetype_wrapper_funs(masked_sources, direct_arch_files)
+
+    # 3. Missing-file and stale-entry checks for mirrored allowlist.
+    for section_name, names, check_stale_archetype in (
+        ("viewportAndHudPrimitives", mirrored_viewport, False),
+        ("legacyNonArchetypeOverlays", mirrored_legacy, True),
+        ("legacyArchetypeExemptions", mirrored_exemptions, True),
+    ):
+        for name in names:
+            matches = files_by_name.get(name, [])
+            if not matches:
+                if check_missing_entries:
+                    violations.append(
+                        f"{allowlist_label}: stale {section_name} entry '{name}' not found under "
+                        "production viewer UI source roots"
+                    )
+                continue
+            if check_stale_archetype:
+                for rel_path in sorted(matches):
+                    usage = _file_uses_archetype_direct_or_wrapper(
+                        rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
+                    )
+                    if usage is not None and name not in migrated_pending_set:
+                        violations.append(
+                            f"{allowlist_label}: stale {section_name} entry '{name}' ({rel_path}) "
+                            f"already uses AdaptiveSheetArchetype ({usage}); remove it from {section_name}"
+                        )
+
+    for name in migrated_pending:
+        matches = files_by_name.get(name, [])
+        expected_path = migrated_pending_paths.get(name)
+        if not matches or (expected_path and expected_path not in viewer_ui_sources):
+            if check_missing_entries:
+                violations.append(
+                    f"{feature_label}: stale migratedPendingUpstreamRemoval entry '{name}' not found under "
+                    "production viewer UI source roots"
+                )
+            continue
+        candidate_paths = [expected_path] if expected_path else sorted(matches)
+        if not any(
+            _file_uses_archetype_direct_or_wrapper(
+                rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
+            )
+            is not None
+            for rel_path in candidate_paths
+        ):
+            violations.append(
+                f"{feature_label}: invalid migratedPendingUpstreamRemoval entry '{name}' does not use "
+                "AdaptiveSheetArchetype yet; remove it from migratedPendingUpstreamRemoval"
+            )
+
+    # 4. Missing-file and stale-entry checks for supplemental feature-module allowlist.
+    for section_name, names, path_hints, check_stale_archetype in (
+        ("viewportAndHudPrimitives", feature_viewport, feature_viewport_paths, False),
+        ("legacyNonArchetypeOverlays", feature_legacy, feature_legacy_paths, True),
+    ):
+        for name in names:
+            matches = files_by_name.get(name, [])
+            expected_path = path_hints.get(name)
+            if not matches or (expected_path and expected_path not in viewer_ui_sources):
+                if check_missing_entries:
+                    violations.append(
+                        f"{feature_label}: stale {section_name} entry '{name}' not found under "
+                        "production viewer UI source roots"
+                    )
+                continue
+            if check_stale_archetype:
+                for rel_path in sorted(matches):
+                    usage = _file_uses_archetype_direct_or_wrapper(
+                        rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
+                    )
+                    if usage is not None:
+                        violations.append(
+                            f"{feature_label}: stale {section_name} entry '{name}' ({rel_path}) "
+                            f"already uses AdaptiveSheetArchetype ({usage}); remove it from {section_name}"
+                        )
+
+    # 5. Reverse discovery across all viewer UI roots (app + feature-* + viewer-*):
+    #    any *(Sheet|Overlay|Dialog).kt file lacking AdaptiveSheetArchetype must be
+    #    cataloged or explicitly allowlisted.
+    allowed_non_archetype = mirrored_all | feature_all | catalog_sources
+    for rel_path in sorted(viewer_ui_sources):
+        if rel_path.startswith(_SHARED_OVERLAY_PRIMITIVE_PREFIX):
+            continue
+        name = Path(rel_path).name
+        if not _OVERLAY_ALLOWLIST_FILENAME_RE.search(name):
+            continue
+        if name in allowed_non_archetype:
+            continue
+        usage = _file_uses_archetype_direct_or_wrapper(
+            rel_path, masked_sources, direct_arch_files, archetype_wrapper_funs
+        )
+        if usage is None:
+            violations.append(
+                f"{rel_path}:1: un-allowlisted non-archetype overlay '{name}' lacks "
+                "AdaptiveSheetArchetype (adopt ThemedBottomSheet with an explicit non-DEFAULT "
+                f"AdaptiveSheetArchetype or register in {SCREEN_CATALOG_REL_PATH.as_posix()} / "
+                f"{allowlist_label})"
+            )
+
     return violations
 
 

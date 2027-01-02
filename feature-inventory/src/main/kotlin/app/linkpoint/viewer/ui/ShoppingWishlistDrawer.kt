@@ -17,6 +17,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -36,7 +37,9 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.viewer.SaleReminderScheduleStatus
 import app.linkpoint.viewer.ShoppingWishlistController
+import app.linkpoint.viewer.ShoppingWishlistSaleReminderScheduler
 import app.linkpoint.viewer.ShoppingWishlistUiState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.WishlistDemoLinkCandidate
@@ -76,6 +79,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -310,6 +314,10 @@ private fun ShoppingWishlistOpenDrawerHost(
     val ledgerEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val currentBalance by host.session.balance.collectAsStateWithLifecycle()
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val claimedHuntStopCount = remember(hopItineraryState.itineraries) {
+        hopItineraryState.itineraries.sumOf { it.claimedPrizeCount }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -363,6 +371,35 @@ private fun ShoppingWishlistOpenDrawerHost(
                 statusIsError = statusBanner?.isError == true,
                 wearingDemoItemId = wearingDemoItemId,
                 isTrashingSkipped = isTrashingSkipped,
+                claimedHuntStopCount = claimedHuntStopCount,
+                onScheduleReminder = { item ->
+                    statusBanner = when (
+                        ShoppingWishlistSaleReminderScheduler.scheduleSaleReminder(
+                            context = context,
+                            item = item,
+                        )
+                    ) {
+                        SaleReminderScheduleStatus.SCHEDULED_EXACT,
+                        SaleReminderScheduleStatus.SCHEDULED_INEXACT,
+                        -> WishlistStatusBanner(
+                            message = context.getString(
+                                FeatureInventoryR.string.commerce_wishlist_reminder_scheduled,
+                                item.title,
+                            ),
+                            isError = false,
+                        )
+
+                        SaleReminderScheduleStatus.PERMISSION_DENIED -> WishlistStatusBanner(
+                            message = context.getString(FeatureInventoryR.string.commerce_wishlist_reminder_permission_needed),
+                            isError = true,
+                        )
+
+                        SaleReminderScheduleStatus.INVALID_DEADLINE -> WishlistStatusBanner(
+                            message = context.getString(FeatureInventoryR.string.commerce_wishlist_sale_ended),
+                            isError = true,
+                        )
+                    }
+                },
                 onWearDemo = { item ->
                     if (wearingDemoItemId != null) return@ShoppingWishlistDrawerContent
                     val demoUuid = item.linkedDemoId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -465,7 +502,7 @@ private fun ShoppingWishlistOpenDrawerHost(
                         val wornWearablesSnapshot = host.session.wornWearables.value
                         val wornAttachmentIdsSnapshot = host.session.wornAttachmentIds.value
                         val plan = withContext(scanDispatcher) {
-                            controller.planSkippedDemoTrash(
+                            controller.planPostShoppingDemoTrash(
                                 inventoryState = invSnapshot,
                                 activeWornItemIds = invSnapshot.activeWornItemIds(
                                     wornWearables = wornWearablesSnapshot,
@@ -609,6 +646,9 @@ fun ShoppingWishlistDrawerContent(
     statusIsError: Boolean = false,
     wearingDemoItemId: String? = null,
     isTrashingSkipped: Boolean = false,
+    claimedHuntStopCount: Int = 0,
+    nowMsOverride: Long? = null,
+    onScheduleReminder: ((ShoppingWishlistItem) -> Unit)? = null,
     onWearDemo: (ShoppingWishlistItem) -> Unit,
     onOpenDemoPicker: (ShoppingWishlistItem) -> Unit,
     onTeleport: (ShoppingWishlistItem) -> Unit,
@@ -621,7 +661,41 @@ fun ShoppingWishlistDrawerContent(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
 
-    val comparisons = remember(items) { ShoppingWishlistReducer.compareByCategory(items) }
+    val hasAnySaleDeadline = remember(items) { items.any { it.saleEndsAtMs != null } }
+    var tickedNowMs by remember { mutableLongStateOf(nowMsOverride ?: System.currentTimeMillis()) }
+    LaunchedEffect(hasAnySaleDeadline, nowMsOverride) {
+        if (nowMsOverride != null) {
+            tickedNowMs = nowMsOverride
+            return@LaunchedEffect
+        }
+        if (!hasAnySaleDeadline) return@LaunchedEffect
+        while (true) {
+            tickedNowMs = System.currentTimeMillis()
+            delay(60_000L)
+        }
+    }
+    val effectiveNowMs = nowMsOverride ?: tickedNowMs
+
+    var sortByDeadline by remember { mutableStateOf(false) }
+    val expiringSoonItems = remember(items, effectiveNowMs) {
+        ShoppingWishlistReducer.expiringSoonItems(items, effectiveNowMs)
+    }
+
+    val comparisons = remember(items, sortByDeadline, effectiveNowMs) {
+        val base = ShoppingWishlistReducer.compareByCategory(items)
+        if (!sortByDeadline) {
+            base
+        } else {
+            val deadlineOrder = ShoppingWishlistReducer.sortBySaleDeadline(items, effectiveNowMs)
+                .withIndex()
+                .associate { it.value.id to it.index }
+            base.map { group ->
+                group.copy(
+                    items = group.items.sortedBy { deadlineOrder[it.item.id] ?: Int.MAX_VALUE },
+                )
+            }
+        }
+    }
     var selectedCategory by remember(comparisons) {
         mutableStateOf<String?>(comparisons.firstOrNull()?.category)
     }
@@ -657,6 +731,15 @@ fun ShoppingWishlistDrawerContent(
                     tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
                     icon = if (statusIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Info,
                     modifier = Modifier.testTag("shopping_wishlist_status_banner"),
+                )
+            }
+
+            if (expiringSoonItems.isNotEmpty()) {
+                ShoppingWishlistExpiringSoonStrip(
+                    items = expiringSoonItems,
+                    nowMs = effectiveNowMs,
+                    onScheduleReminder = onScheduleReminder,
+                    onTeleport = onTeleport,
                 )
             }
 
@@ -705,6 +788,22 @@ fun ShoppingWishlistDrawerContent(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("shopping_wishlist_category_all"),
                     )
+                    if (hasAnySaleDeadline) {
+                        ThemedChip(
+                            selected = sortByDeadline,
+                            onClick = { sortByDeadline = !sortByDeadline },
+                            label = {
+                                Text(
+                                    text = stringResource(FeatureInventoryR.string.commerce_wishlist_sort_sale_deadline),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("shopping_wishlist_sort_deadline"),
+                        )
+                    }
                     comparisons.forEach { group ->
                         ThemedChip(
                             selected = selectedCategory == group.category,
@@ -759,6 +858,8 @@ fun ShoppingWishlistDrawerContent(
                                     onRemove = onRemoveItem,
                                     isWearingDemo = wearingDemoItemId == compared.item.id,
                                     demoActionEnabled = wearingDemoItemId == null,
+                                    nowMs = effectiveNowMs,
+                                    onScheduleReminder = onScheduleReminder,
                                     modifier = itemModifier,
                                 )
                             }
@@ -804,9 +905,10 @@ fun ShoppingWishlistDrawerContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val canCleanDemos = (trashableCount > 0 || claimedHuntStopCount > 0) && !isTrashingSkipped
             ThemedButton(
                 onClick = onRequestTrashSkipped,
-                enabled = trashableCount > 0 && !isTrashingSkipped,
+                enabled = canCleanDemos,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -822,7 +924,11 @@ fun ShoppingWishlistDrawerContent(
                     )
                 } else {
                     Text(
-                        text = stringResource(FeatureInventoryR.string.commerce_wishlist_trash_skipped, trashableCount),
+                        text = if (trashableCount > 0) {
+                            stringResource(FeatureInventoryR.string.commerce_wishlist_trash_skipped, trashableCount)
+                        } else {
+                            stringResource(FeatureInventoryR.string.commerce_wishlist_clean_demos_ready)
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
