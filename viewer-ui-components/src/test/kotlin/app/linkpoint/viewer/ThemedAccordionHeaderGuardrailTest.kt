@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinSourceMasking
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.ThemedAccordionHeaderGuardrailScanner
+import app.linkpoint.core.UiSourceRootManifest
+import app.linkpoint.viewer.ui.ThemedAccordionHeaderGuardrailScanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -20,7 +22,15 @@ class ThemedAccordionHeaderGuardrailTest {
 
     @Test
     fun noHandRolledCollapsibleHeadersAcrossManifestUiModules() {
-        val violations = ThemedAccordionHeaderGuardrailScanner.scanManifestUiModules()
+        val mainRoots = UiSourceRootManifest.resolveMainKotlinRoots()
+        assertTrue(
+            "Expected at least one main Kotlin root from ${UiSourceRootManifest.MANIFEST_REL_PATH}",
+            mainRoots.isNotEmpty(),
+        )
+        val violations = ThemedAccordionHeaderGuardrailScanner.scanFiles(
+            repoRelativeFiles = UiSourceRootManifest.listRepoRelativeMainKotlinFiles(),
+            maskSource = KotlinSourceMasking::maskCommentsAndStrings,
+        )
 
         assertTrue(
             "Hand-rolled collapsible headers found outside ThemedAccordionSection / ThemedAccordionHeader:\n" +
@@ -31,7 +41,10 @@ class ThemedAccordionHeaderGuardrailTest {
 
     @Test
     fun noStaleExemptionsInAccordionHeaderGuardrailAllowlist() {
-        val stale = ThemedAccordionHeaderGuardrailScanner.findStaleExemptions()
+        val stale = ThemedAccordionHeaderGuardrailScanner.findStaleExemptions(
+            repoRelativeFiles = UiSourceRootManifest.listRepoRelativeMainKotlinFiles(),
+            maskSource = KotlinSourceMasking::maskCommentsAndStrings,
+        )
 
         assertTrue(
             "Stale entries in ThemedAccordionHeaderGuardrailScanner.EXEMPT_NON_ACCORDION_FILES " +
@@ -94,7 +107,11 @@ class ThemedAccordionHeaderGuardrailTest {
             }
             """.trimIndent()
 
-        val violations = ThemedAccordionHeaderGuardrailScanner.scanSource("SampleHandRolledAccordion.kt", sample)
+        val violations = ThemedAccordionHeaderGuardrailScanner.scanSource(
+            filePath = "SampleHandRolledAccordion.kt",
+            source = sample,
+            maskSource = KotlinSourceMasking::maskCommentsAndStrings,
+        )
         assertEquals(1, violations.size)
         assertEquals(8, violations.single().lineNumber)
     }

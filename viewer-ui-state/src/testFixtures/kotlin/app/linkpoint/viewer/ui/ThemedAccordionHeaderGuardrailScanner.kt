@@ -1,4 +1,4 @@
-package app.linkpoint.core
+package app.linkpoint.viewer.ui
 
 import java.io.File
 
@@ -6,8 +6,7 @@ import java.io.File
  * Structural static guardrail scanner ensuring non-test composables across all UI module roots
  * declared in `tools/ci/ui_token_exemption_manifest.json` do not hand-roll collapsible accordion
  * headers by pairing `LinkpointIcons.Nav.ExpandLess` and `LinkpointIcons.Nav.ExpandMore` with raw
- * `Text(...)` outside [app.linkpoint.viewer.ui.components.ThemedAccordionSection] or
- * [app.linkpoint.viewer.ui.components.ThemedAccordionHeader].
+ * `Text(...)` outside `ThemedAccordionSection` or `ThemedAccordionHeader`.
  *
  * Pre-existing non-accordion / HUD / entity-row sites are tracked in [EXEMPT_NON_ACCORDION_FILES]
  * as a ratchet allowlist (verified for staleness by unit tests) so newly written and migrated
@@ -54,42 +53,40 @@ object ThemedAccordionHeaderGuardrailScanner {
     private val BUTTON_WRAPPER_REGEX = Regex("""(?<![A-Za-z0-9_.])(ThemedButton|ThemedIconButton)\s*\(""")
     private val ROW_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])Row\b""")
 
-    fun resolveMainKotlinRoots(
-        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
-    ): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
-
-    fun scanManifestUiModules(
-        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+    fun scanFiles(
+        repoRelativeFiles: List<Pair<String, File>>,
+        maskSource: (String) -> String,
     ): List<Violation> {
-        val mainRoots = resolveMainKotlinRoots(repoRoot)
-        check(mainRoots.isNotEmpty()) {
-            "Expected at least one main Kotlin root from ${UiSourceRootManifest.MANIFEST_REL_PATH} under ${repoRoot.absolutePath}"
+        check(repoRelativeFiles.isNotEmpty()) {
+            "Expected at least one main Kotlin file to scan"
         }
         val violations = mutableListOf<Violation>()
-        for ((repoRelativePath, file) in UiSourceRootManifest.listRepoRelativeMainKotlinFiles(repoRoot)) {
+        for ((repoRelativePath, file) in repoRelativeFiles) {
             if (isAlwaysSkippedFile(repoRelativePath) || repoRelativePath in EXEMPT_NON_ACCORDION_FILES) {
                 continue
             }
-            violations += scanSource(repoRelativePath, file.readText())
+            violations += scanSource(repoRelativePath, file.readText(), maskSource)
         }
         return violations
     }
 
     fun findStaleExemptions(
-        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+        repoRelativeFiles: List<Pair<String, File>>,
+        maskSource: (String) -> String,
     ): List<String> {
-        val filesByRelPath = UiSourceRootManifest.listRepoRelativeMainKotlinFiles(repoRoot).toMap()
+        val filesByRelPath = repoRelativeFiles.toMap()
         return EXEMPT_NON_ACCORDION_FILES.sorted().filter { relPath ->
             val file = filesByRelPath[relPath]
-            file == null || scanSource(relPath, file.readText()).isEmpty()
+            file == null || scanSource(relPath, file.readText(), maskSource).isEmpty()
         }
     }
 
     fun scanSource(
         filePath: String,
         source: String,
+        maskSource: (String) -> String,
     ): List<Violation> {
-        val masked = KotlinSourceMasking.maskCommentsAndStrings(source)
+        val masked = maskSource(source)
         val buttonRanges = findCallTrailingLambdaRanges(masked, BUTTON_WRAPPER_REGEX)
         val rawLines = source.lines()
         val lineStarts = computeLineStartOffsets(source)
