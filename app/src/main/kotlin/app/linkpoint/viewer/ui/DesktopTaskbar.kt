@@ -155,6 +155,7 @@ internal fun DesktopTaskbar(
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !isFloatingDock && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
+    val isPipBoy = taskbarChrome.showPipBoyTelemetryRule
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
         (taskbarChrome.elbowWidth * 0.67f)
@@ -227,7 +228,7 @@ internal fun DesktopTaskbar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || isPipBoy || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -332,6 +333,7 @@ internal fun DesktopTaskbar(
         border = barBorder,
         shadowElevation = if (porcelainOwnsFill) 0.dp else taskbarShadowElevation,
         applySurfaceTreatment = !isFloatingDock && !useFrostedGlass && !porcelainOwnsFill,
+        allowBorderlessInWireframe = isPipBoy,
         modifier = outerDockModifier,
         surfaceModifier = taskbarSurfaceModifier,
         backdropColor = if (porcelainOwnsFill) barContainerColor else null,
@@ -353,6 +355,7 @@ internal fun DesktopTaskbar(
                     stargateDividerColor = stargateColors?.divider,
                     isArtDeco = isArtDeco,
                     isCyberpunk = isCyberpunk,
+                    isPipBoy = isPipBoy,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
                     isPressEditorial = isPressEditorial,

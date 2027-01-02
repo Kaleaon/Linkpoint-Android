@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
@@ -11,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -27,17 +31,28 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.TelemetryPausedBadge
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun shouldShowDesktopMenuUnreadTrigger(
@@ -48,6 +63,19 @@ fun shouldShowDesktopMenuUnreadTrigger(
     navChrome != NavChrome.FRUTIGER_AERO
 
 fun shouldShowDesktopMenuClock(navChrome: NavChrome): Boolean = navChrome != NavChrome.WIN95_CLASSIC
+
+fun resolveDesktopPipBoyCrtStatus(
+    rawCrtStatus: CrtStatus,
+    crtEnabled: Boolean,
+    selectedDestination: NavDestination,
+): CrtStatus {
+    val baseStatus = if (rawCrtStatus == CrtStatus.ON && !crtEnabled) CrtStatus.OFF else rawCrtStatus
+    return if (baseStatus == CrtStatus.ON && selectedDestination == NavDestination.WORLD) {
+        CrtStatus.SUPPRESSED_VIEWPORT
+    } else {
+        baseStatus
+    }
+}
 
 @Composable
 fun DesktopMenuTelemetryStrip(
@@ -63,6 +91,7 @@ fun DesktopMenuTelemetryStrip(
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isPipBoy = state.layout.navChrome == NavChrome.PIP_BOY
     val moreBadgeCount = state.badgeCount(NavDestination.MORE)
     val showUnreadTrigger = shouldShowDesktopMenuUnreadTrigger(
         navChrome = state.layout.navChrome,
@@ -98,10 +127,12 @@ fun DesktopMenuTelemetryStrip(
         isChamfer = look.look.card == CardStyle.CHAMFER,
         flatOverlayChrome = look.flatOverlayChrome,
         chamferMode = look.chamferMode,
+        layout = state.layout,
     ).controlShape
     val showRegion = telemetryLayout?.showRegion ?: true
     val regionMaxWidth = telemetryLayout?.regionMaxWidth ?: DESKTOP_MENU_REGION_WIDE_MAX_WIDTH
     val showFps = telemetryLayout?.showFps ?: true
+    val showPipBoyCrtStatus = isPipBoy && (telemetryLayout?.showPipBoyCrtStatus ?: true)
     val showClock = (telemetryLayout?.showClock ?: true) && shouldShowDesktopMenuClock(state.layout.navChrome)
     val showUnreadButton = telemetryLayout?.showUnreadTrigger ?: showUnreadTrigger
     Row(
@@ -204,6 +235,18 @@ fun DesktopMenuTelemetryStrip(
                 modifier = Modifier.testTag("desktop_status_fps"),
             )
         }
+        if (showPipBoyCrtStatus) {
+            val pipBoyCrtStatus = resolveDesktopPipBoyCrtStatus(
+                rawCrtStatus = LocalCrtStatus.current,
+                crtEnabled = LocalCrtEffectsEnabled.current,
+                selectedDestination = state.selectedDestination,
+            )
+            DesktopPipBoyCrtStatusChip(
+                crtStatus = pipBoyCrtStatus,
+                surfaceBackground = surfaceBackground,
+                shape = controlShape,
+            )
+        }
         if (isTelemetryPaused) {
             TelemetryPausedBadge(
                 compact = true,
@@ -291,5 +334,79 @@ fun DesktopMenuTelemetryStrip(
                 modifier = Modifier.size(16.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun DesktopPipBoyCrtStatusChip(
+    crtStatus: CrtStatus,
+    surfaceBackground: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val crtLabel = stringResource(ViewerResourceBridge.stringResByName("shell_pipboy_telemetry_crt", "CRT"))
+    val crtValue = stringResource(
+        when (crtStatus) {
+            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_state_on", "ON")
+            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_state_off", "OFF")
+            CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName("shell_state_paused", "PAUSED")
+            CrtStatus.SUPPRESSED_VIEWPORT -> ViewerResourceBridge.stringResByName("shell_state_3d_off", "3D OFF")
+        },
+    )
+    val crtDescription = stringResource(
+        when (crtStatus) {
+            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_crt_status_on_cd", "CRT scanlines on")
+            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_crt_status_off_cd", "CRT scanlines off")
+            CrtStatus.PAUSED_POWER -> ViewerResourceBridge.stringResByName("shell_crt_status_paused_power_cd", "CRT scanlines paused by battery or thermal policy")
+            CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName("shell_crt_status_paused_a11y_cd", "CRT scanlines paused by High Contrast or reduced motion")
+            CrtStatus.SUPPRESSED_VIEWPORT -> ViewerResourceBridge.stringResByName("shell_crt_status_suppressed_viewport_cd", "CRT scanlines off over 3D viewport")
+        },
+    )
+    val opaqueSurface = surfaceBackground.copy(alpha = 1f)
+    val chipBackground = ColorContrast.compositeOver(
+        foreground = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast),
+        background = opaqueSurface,
+    )
+    val chipBorderColor = resolvePipBoyTacticalAccentColor(
+        accentColor = if (crtStatus == CrtStatus.ON) cs.primary else cs.outline,
+        surfaceBackground = opaqueSurface,
+        highContrast = look.highContrast,
+    )
+    val chipTextColor = ColorContrast.ensureMinContrast(
+        fg = if (crtStatus == CrtStatus.ON) cs.primary else cs.onSurfaceVariant,
+        bg = chipBackground,
+        minRatio = look.textFloor,
+    )
+    Box(
+        modifier = modifier
+            .background(color = chipBackground, shape = shape)
+            .themedBorder(
+                color = chipBorderColor,
+                width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                shape = shape,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = crtDescription
+            }
+            .padding(horizontal = density.compactSpacing, vertical = 2.dp)
+            .testTag("desktop_status_crt"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "$crtLabel: $crtValue",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = look.monoFontFamily,
+                fontSize = metadataFontSize(10.sp),
+                lineHeight = metadataLineHeight(10.sp, 14.sp),
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = chipTextColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

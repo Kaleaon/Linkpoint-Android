@@ -354,6 +354,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = chatPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(chatPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_chat"),
                         )
@@ -366,6 +367,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = imPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(imPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
@@ -378,6 +380,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = offerPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(offerPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_offer"),
                         )
@@ -390,6 +393,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = paymentPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(paymentPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_payment"),
                         )
@@ -402,6 +406,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = teleportPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(teleportPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),
                         )
@@ -414,6 +419,7 @@ internal fun SoundUiSoundsTabContent(
                             },
                             enabled = shutterPreviewState.canPreview,
                             stateDescription = previewChipStateDescription(shutterPreviewState),
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed UI sound
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_shutter"),
                         )
@@ -428,6 +434,7 @@ internal fun SoundUiSoundsTabContent(
                                 )
                             },
                             enabled = cfg.effectiveUiInteractionOn,
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed transition cue
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tab_drawer"),
                         )
@@ -442,6 +449,7 @@ internal fun SoundUiSoundsTabContent(
                                 )
                             },
                             enabled = cfg.effectiveUiInteractionOn,
+                            // ui-audio-quiet: sound preview chip avoids masking the previewed pack-switch cue
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_pack_switch"),
                         )
@@ -756,6 +764,7 @@ private fun UiSoundEventCard(
                 ThemedIconButton(
                     onClick = onPreview,
                     enabled = effectiveState.canPreview,
+                    // ui-audio-quiet: sound preview button avoids masking the previewed UI sound
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(48.dp, 48.dp)
@@ -802,6 +811,7 @@ private fun UiSoundEventCard(
                         onClick = onPreview,
                         enabled = effectiveState.canPreview,
                         variant = ThemedButtonVariant.TONAL,
+                        // ui-audio-quiet: sound preview button avoids masking the previewed UI sound
                         playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1095,6 +1105,7 @@ private fun UiSoundInventoryPickerUnlockedContent(
                                             val _ = host.inventorySoundPreview.play(assetId)
                                         }
                                     },
+                                    // ui-audio-quiet: sound picker preview button avoids masking the previewed asset
                                     playInteractionSound = false,
                                     modifier = Modifier
                                         .defaultMinSize(48.dp, 48.dp)
@@ -1245,6 +1256,7 @@ internal fun SpatialAndRadarControlsSection(
                 label = stringResource(R.string.world_sound_stereo_test),
                 icon = LinkpointIcons.Media.AudioEqualizer,
                 enabled = cfg.effectiveSoundOn,
+                // ui-audio-quiet: stereo pan test chip avoids masking the stereo test tone
                 playInteractionSound = false,
                 onClick = { host.soundController.playStereoPanTest() },
                 modifier = Modifier.testTag("sound_test_stereo"),

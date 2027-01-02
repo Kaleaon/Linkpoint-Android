@@ -826,8 +826,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 // Filament before enabling the next neighbour simulator so SwiftShader
                                 // never retains two regions' worth of native allocations simultaneously.
                                 val departedRegion = localGrid.regions[cycle - 1]
-                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
-                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                                filamentRenderer?.let { renderer ->
+                                    val framesBeforeEvict = renderer.renderedFrameCount
+                                    renderer.evictTextures(departedRegion.primTextureIds)
+                                    renderer.evictMeshes(departedRegion.meshAssetIds)
+                                    val _ = awaitCondition(timeoutMs = 2_000L) {
+                                        renderer.renderedFrameCount > framesBeforeEvict
+                                    }
+                                }
                             }
                         } else {
                             runBlocking {
@@ -852,8 +858,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 // while keeping the active target region's assets resident for
                                 // pre-trim and trim-reclamation assertions.
                                 val departedRegion = localGrid.regions[cycle - 1]
-                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
-                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                                filamentRenderer?.let { renderer ->
+                                    val framesBeforeEvict = renderer.renderedFrameCount
+                                    renderer.evictTextures(departedRegion.primTextureIds)
+                                    renderer.evictMeshes(departedRegion.meshAssetIds)
+                                    val _ = awaitCondition(timeoutMs = 2_000L) {
+                                        renderer.renderedFrameCount > framesBeforeEvict
+                                    }
+                                }
                             }
                         }
                         android.util.Log.i(
