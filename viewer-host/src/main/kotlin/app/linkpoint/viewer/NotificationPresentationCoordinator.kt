@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.viewer.data.IgnoredAlertRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,6 +45,7 @@ class NotificationPresentationCoordinator(
     private val redactToastForPolicy: (NotificationRecord, NotificationPrivacyPolicy) -> NotificationRecord = { record, policy ->
         PrivacyShieldPolicy.redactNotificationToastForPolicy(record = record, policy = policy)
     },
+    private val isAlertSuppressed: (NotificationRecord) -> Boolean = { false },
 ) {
     private val lock = Any()
 
@@ -69,6 +71,9 @@ class NotificationPresentationCoordinator(
     fun onLiveNotification(record: NotificationRecord) {
         when (record.kind) {
             NotificationKind.SIMULATOR_ALERT -> {
+                if (IgnoredAlertRecord.canSuppress(record) && isAlertSuppressed(record)) {
+                    return
+                }
                 if (record.modal) {
                     enqueueModalAlert(record)
                 } else {

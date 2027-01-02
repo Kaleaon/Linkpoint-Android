@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
 import android.app.Application
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -61,6 +62,9 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.SpeechRecognitionCallback
+import app.linkpoint.viewer.voice.SpeechRecognizerClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +76,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.Closeable
@@ -100,7 +105,7 @@ class LslScriptEditorComposeRobolectricTest {
         ViewerResourceBridge.installNamedProviders(
             stringProvider = { name ->
                 val id = app.resources.getIdentifier(name, "string", app.packageName)
-                if (id != 0) id else FeatureWorldToolsR.string.commerce_buy_land_title
+                if (id != 0) id else FeatureWorldToolsR.string.world_lsl_script_editor_load_error_fallback
             },
             pluralProvider = { 0 },
             drawableProvider = { 0 },
@@ -1190,5 +1195,183 @@ class LslScriptEditorComposeRobolectricTest {
         )
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+    }
+
+    @Test
+    fun rlvaEditBlockedTaskScriptRendersReadOnlyBlocksEditsAndFileImportAndClosesWithoutDiscardPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val host = app.host
+        val objId = UUID.fromString("55555555-6666-4777-8888-999999999991")
+        val collarId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.fromString("55555555-6666-4777-8888-999999999992"),
+            parentId = objId,
+            assetId = null,
+            name = "ModifiableTaskScript",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        var dismissed = false
+
+        host.setRlvaEnabled(true)
+        host.session.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@edit=n")
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = host,
+                        objectId = objId,
+                        scriptItem = scriptItem,
+                        onDismiss = { dismissed = true },
+                        canModify = true,
+                        isNewScript = true,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Modifiable task script under @edit=n still loads source for read-only viewing
+            // instead of entering TASK_RESTRICTED_READ_ONLY.
+            composeRule.onNodeWithTag("lsl_read_only_state").assertDoesNotExist()
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = sourceInput.assertIsDisplayed()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+
+            // Read-only badge is shown; editing, VM selector, and Save & Compile controls are hidden.
+            val _ = composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("lsl_target_selector").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_symbol_bar").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_snippet_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_replace_toggle_button").assertDoesNotExist()
+
+            // File import is disabled under @edit=n.
+            val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_file_load_item").assertIsDisplayed().assertIsNotEnabled()
+
+            // Text edits on the source field are blocked and never mark the buffer dirty.
+            val _ = runCatching { sourceInput.performTextInput("// blocked\n") }
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+            composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
+
+            // Closing dismisses immediately without showing the discard confirmation dialog.
+            val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+            assertTrue("Expected editor under RLVa @edit=n to dismiss without discard prompt", dismissed)
+        } finally {
+            host.session.rlva.clearAll()
+            host.setRlvaEnabled(false)
+            host.session.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun rlvaEditBlockedWhileOpenCancelsActiveDictationRevertsPreviewAndLocksEditor() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val objId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa1")
+        val collarId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa9")
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa2"),
+            parentId = objId,
+            assetId = null,
+            name = "LiveRlvaLockScript",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        var activeCallback: SpeechRecognitionCallback? = null
+        var cancelCount = 0
+        val fakeClient = object : SpeechRecognizerClient {
+            override fun setCallback(callback: SpeechRecognitionCallback?) {
+                activeCallback = callback
+            }
+
+            override fun startListening(languageTag: String?) {
+                activeCallback?.onReadyForSpeech()
+            }
+
+            override fun stopListening() = Unit
+
+            override fun cancel() {
+                cancelCount++
+            }
+
+            override fun destroy() = Unit
+        }
+        val controller = ChatVoiceDictationController(clientFactory = { fakeClient })
+        val hooks = ComposerDictationTestHooks(
+            isAvailable = true,
+            controllerFactory = { controller },
+        )
+        var dismissed = false
+
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+        host.session.setRlvaEnabled(false)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                        LslScriptEditorDialog(
+                            host = host,
+                            objectId = objId,
+                            scriptItem = scriptItem,
+                            onDismiss = { dismissed = true },
+                            canModify = true,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Start dictation and stream a partial preview while editable.
+            val _ = composeRule.onNodeWithTag("lsl_dictate_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                activeCallback?.onPartialResults("dictated preview")
+            }
+            composeRule.waitForIdle()
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = sourceInput.assertTextContains("dictated preview", substring = true)
+
+            // Activate RLVa @edit=n while the dialog and dictation session are active.
+            host.setRlvaEnabled(true)
+            host.session.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@edit=n")
+            composeRule.waitForIdle()
+
+            assertTrue("Expected active dictation to be cancelled when @edit=n activates", cancelCount > 0)
+            composeRule.onNodeWithTag("lsl_dictate_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("lsl_target_selector").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+            assertTrue(
+                "Expected uncommitted dictation preview to be reverted when @edit=n activates",
+                runCatching { sourceInput.assertTextContains("dictated preview", substring = true) }.isFailure,
+            )
+
+            // Closing dismisses cleanly without a discard prompt.
+            val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+            assertTrue("Expected editor to dismiss without discard prompt after @edit=n lock", dismissed)
+        } finally {
+            host.session.rlva.clearAll()
+            host.setRlvaEnabled(false)
+            host.session.setRlvaEnabled(false)
+        }
     }
 }

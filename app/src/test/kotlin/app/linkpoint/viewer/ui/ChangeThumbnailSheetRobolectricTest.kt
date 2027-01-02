@@ -221,7 +221,7 @@ class ChangeThumbnailSheetRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("AISv3 thumbnail sync unavailable on this grid · Local preview only")
+        val _ = composeRule.onNodeWithText("Cloud thumbnail sync is unavailable on this grid · Local preview only")
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("change_thumbnail_pick_inventory").assertIsNotEnabled()

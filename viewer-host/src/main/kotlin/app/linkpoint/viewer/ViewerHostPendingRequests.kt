@@ -45,6 +45,15 @@ data class PendingBuildStudioEditRequest(
 )
 
 /**
+ * One-shot cross-screen request to switch to the World tab and open `AttachmentFitterStudioSheet`
+ * for the live worn attachment with [localId] without routing to `BuildStudioTab.OBJECT`.
+ */
+data class PendingAttachmentFitterRequest(
+    val requestId: Long,
+    val localId: Long,
+)
+
+/**
  * Distinct desktop build toolbar/menu commands routed from `DesktopChrome` to `WorldScreen`
  * and `BuildStudioSheet`.
  */
