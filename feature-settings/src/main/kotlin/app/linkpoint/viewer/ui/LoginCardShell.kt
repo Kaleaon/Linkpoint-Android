@@ -35,6 +35,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -238,9 +240,18 @@ fun LoginCardShell(
         }
 
         CardStyle.CRT -> {
+            val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+            val bracketColor = resolvePipBoyTacticalAccentColor(
+                accentColor = cs.primary,
+                surfaceBackground = look.cardSurface,
+                highContrast = effectiveHighContrast,
+            )
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = modifier,
+                modifier = modifier.pipBoyTacticalPanelFrame(
+                    enabled = true,
+                    color = bracketColor,
+                ),
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
@@ -373,6 +384,31 @@ fun resolveLoginCardShellBorder(
     NavChrome.SKEUOMORPH,
     NavChrome.CYBERPUNK,
     -> look.cardBorder
+}
+
+data class PipBoyLoginHeaderColors(
+    val bannerColor: Color,
+    val crtBadgeColor: Color,
+)
+
+fun resolvePipBoyLoginHeaderColors(
+    colorScheme: ColorScheme,
+    cardSurface: Color,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): PipBoyLoginHeaderColors {
+    val opaqueCardSurface = cardSurface.copy(alpha = 1f)
+    return PipBoyLoginHeaderColors(
+        bannerColor = ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = opaqueCardSurface,
+            minRatio = textFloor,
+        ),
+        crtBadgeColor = ColorContrast.ensureMinContrast(
+            fg = colorScheme.secondary,
+            bg = opaqueCardSurface,
+            minRatio = textFloor,
+        ),
+    )
 }
 
 data class WinampLoginHeaderColors(
