@@ -411,12 +411,12 @@ class TextureTest {
     }
 
     @Test fun srgbMipChainFlipsBottomUpSourceAndPreservesLinearAlpha() {
-        // 2x2 bottom-up RGBA8:
-        // row 0 (bottom): red alpha=0, red alpha=0
+        // 2x2 bottom-up opaque RGBA8:
+        // row 0 (bottom): red alpha=255, red alpha=255
         // row 1 (top): blue alpha=255, blue alpha=255
         val bottomUp = byteArrayOf(
-            0xFF.toByte(), 0x00, 0x00, 0x00,
-            0xFF.toByte(), 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0x00, 0x00, 0xFF.toByte(),
+            0xFF.toByte(), 0x00, 0x00, 0xFF.toByte(),
             0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
             0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
         )
@@ -429,14 +429,118 @@ class TextureTest {
         // Level 0 bottom row (y=1) must be red (from bottom-up row 0).
         assertEquals(255, mips[0][8].toInt() and 0xFF)
         assertEquals(0, mips[0][10].toInt() and 0xFF)
-        assertEquals(0, mips[0][11].toInt() and 0xFF)
-        // Level 1: R and B each average linear 0.5 -> sRGB ~188, while alpha averages linearly to 128.
+        assertEquals(255, mips[0][11].toInt() and 0xFF)
+        // Level 1: R and B each average linear 0.5 -> sRGB ~188, while alpha stays 255.
         assertTrue((mips[1][0].toInt() and 0xFF) in 186..190)
         assertEquals(0, mips[1][1].toInt() and 0xFF)
         assertTrue((mips[1][2].toInt() and 0xFF) in 186..190)
-        assertEquals(128, mips[1][3].toInt() and 0xFF)
+        assertEquals(255, mips[1][3].toInt() and 0xFF)
         // Original bottom-up array must remain untouched.
         assertEquals(255, bottomUp[0].toInt() and 0xFF)
+
+        // Blend/default mode with transparent red + opaque blue keeps linear alpha 128 without red bleed.
+        val blendBottomUp = byteArrayOf(
+            0xFF.toByte(), 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
+            0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
+        )
+        val blendMips = TextureOps.buildSrgbMipChain(
+            blendBottomUp,
+            w = 2,
+            h = 2,
+            flipSourceVertically = true,
+            packRgb565 = false,
+        )
+        assertEquals(0, blendMips[1][0].toInt() and 0xFF)
+        assertEquals(0, blendMips[1][1].toInt() and 0xFF)
+        assertEquals(255, blendMips[1][2].toInt() and 0xFF)
+        assertEquals(128, blendMips[1][3].toInt() and 0xFF)
+    }
+
+    @Test fun srgbMipChainPreventsAlphaBleedAndHandlesAllZeroAlphaFallback() {
+        // 2x2: one opaque green (0, 255, 0, 255) + three transparent black (0, 0, 0, 0) -> pure green (0, 255, 0).
+        val greenWithBlackBorder = byteArrayOf(
+            0x00, 0xFF.toByte(), 0x00, 0xFF.toByte(),
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        )
+        val bleedMips = TextureOps.buildSrgbMipChain(greenWithBlackBorder, w = 2, h = 2)
+        assertEquals(2, bleedMips.size)
+        assertEquals(0, bleedMips[1][0].toInt() and 0xFF)
+        assertEquals(255, bleedMips[1][1].toInt() and 0xFF)
+        assertEquals(0, bleedMips[1][2].toInt() and 0xFF)
+        assertEquals(64, bleedMips[1][3].toInt() and 0xFF)
+
+        // 2x2: all four pixels have alpha == 0 -> unweighted linear-light fallback (~188) without division by zero.
+        val allZeroAlpha = byteArrayOf(
+            0x00, 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x00,
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        )
+        val zeroMips = TextureOps.buildSrgbMipChain(allZeroAlpha, w = 2, h = 2)
+        assertEquals(2, zeroMips.size)
+        for (k in 0..2) {
+            val v = zeroMips[1][k].toInt() and 0xFF
+            assertTrue("Expected all-zero alpha fallback channel $k near 188, got $v", v in 186..190)
+        }
+        assertEquals(0, zeroMips[1][3].toInt() and 0xFF)
+    }
+
+    @Test fun srgbMipChainPreservesCutoutAlphaCoverageWhenEnabled() {
+        // 32x32 anti-aliased radial leaf cutout surrounded by transparent black (0, 0, 0, 0).
+        val w = 32
+        val h = 32
+        val rgba = ByteArray(w * h * 4)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val dx = (x + 0.5f) - 16.0f
+                val dy = (y + 0.5f) - 16.0f
+                val dist = sqrt(dx * dx + dy * dy)
+                val t = ((14.0f - dist) / 6.0f).coerceIn(0f, 1f)
+                val alpha = (t * 255.0f).roundToInt().coerceIn(0, 255)
+                val o = (y * w + x) * 4
+                if (alpha > 0) {
+                    rgba[o] = 0
+                    rgba[o + 1] = 0xFF.toByte()
+                    rgba[o + 2] = 0
+                    rgba[o + 3] = alpha.toByte()
+                }
+            }
+        }
+
+        val targetCoverage = TextureOps.computeAlphaCoverage(rgba, w, h)
+        assertTrue("Expected partial cutout coverage, got $targetCoverage", targetCoverage in 0.25f..0.65f)
+
+        val maskMips = TextureOps.buildSrgbMipChain(
+            rgba = rgba,
+            w = w,
+            h = h,
+            preserveAlphaCoverage = true,
+        )
+        assertEquals(6, maskMips.size)
+        val mip1Cov = TextureOps.computeAlphaCoverage(maskMips[1], 16, 16)
+        val mip2Cov = TextureOps.computeAlphaCoverage(maskMips[2], 8, 8)
+        assertTrue("Expected mip 1 coverage near $targetCoverage, got $mip1Cov", abs(mip1Cov - targetCoverage) <= 0.05f)
+        assertTrue("Expected mip 2 coverage near $targetCoverage, got $mip2Cov", abs(mip2Cov - targetCoverage) <= 0.06f)
+
+        // Verify RGB stayed pure green on every non-zero-alpha texel in mip 1.
+        for (i in 0 until 16 * 16) {
+            if ((maskMips[1][i * 4 + 3].toInt() and 0xFF) > 0) {
+                assertEquals(0, maskMips[1][i * 4].toInt() and 0xFF)
+                assertEquals(255, maskMips[1][i * 4 + 1].toInt() and 0xFF)
+                assertEquals(0, maskMips[1][i * 4 + 2].toInt() and 0xFF)
+            }
+        }
+
+        // TextureOps.mipChain with SRGB_COLOR_ALPHA_MASK must match buildSrgbMipChain(preserveAlphaCoverage = true).
+        val dispatchedMaskMips = TextureOps.mipChain(rgba, w, h, usage = TextureUsage.SRGB_COLOR_ALPHA_MASK)
+        assertEquals(maskMips.size, dispatchedMaskMips.size)
+        for (level in maskMips.indices) {
+            assertArrayEquals(maskMips[level], dispatchedMaskMips[level])
+        }
     }
 
     @Test fun flipRgbaVerticalFlipsActivePrefixForOversizedBuffer() {
@@ -465,7 +569,14 @@ class TextureTest {
     }
 
     @Test fun mipChainAndFromImageDispatchByTextureUsageAsRgba8() {
-        // 2x2 black/white checkerboard with alpha 0 and 255.
+        // 2x2 opaque black/white checkerboard (alpha = 255) for pure linear-light sRGB gamma averaging.
+        val opaqueCheckerRgba = byteArrayOf(
+            0x00, 0x00, 0x00, 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0x00, 0x00, 0x00, 0xFF.toByte(),
+        )
+        // 2x2 black/white checkerboard with alpha 0 and 255 for linear data averaging.
         val checkerRgba = byteArrayOf(
             0x00, 0x00, 0x00, 0x00,
             0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
@@ -473,16 +584,16 @@ class TextureTest {
             0x00, 0x00, 0x00, 0x00,
         )
 
-        val srgbMips = TextureOps.mipChain(checkerRgba, w = 2, h = 2, usage = TextureUsage.SRGB_COLOR)
+        val srgbMips = TextureOps.mipChain(opaqueCheckerRgba, w = 2, h = 2, usage = TextureUsage.SRGB_COLOR)
         assertEquals(2, srgbMips.size)
         assertEquals(16, srgbMips[0].size)
         assertEquals(4, srgbMips[1].size)
-        assertArrayEquals(checkerRgba, srgbMips[0])
+        assertArrayEquals(opaqueCheckerRgba, srgbMips[0])
         for (k in 0..2) {
             val v = srgbMips[1][k].toInt() and 0xFF
             assertTrue("Expected SRGB_COLOR mip channel $k near 188, got $v", v in 186..190)
         }
-        assertEquals(128, srgbMips[1][3].toInt() and 0xFF)
+        assertEquals(255, srgbMips[1][3].toInt() and 0xFF)
 
         val linearMips = TextureOps.mipChain(checkerRgba, w = 2, h = 2, usage = TextureUsage.LINEAR_DATA)
         assertEquals(2, linearMips.size)
@@ -519,7 +630,7 @@ class TextureTest {
 
         // TextureOps.fromImage dispatches CPU mip chains according to usage while keeping 4-channel RGBA8.
         val srgbFromImg = TextureOps.fromImage(
-            img = J2kImage(2, 2, 4, checkerRgba),
+            img = J2kImage(2, 2, 4, opaqueCheckerRgba),
             generateCpuMipChain = true,
             usage = TextureUsage.SRGB_COLOR,
         )
@@ -530,7 +641,7 @@ class TextureTest {
             val v = srgbFromImg.levels[1][k].toInt() and 0xFF
             assertTrue("Expected fromImage SRGB_COLOR mip channel $k near 188, got $v", v in 186..190)
         }
-        assertEquals(128, srgbFromImg.levels[1][3].toInt() and 0xFF)
+        assertEquals(255, srgbFromImg.levels[1][3].toInt() and 0xFF)
 
         val normalFromImg = TextureOps.fromImage(
             img = J2kImage(2, 2, 4, normalRgba),
