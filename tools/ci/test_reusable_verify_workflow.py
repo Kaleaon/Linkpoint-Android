@@ -2054,6 +2054,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--no-daemon",
         ):
             self.assertIn(flag, warmup_run)
+        self.assertIn("prune-gradle-transforms-cache", checks_by_id)
+        prune_transforms_idx, prune_transforms_step = checks_by_id["prune-gradle-transforms-cache"]
+        self.assertGreater(
+            prune_transforms_idx,
+            warmup_idx,
+            "Transforms cache pruning step must run after warmup-verification-dependencies",
+        )
+        prune_transforms_if = str(prune_transforms_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", prune_transforms_if)
+        self.assertIn("github.ref == 'refs/heads/main'", prune_transforms_if)
+        prune_transforms_run = str(prune_transforms_step.get("run") or "")
+        for token in (
+            "tools/ci/prune_gradle_transforms_cache.py",
+            "--max-age-days 3",
+            "--max-size-mb 640",
+        ):
+            self.assertIn(token, prune_transforms_run)
         restore_config_step = next(
             s
             for s in checks_steps
@@ -6244,11 +6261,41 @@ fi
                     cache_ro = setup_gradle_with.get("cache-read-only")
                     location = f"{wf_path.name}:{job_id}[step {step_idx}]"
                     with self.subTest(location=location):
-                        self.assertEqual(
-                            setup_gradle_with.get("gradle-home-cache-excludes"),
+                        raw_excludes = str(setup_gradle_with.get("gradle-home-cache-excludes") or "")
+                        exclude_entries = [
+                            line.strip() for line in raw_excludes.splitlines() if line.strip()
+                        ]
+                        self.assertIn(
                             "caches/build-cache-1",
-                            f"{location}: every setup-gradle step must set gradle-home-cache-excludes: caches/build-cache-1",
+                            exclude_entries,
+                            f"{location}: every setup-gradle step must exclude caches/build-cache-1",
                         )
+                        if wf_path.name == "reusable-verify.yml" and job_id in {
+                            "core-and-mockgrid",
+                            "android-spotless",
+                            "benchmarks",
+                        }:
+                            self.assertIn(
+                                "caches/*/transforms",
+                                exclude_entries,
+                                f"{location}: non-Android job must exclude caches/*/transforms",
+                            )
+                            self.assertIn(
+                                "caches/transforms-*",
+                                exclude_entries,
+                                f"{location}: non-Android job must exclude caches/transforms-*",
+                            )
+                        elif wf_path.name == "reusable-verify.yml" and job_id == "app-checks":
+                            self.assertNotIn(
+                                "caches/*/transforms",
+                                exclude_entries,
+                                f"{location}: canonical writer must not exclude caches/*/transforms",
+                            )
+                            self.assertNotIn(
+                                "caches/transforms-*",
+                                exclude_entries,
+                                f"{location}: canonical writer must not exclude caches/transforms-*",
+                            )
                         if (wf_path.name, job_id) in canonical_writers:
                             seen_canonical_writers.add((wf_path.name, job_id))
                             self.assertEqual(
