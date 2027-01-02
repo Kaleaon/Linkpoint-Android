@@ -1020,6 +1020,25 @@ internal inline fun ensureGlesRefractionSnapshot(
 }
 
 /**
+ * Pure-Kotlin helper determining whether a shared pre-water / pre-transmissive refraction snapshot
+ * (`GlesPostBloomPass.capturePreWaterSnapshot`) also populated `refractDepthTex` with scene depth.
+ *
+ * `capturePreWaterSnapshot` blits `GL_DEPTH_BUFFER_BIT` into `refractFbo` only when MSAA is
+ * inactive (`!isMsaaActive`) and a refraction depth texture is attached
+ * (`waterRefractionDepthTexId != 0`). Offscreen reflection passes and failed captures never
+ * populate the main-pass scene depth snapshot.
+ */
+internal fun isGlesRefractionDepthCaptured(
+    refractionCaptured: Boolean,
+    waterRefractionDepthTexId: Int,
+    isMsaaActive: Boolean,
+    offscreenReflectionPassActive: Boolean = false,
+): Boolean = refractionCaptured &&
+    !offscreenReflectionPassActive &&
+    !isMsaaActive &&
+    waterRefractionDepthTexId != 0
+
+/**
  * Pure-Kotlin gate for GLES glTF transmission and thickness texture resolution, linear texture
  * fetches, and split transmission-thickness packing.
  */

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -222,7 +223,7 @@ fun DesktopMenuBarTrigger(
                 text = displayLabel,
                 style = labelStyle,
                 fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
-                color = resolvedContentColor,
+                color = LocalContentColor.current,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

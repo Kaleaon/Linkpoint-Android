@@ -384,43 +384,20 @@ class LindenLedgerStore(
 
         fun sanitizeKey(raw: String): String = raw.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
 
-        private fun esc(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
-
-        private fun unesc(s: String): String {
-            val sb = StringBuilder(s.length)
-            var i = 0
-            while (i < s.length) {
-                val ch = s[i]
-                if (ch == '\\' && i + 1 < s.length) {
-                    when (s[i + 1]) {
-                        '\\' -> sb.append('\\')
-                        't' -> sb.append('\t')
-                        'n' -> sb.append('\n')
-                        else -> sb.append(s[i + 1])
-                    }
-                    i += 2
-                } else {
-                    sb.append(ch)
-                    i++
-                }
-            }
-            return sb.toString()
-        }
-
         fun encodeRecord(r: LindenLedgerRecord): String {
             val baseColumns = listOf(
-                esc(r.recordKey),
+                DelimitedTextCodec.escapeTabMultiline(r.recordKey),
                 r.timestampMs.toString(),
                 r.direction.name,
                 r.status.name,
                 r.targetId?.toString().orEmpty(),
-                esc(r.targetName),
+                DelimitedTextCodec.escapeTabMultiline(r.targetName),
                 if (r.isResident) "1" else "0",
-                esc(r.ownerName.orEmpty()),
+                DelimitedTextCodec.escapeTabMultiline(r.ownerName.orEmpty()),
                 r.amount.toString(),
                 r.balanceAfter?.toString().orEmpty(),
-                esc(r.description),
-                esc(r.simulatorMessage),
+                DelimitedTextCodec.escapeTabMultiline(r.description),
+                DelimitedTextCodec.escapeTabMultiline(r.simulatorMessage),
             )
             val categoryOverride = r.categoryOverride
             return if (categoryOverride != null) {
@@ -434,20 +411,20 @@ class LindenLedgerStore(
             if (line.isBlank()) return null
             val parts = line.split('\t')
             if (parts.size < 12) return null
-            val key = unesc(parts[0])
+            val key = DelimitedTextCodec.unescapeTabMultiline(parts[0])
             if (key.isBlank()) return null
             val timestampMs = parts[1].toLongOrNull() ?: return null
             val direction = runCatching { PaymentDirection.valueOf(parts[2]) }.getOrNull() ?: return null
             val status = runCatching { PaymentStatus.valueOf(parts[3]) }.getOrNull() ?: return null
             val targetId = parts[4].takeIf { it.isNotBlank() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            val targetName = unesc(parts[5])
+            val targetName = DelimitedTextCodec.unescapeTabMultiline(parts[5])
             val isResident = parts[6] == "1"
-            val ownerName = unesc(parts[7]).takeIf { it.isNotBlank() }
+            val ownerName = DelimitedTextCodec.unescapeTabMultiline(parts[7]).takeIf { it.isNotBlank() }
             val amount = parts[8].toIntOrNull() ?: return null
             val balanceAfter = parts[9].takeIf { it.isNotBlank() }?.toIntOrNull()
-            val description = unesc(parts[10])
-            val simulatorMessage = unesc(parts[11])
-            val categoryOverride = parts.getOrNull(12)?.let { SpendCategory.fromWireName(unesc(it)) }
+            val description = DelimitedTextCodec.unescapeTabMultiline(parts[10])
+            val simulatorMessage = DelimitedTextCodec.unescapeTabMultiline(parts[11])
+            val categoryOverride = parts.getOrNull(12)?.let { SpendCategory.fromWireName(DelimitedTextCodec.unescapeTabMultiline(it)) }
             return LindenLedgerRecord(
                 recordKey = key,
                 direction = direction,
