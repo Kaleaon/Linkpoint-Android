@@ -3360,4 +3360,57 @@ class InventoryRepositoryTest {
             assertEquals((52 until 55).toSet(), e.failedIndices)
         }
     }
+
+    @Test
+    fun moveFolderToTrashViaUdpBypassesHealthyAisAndNotifiesMutatedFolders() {
+        val folderId = UUID.randomUUID()
+        val parentId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        var aisMoveCalled = false
+        var aisDeleteCalled = false
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                aisMoveCalled = true
+                return folderId
+            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean {
+                aisDeleteCalled = true
+                return true
+            }
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val movedViaUdp = mutableListOf<Pair<UUID, UUID>>()
+        val sender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) {
+                movedViaUdp += folderId to targetFolderId
+            }
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) = Unit
+        }
+        val mutatedFolders = mutableListOf<String>()
+        val repo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = UdpInventoryDataSource(packetSender = sender),
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+
+        val result = repo.moveFolderToTrashViaUdp(
+            folderId = folderId.toString(),
+            trashFolderId = trashId.toString(),
+            sourceParentFolderId = parentId.toString(),
+        )
+
+        assertEquals(folderId.toString(), result)
+        assertFalse("moveFolderToTrashViaUdp must bypass AIS moveCategory", aisMoveCalled)
+        assertFalse("moveFolderToTrashViaUdp must never call AIS deleteFolder", aisDeleteCalled)
+        assertEquals(listOf(folderId to trashId), movedViaUdp)
+        assertEquals(listOf(parentId.toString(), trashId.toString()), mutatedFolders)
+    }
 }
