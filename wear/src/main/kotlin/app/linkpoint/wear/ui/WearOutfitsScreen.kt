@@ -136,7 +136,7 @@ internal fun WearOutfitsScreen(
         } else {
             items(norm.outfits, key = { it.folderId }) { outfit ->
                 val isActive = outfit.folderId == norm.activeOutfitId
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = {
                         onWearOutfit(
                             WearCommand.WearSavedOutfit(
@@ -145,6 +145,8 @@ internal fun WearOutfitsScreen(
                             ),
                         )
                     },
+                    iconRes = if (isActive) R.drawable.ic_wear_confirm else R.drawable.ic_wear_outfits,
+                    iconTagKey = "outfit_${outfit.folderId}",
                     enabled = canMutate && !isActive,
                     colors = if (isActive) {
                         ButtonDefaults.buttonColors(

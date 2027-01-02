@@ -727,7 +727,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(AntiAliasingSummaryKey.GLES, gles2Standard.antiAliasingSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Standard.volumetricCloudsBadgeKey)
 
-        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
+        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: preload and Projectors gated; Sun / Moon stays enabled (1 cascade) with CONSTRAINED_TIER badge.
         val gles3Constrained = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -735,14 +735,15 @@ class RenderBackendCapabilitiesTest {
         )
         assertFalse(gles3Constrained.predictivePreloadEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.predictivePreloadBadgeKey)
-        assertFalse(gles3Constrained.sunMoonShadowEnabled)
+        assertTrue(gles3Constrained.sunMoonShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowSummaryKey)
         assertFalse(gles3Constrained.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowSummaryKey)
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(2))
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(2))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(0, gles3Constrained.effectiveShadowDetail(0))
 
         // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on both Sun / Moon and Projectors.
         val gles3BatteryConstrained = resolveGraphicsControlCapabilities(
@@ -1355,7 +1356,7 @@ class RenderBackendCapabilitiesTest {
             viewportHeight = 1920,
         )
         assertEquals(1024, filamentDetail1Half.maxShadowMapSize)
-        assertEquals(976, filamentDetail1Half.effectiveShadowMapSize)
+        assertEquals(1024, filamentDetail1Half.effectiveShadowMapSize)
         assertFalse(filamentDetail1Half.isCapped)
         assertEquals(ShadowResolutionCapReason.DETAIL_LEVEL_CAP, filamentDetail1Half.capReason)
 
@@ -1379,15 +1380,15 @@ class RenderBackendCapabilitiesTest {
         assertEquals(1024, filamentDetail1Max.effectiveShadowMapSize)
         assertTrue(filamentDetail1Max.isCapped)
 
-        // Detail 2 (Sun/Moon + Projectors) caps at 1536px on a 1080x1920 viewport.
+        // Detail 2 (Sun/Moon + Projectors) caps at 2048px on a 1080x1920 viewport.
         val filamentDetail2Half = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 0.5f,
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2Half.maxShadowMapSize)
-        assertEquals(976, filamentDetail2Half.effectiveShadowMapSize)
+        assertEquals(2048, filamentDetail2Half.maxShadowMapSize)
+        assertEquals(1024, filamentDetail2Half.effectiveShadowMapSize)
         assertFalse(filamentDetail2Half.isCapped)
 
         val filamentDetail2One = filamentStandard.resolveShadowResolution(
@@ -1396,9 +1397,9 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2One.maxShadowMapSize)
-        assertEquals(1536, filamentDetail2One.effectiveShadowMapSize)
-        assertTrue(filamentDetail2One.isCapped)
+        assertEquals(2048, filamentDetail2One.maxShadowMapSize)
+        assertEquals(2048, filamentDetail2One.effectiveShadowMapSize)
+        assertFalse(filamentDetail2One.isCapped)
 
         val filamentDetail2Max = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
@@ -1406,19 +1407,19 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, filamentDetail2Max.maxShadowMapSize)
-        assertEquals(1536, filamentDetail2Max.effectiveShadowMapSize)
+        assertEquals(2048, filamentDetail2Max.maxShadowMapSize)
+        assertEquals(2048, filamentDetail2Max.effectiveShadowMapSize)
         assertTrue(filamentDetail2Max.isCapped)
 
-        // OpenGL ES clamps baseDim to maxSize before scaling: 0.5x of 1536 -> 784, 1.0x/1.5x -> 1536 capped.
+        // OpenGL ES clamps baseDim to maxSize before scaling: 0.5x of 1920 -> 976, 1.0x -> 1936, 1.5x -> 2048 capped.
         val glesDetail2Half = glesStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 0.5f,
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2Half.maxShadowMapSize)
-        assertEquals(784, glesDetail2Half.effectiveShadowMapSize)
+        assertEquals(2048, glesDetail2Half.maxShadowMapSize)
+        assertEquals(976, glesDetail2Half.effectiveShadowMapSize)
         assertFalse(glesDetail2Half.isCapped)
 
         val glesDetail2One = glesStandard.resolveShadowResolution(
@@ -1427,9 +1428,9 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2One.maxShadowMapSize)
-        assertEquals(1536, glesDetail2One.effectiveShadowMapSize)
-        assertTrue(glesDetail2One.isCapped)
+        assertEquals(2048, glesDetail2One.maxShadowMapSize)
+        assertEquals(1936, glesDetail2One.effectiveShadowMapSize)
+        assertFalse(glesDetail2One.isCapped)
 
         val glesDetail2Max = glesStandard.resolveShadowResolution(
             shadowDetail = 2,
@@ -1437,18 +1438,18 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 1080,
             viewportHeight = 1920,
         )
-        assertEquals(1536, glesDetail2Max.maxShadowMapSize)
-        assertEquals(1536, glesDetail2Max.effectiveShadowMapSize)
+        assertEquals(2048, glesDetail2Max.maxShadowMapSize)
+        assertEquals(2048, glesDetail2Max.effectiveShadowMapSize)
         assertTrue(glesDetail2Max.isCapped)
 
-        // Smaller 720p viewport stays uncapped at 1.0x on Detail 2 and clamps at 1.5x.
+        // Smaller 720p viewport quantizes to 1024 at 1.0x and 2048 at 1.5x on Detail 2.
         val filament720One = filamentStandard.resolveShadowResolution(
             shadowDetail = 2,
             shadowScale = 1.0f,
             viewportWidth = 720,
             viewportHeight = 1280,
         )
-        assertEquals(1296, filament720One.effectiveShadowMapSize)
+        assertEquals(1024, filament720One.effectiveShadowMapSize)
         assertFalse(filament720One.isCapped)
 
         val filament720Max = filamentStandard.resolveShadowResolution(
@@ -1457,8 +1458,8 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 720,
             viewportHeight = 1280,
         )
-        assertEquals(1536, filament720Max.effectiveShadowMapSize)
-        assertTrue(filament720Max.isCapped)
+        assertEquals(2048, filament720Max.effectiveShadowMapSize)
+        assertFalse(filament720Max.isCapped)
 
         // DeviceTier.CONSTRAINED enforces 1024px ceiling even for Detail 2.
         val constrainedCap = resolveGraphicsControlCapabilities(
@@ -1529,7 +1530,7 @@ class RenderBackendCapabilitiesTest {
             viewportWidth = 0,
             viewportHeight = 0,
         )
-        assertEquals(1536, unavailableViewport.maxShadowMapSize)
+        assertEquals(2048, unavailableViewport.maxShadowMapSize)
         assertNull(unavailableViewport.effectiveShadowMapSize)
         assertFalse(unavailableViewport.isCapped)
     }

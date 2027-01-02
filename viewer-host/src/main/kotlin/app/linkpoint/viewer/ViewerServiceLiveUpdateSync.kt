@@ -134,6 +134,18 @@ internal fun updateNotificationImpl(
                     instance.cancelDisconnectFallback()
                     instance.mediaOnlyMode = true
                     instance.cancelSessionNotification()
+                } else {
+                    instance.logWarning("Media-only promotion failed during disconnect; stopping service cleanly")
+                    instance.cancelDisconnectFallback()
+                    instance.lastMediaActive = false
+                    instance.lastNowPlaying = null
+                    instance.mediaOnlyMode = false
+                    instance.invokeMediaStop()
+                    instance.cancelSessionNotification()
+                    instance.publishOfflinePresence()
+                    instance.releaseLocks()
+                    instance.stopColdOrRunningService(startId = null, ensureForegroundIfCold = false)
+                    return true
                 }
             } else {
                 instance.cancelDisconnectFallback()
@@ -422,6 +434,7 @@ internal fun syncMediaAndVoiceImpl(
     nowPlaying: String?,
     foregroundEligible: Boolean,
     allowBackgroundMicrophonePromotion: Boolean = false,
+    allowBackgroundMediaPromotion: Boolean = false,
     clearIncomingCallRinging: Boolean = false,
     masterMuted: Boolean? = null,
     voiceConnecting: Boolean = false,
@@ -445,6 +458,7 @@ internal fun syncMediaAndVoiceImpl(
             nowPlaying = resolvedNowPlaying,
             foregroundEligible = foregroundEligible,
             allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+            allowBackgroundMediaPromotion = allowBackgroundMediaPromotion,
             clearIncomingCallRinging = clearIncomingCallRinging,
             masterMuted = masterMuted,
             voiceConnecting = voiceConnecting,

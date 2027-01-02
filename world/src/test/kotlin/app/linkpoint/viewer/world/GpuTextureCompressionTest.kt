@@ -286,4 +286,91 @@ class GpuTextureCompressionTest {
         assertTrue(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.ETC2_EAC_RGBA8))
         assertFalse(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.ASTC_4X4))
     }
+
+    @Test
+    fun selectCompressionProfileProbesEacRg11AndFallsBackToRg8WhenUnsupported() {
+        val probed = HashSet<Texture.InternalFormat>()
+        val astcWithEac = GpuTextures.selectCompressionProfile { fmt ->
+            probed += fmt
+            fmt == Texture.InternalFormat.RGBA_ASTC_4x4 ||
+                fmt == Texture.InternalFormat.EAC_RG11
+        }
+        assertTrue(Texture.InternalFormat.EAC_RG11 in probed)
+        assertEquals(TexturePixelFormat.EAC_RG11, astcWithEac.normalMapFormat)
+        assertTrue(GpuTextures.supportsFormat(astcWithEac, TexturePixelFormat.EAC_RG11))
+
+        val etc2WithEac = GpuTextures.selectCompressionProfile { fmt ->
+            fmt == Texture.InternalFormat.ETC2_RGB8 ||
+                fmt == Texture.InternalFormat.ETC2_EAC_RGBA8 ||
+                fmt == Texture.InternalFormat.EAC_RG11
+        }
+        assertEquals(TexturePixelFormat.EAC_RG11, etc2WithEac.normalMapFormat)
+        assertTrue(GpuTextures.supportsFormat(etc2WithEac, TexturePixelFormat.EAC_RG11))
+
+        val astcWithoutEac = GpuTextures.selectCompressionProfile { fmt ->
+            fmt == Texture.InternalFormat.RGBA_ASTC_4x4
+        }
+        assertEquals(TexturePixelFormat.RG8, astcWithoutEac.normalMapFormat)
+        assertFalse(GpuTextures.supportsFormat(astcWithoutEac, TexturePixelFormat.EAC_RG11))
+    }
+
+    @Test
+    fun filamentMappingsAndTargetSelectionHandleEacRg11Normals() {
+        assertEquals(
+            Texture.InternalFormat.EAC_RG11,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.EAC_RG11, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.InternalFormat.EAC_RG11,
+            GpuTextures.filamentInternalFormat(TexturePixelFormat.EAC_RG11, TextureColorSpace.SRGB) { true },
+        )
+        assertEquals(
+            Texture.CompressedType.EAC_RG11,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.EAC_RG11, TextureColorSpace.LINEAR),
+        )
+        assertEquals(
+            Texture.CompressedType.EAC_RG11,
+            GpuTextures.filamentCompressedType(TexturePixelFormat.EAC_RG11, TextureColorSpace.SRGB) { true },
+        )
+
+        val profileWithEac = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+            worldDiffuseOpaqueFormat = TexturePixelFormat.ASTC_6X6,
+            worldDiffuseAlphaFormat = TexturePixelFormat.ASTC_6X6,
+            pressureDiffuseOpaqueFormat = TexturePixelFormat.ASTC_8X8,
+            pressureDiffuseAlphaFormat = TexturePixelFormat.ASTC_8X8,
+            normalMapFormat = TexturePixelFormat.EAC_RG11,
+        )
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            GpuTextures.selectTargetPixelFormat(
+                profile = profileWithEac,
+                hasAlpha = false,
+                usage = TextureUsage.TANGENT_NORMAL,
+                isDistant = true,
+                vramPressureElevated = true,
+            ),
+        )
+        assertEquals(
+            TexturePixelFormat.EAC_RG11,
+            GpuTextures.selectTargetPixelFormat(
+                profile = profileWithEac,
+                hasAlpha = false,
+                usage = TextureUsage.LUMINANCE_BUMP_BRIGHTNESS,
+                isDistant = true,
+                vramPressureElevated = true,
+            ),
+        )
+        assertEquals(
+            TexturePixelFormat.RGBA8,
+            GpuTextures.selectTargetPixelFormat(
+                profile = profileWithEac,
+                hasAlpha = true,
+                usage = TextureUsage.TANGENT_NORMAL,
+                isDistant = true,
+                vramPressureElevated = true,
+            ),
+        )
+    }
 }

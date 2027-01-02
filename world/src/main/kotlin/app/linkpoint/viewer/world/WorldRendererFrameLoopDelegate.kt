@@ -82,6 +82,8 @@ internal class WorldRendererFrameLoopDelegate(
 
     fun recomputeDrawnLoadMetrics() = recomputeDrawnLoadMetricsImpl()
 
+    fun refreshVisibleDrawLoadForTelemetrySnapshot() = refreshVisibleDrawLoadForTelemetrySnapshotImpl()
+
     fun estimateShadowAndPassBufferBytes(): Long = estimateShadowAndPassBufferBytesImpl()
 
     fun stop() {
@@ -275,6 +277,7 @@ internal class WorldRendererFrameLoopDelegate(
             displayPowerMonitor.updateDisplay(attachedSurface?.display)
             framePacing.resetPresentedTimestamp()
             vsyncDirty = true
+            syncGlow()
         }
     }
 

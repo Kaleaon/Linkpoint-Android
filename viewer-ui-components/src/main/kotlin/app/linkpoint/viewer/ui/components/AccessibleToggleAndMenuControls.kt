@@ -762,7 +762,11 @@ fun ThemedDropdownSelector(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val resolvedShape = look.inputShape
+    val resolvedShape = resolveThemedDropdownSelectorShape(
+        look = look,
+        showLabel = showLabel,
+        label = label,
+    )
     val tonalExpanded = expanded && look.look.card == CardStyle.TONAL && !look.highContrast
     val containerColor = if (tonalExpanded) cs.secondaryContainer else look.inputContainer
     val primaryTextColor = when {
@@ -924,4 +928,20 @@ fun resolveThemedDropdownSelectorBorder(
     null
 } else {
     look.borderStroke(if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder)
+}
+
+/**
+ * Resolves the container [Shape] for [ThemedDropdownSelector]. When [showLabel] is enabled with a
+ * non-blank [label], the trigger stacks label and value vertically and uses
+ * [ResolvedLook.multilineInputShape] so tall LCARS selectors keep bounded trailing corners;
+ * single-line unlabeled triggers preserve [ResolvedLook.inputShape].
+ */
+fun resolveThemedDropdownSelectorShape(
+    look: ResolvedLook,
+    showLabel: Boolean,
+    label: String,
+): Shape = if (showLabel && label.isNotBlank()) {
+    look.multilineInputShape
+} else {
+    look.inputShape
 }

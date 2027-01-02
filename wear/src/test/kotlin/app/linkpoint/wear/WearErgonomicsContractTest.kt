@@ -1,9 +1,14 @@
 package app.linkpoint.wear
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -21,19 +26,36 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.wear.compose.material3.Text
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceSnapshot
+import app.linkpoint.core.wear.WearQuickRoutineItem
+import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.wear.data.WearCommandResult
+import app.linkpoint.wear.ui.LocalWearUiAudioFeedback
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
+import app.linkpoint.wear.ui.WearLeadingIconDrawableResKey
+import app.linkpoint.wear.ui.WearPrimaryActionChip
+import app.linkpoint.wear.ui.WearPrimaryCompactChip
 import app.linkpoint.wear.ui.WearSpacingTokens
+import app.linkpoint.wear.ui.WearUiAudioCue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -337,5 +359,401 @@ class WearErgonomicsContractTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
         }
+    }
+
+    private fun assertPrimaryChipLeadingIcon(
+        scrollKey: String,
+        chipTag: String,
+        iconKey: String,
+        expectedDrawableRes: Int,
+    ) {
+        composeRule.onNode(hasScrollAction()).performScrollToKey(scrollKey)
+        composeRule.waitForIdle()
+        val chipNode = composeRule.onNodeWithTag(chipTag).assertIsDisplayed()
+        val semanticsNode = chipNode.fetchSemanticsNode()
+        val touchHeight = with(semanticsNode.layoutInfo.density) {
+            semanticsNode.touchBoundsInRoot.height.toDp()
+        }
+        assertTrue(
+            "Expected primary chip $chipTag touch target height >= 48dp, got $touchHeight",
+            touchHeight >= 47.5.dp,
+        )
+
+        val iconNode = composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.CHIP_ICON_PREFIX}$iconKey",
+            useUnmergedTree = true,
+        )
+        iconNode.assertIsDisplayed()
+        val iconSemantics = iconNode.fetchSemanticsNode().config
+        assertNull(
+            "Expected leading icon $iconKey to keep contentDescription = null",
+            iconSemantics.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            "Expected leading icon $iconKey drawable resource mismatch",
+            expectedDrawableRes,
+            iconSemantics.getOrNull(WearLeadingIconDrawableResKey),
+        )
+        val iconBounds = iconNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected leading icon $iconKey width >= 17.5dp, got ${iconBounds.width}",
+            iconBounds.width >= 17.5.dp,
+        )
+        assertTrue(
+            "Expected leading icon $iconKey height >= 17.5dp, got ${iconBounds.height}",
+            iconBounds.height >= 17.5.dp,
+        )
+    }
+
+    @Test
+    fun `overview uses distinct monochrome drawables for NAV_IM_CHIP and NAV_LOCAL_CHAT_CHIP on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = snapshot,
+                    localChat = WearLocalChatSnapshot(
+                        connected = true,
+                        messages = listOf(WearLocalChatMessage(1L, "Alice", "Hello!", 1_000L)),
+                    ),
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.NAV_IM_CHIP,
+            chipTag = WearCompanionTestTags.NAV_IM_CHIP,
+            iconKey = "nav_im",
+            expectedDrawableRes = R.drawable.ic_wear_chat,
+        )
+        val imDrawableRes = composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.CHIP_ICON_PREFIX}nav_im",
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().config.getOrNull(WearLeadingIconDrawableResKey)
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP,
+            chipTag = WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP,
+            iconKey = "nav_local_chat",
+            expectedDrawableRes = R.drawable.ic_wear_local_chat,
+        )
+        val localChatDrawableRes = composeRule.onNodeWithTag(
+            "${WearCompanionTestTags.CHIP_ICON_PREFIX}nav_local_chat",
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().config.getOrNull(WearLeadingIconDrawableResKey)
+
+        assertNotEquals(
+            "NAV_IM_CHIP and NAV_LOCAL_CHAT_CHIP must not share the same leading icon drawable",
+            imDrawableRes,
+            localChatDrawableRes,
+        )
+    }
+
+    @Test
+    fun `camera sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    initialDestination = WearDestination.CAMERA,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.CAMERA_SHUTTER_CHIP,
+            chipTag = WearCompanionTestTags.CAMERA_SHUTTER_CHIP,
+            iconKey = "camera_shutter",
+            expectedDrawableRes = R.drawable.ic_wear_camera,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.CAMERA_TIMER_CHIP,
+            chipTag = WearCompanionTestTags.CAMERA_TIMER_CHIP,
+            iconKey = "camera_timer",
+            expectedDrawableRes = R.drawable.ic_wear_timer,
+        )
+    }
+
+    @Test
+    fun `routines sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val routinesSnapshot = WearRoutinesSnapshot(
+            connected = true,
+            routines = listOf(
+                WearQuickRoutineItem(id = "r1", name = "Arrive Home", summary = "2 steps"),
+            ),
+            runState = WearRoutineRunState.RUNNING,
+            activeRoutineId = "r1",
+            activeRoutineName = "Arrive Home",
+            stepIndex = 1,
+            totalSteps = 2,
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    routines = routinesSnapshot,
+                    initialDestination = WearDestination.ROUTINES,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.ROUTINES_STOP_CHIP,
+            chipTag = WearCompanionTestTags.ROUTINES_STOP_CHIP,
+            iconKey = "routines_stop",
+            expectedDrawableRes = R.drawable.ic_wear_stop,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "r1",
+            chipTag = "${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}r1",
+            iconKey = "routine_r1",
+            expectedDrawableRes = R.drawable.ic_wear_routines,
+        )
+    }
+
+    @Test
+    fun `im thread sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "peer-1",
+                    peerName = "Alice Resident",
+                    lastMessagePreview = "Ready to teleport?",
+                    unreadCount = 1,
+                ),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern", unreadImCount = 1),
+                    unreadIms = unreadIms,
+                    initialDestination = WearDestination.IM,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToKey("peer-1")
+        composeRule.onNodeWithTag("${WearCompanionTestTags.IM_THREAD_PREFIX}peer-1").performClick()
+        composeRule.waitForIdle()
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.IM_DICTATE_CHIP,
+            chipTag = WearCompanionTestTags.IM_DICTATE_CHIP,
+            iconKey = "im_dictate",
+            expectedDrawableRes = R.drawable.ic_wear_voice_mic,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "im_canned_0",
+            chipTag = "${WearCompanionTestTags.IM_CANNED_CHIP_PREFIX}On my way",
+            iconKey = "im_canned_0",
+            expectedDrawableRes = R.drawable.ic_wear_reply,
+        )
+    }
+
+    @Test
+    fun `outfits sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val outfitsSnapshot = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = "f1",
+            activeOutfitTitle = "Formal",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = "f1", name = "Formal"),
+                WearSavedOutfitItem(folderId = "f2", name = "Casual"),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    savedOutfits = outfitsSnapshot,
+                    initialDestination = WearDestination.OUTFITS,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "f1",
+            chipTag = "${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}f1",
+            iconKey = "outfit_f1",
+            expectedDrawableRes = R.drawable.ic_wear_confirm,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "f2",
+            chipTag = "${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}f2",
+            iconKey = "outfit_f2",
+            expectedDrawableRes = R.drawable.ic_wear_outfits,
+        )
+    }
+
+    @Test
+    fun `local chat sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val localChatSnapshot = WearLocalChatSnapshot(
+            connected = true,
+            messages = listOf(
+                WearLocalChatMessage(1L, "Alice Resident", "See you at the plaza!", 1_000L),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    localChat = localChatSnapshot,
+                    initialDestination = WearDestination.LOCAL_CHAT,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP,
+            chipTag = WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP,
+            iconKey = "local_chat_dictate",
+            expectedDrawableRes = R.drawable.ic_wear_voice_mic,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP,
+            chipTag = WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP,
+            iconKey = "local_chat_mode",
+            expectedDrawableRes = R.drawable.ic_wear_volume_on,
+        )
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP,
+            chipTag = WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP,
+            iconKey = "local_chat_mode",
+            expectedDrawableRes = R.drawable.ic_wear_volume_off,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "local_chat_quick_0",
+            chipTag = "${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}0",
+            iconKey = "local_chat_quick_0",
+            expectedDrawableRes = R.drawable.ic_wear_reply,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP,
+            chipTag = WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP,
+            iconKey = "local_chat_emotes",
+            expectedDrawableRes = R.drawable.ic_wear_emotes,
+        )
+    }
+
+    @Test
+    fun `emotes sub-screen renders 18dp monochrome leading icons on 192dp round at 1_3x font scale`() {
+        RuntimeEnvironment.setQualifiers("w192dp-h192dp-round")
+        val gesturesSnapshot = WearGesturesSnapshot(
+            connected = true,
+            gestures = listOf(
+                WearGestureItem(
+                    itemId = "g1",
+                    name = "Wave Hello",
+                    trigger = "/wave",
+                ),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    activeGestures = gesturesSnapshot,
+                    initialDestination = WearDestination.EMOTES,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "g1",
+            chipTag = "${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}g1",
+            iconKey = "emote_gesture_g1",
+            expectedDrawableRes = R.drawable.ic_wear_emotes,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = "wave",
+            chipTag = "${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}wave",
+            iconKey = "emote_builtin_wave",
+            expectedDrawableRes = R.drawable.ic_wear_emotes,
+        )
+        assertPrimaryChipLeadingIcon(
+            scrollKey = WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL,
+            chipTag = WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL,
+            iconKey = "emotes_auto_away",
+            expectedDrawableRes = R.drawable.ic_wear_watch,
+        )
+    }
+
+    @Test
+    fun `shared primary chip primitives preserve click audio cues`() {
+        val cues = mutableListOf<WearUiAudioCue>()
+        var actionClicks = 0
+        var compactClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearUiAudioFeedback provides { cues.add(it) }) {
+                Column {
+                    WearPrimaryActionChip(
+                        onClick = { actionClicks++ },
+                        iconRes = R.drawable.ic_wear_camera,
+                        iconTagKey = "test_action",
+                        label = { Text("Shutter") },
+                        modifier = Modifier.testTag("test_primary_action_chip"),
+                    )
+                    WearPrimaryCompactChip(
+                        onClick = { compactClicks++ },
+                        iconRes = R.drawable.ic_wear_emotes,
+                        iconTagKey = "test_compact",
+                        label = { Text("Emotes") },
+                        modifier = Modifier.testTag("test_primary_compact_chip"),
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("test_primary_action_chip").performClick()
+        composeRule.onNodeWithTag("test_primary_compact_chip").performClick()
+
+        assertEquals(1, actionClicks)
+        assertEquals(1, compactClicks)
+        assertEquals(listOf(WearUiAudioCue.CLICK, WearUiAudioCue.CLICK), cues)
     }
 }

@@ -86,7 +86,38 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.abs
+
+private data class VoiceCaptionPrivacyPolicy(
+    val allowVoiceCaptions: Boolean,
+    val allowSpeakerName: (UUID?) -> Boolean,
+)
+
+@Composable
+private fun rememberVoiceCaptionPrivacyPolicy(host: ViewerHost): VoiceCaptionPrivacyPolicy {
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val allowVoiceCaptions = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        (!rlvaEnabled || host.session.rlva.canReceiveChat()) && !privacyShield.isActive
+    }
+    val allowSpeakerName: (UUID?) -> Boolean = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        { speakerId ->
+            when {
+                privacyShield.isActive -> false
+                !rlvaEnabled -> true
+                else -> host.session.rlva.canShowNames(speakerId)
+            }
+        }
+    }
+    return remember(allowVoiceCaptions, allowSpeakerName) {
+        VoiceCaptionPrivacyPolicy(
+            allowVoiceCaptions = allowVoiceCaptions,
+            allowSpeakerName = allowSpeakerName,
+        )
+    }
+}
 
 /**
  * Feedback notice displayed for live caption transcript actions (copy, save, clear).
@@ -154,6 +185,8 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
     val undoLabel = stringResource(R.string.shell_undo_action)
+    val redactedSpeakerLabel = stringResource(R.string.social_voice_captions_speaker_redacted)
+    val privacyPolicy = rememberVoiceCaptionPrivacyPolicy(host)
     val saveTranscriptLauncher = rememberSafPendingCreateDocumentLauncher(
         mimeType = "text/plain",
     ) { uri, token, _ ->
@@ -176,12 +209,23 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     VoiceLiveCaptionsMixerSection(
         state = captionState,
         feedback = captionFeedback,
+        allowVoiceCaptions = privacyPolicy.allowVoiceCaptions,
         onToggleEnabled = {
             captionFeedback = null
             host.setVoiceLiveCaptionsEnabled(it)
         },
         onCopyTranscript = {
-            val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (!privacyPolicy.allowVoiceCaptions) return@VoiceLiveCaptionsMixerSection
+            val transcript = captionState.formatTranscript(
+                locale = AppLocaleController.resolveEffectiveLocale(ctx),
+                resolveSpeakerLabel = { seg ->
+                    if (privacyPolicy.allowSpeakerName(seg.speakerId)) {
+                        seg.speakerName
+                    } else {
+                        redactedSpeakerLabel
+                    }
+                },
+            )
             scope.launch {
                 captionFeedback = copyVoiceCaptionTranscript(
                     clipboard = clipboard,
@@ -192,7 +236,17 @@ internal fun VoiceLiveCaptionsMixerHostSection(
             }
         },
         onSaveTranscript = {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (!privacyPolicy.allowVoiceCaptions) return@VoiceLiveCaptionsMixerSection
+            val content = captionState.formatTranscript(
+                locale = AppLocaleController.resolveEffectiveLocale(ctx),
+                resolveSpeakerLabel = { seg ->
+                    if (privacyPolicy.allowSpeakerName(seg.speakerId)) {
+                        seg.speakerName
+                    } else {
+                        redactedSpeakerLabel
+                    }
+                },
+            )
             if (content.isNotBlank()) {
                 saveTranscriptLauncher.launchWithStagedText(
                     suggestedFileName = "linkpoint-voice-transcript.txt",
@@ -247,6 +301,7 @@ internal fun VoiceLiveCaptionsMixerSection(
     onSaveTranscript: () -> Unit,
     onClearTranscript: () -> Unit,
     modifier: Modifier = Modifier,
+    allowVoiceCaptions: Boolean = true,
     onToggleTranslation: (Boolean) -> Unit = {},
     onSelectSpokenLanguage: (String?) -> Unit = {},
     onSelectDisplayMode: (VoiceCaptionDisplayMode) -> Unit = {},
@@ -358,18 +413,20 @@ internal fun VoiceLiveCaptionsMixerSection(
                 verticalSpacing = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ThemedChip(
-                    label = stringResource(R.string.social_voice_captions_copy_action),
-                    icon = LinkpointIcons.Action.Copy,
-                    onClick = onCopyTranscript,
-                    modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.social_voice_captions_save_action),
-                    icon = LinkpointIcons.Action.Save,
-                    onClick = onSaveTranscript,
-                    modifier = Modifier.testTag("voice_mixer_captions_save_button"),
-                )
+                if (allowVoiceCaptions) {
+                    ThemedChip(
+                        label = stringResource(R.string.social_voice_captions_copy_action),
+                        icon = LinkpointIcons.Action.Copy,
+                        onClick = onCopyTranscript,
+                        modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.social_voice_captions_save_action),
+                        icon = LinkpointIcons.Action.Save,
+                        onClick = onSaveTranscript,
+                        modifier = Modifier.testTag("voice_mixer_captions_save_button"),
+                    )
+                }
                 ThemedChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
                     icon = LinkpointIcons.Action.ClearList,
@@ -630,6 +687,7 @@ private fun VoiceCaptionLineItem(
     line: VoiceCaptionSegment,
     translationEnabled: Boolean,
     displayMode: VoiceCaptionDisplayMode,
+    speakerLabel: String = line.speakerName,
 ) {
     val cs = MaterialTheme.colorScheme
     val translated = if (translationEnabled && line.isFinal) {
@@ -645,7 +703,7 @@ private fun VoiceCaptionLineItem(
                 color = cs.primary,
             ),
         ) {
-            append("${line.speakerName}: ")
+            append("$speakerLabel: ")
         }
         withStyle(
             SpanStyle(
@@ -701,6 +759,8 @@ fun VoiceLiveCaptionOverlay(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
+    val redactedSpeakerLabel = stringResource(R.string.social_voice_captions_speaker_redacted)
+    val privacyPolicy = rememberVoiceCaptionPrivacyPolicy(host)
 
     val saveLauncher = rememberSafPendingCreateDocumentLauncher(
         mimeType = "text/plain",
@@ -724,7 +784,17 @@ fun VoiceLiveCaptionOverlay(
     VoiceLiveCaptionOverlayContent(
         state = captionState,
         onCopyTranscript = {
-            val transcript = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (!privacyPolicy.allowVoiceCaptions) return@VoiceLiveCaptionOverlayContent
+            val transcript = captionState.formatTranscript(
+                locale = AppLocaleController.resolveEffectiveLocale(ctx),
+                resolveSpeakerLabel = { seg ->
+                    if (privacyPolicy.allowSpeakerName(seg.speakerId)) {
+                        seg.speakerName
+                    } else {
+                        redactedSpeakerLabel
+                    }
+                },
+            )
             if (transcript.isNotBlank()) {
                 scope.launch {
                     feedback = copyVoiceCaptionTranscript(
@@ -737,7 +807,17 @@ fun VoiceLiveCaptionOverlay(
             }
         },
         onSaveTranscript = {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (!privacyPolicy.allowVoiceCaptions) return@VoiceLiveCaptionOverlayContent
+            val content = captionState.formatTranscript(
+                locale = AppLocaleController.resolveEffectiveLocale(ctx),
+                resolveSpeakerLabel = { seg ->
+                    if (privacyPolicy.allowSpeakerName(seg.speakerId)) {
+                        seg.speakerName
+                    } else {
+                        redactedSpeakerLabel
+                    }
+                },
+            )
             if (content.isNotBlank()) {
                 saveLauncher.launchWithStagedText(
                     suggestedFileName = "linkpoint-voice-transcript.txt",
@@ -756,6 +836,8 @@ fun VoiceLiveCaptionOverlay(
             feedback = null
             host.setVoiceLiveCaptionsEnabled(false)
         },
+        allowVoiceCaptions = privacyPolicy.allowVoiceCaptions,
+        allowSpeakerName = privacyPolicy.allowSpeakerName,
         feedback = feedback,
         onToggleTranslation = { host.setVoiceLiveCaptionsTranslationEnabled(it) },
         onSelectSpokenLanguage = { host.setVoiceLiveCaptionsSpokenLanguageTag(it) },
@@ -804,6 +886,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     positionedSpeakerIds: SpeakerIdSet = SpeakerIdSet.EMPTY,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
+    allowVoiceCaptions: Boolean = true,
+    allowSpeakerName: (UUID?) -> Boolean = { true },
 ) {
     LocalRecompositionObserver.current?.invoke("VoiceLiveCaptionOverlayContent")
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
@@ -822,6 +906,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
     val translateCd = stringResource(R.string.social_voice_captions_translate_cd)
+    val redactedSpeakerLabel = stringResource(R.string.social_voice_captions_speaker_redacted)
+    val canExportTranscript = allowVoiceCaptions && state.hasTranscript
     val layoutModeLabel = when (state.layoutMode) {
         VoiceCaptionLayoutMode.SPATIAL_AND_EDGE -> stringResource(R.string.social_voice_captions_layout_spatial)
         VoiceCaptionLayoutMode.BOTH -> stringResource(R.string.social_voice_captions_layout_both)
@@ -946,7 +1032,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                     val stateTokens = rememberThemedControlStateTokens()
                     ThemedIconButton(
                         onClick = onCopyTranscript,
-                        enabled = state.hasTranscript,
+                        enabled = canExportTranscript,
                         modifier = Modifier
                             .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("voice_captions_copy_button"),
@@ -954,13 +1040,13 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
-                            tint = if (state.hasTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                            tint = if (canExportTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(actionIconSize),
                         )
                     }
                     ThemedIconButton(
                         onClick = onSaveTranscript,
-                        enabled = state.hasTranscript,
+                        enabled = canExportTranscript,
                         modifier = Modifier
                             .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("voice_captions_save_button"),
@@ -968,7 +1054,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Save,
                             contentDescription = saveCd,
-                            tint = if (state.hasTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                            tint = if (canExportTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(actionIconSize),
                         )
                     }
@@ -1105,10 +1191,16 @@ internal fun VoiceLiveCaptionOverlayContent(
 
                         else -> {
                             for (line in lines) {
+                                val speakerLabel = if (allowSpeakerName(line.speakerId)) {
+                                    line.speakerName
+                                } else {
+                                    redactedSpeakerLabel
+                                }
                                 VoiceCaptionLineItem(
                                     line = line,
                                     translationEnabled = state.translationEnabled,
                                     displayMode = state.displayMode,
+                                    speakerLabel = speakerLabel,
                                 )
                             }
                         }

@@ -103,7 +103,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_LOCAL_REGION_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
                 SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
                 SETTINGS_DIAGNOSTICS_PANEL_KEY,
             ),
@@ -274,7 +273,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             keysFor("safety"),
         )
@@ -774,7 +772,6 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_MATURITY_PANEL_KEY,
                 SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY,
                 SETTINGS_SECURITY_PANEL_KEY,
-                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.ACCOUNT_SAFETY).map { it.key },
         )

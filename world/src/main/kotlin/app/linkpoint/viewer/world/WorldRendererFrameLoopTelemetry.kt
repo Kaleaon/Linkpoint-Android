@@ -127,6 +127,83 @@ internal fun refreshVisibleCandidateIdsFromFrustum(
     return changed || outVisibleIds.size != previousCount
 }
 
+internal inline fun refreshVisibleDrawLoadIfCameraChanged(
+    pose: CameraPose,
+    fovDegrees: Float,
+    lastCameraSignature: Long,
+    hasVisibleCandidateSnapshot: Boolean,
+    scene: SceneStore,
+    drawnResidentIds: Iterable<Long>,
+    staticResidentIds: Iterable<Long>,
+    culler: FrustumCuller?,
+    outVisibleIds: MutableSet<Long>,
+    onSignatureUpdated: (Long) -> Unit,
+    onSnapshotEstablished: () -> Unit,
+    recomputeDrawnLoadMetrics: () -> Unit,
+): Boolean {
+    if (culler == null) return false
+    val signature = computeFilamentCameraDrawLoadSignature(
+        camX = pose.eye.x,
+        camY = pose.eye.y,
+        camZ = pose.eye.z,
+        targetX = pose.center.x,
+        targetY = pose.center.y,
+        targetZ = pose.center.z,
+        fovDegrees = fovDegrees,
+    )
+    if (signature == lastCameraSignature && hasVisibleCandidateSnapshot) {
+        return false
+    }
+    onSignatureUpdated(signature)
+    val drawnChanged = refreshVisibleCandidateIdsFromFrustum(
+        scene = scene,
+        residentIds = drawnResidentIds,
+        culler = culler,
+        outVisibleIds = outVisibleIds,
+    )
+    val staticChanged = refreshVisibleCandidateIdsFromFrustum(
+        scene = scene,
+        residentIds = staticResidentIds,
+        culler = culler,
+        outVisibleIds = outVisibleIds,
+    )
+    if (drawnChanged || staticChanged || !hasVisibleCandidateSnapshot) {
+        onSnapshotEstablished()
+        recomputeDrawnLoadMetrics()
+        return true
+    }
+    return false
+}
+
+internal fun WorldRendererFrameLoopDelegate.refreshVisibleDrawLoadForTelemetrySnapshotImpl() {
+    with(host) {
+        if (destroyed) return
+        val refreshed = refreshVisibleDrawLoadIfCameraChanged(
+            pose = lastCameraPose,
+            fovDegrees = fovDegrees,
+            lastCameraSignature = lastDrawLoadCameraSignature,
+            hasVisibleCandidateSnapshot = hasVisibleCandidateSnapshot,
+            scene = session.scene,
+            drawnResidentIds = drawn.keys,
+            staticResidentIds = staticInstancePool.stickyPool.memberToBatch.keys,
+            culler = frustumCuller,
+            outVisibleIds = lastVisibleCandidateIds,
+            onSignatureUpdated = { lastDrawLoadCameraSignature = it },
+            onSnapshotEstablished = { hasVisibleCandidateSnapshot = true },
+            recomputeDrawnLoadMetrics = ::recomputeDrawnLoadMetrics,
+        )
+        if (refreshed) {
+            val drawLoad = computeTotalFrameDrawLoad()
+            frameTelemetry.recordDrawLoad(
+                drawCalls = drawLoad.mainPassDrawCalls,
+                triangleCount = drawLoad.mainPassTriangleCount,
+                offscreenDrawCalls = drawLoad.offscreenDrawCalls,
+                offscreenTriangleCount = drawLoad.offscreenTriangleCount,
+            )
+        }
+    }
+}
+
 internal fun WorldRendererFrameLoopDelegate.recomputeDrawnLoadMetricsImpl() {
     with(host) {
         val visibleFilter: Set<Long>? = if (hasVisibleCandidateSnapshot) lastVisibleCandidateIds else null
@@ -356,6 +433,7 @@ internal fun WorldRendererFrameLoopDelegate.estimateShadowAndPassBufferBytesImpl
 
 internal fun WorldRendererFrameLoopDelegate.publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
     with(host) {
+        refreshVisibleDrawLoadForTelemetrySnapshot()
         val snap = frameTelemetry.snapshot(nowNanos)
         val sim = session.simTelemetry.value
         val circuit = session.currentCircuit

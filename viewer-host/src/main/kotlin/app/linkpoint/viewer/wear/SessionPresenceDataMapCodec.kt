@@ -45,20 +45,6 @@ object SessionPresenceDataMapCodec {
         ).normalized()
     }
 
-    fun toSessionSnapshot(snapshot: WearPresenceSnapshot): SessionPresenceSnapshot {
-        val norm = snapshot.normalized()
-        if (!norm.connected) return SessionPresenceSnapshot.OFFLINE
-        return SessionPresenceSnapshot(
-            connected = true,
-            regionName = norm.regionName,
-            onlineFriendsCount = norm.onlineFriendsCount,
-            unreadImCount = norm.unreadImCount,
-            voiceActive = norm.voiceActive,
-            voiceMuted = norm.voiceMuted,
-            presenceStatus = norm.presenceStatus,
-        ).normalized()
-    }
-
     fun writeToDataMap(
         snapshot: SessionPresenceSnapshot,
         target: DataMap,
