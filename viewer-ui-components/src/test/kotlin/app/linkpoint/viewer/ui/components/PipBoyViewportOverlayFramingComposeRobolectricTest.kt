@@ -52,6 +52,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PipBoyViewportOverlayFramingComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -228,7 +229,6 @@ class PipBoyViewportOverlayFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedViewportOverlaySurfaceClickableCardAndSnackbarRenderPipBoyBracketsAndHonorOptOut() {
         val palette = Palettes.byKey("pipboy_green")
         var hostView: View? = null
@@ -420,7 +420,6 @@ class PipBoyViewportOverlayFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun highContrastPipBoyViewportOverlayUsesHighContrastAccentAndStroke() {
         val palette = Palettes.byKey("pipboy_green")
         var hostView: View? = null
