@@ -33,10 +33,12 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.desktopSkeuomorphTactileBevelChrome
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -85,6 +87,7 @@ fun DesktopOverflowChevronButton(
 ) {
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val useRetroBevelChrome = look.usesRetroBevelChrome()
     val useSkeuomorphOverflowChrome = !useFlatWireframeOverflowChrome && look.usesSkeuomorphTactileBevel()
     val interactionSource = remember { MutableInteractionSource() }
@@ -167,7 +170,11 @@ fun DesktopOverflowChevronButton(
                 val target = (scrollState.value + if (isStart) -stepPx else stepPx)
                     .coerceIn(0, scrollState.maxValue)
                 val _ = coroutineScope.launch {
-                    scrollState.animateScrollTo(target)
+                    if (reducedMotion) {
+                        val _ = scrollState.scrollTo(target)
+                    } else {
+                        scrollState.animateScrollTo(target)
+                    }
                 }
             }
             .testTag(testTag),
