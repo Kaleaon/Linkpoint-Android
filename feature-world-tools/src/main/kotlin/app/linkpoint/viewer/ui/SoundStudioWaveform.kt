@@ -397,7 +397,7 @@ internal fun SoundStudioDspChipsRow(
     ) {
         ThemedChip(
             onClick = onToggleFadeIn,
-            selected = fadeInEnabled,
+            checked = fadeInEnabled,
             enabled = enabled,
             leadingIcon = if (fadeInEnabled) {
                 { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -415,7 +415,7 @@ internal fun SoundStudioDspChipsRow(
         )
         ThemedChip(
             onClick = onToggleFadeOut,
-            selected = fadeOutEnabled,
+            checked = fadeOutEnabled,
             enabled = enabled,
             leadingIcon = if (fadeOutEnabled) {
                 { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -433,7 +433,7 @@ internal fun SoundStudioDspChipsRow(
         )
         ThemedChip(
             onClick = onToggleNormalize,
-            selected = normalizeEnabled,
+            checked = normalizeEnabled,
             enabled = enabled,
             leadingIcon = if (normalizeEnabled) {
                 { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
