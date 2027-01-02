@@ -122,9 +122,7 @@ class PressQuietReadingScreensTest {
                 baseSurface = cs.surfaceContainer,
                 onSurface = cs.onSurface,
             )
-
             assertEquals(CardStyle.QUIET, look.look.card)
-
             val standard = resolveChatTranscriptRowSurfaceStyle(
                 look = look,
                 colorScheme = cs,

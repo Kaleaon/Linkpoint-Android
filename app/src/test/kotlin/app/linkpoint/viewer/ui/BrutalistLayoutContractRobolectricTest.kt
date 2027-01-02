@@ -252,7 +252,6 @@ class BrutalistLayoutContractRobolectricTest {
         // Brutalist headers are exposed uppercase strings without bracket ornaments.
         composeRule.onNodeWithText("[$expectedTitleUpper]").assertDoesNotExist()
         composeRule.onNodeWithText("[ $expectedTitleUpper ]").assertDoesNotExist()
-
         val layouts = mutableListOf<TextLayoutResult>()
         val action = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
         assertTrue("Expected GetTextLayoutResult action on Brutalist title header", action.action?.invoke(layouts) == true)
@@ -274,7 +273,6 @@ class BrutalistLayoutContractRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactBar_rendersUppercaseMonospaceHeaderAndUpdatesSelectionOnClick() {
         var selected by mutableStateOf(NavDestination.CHAT)
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -297,7 +295,6 @@ class BrutalistLayoutContractRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_brutalist_root").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("shell_brutalist_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_brutalist_rail").assertDoesNotExist()
-
         assertRenderedMonospaceUppercaseHeader(
             expectedTitleUpper = "LOCAL CHAT",
             expectedSubtitleUpper = "RAW GRID · 128,128",
@@ -334,7 +331,6 @@ class BrutalistLayoutContractRobolectricTest {
         )
         val _ = targetTab.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-
         assertEquals(targetDestination, selected)
         assertAllCompactTabsHaveOneDpBorders(activeDestination = targetDestination)
     }
@@ -344,7 +340,6 @@ class BrutalistLayoutContractRobolectricTest {
     fun wideRail_matchesPackGeometryAndUpdatesSelectionOnClick() {
         var selected by mutableStateOf(NavDestination.CHAT)
         var observedState: ShellChromeState? = null
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -366,7 +361,6 @@ class BrutalistLayoutContractRobolectricTest {
                 }
             }
         }
-
         val state = requireNotNull(observedState) { "Expected ShellChromeState for Brutalist wide rail" }
         assertEquals(
             "BRUTALIST must resolve LpPackGeometry from LpLayoutModel",

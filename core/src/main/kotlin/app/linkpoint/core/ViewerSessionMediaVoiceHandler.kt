@@ -753,6 +753,11 @@ internal suspend fun ViewerSession.startVoiceCallResultImpl(
     isGroupCall: Boolean = true,
     targetAgentId: UUID? = null,
 ): app.linkpoint.core.voice.VoiceActionResult {
+    if (!RlvaImGate.checkStartVoiceCallOrNotice(this, sessionId, label, isGroupCall, targetAgentId)) {
+        return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.RlvaRestricted(),
+        )
+    }
     val capUrl = _capabilities.value["ChatSessionRequest"]
         ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
             app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest"),
@@ -801,6 +806,14 @@ internal suspend fun ViewerSession.acceptVoiceCallResultImpl(
     val target = call ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
         app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No incoming voice call to accept"),
     )
+    if (!RlvaImGate.checkAcceptVoiceCallOrNotice(this, target)) {
+        if (voice.incomingCall.value?.sessionId == target.sessionId) {
+            voice.clearIncomingCall()
+        }
+        return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.RlvaRestricted(),
+        )
+    }
     if (voice.incomingCall.value?.sessionId == target.sessionId) {
         voice.clearIncomingCall()
     }

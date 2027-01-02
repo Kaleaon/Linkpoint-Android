@@ -1297,6 +1297,160 @@ class SwissGridShellComposeRobolectricTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscapeHeaderButtonsKeepVerticalClearanceAboveBottomRule() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var highContrast by mutableStateOf(false)
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("bauhaus"),
+                    layout = LayoutPacks.SWISS,
+                    highContrastOverride = highContrast,
+                ) {
+                    val state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Ahern · 128,128",
+                        balance = "L$ 0",
+                        isWide = false,
+                        isCompactHeight = true,
+                        viewportWidthDp = 640.dp,
+                        snack = SnackbarHostState(),
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("swiss"),
+                    )
+                    Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                        SwissGridShell(state = state) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertHeaderButtonClearance(
+            expectedRuleDp: Float,
+            label: String,
+        ) {
+            composeRule.waitForIdle()
+            val topBarBounds = composeRule
+                .onNodeWithTag(SHELL_TOP_BAR_FRAME_TEST_TAG)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val soundButtonBounds = composeRule
+                .onNodeWithTag("topbar_sound_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "$label: header action button height (${soundButtonBounds.height}) must stay >= 48.dp",
+                soundButtonBounds.height >= 47.5.dp,
+            )
+            val topClearanceDp = (soundButtonBounds.top - topBarBounds.top).value
+            val bottomClearanceDp = (topBarBounds.bottom - soundButtonBounds.bottom).value
+            assertTrue(
+                "$label: header action button must have >= 2.dp top clearance (got $topClearanceDp.dp)",
+                topClearanceDp >= 1.5f,
+            )
+            assertTrue(
+                "$label: header action button must stay clear of bottom ${expectedRuleDp}dp rule " +
+                    "(expected >= ${2f + expectedRuleDp}.dp clearance to topBar bottom, got $bottomClearanceDp.dp)",
+                bottomClearanceDp >= (2f + expectedRuleDp) - 0.5f,
+            )
+        }
+
+        assertHeaderButtonClearance(expectedRuleDp = 1f, label = "Standard 1.0x")
+
+        highContrast = true
+        assertHeaderButtonClearance(expectedRuleDp = 2f, label = "High Contrast 1.0x")
+
+        fontScale = 1.5f
+        assertHeaderButtonClearance(expectedRuleDp = 2f, label = "High Contrast 1.5x")
+    }
+
+    @Test
+    fun swissToolPanelSuppressOuterBorderAndDetailSidePaneAvoidDuplicateBorders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePack by mutableStateOf(LayoutPacks.SWISS)
+        var suppressBorder by mutableStateOf(false)
+        var renderSidePane by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 360.dp, height = 400.dp)) {
+                    if (renderSidePane) {
+                        NonWorldDetailSidePane(
+                            host = app.host,
+                            destination = NavDestination.CHAT,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        ThemedToolPanel(
+                            title = "Thread Context",
+                            subtitle = "Ahern",
+                            suppressOuterBorder = suppressBorder,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Text("Context body")
+                        }
+                    }
+                }
+            }
+        }
+
+        fun collectDirectPaneSurfaceBorders(): List<ObservedBorder> {
+            val paneNode = composeRule
+                .onNodeWithTag("hinge_safe_tool_panel_pane", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val surfaceNode = paneNode.children.firstOrNull()
+            return paneNode.observedBorders() + surfaceNode?.observedBorders().orEmpty()
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Default Swiss ThemedToolPanel must render its outer border",
+            collectDirectPaneSurfaceBorders().isNotEmpty(),
+        )
+
+        suppressBorder = true
+        composeRule.waitForIdle()
+        assertTrue(
+            "Swiss ThemedToolPanel with suppressOuterBorder = true must omit its outer border",
+            collectDirectPaneSurfaceBorders().isEmpty(),
+        )
+
+        renderSidePane = true
+        composeRule.waitForIdle()
+        assertTrue(
+            "Swiss NonWorldDetailSidePane must suppress its ThemedToolPanel outer border to avoid double split hairlines",
+            collectDirectPaneSurfaceBorders().isEmpty(),
+        )
+
+        activePack = LayoutPacks.BRUTALIST
+        composeRule.waitForIdle()
+        assertTrue(
+            "Non-Swiss NonWorldDetailSidePane must keep its ThemedToolPanel outer border",
+            collectDirectPaneSurfaceBorders().isNotEmpty(),
+        )
+    }
+
     private fun extractSwissNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
         val modifier = info.modifier
         if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null

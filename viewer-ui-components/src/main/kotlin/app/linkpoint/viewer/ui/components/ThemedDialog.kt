@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -66,6 +67,7 @@ import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -74,12 +76,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
+import app.linkpoint.viewer.ui.CrtScanlineOverlay
 import app.linkpoint.viewer.ui.LocalHostImeVisible
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -1040,6 +1044,8 @@ private fun ThemedDialogDecoratedSurface(
     content: @Composable (Modifier) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
+    val showPipBoyCrtScanlines = pack.navChrome == NavChrome.PIP_BOY && LocalCrtEffectsEnabled.current
     Surface(
         modifier = modifier,
         shape = shape,
@@ -1049,31 +1055,41 @@ private fun ThemedDialogDecoratedSurface(
         tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
         shadowElevation = if (porcelainOwnsFill) 0.dp else shadowElevation,
     ) {
-        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
-            ?: cs.surfaceContainerHigh
-        CompositionLocalProvider(
-            LocalTonalContainerTier provides dialogTonalTier,
-            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
-        ) {
-            FrostedBackdropScope(
-                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = resolvedContentColor,
-                glassAlpha = 0.88f,
-                refractionStrength = 0.95f,
+        Box(propagateMinConstraints = true) {
+            val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+                ?: cs.surfaceContainerHigh
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides dialogTonalTier,
+                LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
             ) {
-                GlossedBackdropScope(
-                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
-                    containerColor = glossContainerColor,
+                FrostedBackdropScope(
+                    active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                    containerTint = cs.surfaceContainerHigh,
                     rawContentColor = resolvedContentColor,
-                    containerAlpha = glossContainerColor.alpha,
+                    glassAlpha = 0.88f,
+                    refractionStrength = 0.95f,
                 ) {
-                    PanelSpineContainer(
-                        spine = spine,
-                        accentColor = accentColor,
-                        content = content,
-                    )
+                    GlossedBackdropScope(
+                        active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                        containerColor = glossContainerColor,
+                        rawContentColor = resolvedContentColor,
+                        containerAlpha = glossContainerColor.alpha,
+                    ) {
+                        PanelSpineContainer(
+                            spine = spine,
+                            accentColor = accentColor,
+                            content = content,
+                        )
+                    }
                 }
+            }
+            if (showPipBoyCrtScanlines) {
+                CrtScanlineOverlay(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(shape),
+                    enabled = true,
+                )
             }
         }
     }

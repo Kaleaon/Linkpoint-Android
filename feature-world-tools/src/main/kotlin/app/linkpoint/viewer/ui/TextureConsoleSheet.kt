@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -94,11 +95,11 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.Dispatchers
@@ -844,15 +845,20 @@ private fun TextureConsoleRowCard(
     } ?: "—"
     val metaLine = "$dimText · $priorityLabel · $distText"
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("texture_console_row_${entry.id}"),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = look.densityTokens.cardPadding,
+            ),
+            vertical = look.densityTokens.rowVerticalPadding,
+        ),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
         ) {
             val densityTokens = look.densityTokens

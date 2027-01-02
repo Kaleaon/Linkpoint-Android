@@ -141,7 +141,6 @@ class DesktopCameraHudComposeRobolectricTest {
         val initialPitch = rig.pitch
         var camMode by mutableStateOf(rig.mode)
         var hudVisible by mutableStateOf(true)
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
                 Box(Modifier.fillMaxSize()) {
@@ -164,7 +163,6 @@ class DesktopCameraHudComposeRobolectricTest {
                 }
             }
         }
-
         val controlTags = listOf(
             "desktop_camera_hud_close",
             "desktop_camera_hud_orbit_up",
@@ -181,7 +179,6 @@ class DesktopCameraHudComposeRobolectricTest {
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
-
         composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertTextEquals("ORB")
         composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").performClick()
         assertTrue(abs(rig.pitch - initialPitch) > 0.01f)

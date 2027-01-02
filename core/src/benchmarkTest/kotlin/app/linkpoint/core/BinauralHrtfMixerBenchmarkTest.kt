@@ -87,6 +87,17 @@ class BinauralHrtfMixerBenchmarkTest {
 
         // Target buffer latency: 4 blocks of 256 frames = 1024 frames = 23.22 ms (< 50 ms budget).
         val targetBufferLatencyMs = (4 * BinauralHrtfMixer.BLOCK_FRAMES * 1000.0) / BinauralHrtfMixer.SAMPLE_RATE_HZ
+        BenchmarkReporter.recordAllocations(
+            suite = "BinauralHrtfMixerBenchmarkTest",
+            metric = "render_block_16_sources_alloc_bytes",
+            sampleCount = passes,
+            warmupPasses = 6,
+            maxAllowedBytes = 0L,
+        ) {
+            val mixed = mixer.renderBlock(outBuf)
+            blackhole.consume(mixed)
+            blackhole.consume(outBuf[0].toInt())
+        }
         BenchmarkReporter.recordNanos(
             suite = "BinauralHrtfMixerBenchmarkTest",
             metric = "render_block_latency",
@@ -151,13 +162,15 @@ class BinauralHrtfMixerBenchmarkTest {
         renderThread.start()
         assertTrue(startedLatch.await(5, TimeUnit.SECONDS))
 
-        val samples = LongArray(500)
+        val mutationBatchSize = 16
+        val samples = LongArray(200)
         for (i in samples.indices) {
-            val a = i * 0.01f
-            val s = sin(a)
-            val c = cos(a)
+            val baseAngle = i * 0.01f
             val t0 = System.nanoTime()
-            mixer.setHeadTrackingRotation(0f, 0f, s, c)
+            for (b in 0 until mutationBatchSize) {
+                val a = baseAngle + b * 0.001f
+                mixer.setHeadTrackingRotation(0f, 0f, sin(a), cos(a))
+            }
             samples[i] = System.nanoTime() - t0
             Thread.yield()
         }
@@ -175,7 +188,7 @@ class BinauralHrtfMixerBenchmarkTest {
         )
 
         samples.sort()
-        val medianMicros = samples[samples.size / 2] / 1_000.0
+        val medianMicros = samples[samples.size / 2] / (1_000.0 * mutationBatchSize)
         // With HRTF DSP running lock-free outside mixer lock, median setHeadTrackingRotation latency
         // stays far below the 5.8 ms (5800 us) audio block budget even with 16 active spatial sources.
         assertTrue(

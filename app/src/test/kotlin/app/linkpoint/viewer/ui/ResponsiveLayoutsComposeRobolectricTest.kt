@@ -277,7 +277,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
-
         val rowTags = listOf(
             "more_item_outfits",
             "more_item_teleport",
@@ -351,7 +350,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertNodeWidthAtMost("outfits_screen_content", 520f)
         assertNodeWidthAtMost("outfits_content_grid", 520f)
-
         composeRule.runOnIdle {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         }

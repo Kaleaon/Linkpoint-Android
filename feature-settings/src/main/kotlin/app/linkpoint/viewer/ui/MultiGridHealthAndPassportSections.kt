@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -170,7 +172,13 @@ fun MultiGridHealthPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(density.cardPadding),
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = density.cardPadding,
+                                    ),
+                                    vertical = density.cardPadding,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
@@ -280,7 +288,7 @@ fun HypergridPassportPanel(
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 for (entry in entries) {
                     val targetSummary = "${entry.regionName} (${entry.gridHost})"
-                    ThemedSurface(
+                    ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_hypergrid_passport_entry_${entry.id}"),
@@ -288,8 +296,7 @@ fun HypergridPassportPanel(
                         val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(density.cardPadding),
+                                .fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Row(

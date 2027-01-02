@@ -153,14 +153,12 @@ class FrostedHostScopeAndInkContrastTest {
         for (pack in frostedPacks) {
             assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(pack))
         }
-
         for (palette in Palettes.ALL) {
             for (pack in frostedPacks) {
                 val scheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, scheme, extra)
                 val tag = "${palette.key}/${pack.key}"
-
                 val primaryInk = resolveFrostedPrimaryInk(
                     isFrosted = true,
                     look = look,

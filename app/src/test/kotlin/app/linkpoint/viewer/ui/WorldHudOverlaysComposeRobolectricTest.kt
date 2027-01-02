@@ -153,7 +153,6 @@ class WorldHudOverlaysComposeRobolectricTest {
         var zoomClicks = 0
         var rotateClicks = 0
         var closeClicks = 0
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldMinimapOverlay(
@@ -173,7 +172,6 @@ class WorldHudOverlaysComposeRobolectricTest {
                 )
             }
         }
-
         val _ = composeRule.onNodeWithTag("world_minimap_overlay")
             .assertIsDisplayed()
             .assertWidthIsEqualTo(196.dp)

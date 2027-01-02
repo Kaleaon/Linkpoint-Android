@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -523,29 +521,24 @@ fun InlineTranscriptSearchBar(
                         interactionSource = searchInteractionSource,
                         shape = inputShape,
                     )
-                    .then(
-                        if (inputLook.retroControlBevel.enabled) {
-                            Modifier.retroInputWell(
-                                look = inputLook,
-                                testTag = "${currentTestTagPrefix.value}_search_input_well",
-                            )
-                        } else {
-                            Modifier
-                                .clip(inputShape)
-                                .background(
-                                    resolveLinkpointInlineTextFieldContainerColor(
-                                        look = inputLook,
-                                        colorScheme = inputCs,
-                                        explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
-                                            null
-                                        } else {
-                                            inputCs.surfaceContainerHigh
-                                        },
-                                    ),
-                                )
-                                .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = searchEndPadding)
-                        },
+                    .themedInlineInputWell(
+                        look = inputLook,
+                        shape = inputShape,
+                        containerColor = resolveLinkpointInlineTextFieldContainerColor(
+                            look = inputLook,
+                            colorScheme = inputCs,
+                            explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
+                                null
+                            } else {
+                                inputCs.surfaceContainerHigh
+                            },
+                        ),
+                        borderColor = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
+                        contentPadding = PaddingValues(
+                            start = LocalLinkpointDensity.current.screenPadding,
+                            end = searchEndPadding,
+                        ),
+                        testTag = "${currentTestTagPrefix.value}_search_input_well",
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -618,6 +611,10 @@ fun InlineTranscriptSearchBar(
                 .testTag("${testTagPrefix}_search_bar"),
         ) {
             val contentCs = MaterialTheme.colorScheme
+            val searchHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -657,12 +654,12 @@ fun InlineTranscriptSearchBar(
                                 searchInputField(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding),
+                                        .padding(horizontal = searchHorizontalPadding),
                                 )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
+                                        .padding(start = searchHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
@@ -692,7 +689,7 @@ fun InlineTranscriptSearchBar(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        start = searchHorizontalPadding,
                                         end = LocalLinkpointDensity.current.microSpacing,
                                         top = LocalLinkpointDensity.current.compactSpacing,
                                         bottom = bottomPadding,

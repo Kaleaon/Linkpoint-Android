@@ -128,7 +128,6 @@ class GraphicsSettingsTierComposeRobolectricTest {
     @Test
     fun graphicsSettingsDetectedTierUpdatesLiveWhenAsyncProbeReclassifiesToConstrained() {
         val host = createHostForTier("graphics_tier_live_reclassify", DeviceTier.STANDARD)
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -136,7 +135,6 @@ class GraphicsSettingsTierComposeRobolectricTest {
                 }
             }
         }
-
         val tierNode = composeRule.onNodeWithTag("settings_graphics_detected_tier")
         val _ = tierNode.performScrollTo()
         val _ = tierNode.assertTextContains("Mid-Range", substring = true)

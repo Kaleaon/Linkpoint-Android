@@ -184,7 +184,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
     fun cameraCaptureDialogBindsOnceAndSupportsRetryAndBusyIndicator() {
         val bindCalls = AtomicInteger(0)
         var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CameraTextureCaptureDialog(
@@ -253,7 +252,6 @@ class CameraMicLocalTextureComposeRobolectricTest {
         val allowEncodeFinish = CountDownLatch(1)
         val ranOnMainThread = AtomicBoolean(true)
         var deliveredBytes: ByteArray? = null
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 AssetUploadCaptureDialogs(

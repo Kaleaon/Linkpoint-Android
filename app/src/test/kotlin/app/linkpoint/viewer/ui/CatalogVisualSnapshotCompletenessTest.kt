@@ -219,8 +219,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
         assertEquals(
-            "Expected 6 committed 1440x900 desktop accessibility variant goldens (2 packs x 3 variants)",
-            6,
+            "Expected 9 committed 1440x900 desktop accessibility variant goldens (3 packs x 3 variants)",
+            9,
             expectedVariantFiles.size,
         )
         assertTrue(
@@ -558,15 +558,18 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all22CanonicalOverlaysAndCommerceShellHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedSnapshotEntries = OverlayRegistry.CATALOG_ENTRIES + OverlayRegistry.COMMERCE_CONFIRMATION_SHELL_ENTRY
+        val expectedSnapshotSurfaceIds = expectedSnapshotEntries.map { it.surfaceId }.toSet()
+        val actualSnapshotSurfaceIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
         assertEquals(
-            "Expected 22 primary canonical overlays in OverlayRegistry.PRIMARY_CATALOG_ENTRIES",
-            22,
-            OverlayRegistry.PRIMARY_CATALOG_ENTRIES.size,
+            "Duplicate surfaceId entries detected in OverlayRegistry.SNAPSHOT_ENTRIES",
+            actualSnapshotSurfaceIds.size,
+            OverlayRegistry.SNAPSHOT_ENTRIES.size,
         )
         assertEquals(
-            "Expected 23 overlay snapshot entries (22 catalog overlays + ThemedCommerceConfirmationDialog shell)",
-            23,
-            OverlayRegistry.SNAPSHOT_ENTRIES.size,
+            "OverlayRegistry.SNAPSHOT_ENTRIES must match OverlayRegistry.CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY",
+            expectedSnapshotSurfaceIds,
+            actualSnapshotSurfaceIds,
         )
         val snapshottedSurfaceIds = CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS.toSet()
         val missingConcreteOverlays = OverlayRegistry.CONCRETE_ENTRIES

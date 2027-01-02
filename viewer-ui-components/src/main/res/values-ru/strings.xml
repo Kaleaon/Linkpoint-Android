@@ -1170,6 +1170,7 @@
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_gesture_restricted">Воспроизведение жестов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Активно ограничение RLVa: действия с местоположением заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Изменение порядка слоёв «%1$s» заблокировано ограничениями RLVa.</string>
@@ -2726,6 +2727,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES поддерживает FXAA и 4x MSAA (ES 2.0 поддерживает 4x MSAA); для TAA требуется Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 использует FXAA вместо 4x MSAA, пока включены SSAO, SSR или глубина резкости</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA и MSAA приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
@@ -2735,6 +2737,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Выкл. — сохраняет фиксированную экспозицию камеры для текущего окружения</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Плавно адаптирует экспозицию камеры между яркой улицей и затенёнными помещениями</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Приостановлено при активной экономии заряда для снижения нагрузки на шину GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Отключено на ограниченных устройствах, чтобы не превышать пропускную способность памяти GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Приостановлено в режиме экономии регулятора кадров для защиты плавности.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Ограничено 4x при термосмягчении для поддержания стабильной температуры GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
@@ -2771,6 +2778,7 @@
     <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
     <string name="settings_graphics_badge_low_battery">Низкий заряд</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Термосмягчение</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
     <string name="settings_graphics_bloom_strength_summary_on">Настраивает интенсивность свечения в OpenGL ES и Filament</string>
@@ -2779,6 +2787,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Выкл. — всегда рендерит в исходном разрешении экрана</string>
     <string name="settings_graphics_dynamic_res_summary_on">Автоматически снижает масштаб рендеринга GPU в тяжёлых сценах для плавного FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Автоматически включено при термосмягчении (масштаб ограничен %1$d%%) для поддержания стабильной температуры</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
         <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>

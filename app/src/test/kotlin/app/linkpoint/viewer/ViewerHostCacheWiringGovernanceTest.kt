@@ -132,7 +132,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 19 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 20 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -150,9 +150,10 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
             AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
             AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
-            AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
             AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+            AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
             AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+            AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -525,6 +526,57 @@ class ViewerHostCacheWiringGovernanceTest {
     }
 
     @Test
+    fun imInboxTriageStoreAccountsPerGridPreservesOnManualClearAndReclaimsInactiveUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_im_triage_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_im_triage")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val activeScope = host.activeAccountKey()
+        val inactiveScope = "agni_${"0".repeat(64)}"
+        val peerActive = UUID.randomUUID()
+        val peerInactive = UUID.randomUUID()
+
+        val _ = host.imInboxTriageStore.setPinned(activeScope, peerActive, pinned = true, nowMs = 2_000L)
+        val _ = host.imInboxTriageStore.setPinned(inactiveScope, peerInactive, pinned = true, nowMs = 1_000L)
+        val activeFile = host.imInboxTriageStore.indexFile(activeScope)
+        val inactiveFile = host.imInboxTriageStore.indexFile(inactiveScope)
+        assertTrue(inactiveFile.setLastModified(10_000L))
+        assertTrue(activeFile.setLastModified(20_000L))
+
+        val expectedTotal = host.imInboxTriageStore.totalBytesOnDisk()
+        assertTrue(expectedTotal > 0L)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE],
+        )
+
+        // Manual clear must preserve IM triage pins/snoozes/bookmarks.
+        host.caches.clearAllGrids()
+        assertTrue("Active IM triage file must be preserved on manual clear", activeFile.exists())
+        assertTrue("Inactive IM triage file must be preserved on manual clear", inactiveFile.exists())
+
+        // Tier 4 LOW_DISK_SPACE reclaims IM triage files under disk pressure.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 3_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertFalse("Inactive IM triage file must be reclaimed under LOW_DISK_SPACE", inactiveFile.exists())
+        assertEquals(0L, host.imInboxTriageStore.totalBytesOnDisk())
+        assertEquals(
+            0L,
+            host.caches.overview().externalContributorBytes[AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE] ?: 0L,
+        )
+    }
+
+    @Test
     fun constrainedStartupCapsRuntimeReclassificationAndTrimMemorySweepSafStaleFiles() {
         val sp = app.getSharedPreferences("cache_wiring_tier_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -633,6 +685,7 @@ class ViewerHostCacheWiringGovernanceTest {
             "groupTitleRegionRuleStore" to AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
             "hopItineraryStore" to AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             "hypergridPassportStore" to AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+            "imInboxTriageStore" to AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
             "incidentEvidenceLockerStore" to AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
             "inventoryItemTagStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
             "inventorySmartCollectionStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
@@ -704,6 +757,114 @@ class ViewerHostCacheWiringGovernanceTest {
                 contributorId in registeredIds,
             )
         }
+    }
+
+    @Test
+    fun fourLocalStoresAccountReclaimUnderLowDiskSpaceAndScaleOnConstrainedTier() {
+        val sp = app.getSharedPreferences("cache_wiring_four_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_four")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val inactiveScope = "aditi_${"e".repeat(64)}"
+        val _ = host.incidentEvidenceLockerStore.clearAccount(inactiveScope)
+        val _ = host.explorationPassportStore.clearAccount(inactiveScope)
+        host.groupTitleRegionRuleStore.clearAccount(inactiveScope)
+        val _ = host.imInboxTriage.clearAccount(inactiveScope)
+
+        val _ = requireNotNull(
+            host.incidentEvidenceLockerStore.createDossier(
+                accountScope = inactiveScope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Evidence governance test",
+                j2kBytes = ByteArray(1_024) { 0x11 },
+            ),
+        )
+        val _ = host.explorationPassportStore.recordVisit(
+            accountScope = inactiveScope,
+            gridX = 1000,
+            gridY = 1000,
+            regionName = "GovernanceRegion",
+            visitedAtEpochMs = 1_000L,
+        )
+        host.groupTitleRegionRuleStore.save(
+            inactiveScope,
+            GroupTitleRegionRuleReducer.assignRegion(
+                GroupTitleRegionRulesSnapshot(),
+                regionName = "GovernanceRegion",
+                groupId = UUID.randomUUID(),
+                roleId = UUID.randomUUID(),
+            ),
+        )
+        host.imInboxTriage.bindAccount(inactiveScope)
+        assertTrue(host.imInboxTriage.setPinned(UUID.randomUUID(), pinned = true))
+        host.imInboxTriage.clearSessionState()
+
+        val lockerBytes = host.incidentEvidenceLockerStore.totalBytesOnDisk()
+        val passportBytes = host.explorationPassportStore.totalBytesOnDisk()
+        val groupRuleBytes = host.groupTitleRegionRuleStore.totalBytesOnDisk()
+        val triageBytes = host.imInboxTriage.totalBytesOnDisk()
+        assertTrue(lockerBytes > 0L)
+        assertTrue(passportBytes > 0L)
+        assertTrue(groupRuleBytes > 0L)
+        assertTrue(triageBytes > 0L)
+
+        val totalSeeded = lockerBytes + passportBytes + groupRuleBytes + triageBytes
+        assertTrue(host.caches.allGridsTotalBytesUsed() >= totalSeeded)
+
+        // Constrained device-tier reclassification scales all four stores.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_DOSSIERS_PER_ACCOUNT,
+            host.incidentEvidenceLockerStore.maxDossiersPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_INCIDENT_EVIDENCE_LOCKER_MAX_BYTES,
+            host.incidentEvidenceLockerStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_EXPLORATION_PASSPORT_MAX_ENTRIES_PER_ACCOUNT,
+            host.explorationPassportStore.maxEntriesPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_EXPLORATION_PASSPORT_MAX_BYTES,
+            host.explorationPassportStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_GROUP_TITLE_REGION_RULES_MAX_BYTES,
+            host.groupTitleRegionRuleStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_IM_INBOX_TRIAGE_MAX_BOOKMARKS_PER_ACCOUNT,
+            host.imInboxTriage.maxBookmarksPerAccount,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_IM_INBOX_TRIAGE_MAX_BYTES,
+            host.imInboxTriage.maxTotalBytes,
+        )
+
+        // Tier 2a cache limit reclamation preserves all four user-authored stores.
+        val _ = host.caches.reclaimBytes(bytesToFree = totalSeeded)
+        assertEquals(lockerBytes, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(passportBytes, host.explorationPassportStore.totalBytesOnDisk())
+        assertEquals(groupRuleBytes, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+        assertEquals(triageBytes, host.imInboxTriage.totalBytesOnDisk())
+
+        // Tier 4 LOW_DISK_SPACE emergency reclamation reclaims all four stores.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val lowDisk = host.caches.autoPurgeIfNeeded(nowMs = 1_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, lowDisk.reason)
+        assertTrue(lowDisk.bytesFreed >= totalSeeded)
+        assertEquals(0L, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(0L, host.explorationPassportStore.totalBytesOnDisk())
+        assertEquals(0L, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+        assertEquals(0L, host.imInboxTriage.totalBytesOnDisk())
     }
 
     @Test

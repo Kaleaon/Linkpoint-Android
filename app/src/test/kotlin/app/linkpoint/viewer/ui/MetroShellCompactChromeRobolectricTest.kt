@@ -40,9 +40,13 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.enterGuestHandoffMode
+import app.linkpoint.viewer.exitGuestHandoffModeVerified
+import app.linkpoint.viewer.security.BiometricCapability
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -51,7 +55,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,6 +155,7 @@ class MetroShellCompactChromeRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         balance: String = "L$1,250",
+        isCompactHeight: Boolean = false,
         isUltraCompactWidth: Boolean = false,
         renderedNavChromeMode: RenderedNavChromeMode? = null,
         onSelect: (NavDestination) -> Unit = {},
@@ -160,11 +167,14 @@ class MetroShellCompactChromeRobolectricTest {
         viewportWidthDp: Dp? = null,
         splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
         navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+        parcelStatus: ParcelStatusSnapshot? = null,
+        onOpenParcelStatus: (() -> Unit)? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
         balance = balance,
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
         isUltraCompactWidth = isUltraCompactWidth,
         viewportWidthDp = viewportWidthDp,
         splitMode = splitMode,
@@ -181,6 +191,8 @@ class MetroShellCompactChromeRobolectricTest {
         look = LocalLinkpointLook.current,
         renderedNavChromeMode = renderedNavChromeMode,
         subscreenHeader = subscreenHeader,
+        parcelStatus = parcelStatus,
+        onOpenParcelStatus = onOpenParcelStatus,
     )
 
     @Test
@@ -1452,5 +1464,314 @@ class MetroShellCompactChromeRobolectricTest {
                 stateDesc,
             )
         }
+    }
+
+    private fun sampleParcelStatus(
+        parcelName: String? = "Ahern Welcome Plaza",
+        regionName: String? = "Ahern",
+        hideLocation: Boolean = false,
+    ): ParcelStatusSnapshot = ParcelStatusSnapshot(
+        regionName = regionName,
+        parcelName = parcelName,
+        maturityKind = RegionRatingKind.MODERATE,
+        maturityBadge = "M",
+        maturityLabel = "Moderate",
+        coordinates = Triple(128, 128, 24),
+        activeRestrictions = listOf(ParcelRestrictionFlag.NO_FLY, ParcelRestrictionFlag.NO_BUILD),
+        hideLocation = hideLocation,
+        isConnected = true,
+    )
+
+    private fun nodeText(tag: String): String = composeRule
+        .onNodeWithTag(tag)
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.Text]
+        .joinToString(separator = "") { it.text }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhoneWorldOverflow_exposesParcelStatusWithMaskingAudioOptOutAndNullOmission() {
+        val host = testHost()
+        val capturedAudio = mutableListOf<UiInteractionSound>()
+        var parcelStatus by mutableStateOf<ParcelStatusSnapshot?>(sampleParcelStatus())
+        var onOpenParcelStatus by mutableStateOf<(() -> Unit)?>(null)
+        var openClicks = 0
+        onOpenParcelStatus = { openClicks++ }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { capturedAudio += it }) {
+                        Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.TOP_PIVOT,
+                                state = makeState(
+                                    isWide = false,
+                                    selected = NavDestination.WORLD,
+                                    parcelStatus = parcelStatus,
+                                    onOpenParcelStatus = onOpenParcelStatus,
+                                ),
+                            ) {
+                                Text("World viewport")
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Opens overflow, displays parcel name, invokes callback with zero BUTTON_TAP.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_parcel_status").assertIsDisplayed()
+            assertEquals("Ahern Welcome Plaza", nodeText("metro_appbar_action_parcel_status"))
+            capturedAudio.clear()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_parcel_status").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, openClicks)
+            assertEquals(emptyList<UiInteractionSound>(), capturedAudio)
+
+            // Falls back to region name when parcelName is blank.
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus(parcelName = "  ", regionName = "Ahern")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Ahern", nodeText("metro_appbar_action_parcel_status"))
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+
+            // Masks label with shell_root_location_hidden when hideLocation is true.
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus(hideLocation = true)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Location Hidden", nodeText("metro_appbar_action_parcel_status"))
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+
+            // Masks label when Guest Handoff Mode is active even if snapshot.hideLocation is false.
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus(hideLocation = false)
+                val _ = host.enterGuestHandoffMode(BiometricCapability.AVAILABLE)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Location Hidden", nodeText("metro_appbar_action_parcel_status"))
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { host.exitGuestHandoffModeVerified() }
+            composeRule.waitForIdle()
+
+            // Omits overflow item when parcelStatus or onOpenParcelStatus is null.
+            composeRule.runOnUiThread { parcelStatus = null }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("metro_appbar_action_parcel_status").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus()
+                onOpenParcelStatus = null
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("metro_appbar_action_parcel_status").assertDoesNotExist()
+        } finally {
+            host.exitGuestHandoffModeVerified()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun ultraCompactWorldOverflow_exposesParcelStatusAndMasksWhenHidden() {
+        var parcelStatus by mutableStateOf(sampleParcelStatus())
+        var openClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 320.dp, height = 533.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.WORLD,
+                            isUltraCompactWidth = true,
+                            renderedNavChromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                            viewportWidthDp = 320.dp,
+                            parcelStatus = parcelStatus,
+                            onOpenParcelStatus = { openClicks++ },
+                        ),
+                    ) {
+                        Text("Ultra-compact World viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_action_parcel_status").assertIsDisplayed()
+        assertEquals("Ahern Welcome Plaza", nodeText("metro_appbar_action_parcel_status"))
+        val _ = composeRule.onNodeWithTag("metro_appbar_action_parcel_status").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openClicks)
+
+        composeRule.runOnUiThread {
+            parcelStatus = sampleParcelStatus(hideLocation = true)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Location Hidden", nodeText("metro_appbar_action_parcel_status"))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun metroStartRailLandscapeOverflow_exposesParcelStatusWithPrivacyMaskingAndNullOmission() {
+        val host = testHost()
+        val capturedAudio = mutableListOf<UiInteractionSound>()
+        var parcelStatus by mutableStateOf<ParcelStatusSnapshot?>(sampleParcelStatus())
+        var onOpenParcelStatus by mutableStateOf<(() -> Unit)?>(null)
+        var openClicks = 0
+        onOpenParcelStatus = { openClicks++ }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { capturedAudio += it }) {
+                        Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.TOP_PIVOT,
+                                state = makeState(
+                                    isWide = true,
+                                    isCompactHeight = true,
+                                    selected = NavDestination.WORLD,
+                                    renderedNavChromeMode = RenderedNavChromeMode.START_RAIL,
+                                    viewportWidthDp = 640.dp,
+                                    parcelStatus = parcelStatus,
+                                    onOpenParcelStatus = onOpenParcelStatus,
+                                ),
+                            ) {
+                                Text("Landscape start-rail viewport")
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Merged start-rail overflow exposes parcel status with zero BUTTON_TAP.
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_parcel_status_menu_item").assertIsDisplayed()
+            assertEquals("Ahern Welcome Plaza", nodeText("topbar_parcel_status_menu_item"))
+            capturedAudio.clear()
+            val _ = composeRule.onNodeWithTag("topbar_parcel_status_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, openClicks)
+            assertEquals(emptyList<UiInteractionSound>(), capturedAudio)
+
+            // Masks label when hideLocation is true.
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus(hideLocation = true)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Location Hidden", nodeText("topbar_parcel_status_menu_item"))
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+
+            // Masks label when Guest Handoff Mode is active.
+            composeRule.runOnUiThread {
+                parcelStatus = sampleParcelStatus(hideLocation = false)
+                val _ = host.enterGuestHandoffMode(BiometricCapability.AVAILABLE)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Location Hidden", nodeText("topbar_parcel_status_menu_item"))
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { host.exitGuestHandoffModeVerified() }
+            composeRule.waitForIdle()
+
+            // Omits item when parcelStatus is null.
+            composeRule.runOnUiThread { parcelStatus = null }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("topbar_parcel_status_menu_item").assertDoesNotExist()
+        } finally {
+            host.exitGuestHandoffModeVerified()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactMetroNonWorldEyebrow_staysSingleLineWhilePreservingParcelStatusTap() {
+        var ultraCompact by mutableStateOf(false)
+        var openClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                            isUltraCompactWidth = ultraCompact,
+                            renderedNavChromeMode = if (ultraCompact) {
+                                RenderedNavChromeMode.COMPACT_BAR
+                            } else {
+                                RenderedNavChromeMode.PIVOT_ONLY
+                            },
+                            viewportWidthDp = 360.dp,
+                            parcelStatus = sampleParcelStatus(),
+                            onOpenParcelStatus = { openClicks++ },
+                        ),
+                    ) {
+                        Text("Chat body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Standard compact phone non-World eyebrow omits inline second-line parcel subtitle.
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_bar_parcel_name", useUnmergedTree = true).assertDoesNotExist()
+        val clusterBounds = composeRule.onNodeWithTag("top_bar_location_cluster").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected single-line compact eyebrow height <= 48.5.dp, got ${clusterBounds.height}",
+            clusterBounds.height <= 48.5.dp,
+        )
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openClicks)
+
+        // Ultra-compact non-World eyebrow also stays single-line and tappable.
+        composeRule.runOnUiThread { ultraCompact = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_bar_parcel_name", useUnmergedTree = true).assertDoesNotExist()
+        val ultraClusterBounds = composeRule.onNodeWithTag("top_bar_location_cluster").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected single-line ultra-compact eyebrow height <= 48.5.dp, got ${ultraClusterBounds.height}",
+            ultraClusterBounds.height <= 48.5.dp,
+        )
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, openClicks)
     }
 }

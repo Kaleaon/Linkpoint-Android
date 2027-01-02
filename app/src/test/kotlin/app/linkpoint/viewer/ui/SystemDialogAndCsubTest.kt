@@ -102,9 +102,7 @@ class SystemDialogAndCsubTest {
         var insertReturnsNull: Boolean = false
         var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
         var updateBehavior: ((Uri, ContentValues?) -> Int)? = null
-
         override fun onCreate(): Boolean = true
-
         override fun insert(
             uri: Uri,
             values: ContentValues?,

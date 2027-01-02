@@ -143,7 +143,6 @@ class ThemedControlStatesComposeRobolectricTest {
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
         var capturedColors by mutableStateOf<TextFieldColors?>(null)
-
         composeRule.setContent {
             val (paletteKey, packKey) = activePair
             LinkpointTheme(
@@ -155,7 +154,6 @@ class ThemedControlStatesComposeRobolectricTest {
                 capturedLook = look
                 capturedTokens = ThemedControlStateTokens.resolve(look, cs)
                 capturedColors = resolveThemedTextFieldColors(look, cs)
-
                 Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     ThemedTextField(
                         value = "Bad input",
@@ -176,16 +174,13 @@ class ThemedControlStatesComposeRobolectricTest {
                 }
             }
         }
-
         for (pair in themePairs) {
             activePair = pair
             composeRule.waitForIdle()
-
             val look = requireNotNull(capturedLook)
             val tokens = requireNotNull(capturedTokens)
             val colors = requireNotNull(capturedColors)
             val ctx = "${pair.first}/${pair.second}"
-
             assertEquals("$ctx errorContainerColor", look.inputContainer, colors.errorContainerColor)
             assertNotEquals("$ctx errorContainerColor must not be transparent", Color.Transparent, colors.errorContainerColor)
             assertEquals("$ctx errorTextColor", tokens.errorTextColor, colors.errorTextColor)
@@ -194,7 +189,6 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals("$ctx errorTrailingIconColor", tokens.errorTrailingIconColor, colors.errorTrailingIconColor)
             assertEquals("$ctx errorSupportingTextColor", tokens.errorSupportingTextColor, colors.errorSupportingTextColor)
             assertEquals("$ctx errorCursorColor", tokens.errorCursorColor, colors.errorCursorColor)
-
             assertEquals("$ctx disabledContainerColor", tokens.disabledContainerColor, colors.disabledContainerColor)
             assertNotEquals("$ctx disabledContainerColor must not be transparent", Color.Transparent, colors.disabledContainerColor)
             if (look.look.card == CardStyle.TONAL) {
@@ -208,7 +202,6 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals("$ctx disabledLeadingIconColor", tokens.disabledLeadingIconColor, colors.disabledLeadingIconColor)
             assertEquals("$ctx disabledTrailingIconColor", tokens.disabledTrailingIconColor, colors.disabledTrailingIconColor)
             assertEquals("$ctx disabledSupportingTextColor", tokens.disabledSupportingTextColor, colors.disabledSupportingTextColor)
-
             val _ = composeRule.onNodeWithText("Name is required").assertIsDisplayed()
             val errorNode = composeRule.onNodeWithTag("error_string_field").fetchSemanticsNode()
             assertEquals("Name is required", errorNode.config.getOrNull(SemanticsProperties.Error))
@@ -222,7 +215,6 @@ class ThemedControlStatesComposeRobolectricTest {
         val coveredTrackStyles = mutableSetOf<SliderTrackStyle>()
         var activePackKey by mutableStateOf(LayoutPacks.ALL.first().key)
         var disabledChangeCount = 0
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.requireByKey("cyber_ice"),
@@ -231,7 +223,6 @@ class ThemedControlStatesComposeRobolectricTest {
                 val look = LocalLinkpointLook.current
                 coveredThumbStyles += look.controlProfile.sliderThumbStyle
                 coveredTrackStyles += look.sliderTrackStyle
-
                 Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     SkinSlider(
                         value = 0.65f,
@@ -248,15 +239,12 @@ class ThemedControlStatesComposeRobolectricTest {
                 }
             }
         }
-
         for (pack in LayoutPacks.ALL) {
             activePackKey = pack.key
             composeRule.waitForIdle()
-
             val _ = composeRule.onNodeWithTag("skin_slider_enabled").assertIsDisplayed().assertIsEnabled()
             val _ = composeRule.onNodeWithTag("skin_slider_disabled").assertIsDisplayed().assertIsNotEnabled()
         }
-
         assertEquals(
             "All 18 SliderThumbStyle branches must be exercised across LayoutPacks.ALL",
             SliderThumbStyle.entries.toSet(),
@@ -277,7 +265,6 @@ class ThemedControlStatesComposeRobolectricTest {
         var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
         var capturedSelectedColors by mutableStateOf<MenuItemColors?>(null)
         var capturedUnselectedColors by mutableStateOf<MenuItemColors?>(null)
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.requireByKey("cyberv"),
@@ -288,7 +275,6 @@ class ThemedControlStatesComposeRobolectricTest {
                 capturedTokens = ThemedControlStateTokens.resolve(look, cs)
                 capturedSelectedColors = resolveThemedDropdownMenuItemColors(look, cs, selected = true)
                 capturedUnselectedColors = resolveThemedDropdownMenuItemColors(look, cs, selected = false)
-
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                     ThemedDropdownMenu(
                         expanded = true,
@@ -328,22 +314,18 @@ class ThemedControlStatesComposeRobolectricTest {
                 }
             }
         }
-
         for (packKey in representativePacks) {
             activePack = packKey
             composeRule.waitForIdle()
-
             val tokens = requireNotNull(capturedTokens)
             val selectedColors = requireNotNull(capturedSelectedColors)
             val unselectedColors = requireNotNull(capturedUnselectedColors)
-
             assertEquals(tokens.dropdownSelectedContentColor, selectedColors.textColor)
             assertEquals(tokens.dropdownSelectedIconColor, selectedColors.leadingIconColor)
             assertEquals(tokens.dropdownSelectedIconColor, selectedColors.trailingIconColor)
             assertEquals(tokens.dropdownSelectedDisabledContentColor, selectedColors.disabledTextColor)
             assertEquals(tokens.dropdownUnselectedContentColor, unselectedColors.textColor)
             assertEquals(tokens.dropdownDisabledContentColor, unselectedColors.disabledTextColor)
-
             val _ = composeRule.onNodeWithTag("dropdown_item_selected").assertIsDisplayed().assertIsSelected()
             val _ = composeRule.onNodeWithTag("dropdown_item_unselected").assertIsDisplayed().assertIsNotSelected()
             val _ = composeRule.onNodeWithTag("dropdown_item_disabled").assertIsDisplayed().assertIsNotEnabled()
@@ -364,7 +346,6 @@ class ThemedControlStatesComposeRobolectricTest {
             baseModifier,
             baseModifier.themedEnabledState(enabled = false),
         )
-
         var rowEnabled by mutableStateOf(true)
         var clickCount = 0
 

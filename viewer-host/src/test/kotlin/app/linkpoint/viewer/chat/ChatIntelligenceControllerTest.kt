@@ -11,10 +11,16 @@ import app.linkpoint.core.chat.ChatDigestTier
 import app.linkpoint.core.chat.DeterministicChatIntelligenceEngine
 import app.linkpoint.core.chat.SmartReplyKey
 import app.linkpoint.core.chat.SmartReplySuggestion
+import app.linkpoint.viewer.NotificationPrivacyPolicy
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.summarization.SummarizerOptions
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -24,6 +30,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatIntelligenceControllerTest {
@@ -698,5 +705,246 @@ class ChatIntelligenceControllerTest {
         assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, deResult.tier)
         assertTrue(deResult.bullets.none { it is ChatDigestBullet.RawText })
         assertEquals(2, createdLanguages.size)
+    }
+
+    @Test
+    fun `MlKitChatIntelligenceEngine bypasses Tier 1 AICORE_GENAI when hideNames or hideLocation is true`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var summarizeCalls = 0
+        var checkCalls = 0
+        val tier1Backend = object : GenAiSummarizerBackend {
+            override suspend fun checkFeatureStatus(): ChatAiCapabilityStatus {
+                checkCalls += 1
+                return ChatAiCapabilityStatus.AVAILABLE
+            }
+
+            override suspend fun downloadFeatureIfSupported(): Boolean = true
+
+            override suspend fun summarizeConversation(transcript: String): String {
+                summarizeCalls += 1
+                return "- Maya shared secondlife://Moonbay/128/128/25"
+            }
+        }
+        val smartReplyBackend = object : MlKitSmartReplyBackend {
+            override suspend fun suggestReplies(messages: List<ChatDigestMessage>): List<String> = emptyList()
+        }
+
+        var policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false)
+        val engine = MlKitChatIntelligenceEngine(
+            summarizerBackend = tier1Backend,
+            smartReplyBackend = smartReplyBackend,
+            computeDispatcher = dispatcher,
+            displayPrivacyPolicyProvider = { policy },
+        )
+        val request = ChatDigestRequest(
+            threadKey = "group_privacy",
+            threadTitle = "Crew",
+            messages = sampleUnreadMessages(6),
+            selfDisplayName = "Kalea Resident",
+        )
+
+        val hideNamesResult = engine.summarize(request, allowTier1Download = true)
+        assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, hideNamesResult.tier)
+        assertTrue(hideNamesResult.bullets.isNotEmpty())
+        assertTrue(hideNamesResult.bullets.none { it is ChatDigestBullet.RawText })
+        assertEquals(0, summarizeCalls)
+        assertEquals(0, checkCalls)
+
+        policy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true)
+        val hideLocationResult = engine.summarize(request, allowTier1Download = true)
+        assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, hideLocationResult.tier)
+        assertTrue(hideLocationResult.bullets.none { it is ChatDigestBullet.RawText })
+        assertEquals(0, summarizeCalls)
+        assertEquals(0, checkCalls)
+
+        policy = NotificationPrivacyPolicy.UNRESTRICTED
+        val unrestrictedResult = engine.summarize(request, allowTier1Download = true)
+        assertEquals(ChatDigestTier.AICORE_GENAI, unrestrictedResult.tier)
+        assertEquals(1, summarizeCalls)
+    }
+
+    @Test
+    fun `controller redacts sender names and SLURLs on capture and retained threads while preserving per-avatar RLVa exceptions`() = runTest {
+        val allowedAvatarId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val hiddenAvatarId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val policyFlow = MutableStateFlow(NotificationPrivacyPolicy(hideNames = true, hideLocation = true))
+        val capturedRequests = mutableListOf<ChatDigestRequest>()
+        val recordingEngine = object : app.linkpoint.core.chat.ChatIntelligenceEngine {
+            override suspend fun checkSummarizerCapability(): ChatAiCapabilityStatus = ChatAiCapabilityStatus.AVAILABLE
+
+            override suspend fun summarize(
+                request: ChatDigestRequest,
+                allowTier1Download: Boolean,
+            ): app.linkpoint.core.chat.ChatDigestResult {
+                capturedRequests += request
+                return DeterministicChatIntelligenceEngine().summarize(request, allowTier1Download)
+            }
+
+            override suspend fun suggestReplies(
+                recentMessages: List<ChatDigestMessage>,
+                selfDisplayName: String?,
+                maxSuggestions: Int,
+            ): app.linkpoint.core.chat.SmartReplyResult = DeterministicChatIntelligenceEngine().suggestReplies(recentMessages, selfDisplayName, maxSuggestions)
+        }
+
+        val controllerScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        try {
+            val controller = ChatIntelligenceController(
+                engine = recordingEngine,
+                scope = controllerScope,
+                digestEnabledProvider = { true },
+                smartReplyEnabledProvider = { true },
+                unreadThresholdProvider = { 5 },
+                selfDisplayNameProvider = { "Kalea Resident" },
+                displayPrivacyPolicy = policyFlow,
+                canShowNameFor = { id -> id == allowedAvatarId },
+            )
+
+            val messages = listOf(
+                ChatDigestMessage(1L, "Maya Secret", "Join us at secondlife://Moonbay/128/128/25", 1_000L, senderId = hiddenAvatarId),
+                ChatDigestMessage(2L, "Liam Allowed", "Kalea are you coming soon?", 2_000L, senderId = allowedAvatarId),
+                ChatDigestMessage(3L, "Unknown Sender", "Check hop://grid.example/HiddenRegion/64/64/22", 3_000L, senderId = null),
+                ChatDigestMessage(4L, "Maya Secret", "Any updates on the party?", 4_000L, senderId = hiddenAvatarId),
+                ChatDigestMessage(5L, "Liam Allowed", "See you at sl://SecretSim/10/20/30", 5_000L, senderId = allowedAvatarId),
+            )
+
+            assertTrue(
+                controller.captureAndSummarizeUnread(
+                    threadKey = "group_rlva",
+                    threadTitle = "Maya Secret",
+                    messages = messages,
+                    unreadCount = 5,
+                ),
+            )
+            advanceUntilIdle()
+
+            val ready = controller.digestStates.value["group_rlva"] as? ChatDigestUiState.Ready
+            assertNotNull(ready)
+            assertEquals(policyFlow.value, ready!!.privacyPolicy)
+            assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, ready.digest.tier)
+            assertTrue(ready.digest.slurls.isEmpty())
+            assertTrue(ready.digest.bullets.none { it is ChatDigestBullet.RawText })
+            assertTrue(ready.digest.bullets.none { it is ChatDigestBullet.TeleportWithRegion })
+            assertTrue(ready.digest.bullets.none { bullet -> bullet.toString().contains("Maya Secret") })
+            assertTrue(ready.digest.bullets.none { bullet -> bullet.toString().contains("Unknown Sender") })
+            assertTrue(ready.digest.bullets.none { bullet -> bullet.toString().contains("Moonbay") })
+            assertTrue(ready.digest.bullets.none { bullet -> bullet.toString().contains("SecretSim") })
+            // Allowed avatar UUID exception preserved at capture time.
+            assertTrue(ready.digest.mentions.any { it.senderName == "Liam Allowed" })
+            // Thread title redacted before reaching engine.
+            assertEquals("", capturedRequests.last().threadTitle)
+            assertTrue(capturedRequests.last().messages.none { it.text.contains("secondlife://") || it.text.contains("hop://") || it.text.contains("sl://") })
+            assertTrue(capturedRequests.last().messages.any { it.text.contains(PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION) })
+
+            // Verify summarizeRetainedThread applies the same redaction and avoids RawText.
+            controller.summarizeRetainedThread(
+                threadKey = "local",
+                threadTitle = "Local Chat",
+                messages = messages,
+            )
+            advanceUntilIdle()
+
+            val retainedReady = controller.digestStates.value["local"] as? ChatDigestUiState.Ready
+            assertNotNull(retainedReady)
+            assertTrue(retainedReady!!.digest.slurls.isEmpty())
+            assertTrue(retainedReady.digest.bullets.none { it is ChatDigestBullet.RawText })
+            assertTrue(retainedReady.digest.bullets.none { it.toString().contains("Maya Secret") })
+            assertTrue(retainedReady.digest.bullets.none { it.toString().contains("Moonbay") })
+        } finally {
+            controllerScope.cancel()
+        }
+    }
+
+    @Test
+    fun `transitioning displayPrivacyPolicy from unrestricted to restricted re-redacts structured caches and evicts RawText caches`() = runTest {
+        val policyFlow = MutableStateFlow(NotificationPrivacyPolicy.UNRESTRICTED)
+        var returnRawText = false
+        val engine = object : app.linkpoint.core.chat.ChatIntelligenceEngine {
+            override suspend fun checkSummarizerCapability(): ChatAiCapabilityStatus = ChatAiCapabilityStatus.AVAILABLE
+
+            override suspend fun summarize(
+                request: ChatDigestRequest,
+                allowTier1Download: Boolean,
+            ): app.linkpoint.core.chat.ChatDigestResult {
+                val base = DeterministicChatIntelligenceEngine().summarize(request, allowTier1Download)
+                return if (returnRawText) {
+                    base.copy(
+                        bullets = listOf(ChatDigestBullet.RawText("Maya invited Kalea to secondlife://Moonbay/128/128/25")),
+                        tier = ChatDigestTier.AICORE_GENAI,
+                    )
+                } else {
+                    base
+                }
+            }
+
+            override suspend fun suggestReplies(
+                recentMessages: List<ChatDigestMessage>,
+                selfDisplayName: String?,
+                maxSuggestions: Int,
+            ): app.linkpoint.core.chat.SmartReplyResult = DeterministicChatIntelligenceEngine().suggestReplies(recentMessages, selfDisplayName, maxSuggestions)
+        }
+
+        val controllerScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        try {
+            val controller = ChatIntelligenceController(
+                engine = engine,
+                scope = controllerScope,
+                digestEnabledProvider = { true },
+                smartReplyEnabledProvider = { true },
+                unreadThresholdProvider = { 5 },
+                selfDisplayNameProvider = { "Kalea Resident" },
+                displayPrivacyPolicy = policyFlow,
+            )
+
+            // Thread 1: structured extractive digest cached while unrestricted.
+            assertTrue(
+                controller.captureAndSummarizeUnread(
+                    threadKey = "group_structured",
+                    threadTitle = "Crew",
+                    messages = sampleUnreadMessages(6),
+                    unreadCount = 6,
+                ),
+            )
+            advanceUntilIdle()
+
+            // Thread 2: Tier 1 RawText digest cached while unrestricted.
+            returnRawText = true
+            assertTrue(
+                controller.captureAndSummarizeUnread(
+                    threadKey = "group_rawtext",
+                    threadTitle = "Crew",
+                    messages = sampleUnreadMessages(6),
+                    unreadCount = 6,
+                ),
+            )
+            advanceUntilIdle()
+
+            val initialStructured = controller.digestStates.value["group_structured"] as ChatDigestUiState.Ready
+            assertEquals(NotificationPrivacyPolicy.UNRESTRICTED, initialStructured.privacyPolicy)
+            assertTrue(initialStructured.digest.slurls.isNotEmpty())
+            assertTrue(initialStructured.digest.bullets.any { it is ChatDigestBullet.TeleportWithRegion })
+            assertNotNull(controller.digestStates.value["group_rawtext"])
+
+            // Toggle privacy restriction on -> cached digests immediately update/evict.
+            policyFlow.value = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
+            advanceUntilIdle()
+
+            // RawText-only cached digest is evicted completely.
+            assertNull(controller.digestStates.value["group_rawtext"])
+
+            // Structured cached digest is re-redacted in place without losing the card.
+            val redactedStructured = controller.digestStates.value["group_structured"] as? ChatDigestUiState.Ready
+            assertNotNull(redactedStructured)
+            assertEquals(NotificationPrivacyPolicy(hideNames = true, hideLocation = true), redactedStructured!!.privacyPolicy)
+            assertTrue(redactedStructured.digest.slurls.isEmpty())
+            assertTrue(redactedStructured.digest.bullets.isNotEmpty())
+            assertTrue(redactedStructured.digest.bullets.none { it is ChatDigestBullet.TeleportWithRegion })
+            assertTrue(redactedStructured.digest.bullets.none { it is ChatDigestBullet.RawText })
+            assertTrue(redactedStructured.digest.bullets.none { it.toString().contains("Maya") || it.toString().contains("Liam") })
+            assertTrue(redactedStructured.digest.bullets.none { it.toString().contains("Moonbay") })
+            assertTrue(redactedStructured.digest.mentions.all { it.senderName == null })
+        } finally {
+            controllerScope.cancel()
+        }
     }
 }

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -54,11 +55,13 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -70,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -207,16 +211,14 @@ fun NavigationLayoutEditorContent(
         )
 
         if (chromeMode == RenderedNavChromeMode.DESKTOP_WORKSPACE) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_nav_layout_desktop_notice"),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     Text(
@@ -580,7 +582,13 @@ internal fun NavigationLayoutPreviewStrip(
             )
             val previewRowModifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding)
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                )
                 .testTag("${testTagPrefix}_row")
 
             CompositionLocalProvider(
@@ -846,8 +854,7 @@ fun NavigationLayoutDestinationRow(
     )
 
     val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(rowFocusRequester)
@@ -858,11 +865,17 @@ fun NavigationLayoutDestinationRow(
                 customActions = rowActions
             }
             .testTag("settings_nav_layout_row_$key"),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = density.cardPadding,
+            ),
+            vertical = density.menuItemVerticalPadding,
+        ),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.cardPadding, vertical = density.menuItemVerticalPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(

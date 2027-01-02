@@ -217,7 +217,10 @@ internal fun SwissGridShell(
                             bottom = if (isCompressed) 0.dp else swissSpacing.wordmarkBottomSpacing,
                         )
                         .testTag("shell_swiss_wordmark"),
-                    foregroundColor = cs.onSurface,
+                    foregroundColor = resolveSwissGridWordmarkColor(
+                        colorScheme = cs,
+                        textFloor = state.look.textFloor,
+                    ),
                     surfaceColor = cs.surfaceContainerLow,
                 )
                 state.navLayout.wideItems.forEach { dest ->
@@ -286,14 +289,14 @@ internal fun SwissGridShell(
                     modifier = Modifier.background(cs.surface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = collapseHeader,
+                        overlayRule = false,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
                     ) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
                                 horizontal = swissSpacing.headerHorizontalPadding,
-                                vertical = if (collapseHeader) 0.dp else swissSpacing.headerVerticalPadding,
+                                vertical = if (collapseHeader) 2.dp else swissSpacing.headerVerticalPadding,
                             ),
                             titleStyle = MaterialTheme.typography.titleLarge,
                             titleColor = cs.onSurface,

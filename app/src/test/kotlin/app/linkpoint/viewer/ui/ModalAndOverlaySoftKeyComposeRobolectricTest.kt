@@ -152,7 +152,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var showOverlay by mutableStateOf(true)
         var screenRightInvoked = 0
         var overlayDismissed = 0
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost) {
                 RegisterSoftKeys(
@@ -180,15 +179,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         val _ = composeRule.onNodeWithTag("test_overlay_header").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
         composeRule.waitForIdle()
-
         assertEquals(1, overlayDismissed)
         assertEquals(0, screenRightInvoked)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
@@ -202,7 +198,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var showDialog by mutableStateOf(true)
         var screenRightInvoked = 0
         var dialogDismissed = 0
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost) {
                 RegisterSoftKeys(
@@ -223,15 +218,12 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         composeRule.runOnUiThread {
             assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
         }
         composeRule.waitForIdle()
-
         assertEquals(1, dialogDismissed)
         assertEquals(0, screenRightInvoked)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
@@ -243,7 +235,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var keypadMode by mutableStateOf(activeKeypadMode)
-
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost, keypadMode = keypadMode) {
                 ThemedDialog(
@@ -254,10 +245,8 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 }
             }
         }
-
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
-
         composeRule.runOnUiThread {
             keypadMode = KeypadModeState.INACTIVE
         }
