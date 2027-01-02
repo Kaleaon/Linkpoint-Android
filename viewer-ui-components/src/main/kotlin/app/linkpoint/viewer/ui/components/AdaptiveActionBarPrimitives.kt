@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderBevelStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -337,10 +338,29 @@ fun AdaptiveHeaderActionBar(
             },
         )
         .then(
-            if (resolvedHeaderStyle != null && showHeaderDecorators && resolvedHeaderStyle.useRaisedBevel) {
-                Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
-            } else {
-                Modifier
+            when {
+                resolvedHeaderStyle != null &&
+                    showHeaderDecorators &&
+                    (
+                        resolvedHeaderStyle.bevelStyle == ScreenHeaderBevelStyle.SHARP_RETRO ||
+                            resolvedHeaderStyle.useRaisedBevel
+                        ) ->
+                    Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
+
+                resolvedHeaderStyle != null &&
+                    showHeaderContainerBackground &&
+                    showHeaderDecorators &&
+                    resolvedHeaderStyle.bevelStyle == ScreenHeaderBevelStyle.ROUNDED_TACTILE &&
+                    !look.highContrast ->
+                    Modifier.roundedTactileBevel(
+                        cornerRadius = 0.dp,
+                        bottomCornerRadius = 0.dp,
+                        raised = true,
+                        drawRim = false,
+                        omitBottomEdgeWhenFlat = true,
+                    )
+
+                else -> Modifier
             },
         )
 
