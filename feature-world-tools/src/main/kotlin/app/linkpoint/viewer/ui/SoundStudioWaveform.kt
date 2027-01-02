@@ -571,6 +571,8 @@ fun SoundStudioLslPreviewDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_preview_title),
         onDismissRequest = onDismiss,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
+        compactBodyHeaderReserve = 0.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onCopy,
