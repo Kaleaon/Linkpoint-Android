@@ -2,14 +2,18 @@ package app.linkpoint.viewer.chat
 
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
+import app.linkpoint.core.chat.ChatDigestBullet
 import app.linkpoint.core.chat.ChatDigestMessage
 import app.linkpoint.core.chat.ChatDigestRequest
 import app.linkpoint.core.chat.ChatDigestResult
+import app.linkpoint.core.chat.ChatDigestTier
 import app.linkpoint.core.chat.ChatIntelligenceEngine
 import app.linkpoint.core.chat.ExtractiveChatDigestEngine
 import app.linkpoint.core.chat.SecondLifeSmartReplyRanker
 import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.core.chat.UnreadSliceCapture
+import app.linkpoint.viewer.NotificationPrivacyPolicy
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * UI-observable state for a thread's collapsible catch-up digest card.
@@ -30,6 +35,7 @@ sealed class ChatDigestUiState {
         val digest: ChatDigestResult,
         val unreadCount: Int,
         val expanded: Boolean = true,
+        val privacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED,
     ) : ChatDigestUiState()
 }
 
@@ -51,6 +57,8 @@ class ChatIntelligenceController(
     private val selfDisplayNameProvider: () -> String? = { null },
     private val governance: ChatAiModelGovernance? = null,
     maxTrackedThreads: Int = DEFAULT_MAX_TRACKED_THREADS,
+    private val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>? = null,
+    private val canShowNameFor: (UUID?) -> Boolean = { false },
 ) {
     init {
         require(maxTrackedThreads > 0) { "maxTrackedThreads must be positive" }
@@ -78,6 +86,16 @@ class ChatIntelligenceController(
     private val digestJobs = HashMap<String, Job>()
     private val smartReplyJobs = HashMap<String, Job>()
     private val smartReplySignatures = HashMap<String, String>()
+
+    init {
+        displayPrivacyPolicy?.let { policyFlow ->
+            val _ = scope.launch {
+                policyFlow.collect { policy ->
+                    applyPrivacyPolicy(policy)
+                }
+            }
+        }
+    }
 
     fun refreshCapabilityStatus() {
         val capturedEpoch = synchronized(stateLock) { _sessionEpoch.value }
@@ -150,7 +168,11 @@ class ChatIntelligenceController(
         if (nonSystem.size < minMessages) return
 
         val existing = _digestStates.value[threadKey]
-        if (existing is ChatDigestUiState.Ready && existing.digest.messageCount == nonSystem.size) {
+        val currentPolicy = currentPrivacyPolicy()
+        if (existing is ChatDigestUiState.Ready &&
+            existing.digest.messageCount == nonSystem.size &&
+            existing.privacyPolicy == currentPolicy
+        ) {
             return
         }
 
@@ -172,6 +194,23 @@ class ChatIntelligenceController(
     ) {
         val selfName = selfDisplayNameProvider()
         val allowDownload = governance?.canDownloadModel() == true
+        val capturedPolicy = currentPrivacyPolicy()
+        val redactedTitle = PrivacyShieldPolicy.redactName(
+            rawName = threadTitle,
+            hideNames = capturedPolicy.hideNames,
+            fallback = null,
+        ).orEmpty()
+        val redactedMessages = if (capturedPolicy.requiresPrivateVisibility) {
+            messages.map { redactMessage(it, capturedPolicy) }
+        } else {
+            messages
+        }
+        val request = ChatDigestRequest(
+            threadKey = threadKey,
+            threadTitle = redactedTitle,
+            messages = redactedMessages,
+            selfDisplayName = selfName,
+        )
         synchronized(stateLock) {
             val capturedEpoch = _sessionEpoch.value
             digestJobs[threadKey]?.cancel()
@@ -179,24 +218,33 @@ class ChatIntelligenceController(
             val job = scope.launch {
                 val currentJob = coroutineContext[Job]
                 try {
-                    val result = engine.summarize(
-                        request = ChatDigestRequest(
-                            threadKey = threadKey,
-                            threadTitle = threadTitle,
-                            messages = messages,
-                            selfDisplayName = selfName,
-                        ),
-                        allowTier1Download = allowDownload,
+                    val rawResult = engine.summarize(
+                        request = request,
+                        allowTier1Download = allowDownload && !capturedPolicy.requiresPrivateVisibility,
                     )
+                    val safeResult = if (capturedPolicy.requiresPrivateVisibility &&
+                        rawResult.bullets.any { it is ChatDigestBullet.RawText }
+                    ) {
+                        ExtractiveChatDigestEngine.summarize(request)
+                    } else {
+                        rawResult
+                    }
                     synchronized(stateLock) {
                         if (_sessionEpoch.value == capturedEpoch) {
-                            if (result.bullets.isNotEmpty()) {
+                            val latestPolicy = currentPrivacyPolicy()
+                            val finalResult = if (latestPolicy.isMoreRestrictiveThan(capturedPolicy)) {
+                                redactDigestResult(safeResult, latestPolicy)
+                            } else {
+                                safeResult
+                            }
+                            if (finalResult.bullets.isNotEmpty()) {
                                 putBoundedDigestStateLocked(
                                     threadKey,
                                     ChatDigestUiState.Ready(
-                                        digest = result,
+                                        digest = finalResult,
                                         unreadCount = unreadCount,
                                         expanded = defaultExpanded,
+                                        privacyPolicy = latestPolicy,
                                     ),
                                 )
                             } else {
@@ -207,23 +255,23 @@ class ChatIntelligenceController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    val fallback = ExtractiveChatDigestEngine.summarize(
-                        ChatDigestRequest(
-                            threadKey = threadKey,
-                            threadTitle = threadTitle,
-                            messages = messages,
-                            selfDisplayName = selfName,
-                        ),
-                    )
+                    val fallback = ExtractiveChatDigestEngine.summarize(request)
                     synchronized(stateLock) {
                         if (_sessionEpoch.value == capturedEpoch) {
-                            if (fallback.bullets.isNotEmpty()) {
+                            val latestPolicy = currentPrivacyPolicy()
+                            val finalResult = if (latestPolicy.isMoreRestrictiveThan(capturedPolicy)) {
+                                redactDigestResult(fallback, latestPolicy)
+                            } else {
+                                fallback
+                            }
+                            if (finalResult.bullets.isNotEmpty()) {
                                 putBoundedDigestStateLocked(
                                     threadKey,
                                     ChatDigestUiState.Ready(
-                                        digest = fallback,
+                                        digest = finalResult,
                                         unreadCount = unreadCount,
                                         expanded = defaultExpanded,
+                                        privacyPolicy = latestPolicy,
                                     ),
                                 )
                             } else {
@@ -244,6 +292,135 @@ class ChatIntelligenceController(
             }
         }
     }
+
+    private fun currentPrivacyPolicy(): NotificationPrivacyPolicy = displayPrivacyPolicy?.value ?: NotificationPrivacyPolicy.UNRESTRICTED
+
+    private fun applyPrivacyPolicy(newPolicy: NotificationPrivacyPolicy) {
+        synchronized(stateLock) {
+            val existing = _digestStates.value
+            if (existing.isEmpty()) return
+            var changed = false
+            val updated = LinkedHashMap<String, ChatDigestUiState>(existing.size)
+            for ((threadKey, state) in existing) {
+                if (state is ChatDigestUiState.Ready && newPolicy.isMoreRestrictiveThan(state.privacyPolicy)) {
+                    changed = true
+                    val redacted = redactDigestResult(state.digest, newPolicy)
+                    if (redacted.bullets.isNotEmpty()) {
+                        updated[threadKey] = state.copy(
+                            digest = redacted,
+                            privacyPolicy = newPolicy,
+                        )
+                    }
+                } else {
+                    updated[threadKey] = state
+                }
+            }
+            if (changed) {
+                _digestStates.value = updated
+            }
+        }
+    }
+
+    private fun redactMessage(
+        msg: ChatDigestMessage,
+        policy: NotificationPrivacyPolicy,
+    ): ChatDigestMessage {
+        val hideSender = policy.hideNames && !(msg.senderId != null && canShowNameFor(msg.senderId))
+        val safeSender = if (hideSender) {
+            PrivacyShieldPolicy.redactName(
+                rawName = msg.senderName,
+                hideNames = true,
+                fallback = null,
+            ).orEmpty()
+        } else {
+            msg.senderName
+        }
+        val safeText = PrivacyShieldPolicy.redactSlurlsInText(
+            rawText = msg.text,
+            hideLocation = policy.hideLocation,
+        )
+        return if (safeSender == msg.senderName && safeText == msg.text) {
+            msg
+        } else {
+            msg.copy(senderName = safeSender, text = safeText)
+        }
+    }
+
+    private fun redactDigestResult(
+        result: ChatDigestResult,
+        policy: NotificationPrivacyPolicy,
+    ): ChatDigestResult {
+        if (!policy.requiresPrivateVisibility) return result
+        val safeBullets = result.bullets.mapNotNull { bullet ->
+            when (bullet) {
+                is ChatDigestBullet.RawText -> null
+
+                is ChatDigestBullet.Mention -> bullet.copy(
+                    senderName = if (policy.hideNames) null else bullet.senderName,
+                    snippet = PrivacyShieldPolicy.redactSlurlsInText(bullet.snippet, policy.hideLocation),
+                )
+
+                is ChatDigestBullet.TeleportWithRegion -> {
+                    val safeSender = if (policy.hideNames) null else bullet.senderName
+                    val safeSnippet = PrivacyShieldPolicy.redactSlurlsInText(bullet.snippet, policy.hideLocation)
+                    if (policy.hideLocation) {
+                        ChatDigestBullet.Teleport(
+                            senderName = safeSender,
+                            snippet = safeSnippet,
+                        )
+                    } else {
+                        bullet.copy(
+                            senderName = safeSender,
+                            snippet = safeSnippet,
+                        )
+                    }
+                }
+
+                is ChatDigestBullet.Teleport -> bullet.copy(
+                    senderName = if (policy.hideNames) null else bullet.senderName,
+                    snippet = PrivacyShieldPolicy.redactSlurlsInText(bullet.snippet, policy.hideLocation),
+                )
+
+                is ChatDigestBullet.Question -> bullet.copy(
+                    senderName = if (policy.hideNames) null else bullet.senderName,
+                    snippet = PrivacyShieldPolicy.redactSlurlsInText(bullet.snippet, policy.hideLocation),
+                )
+
+                is ChatDigestBullet.SpeakerTurn -> bullet.copy(
+                    senderName = if (policy.hideNames) null else bullet.senderName,
+                    snippet = PrivacyShieldPolicy.redactSlurlsInText(bullet.snippet, policy.hideLocation),
+                )
+            }
+        }
+        val safeMentions = result.mentions.map { mention ->
+            mention.copy(
+                senderName = if (policy.hideNames) null else mention.senderName,
+                snippet = PrivacyShieldPolicy.redactSlurlsInText(mention.snippet, policy.hideLocation),
+            )
+        }
+        val safeSlurls = if (policy.hideLocation) emptyList() else result.slurls
+        val safeCatchUp = result.catchUpSummary?.let { summary ->
+            summary.copy(
+                singleSpeakerName = if (policy.hideNames) null else summary.singleSpeakerName,
+                slurlCount = if (policy.hideLocation) 0 else summary.slurlCount,
+                highlightSnippet = PrivacyShieldPolicy.redactSlurlsInText(summary.highlightSnippet, policy.hideLocation),
+            )
+        }
+        val safeTier = if (result.tier == ChatDigestTier.AICORE_GENAI) {
+            ChatDigestTier.EXTRACTIVE_FALLBACK
+        } else {
+            result.tier
+        }
+        return result.copy(
+            bullets = safeBullets,
+            mentions = safeMentions,
+            slurls = safeSlurls,
+            tier = safeTier,
+            catchUpSummary = safeCatchUp,
+        )
+    }
+
+    private fun NotificationPrivacyPolicy.isMoreRestrictiveThan(other: NotificationPrivacyPolicy): Boolean = (hideNames && !other.hideNames) || (hideLocation && !other.hideLocation)
 
     fun toggleDigestExpanded(threadKey: String) {
         synchronized(stateLock) {

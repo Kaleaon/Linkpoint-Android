@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,11 +56,12 @@ fun SoftKeyHost.dispatchComposeKeyEvent(
     isImeVisible: Boolean = false,
 ): Boolean {
     val native = event.nativeKeyEvent
+    val activeFocus = focusedView?.findFocus()
     return dispatchKeyEvent(
         keyCode = native.keyCode,
         action = native.action,
         repeatCount = native.repeatCount,
-        isTextEditorFocused = focusedView?.findFocus()?.onCheckIsTextEditor() == true,
+        isTextEditorFocused = activeFocus?.onCheckIsTextEditor() == true || activeFocus is WebView,
         ignoreTextInputLock = ignoreTextInputLock,
         isImeVisible = isImeVisible,
     )
