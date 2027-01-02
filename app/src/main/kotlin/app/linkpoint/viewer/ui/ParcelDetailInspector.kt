@@ -53,6 +53,9 @@ internal fun ParcelDetailInspector(
     val rlvaLandEditBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
         host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled)
     }
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
 
     Column(
         modifier = modifier
@@ -68,7 +71,10 @@ internal fun ParcelDetailInspector(
             DetailEmptySummaryCard(
                 message = stringResource(R.string.split_detail_empty_parcel),
                 metrics = listOf(
-                    stringResource(R.string.split_detail_label_region) to (region?.name ?: "—"),
+                    stringResource(R.string.split_detail_label_region) to privacy.redactRegionName(
+                        rawRegionName = region?.name,
+                        hiddenFallback = hiddenLocationLabel,
+                    ),
                 ),
             )
             return@Column
@@ -79,18 +85,36 @@ internal fun ParcelDetailInspector(
         val selectedOwner = selectionState.selectedParcelObjectOwnerId?.let { ownerId ->
             objectOwners.firstOrNull { it.ownerId == ownerId }
         }
-        val knownNames = rememberResolvedAgentNames(host, currentParcel.ownerId, selectedOwner?.ownerId)
-        val ownerText = knownNames.resolveAgentName(currentParcel.ownerId, uuidFallback = true)
+        val knownNames = rememberResolvedAgentNames(
+            host,
+            currentParcel.ownerId.takeIf { privacy.canShowNameFor(it) },
+            selectedOwner?.ownerId?.takeIf { privacy.canShowNameFor(it) },
+        )
+        val ownerText = privacy.redactResidentName(
+            rawName = knownNames.resolveAgentName(currentParcel.ownerId, uuidFallback = true),
+            avatarId = currentParcel.ownerId,
+            fallback = redactedResidentLabel,
+        )
+        val parcelName = privacy.redactParcelName(
+            rawParcelName = currentParcel.name,
+            hiddenFallback = hiddenLocationLabel,
+        )
+        val parcelDescription = privacy.redactParcelDescription(currentParcel.description)
         val primText = remember(currentParcel.totalPrims, currentParcel.maxPrims) {
             val used = currentParcel.totalPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
             val cap = currentParcel.maxPrims?.let { LocaleFormatters.formatInteger(it) } ?: "—"
             "$used / $cap"
         }
-        val audioStreamText = when {
-            currentParcel.obscureMusic -> stringResource(R.string.parcel_audio_url_hidden)
-            currentParcel.musicUrl.isNotBlank() -> currentParcel.musicUrl
-            else -> stringResource(R.string.parcel_audio_no_stream)
-        }
+        val audioStreamText = privacy.redactParcelMusicUrl(
+            rawMusicUrl = currentParcel.musicUrl,
+            obscureMusic = currentParcel.obscureMusic,
+            hiddenLabel = if (privacy.hideLocation) {
+                hiddenLocationLabel
+            } else {
+                stringResource(R.string.parcel_audio_url_hidden)
+            },
+            noStreamLabel = stringResource(R.string.parcel_audio_no_stream),
+        )
         val flagBadges = buildList {
             if ((currentParcel.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L) {
                 add(stringResource(R.string.world_parcel_flag_allow_fly))
@@ -121,7 +145,7 @@ internal fun ParcelDetailInspector(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Text(
-                        text = currentParcel.name.ifBlank { "—" },
+                        text = parcelName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -149,10 +173,10 @@ internal fun ParcelDetailInspector(
                         label = stringResource(R.string.parcel_audio_stream_card_title),
                         value = audioStreamText,
                     )
-                    if (currentParcel.description.isNotBlank()) {
+                    if (parcelDescription.isNotBlank()) {
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_description),
-                            value = currentParcel.description,
+                            value = parcelDescription,
                         )
                     }
                     if (activeTabKey == "objects" && selectedOwner == null) {
@@ -162,7 +186,11 @@ internal fun ParcelDetailInspector(
                         )
                     }
                     if (selectedOwner != null) {
-                        val selectedOwnerLabel = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true)
+                        val selectedOwnerLabel = privacy.redactResidentName(
+                            rawName = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true),
+                            avatarId = selectedOwner.ownerId,
+                            fallback = redactedResidentLabel,
+                        )
                         val isOwnerHighlighted =
                             activeHighlight != null &&
                                 activeHighlight?.returnType == app.linkpoint.core.model.ParcelReturnType.LIST &&

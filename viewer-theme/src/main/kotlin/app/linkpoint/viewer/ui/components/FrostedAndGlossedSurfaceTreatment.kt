@@ -483,6 +483,7 @@ fun Modifier.themedSurfaceTreatment(
     enabled: Boolean = true,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
     minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+    bevelInset: Dp = 0.dp,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified || resolvedContainer == Color.Transparent) {
         isLight
@@ -499,6 +500,7 @@ fun Modifier.themedSurfaceTreatment(
                 thickness = bevelThickness,
                 doubleBevel = doubleBevel,
                 isLightSurface = isLightBackdrop,
+                outerInset = bevelInset,
             )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->

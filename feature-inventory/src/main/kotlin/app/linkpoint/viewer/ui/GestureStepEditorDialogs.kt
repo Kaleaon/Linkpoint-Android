@@ -559,6 +559,7 @@ private fun InventoryAssetPickerList(
                         val selected = item.assetId == selectedAssetId
                         ThemedSurface(
                             onClick = { onSelect(item) },
+                            selected = selected,
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (selected) cs.primaryContainer else null,
                             modifier = Modifier

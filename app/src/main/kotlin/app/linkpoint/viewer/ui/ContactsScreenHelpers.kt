@@ -388,6 +388,7 @@ internal fun ContactEditorCreatePicker(
                     val isSelected = selectedUuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
                     ThemedSurface(
                         onClick = { onSelectCandidate(candidate) },
+                        selected = isSelected,
                         role = ThemedSurfaceRole.CARD,
                         containerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow,
                         borderColor = if (isSelected) contentCs.primary else null,
