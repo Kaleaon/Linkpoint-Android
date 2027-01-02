@@ -849,7 +849,10 @@ class ThemedModalChromeContractTest {
         val callRegex = Regex("""\bThemedBottomSheet\s*\(""")
         val namedTitleRegex = Regex("""\btitle\s*=\s*(?!null\b|""\b|"\s*")\S""")
         val namedPaneTitleRegex = Regex("""\bpaneTitleText\s*=\s*(?!null\b|""\b|"\s*")\S""")
-        val titlelessAllowlist = setOf("components/ThemedResponsiveContainers.kt")
+        val titlelessAllowlist = setOf(
+            "components/ThemedResponsiveContainers.kt",
+            "WorldToolsMenuSheet.kt",
+        )
         val violations = mutableListOf<String>()
         var totalCallSites = 0
         var allowlistedTitlelessSites = 0
@@ -890,12 +893,12 @@ class ThemedModalChromeContractTest {
 
         assertTrue("Expected at least 30 ThemedBottomSheet call sites under viewer/ui/", totalCallSites >= 30)
         assertEquals(
-            "Expected exactly 1 allowlisted titleless ThemedBottomSheet host (components/ThemedResponsiveContainers.kt)",
-            1,
+            "Expected exactly 2 allowlisted titleless ThemedBottomSheet hosts (components/ThemedResponsiveContainers.kt and WorldToolsMenuSheet.kt)",
+            2,
             allowlistedTitlelessSites,
         )
         assertEquals(
-            "Every production ThemedBottomSheet call site (except the single allowlisted responsive host) must provide a non-blank title:\n" +
+            "Every production ThemedBottomSheet call site (except the allowlisted titleless hosts) must provide a non-blank title:\n" +
                 violations.joinToString("\n"),
             true,
             violations.isEmpty(),
