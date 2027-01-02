@@ -1036,7 +1036,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
     def test_real_dispatcher_test_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
-        scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
+        scanner_path = repo_root / "test-support/src/main/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
         expected_flags = {
             "code": True,
@@ -4157,6 +4157,9 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-host-ui/src/main/kotlin",
             cls.REPO_ROOT / "feature-build-studio/src/main/kotlin",
             cls.REPO_ROOT / "feature-settings/src/main/kotlin",
+            cls.REPO_ROOT / "feature-inventory/src/main/kotlin",
+            cls.REPO_ROOT / "feature-social/src/main/kotlin",
+            cls.REPO_ROOT / "feature-world-tools/src/main/kotlin",
             cls.REPO_ROOT / "wear-contract/src/main/kotlin",
         )
         return cls._index_kotlin_roots(kotlin_roots)

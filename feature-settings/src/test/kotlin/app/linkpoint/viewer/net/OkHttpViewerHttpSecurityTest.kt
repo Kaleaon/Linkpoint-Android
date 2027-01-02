@@ -21,6 +21,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -186,6 +187,112 @@ class OkHttpViewerHttpSecurityTest {
                 }
             }
             assertFalse(received.any { it.contains("/steal") })
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpBlocksCrossHostRedirectsForAllMutationMethodsAndPreservesSameHostMutations() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val stolen = CopyOnWriteArrayList<String>()
+        val sameHostCaptured = AtomicReference<Triple<String, String, String?>?>(null)
+        val receivedGetRange = AtomicReference<String?>(null)
+
+        val redirectStatuses = listOf(301, 302, 303, 307, 308)
+        for (status in redirectStatuses) {
+            server.createContext("/cross-host-$status") { ex ->
+                val _ = ex.requestBody.use { it.readBytes() }
+                ex.responseHeaders.add("Location", "http://localhost:${server.address.port}/steal")
+                ex.sendResponseHeaders(status, -1)
+                ex.close()
+            }
+            server.createContext("/same-host-$status") { ex ->
+                val _ = ex.requestBody.use { it.readBytes() }
+                ex.responseHeaders.add("Location", "/same-host-final")
+                ex.sendResponseHeaders(status, -1)
+                ex.close()
+            }
+        }
+        server.createContext("/same-host-final") { ex ->
+            val bodyText = ex.requestBody.use { it.readBytes().toString(Charsets.UTF_8) }
+            sameHostCaptured.set(Triple(ex.requestMethod, bodyText, ex.requestHeaders.getFirst("Content-Type")))
+            val resp = "ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        server.createContext("/cross-host-get") { ex ->
+            ex.responseHeaders.add("Location", "http://localhost:${server.address.port}/final-get")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/final-get") { ex ->
+            receivedGetRange.set(ex.requestHeaders.getFirst("Range"))
+            val resp = "range-ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(206, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        server.createContext("/steal") { ex ->
+            stolen += "${ex.requestMethod} /steal"
+            val _ = ex.requestBody.use { it.readBytes() }
+            ex.sendResponseHeaders(200, 0)
+            ex.close()
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val localHttp = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val payload = """{"op":"mutate"}"""
+            val mutationMethods = listOf("POST", "PUT", "PATCH", "DELETE", "MOVE", "COPY")
+
+            for (method in mutationMethods) {
+                for (status in redirectStatuses) {
+                    val _ = assertThrows(
+                        "Expected cross-host HTTP $status redirect for $method to be blocked",
+                        EndpointBlockedException::class.java,
+                    ) {
+                        runBlocking {
+                            val _ = localHttp.request(
+                                method = method,
+                                url = "$base/cross-host-$status",
+                                body = payload.toByteArray(Charsets.UTF_8),
+                                contentType = "application/json",
+                            )
+                        }
+                    }
+                }
+            }
+            assertTrue("Expected zero cross-host hits on /steal, got $stolen", stolen.isEmpty())
+
+            for (method in mutationMethods) {
+                for (status in redirectStatuses) {
+                    sameHostCaptured.set(null)
+                    val resp = localHttp.request(
+                        method = method,
+                        url = "$base/same-host-$status",
+                        body = payload.toByteArray(Charsets.UTF_8),
+                        contentType = "application/json",
+                    )
+                    assertEquals(200, resp.status)
+                    val captured = sameHostCaptured.get()
+                    assertNotNull("Expected same-host target hit for $method HTTP $status", captured)
+                    assertEquals(method, captured!!.first)
+                    assertEquals(payload, captured.second)
+                    assertTrue(
+                        "Expected Content-Type application/json for $method HTTP $status, got ${captured.third}",
+                        captured.third.orEmpty().startsWith("application/json"),
+                    )
+                }
+            }
+
+            // Cross-host GET redirect continues to preserve Range headers
+            val getResp = localHttp.get(
+                url = "$base/cross-host-get",
+                headers = mapOf("Range" to "bytes=0-1023"),
+            )
+            assertEquals(206, getResp.status)
+            assertEquals("range-ok", getResp.text)
+            assertEquals("bytes=0-1023", receivedGetRange.get())
         } finally {
             server.stop(0)
         }

@@ -180,6 +180,7 @@ fun ChatTranslationSettingsPanel(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_chat_translation_target_button"),
+            playInteractionSound = false,
         ) {
             Icon(
                 imageVector = LinkpointIcons.System.Locale,
