@@ -270,6 +270,7 @@
     <string name="inventory_bulk_past_moved">Spostati</string>
     <string name="inventory_bulk_past_permissions">Aggiornati</string>
     <string name="inventory_bulk_past_restored">Ripristinati</string>
+    <string name="inventory_bulk_past_rezzed">Posizionati</string>
     <string name="inventory_bulk_past_shared">Condivisi</string>
     <string name="inventory_bulk_past_trashed">Spostati nel Cestino</string>
     <string name="inventory_bulk_past_worn">Indossati/aggiunti</string>
@@ -337,6 +338,7 @@
     <string name="inventory_bulk_verb_permissions">Aggiornamento permessi</string>
     <string name="inventory_bulk_verb_purging">Eliminazione definitiva</string>
     <string name="inventory_bulk_verb_restoring">Ripristino</string>
+    <string name="inventory_bulk_verb_rezzing">Posizionamento</string>
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>

@@ -270,6 +270,7 @@
     <string name="inventory_bulk_past_moved">Muévete</string>
     <string name="inventory_bulk_past_permissions">Actualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
+    <string name="inventory_bulk_past_rezzed">Materializados</string>
     <string name="inventory_bulk_past_shared">Compartida</string>
     <string name="inventory_bulk_past_trashed">Mudado a Trash</string>
     <string name="inventory_bulk_past_worn">Puesto/añadido</string>
@@ -337,6 +338,7 @@
     <string name="inventory_bulk_verb_permissions">Actualizando permisos</string>
     <string name="inventory_bulk_verb_purging">Eliminando permanentemente</string>
     <string name="inventory_bulk_verb_restoring">Restaurando</string>
+    <string name="inventory_bulk_verb_rezzing">Materializando</string>
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>

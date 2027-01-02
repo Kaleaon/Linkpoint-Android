@@ -438,6 +438,10 @@ internal class ViewerSessionInventoryDelegate(
         rayTargetId: UUID?,
         rayEndIsIntersection: Boolean,
     ): OutfitActionResult = with(session) { rezInventoryItemResultImpl(item, targetPosition, rayStart, rayTargetId, rayEndIsIntersection) }
+    override suspend fun rezInventoryItemsResult(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): BulkInventoryResult = with(session) { rezInventoryItemsResultImpl(items, onProgress) }
     override fun rezInventoryItem(
         item: InventoryItem,
         targetPosition: Vec3?,

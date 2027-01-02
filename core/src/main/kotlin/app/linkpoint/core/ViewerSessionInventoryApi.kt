@@ -440,6 +440,10 @@ interface ViewerSessionInventoryApi {
         rayTargetId: UUID? = null,
         rayEndIsIntersection: Boolean = false,
     ): OutfitActionResult
+    suspend fun rezInventoryItemsResult(
+        items: List<InventoryItem>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult
     fun rezInventoryItem(
         item: InventoryItem,
         targetPosition: Vec3? = null,

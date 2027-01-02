@@ -250,6 +250,7 @@
     <string name="inventory_bulk_past_moved">이동됨</string>
     <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
+    <string name="inventory_bulk_past_rezzed">배치됨</string>
     <string name="inventory_bulk_past_shared">으로:</string>
     <string name="inventory_bulk_past_trashed">Trash로 이동</string>
     <string name="inventory_bulk_past_worn">Wore / 추가</string>
@@ -303,6 +304,7 @@
     <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>
     <string name="inventory_bulk_verb_restoring">복원 중</string>
+    <string name="inventory_bulk_verb_rezzing">배치 중</string>
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
