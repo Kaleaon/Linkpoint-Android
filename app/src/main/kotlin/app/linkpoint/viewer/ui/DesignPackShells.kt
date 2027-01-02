@@ -192,11 +192,8 @@ internal fun LiquidGlassShell(
         minTouchTarget = dockDensity.minTouchTarget,
     )
 
-    val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
-        rememberErrorRecoveryBannerActive(state.host)
-    } else {
-        false
-    }
+    val errorBannerActive = rememberErrorRecoveryBannerActive(state.host)
+    val mergedHeaderErrorBannerActive = compactPolicy.mergeHeaderIntoRail && errorBannerActive
 
     val topOverlayInsetDp = when {
         !compactPolicy.mergeHeaderIntoRail -> with(density) { topBarHeightPx.toDp() }
@@ -220,7 +217,8 @@ internal fun LiquidGlassShell(
         useStartRail &&
         !compactPolicy.mergeHeaderIntoRail &&
         !isHorizontalSplit &&
-        bookLeadingPaneWidthDp == null
+        bookLeadingPaneWidthDp == null &&
+        !errorBannerActive
     val topCenterClearance = if (useTopCenterCanopyClearance && topOverlayInsetDp > 0.dp) {
         val measuredCanopyWidthDp = if (topBarCapsuleWidthPx > 0) {
             with(density) { topBarCapsuleWidthPx.toDp() }

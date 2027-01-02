@@ -321,7 +321,7 @@ class TextureFetcher(
         if (!profile.isEnabled) {
             return format == TexturePixelFormat.RGBA8
         }
-        if (usage != TextureUsage.SRGB_COLOR) {
+        if (!usage.isSrgbColor) {
             return format == profile.formatFor(hasAlpha)
         }
         return format == profile.formatFor(hasAlpha) ||

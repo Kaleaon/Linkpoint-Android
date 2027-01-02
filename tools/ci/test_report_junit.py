@@ -3582,6 +3582,202 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("OpenSimLiveSessionTest.loginAndFetch::login", doc["metrics"])
             self.assertEqual(doc["commit"]["workflow"], "OpenSim Live Latency Baseline Refresh")
 
+    def test_build_latency_baseline_seeds_last_ping_rtt_for_packet_loss_telemetry_entries(self):
+        existing_baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.teleportHome::login": {"elapsedMs": 90.0},
+            },
+            "telemetry": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain": {
+                    "lastPingRttMs": 3.5,
+                    "packetLossRatio": 0.0,
+                },
+                "OpenSimLiveSessionTest.teleportHome": {
+                    "packetLossRatio": 0.0,
+                },
+            },
+        }
+        reports = [
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "teleportHome",
+                "packetLossRatio": 0.0,
+                "operations": [{"name": "login", "elapsedMs": 93.6}],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "canLogOutAndInAgain",
+                "packetLossRatio": 0.0,
+                "operations": [{"name": "login", "elapsedMs": 80.7}],
+            },
+            {
+                "suite": "OpenSimLiveSessionTest",
+                "testName": "teleportToTheNeighbourAndBackByName",
+                "lastPingRttMs": 2.0,
+                "packetLossRatio": 0.0,
+                "operations": [{"name": "login", "elapsedMs": 100.0}],
+            },
+            {
+                "suite": "OpenSimLiveTest",
+                "testName": "assetOnlyTest",
+                "assets": {"requested": 2, "decoded": 2, "completionRatio": 1.0},
+                "operations": [{"name": "asset_fetch", "elapsedMs": 120.0}],
+            },
+        ]
+
+        doc_with_existing = report_junit.build_latency_baseline_document(
+            reports,
+            existing_baseline=existing_baseline,
+        )
+        report_junit.validate_latency_baseline_document(doc_with_existing)
+        self.assertEqual(
+            doc_with_existing["telemetry"]["OpenSimLiveSessionTest.teleportHome"]["lastPingRttMs"],
+            0.0,
+        )
+        self.assertEqual(
+            doc_with_existing["telemetry"]["OpenSimLiveSessionTest.canLogOutAndInAgain"]["lastPingRttMs"],
+            3.5,
+        )
+        self.assertEqual(
+            doc_with_existing["telemetry"]["OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName"]["lastPingRttMs"],
+            2.0,
+        )
+        self.assertNotIn(
+            "lastPingRttMs",
+            doc_with_existing["telemetry"]["OpenSimLiveTest.assetOnlyTest"],
+        )
+
+        # Without existing_baseline, every packetLossRatio entry defaults missing lastPingRttMs to 0.0.
+        doc_without_existing = report_junit.build_latency_baseline_document(reports)
+        report_junit.validate_latency_baseline_document(doc_without_existing)
+        self.assertEqual(
+            doc_without_existing["telemetry"]["OpenSimLiveSessionTest.teleportHome"]["lastPingRttMs"],
+            0.0,
+        )
+        self.assertEqual(
+            doc_without_existing["telemetry"]["OpenSimLiveSessionTest.canLogOutAndInAgain"]["lastPingRttMs"],
+            0.0,
+        )
+        self.assertEqual(
+            doc_without_existing["telemetry"]["OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName"]["lastPingRttMs"],
+            2.0,
+        )
+
+    def test_validate_latency_sample_set_allows_sporadic_last_ping_rtt_across_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            samples_root = os.path.join(tmp, "samples")
+            for idx, ping_val in ((1, None), (2, 1.0), (3, 2.0)):
+                sample_dir = os.path.join(samples_root, f"sample-{idx}")
+                os.makedirs(sample_dir, exist_ok=True)
+                payload = {
+                    "suite": "OpenSimLiveSessionTest",
+                    "testName": "teleportHome",
+                    "status": "PASS",
+                    "totalElapsedMs": 10000 + idx * 100,
+                    "packetLossRatio": 0.0,
+                    "operations": [
+                        {"name": "login", "elapsedMs": 90.0 + idx},
+                    ],
+                }
+                if ping_val is not None:
+                    payload["lastPingRttMs"] = ping_val
+                with open(os.path.join(sample_dir, "teleportHome.json"), "w", encoding="utf-8") as fh:
+                    report_junit.json.dump(payload, fh)
+
+            combined = report_junit.validate_latency_sample_set([samples_root], 3, None)
+            self.assertEqual(len(combined), 3)
+            doc = report_junit.build_latency_baseline_document(combined)
+            self.assertEqual(
+                doc["telemetry"]["OpenSimLiveSessionTest.teleportHome"]["lastPingRttMs"],
+                1.5,
+            )
+
+    def test_committed_opensim_live_latency_baseline_covers_last_ping_rtt_for_all_circuit_tests(self):
+        committed_path = os.path.join(os.path.dirname(__file__), "opensim_live_latency_baseline.json")
+        baseline = report_junit.load_json_strict(committed_path)
+        telemetry = baseline.get("telemetry", {})
+        packet_loss_labels = [
+            label for label, entry in telemetry.items() if "packetLossRatio" in entry
+        ]
+        self.assertEqual(len(packet_loss_labels), 19)
+        for label in packet_loss_labels:
+            with self.subTest(label=label):
+                self.assertIn("lastPingRttMs", telemetry[label])
+                self.assertGreaterEqual(telemetry[label]["lastPingRttMs"], 0.0)
+
+        # Normal 1ms-2ms ping RTT on teleportHome passes; omitting lastPingRttMs on fast runs emits no MISSING row.
+        teleport_home_ops = [
+            {"name": "login", "elapsedMs": 93.6},
+            {"name": "region_handshake", "elapsedMs": 81.5},
+            {"name": "inter_region_teleport", "elapsedMs": 3100.8},
+            {"name": "inter_region_teleport_home", "elapsedMs": 35445.3},
+        ]
+        for report_payload, expect_ping_row in (
+            (
+                {
+                    "suite": "OpenSimLiveSessionTest",
+                    "testName": "teleportHome",
+                    "lastPingRttMs": 2.0,
+                    "packetLossRatio": 0.0,
+                    "operations": teleport_home_ops,
+                },
+                True,
+            ),
+            (
+                {
+                    "suite": "OpenSimLiveSessionTest",
+                    "testName": "teleportHome",
+                    "packetLossRatio": 0.0,
+                    "operations": teleport_home_ops,
+                },
+                False,
+            ),
+        ):
+            rows = {
+                row["key"]: row
+                for row in report_junit.compare_latency_against_baseline([report_payload], baseline)
+            }
+            if expect_ping_row:
+                self.assertEqual(
+                    rows["OpenSimLiveSessionTest.teleportHome::lastPingRttMs"]["status"],
+                    "PASS",
+                )
+            else:
+                self.assertNotIn("OpenSimLiveSessionTest.teleportHome::lastPingRttMs", rows)
+                teleport_home_rows = [
+                    row for key, row in rows.items()
+                    if key.startswith("OpenSimLiveSessionTest.teleportHome::")
+                ]
+                self.assertFalse(any(row["status"] == "MISSING" for row in teleport_home_rows))
+
+        # Unbaselined suites emitting lastPingRttMs still emit NEW (preserving --fail-on-new enforcement).
+        unbaselined_rows = {
+            row["key"]: row
+            for row in report_junit.compare_latency_against_baseline(
+                [
+                    {
+                        "suite": "OpenSimLiveSessionTest",
+                        "testName": "brandNewUnbaselinedTest",
+                        "lastPingRttMs": 1.0,
+                        "packetLossRatio": 0.0,
+                        "operations": [{"name": "login", "elapsedMs": 50.0}],
+                    }
+                ],
+                baseline,
+            )
+        }
+        self.assertEqual(
+            unbaselined_rows["OpenSimLiveSessionTest.brandNewUnbaselinedTest::lastPingRttMs"]["status"],
+            "NEW",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -114,6 +114,9 @@
   "unshaped_modal_exempt_files": [
     "WearUiAudio.kt"
   ],
+  "brutalist_wireframe_chrome_identity_exempt_files": [
+    "components/ThemedDialogChromeTokens.kt"
+  ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
   ],
@@ -246,8 +249,26 @@
     "components/SkinNativeControlPalettes.kt": 3
   },
   "brutalist_ui_wash_exempt_canvas_overlays": {
-    "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
-    "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
-    "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
+    "HudOverlayLayoutControls.kt": {
+      "functions": [
+        "HudOverlayLayoutPreview"
+      ],
+      "rationale": "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
+    },
+    "ProjectedWorldLabelOverlaySupport.kt": {
+      "functions": [
+        "resolveAvatarNameplateAccentColors"
+      ],
+      "rationale": "resolveAvatarNameplateAccentColors (L209/L223/L237): 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility."
+    },
+    "ParcelBoundsSelector.kt": {
+      "line_ranges": [
+        [
+          387,
+          394
+        ]
+      ],
+      "rationale": "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
+    }
   }
 }

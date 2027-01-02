@@ -1473,6 +1473,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn(
             "          restore-keys: |\n"
             "            gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+            "            gradle-build-cache-v2-${{ runner.os }}-lib-debug-\n"
             "            gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
             "            gradle-build-cache-v2-${{ runner.os }}-core-\n",
             verify_section,

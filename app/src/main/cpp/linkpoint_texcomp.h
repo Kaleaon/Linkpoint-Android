@@ -21,7 +21,11 @@ enum class Usage : int32_t {
     kSrgbColor = 0,
     kLinearData = 1,
     kTangentNormal = 2,
+    kSrgbColorAlphaMask = 5,
 };
+
+/** Default alpha-test cutoff threshold used for cutout alpha-coverage preservation. */
+constexpr float kDefaultAlphaMaskCutoff = 0.5f;
 
 /**
  * Exact byte size of a single mip level of dimensions [width] x [height] in [format],
@@ -47,7 +51,9 @@ bool compress_level_rgba(
 /**
  * Downsample a top-down RGBA8 image by 2x2 filtering into [dst_rgba]
  * (dimensions max(1, src_w / 2) x max(1, src_h / 2)) according to [usage]:
- * - kSrgbColor: sRGB-to-linear LUT box average + linear-to-sRGB LUT for RGB, linear for A.
+ * - kSrgbColor / kSrgbColorAlphaMask: alpha-weighted sRGB-to-linear LUT box average
+ *   (falling back to unweighted linear average when all four alphas are zero) +
+ *   linear-to-sRGB LUT for RGB, linear box average for A.
  * - kLinearData: fast NEON/scalar linear 8-bit box average for RGBA.
  * - kTangentNormal: unpack RGB to [-1, 1], average, renormalize (fallback (0, 0, 1)), linear A.
  */
@@ -57,6 +63,28 @@ void downsample_rgba_2x2(
     int32_t src_h,
     uint8_t* dst_rgba,
     Usage usage = Usage::kLinearData);
+
+/**
+ * Compute the fraction of texels in [rgba] ([width] * [height] * 4 bytes) whose alpha channel
+ * passes [alpha_cutoff] (alpha >= ceil(alpha_cutoff * 255)).
+ */
+float compute_alpha_coverage(
+    const uint8_t* rgba,
+    int32_t width,
+    int32_t height,
+    float alpha_cutoff = kDefaultAlphaMaskCutoff);
+
+/**
+ * Scale the alpha channel of [rgba] in-place so the fraction of texels passing [alpha_cutoff]
+ * matches [target_coverage] as closely as possible (binary search in [0, 8] anchored at 1.0).
+ * No-op when [target_coverage] or [alpha_cutoff] is outside (0, 1).
+ */
+void scale_alpha_for_coverage(
+    uint8_t* rgba,
+    int32_t width,
+    int32_t height,
+    float target_coverage,
+    float alpha_cutoff = kDefaultAlphaMaskCutoff);
 
 }  // namespace linkpoint::texcomp
 

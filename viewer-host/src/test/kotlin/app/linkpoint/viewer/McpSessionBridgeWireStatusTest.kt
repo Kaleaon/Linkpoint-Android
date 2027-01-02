@@ -321,7 +321,7 @@ class McpSessionBridgeWireStatusTest {
         val receiver = DatagramSocket(0).apply { soTimeout = 250 }
         val circuit = attachConnectedCircuit(session, scope, receiver.localPort)
         try {
-            session.setRlvaEnabled(true)
+            host.setRlvaEnabled(true)
             val controllerId = UUID.randomUUID()
             val _ = session.rlva.processCommand(controllerId, "Collar", "@rez=n")
 

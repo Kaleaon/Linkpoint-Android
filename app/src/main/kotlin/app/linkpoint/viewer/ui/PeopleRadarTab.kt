@@ -1359,6 +1359,7 @@ private fun RadarNearbyFilterHeader(
                             icon = LinkpointIcons.Status.Warning,
                             checked = true,
                             accent = indicatorCs.error,
+                            // ui-audio-quiet: opening radar alerts sheet emits modal transition audio
                             playInteractionSound = false,
                             onClick = { showAlertsSheet = true },
                             modifier = Modifier
@@ -1375,6 +1376,7 @@ private fun RadarNearbyFilterHeader(
                             label = stringResource(R.string.radar_alerts_chip_label),
                             icon = LinkpointIcons.Comms.Notifications,
                             checked = radarAlertsActive,
+                            // ui-audio-quiet: opening radar alerts sheet emits modal transition audio
                             playInteractionSound = false,
                             onClick = { showAlertsSheet = true },
                             modifier = Modifier

@@ -479,6 +479,7 @@ internal fun Composer(
                                 icon = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                                 iconTint = if (isListening) contentCs.error else contentCs.onSurfaceVariant,
                                 stateDescription = dictateStateLabel,
+                                // ui-audio-quiet: voice dictation trigger avoids polluting microphone capture
                                 playInteractionSound = false,
                                 onClick = {
                                     if (isListening) {

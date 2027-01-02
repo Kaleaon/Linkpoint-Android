@@ -79,7 +79,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -87,10 +86,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -749,16 +746,25 @@ fun ChangeThumbnailSheet(
     }
 
     val isSheetBusy = busy || quotingUpload
+    val sheetTitle = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, target.name)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, target.name),
+        title = sheetTitle,
+        titleTestTag = "change_thumbnail_title",
+        onClose = {
+            if (!isSheetBusy) {
+                onDismiss()
+            }
+        },
+        closeTestTag = "change_thumbnail_close",
+        closeContentDescription = stringResource(FeatureInventoryR.string.thumbnail_sheet_close_cd),
         canDismiss = !isSheetBusy,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -766,46 +772,6 @@ fun ChangeThumbnailSheet(
                 .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
-            // Sheet Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, target.name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointHeading()
-                        .testTag("change_thumbnail_title"),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        if (!isSheetBusy) {
-                            emitModalCloseAudio?.invoke()
-                            onDismiss()
-                        }
-                    },
-                    enabled = !isSheetBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("change_thumbnail_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(FeatureInventoryR.string.thumbnail_sheet_close_cd),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
-
             // Centered 4:3 Preview
             ChangeThumbnailPreviewHeader(
                 target = target,

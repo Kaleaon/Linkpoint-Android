@@ -24,6 +24,7 @@ import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.R
@@ -77,6 +78,8 @@ internal data class WearTileUiModel(
     val feedbackIsError: Boolean = false,
     val paletteKey: String = "",
     val layoutPackKey: String = "",
+    val highContrast: Boolean = false,
+    val colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     val freshness: WearSnapshotFreshness = WearSnapshotFreshness(
         tier = WearSnapshotFreshnessTier.EMPTY,
         ageMs = 0L,
@@ -90,7 +93,11 @@ internal fun mapWearTileModel(
     nowMs: Long = System.currentTimeMillis(),
 ): WearTileUiModel {
     val norm = snapshot.normalized()
-    val palette = WearStatusPalette.resolve(norm.paletteKey)
+    val palette = WearStatusPalette.resolve(
+        paletteKey = norm.paletteKey,
+        highContrast = norm.highContrast,
+        colorVisionMode = norm.colorVisionMode,
+    )
     val freshness = evaluateWearSnapshotFreshness(updatedAtMs = norm.updatedAtMs, nowMs = nowMs)
     val (feedbackMessageRes, feedbackIsError) = when (commandResult) {
         null -> null to false
@@ -117,6 +124,8 @@ internal fun mapWearTileModel(
             feedbackIsError = feedbackIsError,
             paletteKey = norm.paletteKey,
             layoutPackKey = norm.layoutPackKey,
+            highContrast = norm.highContrast,
+            colorVisionMode = norm.colorVisionMode,
             freshness = freshness,
         )
     }
@@ -148,6 +157,8 @@ internal fun mapWearTileModel(
         feedbackIsError = feedbackIsError,
         paletteKey = norm.paletteKey,
         layoutPackKey = norm.layoutPackKey,
+        highContrast = norm.highContrast,
+        colorVisionMode = norm.colorVisionMode,
         freshness = freshness,
     )
 }
@@ -165,7 +176,11 @@ internal fun buildLinkpointTileLayout(
     model: WearTileUiModel,
     deviceParameters: DeviceParametersBuilders.DeviceParameters,
 ): LayoutElementBuilders.LayoutElement {
-    val palette = WearStatusPalette.resolve(model.paletteKey)
+    val palette = WearStatusPalette.resolve(
+        paletteKey = model.paletteKey,
+        highContrast = model.highContrast,
+        colorVisionMode = model.colorVisionMode,
+    )
     val chrome = WearChromeStyle.resolve(model.layoutPackKey, palette)
     val tileCornerRadius = if (chrome.isRuleRail) {
         WearSpacingTokens.TileRuleRailCornerRadius
