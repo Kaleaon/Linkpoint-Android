@@ -628,67 +628,70 @@ private fun IncidentEvidenceLockerTopBar(
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
-        allowBorderlessInBrutalist = false,
+        allowBorderlessInBrutalist = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         val surfaceCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.compactSpacing, vertical = density.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            ThemedIconButton(
-                onClick = onClose,
-                enabled = !isSubmitting,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("evidence_locker_back_btn"),
+                    .fillMaxWidth()
+                    .padding(horizontal = density.compactSpacing, vertical = density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = stringResource(R.string.evidence_locker_back_cd),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.evidence_locker_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = surfaceCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (activeDossier != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.evidence_locker_subtitle_saved,
-                            evidenceSourceLabel(activeDossier.source),
-                            IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.createdAtMs),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = surfaceCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (activeDossier != null) {
                 ThemedIconButton(
-                    onClick = { onDeleteDossier(activeDossier.id) },
+                    onClick = onClose,
                     enabled = !isSubmitting,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("evidence_locker_delete_btn"),
+                        .testTag("evidence_locker_back_btn"),
                 ) {
                     Icon(
-                        imageVector = LinkpointIcons.Action.DeleteOutline,
-                        contentDescription = stringResource(R.string.evidence_locker_delete_cd),
-                        tint = surfaceCs.error,
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = stringResource(R.string.evidence_locker_back_cd),
                     )
                 }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.evidence_locker_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = surfaceCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (activeDossier != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.evidence_locker_subtitle_saved,
+                                evidenceSourceLabel(activeDossier.source),
+                                IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.createdAtMs),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = surfaceCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (activeDossier != null) {
+                    ThemedIconButton(
+                        onClick = { onDeleteDossier(activeDossier.id) },
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("evidence_locker_delete_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.DeleteOutline,
+                            contentDescription = stringResource(R.string.evidence_locker_delete_cd),
+                            tint = surfaceCs.error,
+                        )
+                    }
+                }
             }
+            ThemedHorizontalDivider()
         }
     }
 }

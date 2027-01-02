@@ -13,7 +13,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -1411,5 +1413,163 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             .performScrollToNode(hasTestTag("transactions_notice_row_801"))
         val _ = composeRule.onNodeWithTag("transactions_notice_row_801").assertExists()
         composeRule.onNodeWithTag("transactions_notice_row_802").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun brutalistAndTerminalSpendAnalyticsCardsOmitRedundantLeadingDividersAndKeepSingleBoxBorder() {
+        val activePack = mutableStateOf(LayoutPacks.BRUTALIST)
+        val compactPadding = PaddingValues(12.dp)
+        val breakdown = listOf(
+            CategorySpendTotal(
+                category = SpendCategory.RENT_AND_LAND,
+                totalOutflowLinden = 2_500,
+                transactionCount = 2,
+                shareFraction = 0.7f,
+                sharePercent = 70,
+            ),
+            CategorySpendTotal(
+                category = SpendCategory.SHOPPING_AND_FASHION,
+                totalOutflowLinden = 1_000,
+                transactionCount = 1,
+                shareFraction = 0.3f,
+                sharePercent = 30,
+            ),
+        )
+        val topPayers = listOf(
+            TopPayerTotal(
+                name = "Atelier Patron",
+                totalInflow = 1_800,
+                count = 2,
+            ),
+        )
+        val topRecipients = listOf(
+            TopRecipientTotal(
+                name = "Bellisseria Tier Box",
+                totalOutflow = 2_500,
+                count = 1,
+            ),
+        )
+
+        composeRule.setContent {
+            val pack = activePack.value
+            key(pack.key) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = pack,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Column(modifier = Modifier.testTag("budget_envelope_host")) {
+                            BudgetEnvelopeTile(
+                                title = "Daily Budget",
+                                progressText = "L$ 300 / L$ 500",
+                                spentLinden = 300,
+                                capLinden = 500,
+                                overMessage = "Over daily budget",
+                                compactCardPadding = compactPadding,
+                                cardTestTag = "transactions_daily_budget_card",
+                                overBannerTestTag = "transactions_daily_budget_over_banner",
+                            )
+                        }
+                        Column(modifier = Modifier.testTag("spend_by_category_host")) {
+                            SpendByCategoryCard(
+                                breakdown = breakdown,
+                                selectedCategory = null,
+                                onSelectCategory = {},
+                                compactCardPadding = compactPadding,
+                            )
+                        }
+                        Column(modifier = Modifier.testTag("top_counterparties_host")) {
+                            TransactionsTopCounterpartiesSection(
+                                activeMode = TransactionsInsightsMode.NET,
+                                topPayers = topPayers,
+                                topRecipients = topRecipients,
+                                compactCardPadding = compactPadding,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun directLayoutChildren(hostTag: String): List<LayoutInfo> {
+            val layoutInfo = composeRule.onNodeWithTag(hostTag).fetchSemanticsNode().layoutInfo
+            val childrenMethod = runCatching { layoutInfo.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: layoutInfo.javaClass.getMethod("getChildren")
+            childrenMethod.isAccessible = true
+            return (childrenMethod.invoke(layoutInfo) as List<*>).filterIsInstance<LayoutInfo>()
+        }
+
+        listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL).forEach { pack ->
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "${pack.key}: BudgetEnvelopeTile must not emit a leading divider above its ThemedSurface",
+                1,
+                directLayoutChildren("budget_envelope_host").size,
+            )
+            assertEquals(
+                "${pack.key}: SpendByCategoryCard must not emit a leading divider above its ThemedSurface",
+                1,
+                directLayoutChildren("spend_by_category_host").size,
+            )
+            assertEquals(
+                "${pack.key}: TransactionsTopCounterpartiesSection must not emit leading dividers above Top Payers or Top Recipients",
+                2,
+                directLayoutChildren("top_counterparties_host").size,
+            )
+
+            listOf(
+                "transactions_daily_budget_card",
+                "transactions_spend_by_category_card",
+                "transactions_top_payers_card",
+                "transactions_top_recipients_card",
+            ).forEach { cardTag ->
+                val borders = composeRule.onNodeWithTag(cardTag)
+                    .assertExists()
+                    .fetchSemanticsNode()
+                    .observedBorders()
+                assertEquals(
+                    "${pack.key}: $cardTag must render a single 1.dp box border, got $borders",
+                    1,
+                    borders.size,
+                )
+                assertEquals(
+                    "${pack.key}: $cardTag border width must be 1.dp",
+                    1.dp,
+                    borders.single().width,
+                )
+            }
+        }
+
+        listOf(LayoutPacks.COMPACT, LayoutPacks.DEFAULT).forEach { pack ->
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "${pack.key}: BudgetEnvelopeTile should emit one surface child",
+                1,
+                directLayoutChildren("budget_envelope_host").size,
+            )
+            assertEquals(
+                "${pack.key}: SpendByCategoryCard should emit one surface child",
+                1,
+                directLayoutChildren("spend_by_category_host").size,
+            )
+            assertEquals(
+                "${pack.key}: TransactionsTopCounterpartiesSection should emit two surface children",
+                2,
+                directLayoutChildren("top_counterparties_host").size,
+            )
+            val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_spend_by_category_card").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_top_payers_card").assertExists()
+            val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertExists()
+        }
     }
 }

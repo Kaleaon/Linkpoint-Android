@@ -1,8 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +47,7 @@ import app.linkpoint.viewer.IncidentEvidenceTarget
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
@@ -808,5 +815,123 @@ class IncidentEvidenceLockerComposeTest {
             1,
             thumbLoadCount.get(),
         )
+    }
+
+    @Test
+    fun brutalistTopBarSuppressesNestedPanelBorderAndRendersSingleBottomDivider() {
+        val dossier = sampleDossier()
+        val activePack = mutableStateOf(LayoutPacks.BRUTALIST)
+
+        composeRule.setContent {
+            val pack = activePack.value
+            key(pack.key) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = pack,
+                ) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 720.dp)) {
+                        IncidentEvidenceLockerContent(
+                            dossiers = listOf(dossier),
+                            activeDossier = dossier,
+                            thumbnailBytes = null,
+                            isSubmitting = false,
+                            errorMessage = null,
+                            onSelectDossier = {},
+                            onCreateNewDraft = {},
+                            onDeleteDossier = {},
+                            onSelectTarget = { _, _ -> },
+                            onToggleChatClip = { _, _, _ -> },
+                            onSelectCategory = { _, _ -> },
+                            onUpdateSummary = { _, _ -> },
+                            onUpdateDetails = { _, _ -> },
+                            onSubmitDossier = {},
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        fun directLayoutChildren(layoutInfo: LayoutInfo): List<LayoutInfo> {
+            val childrenMethod = runCatching { layoutInfo.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: layoutInfo.javaClass.getMethod("getChildren")
+            childrenMethod.isAccessible = true
+            return (childrenMethod.invoke(layoutInfo) as List<*>).filterIsInstance<LayoutInfo>()
+        }
+
+        composeRule.waitForIdle()
+
+        val sheetNode = composeRule.onNodeWithTag("incident_evidence_locker_sheet")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val sheetBorders = sheetNode.observedBorders()
+        assertEquals(
+            "Outer IncidentEvidenceLockerContent PANEL must keep its single 1.dp Brutalist border, got $sheetBorders",
+            1,
+            sheetBorders.size,
+        )
+        assertEquals(1.dp, sheetBorders.single().width)
+
+        val backBtnNode = composeRule.onNodeWithTag("evidence_locker_back_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Walk ancestors from evidence_locker_back_btn up to (but excluding) incident_evidence_locker_sheet.
+        // The top bar PANEL ThemedSurface must have no 4-sided BorderModifierNodeElement in Brutalist mode.
+        val ancestorsBetweenBackBtnAndSheet = mutableListOf<LayoutInfo>()
+        var cursor: LayoutInfo? = backBtnNode.layoutInfo.parentInfo
+        while (cursor != null && cursor !== sheetNode.layoutInfo) {
+            ancestorsBetweenBackBtnAndSheet += cursor
+            cursor = cursor.parentInfo
+        }
+        assertTrue(
+            "Expected evidence_locker_back_btn to be nested inside incident_evidence_locker_sheet",
+            cursor === sheetNode.layoutInfo,
+        )
+        val nestedPanelBorders = ancestorsBetweenBackBtnAndSheet.flatMap { it.observedBorders() }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must suppress nested 4-sided PANEL borders in Brutalist mode, found $nestedPanelBorders",
+            nestedPanelBorders.isEmpty(),
+        )
+
+        // Top bar Column (ancestor of the header Row inside the top bar) must contain the header Row plus one bottom divider.
+        val sheetRootColumn = directLayoutChildren(sheetNode.layoutInfo).single()
+        val topBarSurface = directLayoutChildren(sheetRootColumn).first()
+        assertTrue(
+            "IncidentEvidenceLockerTopBar ThemedSurface must not draw a 4-sided border in Brutalist mode",
+            topBarSurface.observedBorders().isEmpty(),
+        )
+        val topBarColumn = ancestorsBetweenBackBtnAndSheet.firstOrNull { ancestor ->
+            val children = directLayoutChildren(ancestor)
+            children.size == 2 &&
+                children[1].width == topBarSurface.width &&
+                children[1].width > 0 &&
+                children[1].height in 1..4
+        }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must render its header Row and a single full-width bottom ThemedHorizontalDivider",
+            topBarColumn != null,
+        )
+
+        // Non-Brutalist packs keep rendering the sheet and 48dp top bar controls intact.
+        listOf(LayoutPacks.COMPACT, LayoutPacks.DEFAULT).forEach { pack ->
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("evidence_locker_back_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
     }
 }
