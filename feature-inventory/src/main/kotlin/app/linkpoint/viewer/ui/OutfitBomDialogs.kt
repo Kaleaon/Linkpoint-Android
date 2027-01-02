@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -80,8 +81,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -663,7 +662,7 @@ fun AppearanceSyncStatusBanner(
                 tone = StatusBadgeTone.PRIMARY,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                 },
                 textStyle = MaterialTheme.typography.labelMedium,
                 liveRegionAnnouncement = statusMessage,
@@ -876,7 +875,7 @@ fun BomWearablesStatusCard(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     if (isSyncActive) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                         Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking", "Rebaking…")))
                     } else {

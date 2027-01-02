@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryPickerFetchStateTest {
@@ -54,7 +55,7 @@ class InventoryPickerFetchStateTest {
         val state = InventoryPickerFetchState()
         val fallbackCopy = context.getString(R.string.inventory_share_picker_folder_load_failed)
         val serverCopy = context.getString(R.string.core_error_server_request_failed)
-        val offlineCopy = context.getString(R.string.core_error_offline)
+        val offlineCopy = context.getString(FeatureInventoryR.string.core_error_offline)
 
         val rawSecret = "https://cap.example/FetchInventoryDescendents2/11111111-2222-3333-4444-555555555555"
 

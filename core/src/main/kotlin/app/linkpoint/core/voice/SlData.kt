@@ -143,8 +143,6 @@ object SlData {
 
     fun leaveFrame(): String = "{\"l\":true}"
 
-    fun pingFrame(): String = "{\"ping\":true}"
-
     /** Spatial frame: speaker pos/heading + listener pos/heading. */
     fun spatialFrame(sp: GlobalPos, sh: Heading, lp: GlobalPos, lh: Heading): String {
         val sb = StringBuilder(160)
