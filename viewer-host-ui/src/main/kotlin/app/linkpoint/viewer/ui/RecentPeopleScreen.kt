@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -226,7 +228,10 @@ fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
 }
 
 @Composable
-fun RecentPeopleScreen(host: ViewerHost) {
+fun RecentPeopleScreen(
+    host: ViewerHost,
+    onWidthPolicyChanged: ((PanelContentWidthPolicy) -> Unit)? = null,
+) {
     DisposableEffect(host) {
         host.onRecentPeoplePanelOpened()
         onDispose { host.onRecentPeoplePanelClosed() }
@@ -333,6 +338,7 @@ fun RecentPeopleScreen(host: ViewerHost) {
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
     val inSplitCockpitPane = LocalInSplitCockpitPane.current
+    val latestOnWidthPolicyChanged by rememberUpdatedState(onWidthPolicyChanged)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -343,6 +349,17 @@ fun RecentPeopleScreen(host: ViewerHost) {
             splitSelection = splitSelection,
             inSplitCockpitPane = inSplitCockpitPane,
         )
+        val activeWidthPolicy = if (isExpanded && selectedPerson != null) {
+            PanelContentWidthPolicy.FULL_WORKSPACE
+        } else {
+            PanelContentWidthPolicy.READING
+        }
+        DisposableEffect(activeWidthPolicy) {
+            latestOnWidthPolicyChanged?.invoke(activeWidthPolicy)
+            onDispose {
+                latestOnWidthPolicyChanged?.invoke(PanelContentWidthPolicy.READING)
+            }
+        }
         val recentListState = rememberLazyListState()
         val imeVisible = rememberEffectiveImeVisible()
         val foldHeaderIntoList = windowLayoutClass.isCompactHeight ||

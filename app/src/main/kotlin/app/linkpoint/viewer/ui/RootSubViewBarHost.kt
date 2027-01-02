@@ -223,6 +223,12 @@ internal fun SubViewBarWidthPolicy.toPanelContentWidthPolicy(): PanelContentWidt
     SubViewBarWidthPolicy.FULL_WORKSPACE -> PanelContentWidthPolicy.FULL_WORKSPACE
 }
 
+internal fun PanelContentWidthPolicy.toSubViewBarWidthPolicy(): SubViewBarWidthPolicy = when (this) {
+    PanelContentWidthPolicy.READING -> SubViewBarWidthPolicy.READING
+    PanelContentWidthPolicy.WIDE_GRID -> SubViewBarWidthPolicy.WIDE_GRID
+    PanelContentWidthPolicy.FULL_WORKSPACE -> SubViewBarWidthPolicy.FULL_WORKSPACE
+}
+
 /**
  * Resolves the [PanelContentWidthPolicy] for shell-hosted [SubViewBarHost] chrome so reading-mode
  * screens align their tab strip to `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`),
