@@ -34,11 +34,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -184,10 +187,12 @@ fun NavigationLayoutEditorContent(
     var resetFocused by remember { mutableStateOf(false) }
     var pendingResetFocusHandoff by remember { mutableStateOf(false) }
     val resetEnabled = !effective.isDefault || compactGroupsSlot.isNotBlank()
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(resetEnabled, pendingResetFocusHandoff) {
         if (!pendingResetFocusHandoff) return@LaunchedEffect
         if (!resetEnabled) {
+            inputModeManager.requestInputMode(InputMode.Keyboard)
             val handedOff = runCatching { defaultPresetFocusRequester.requestFocus() }.isSuccess
             if (!handedOff) {
                 val _ = runCatching { firstRowFallbackFocusRequester.requestFocus() }
@@ -706,12 +711,14 @@ fun NavigationLayoutDestinationRow(
     var moveUpFocused by remember { mutableStateOf(false) }
     var moveDownFocused by remember { mutableStateOf(false) }
     var pendingBoundaryHandoff by remember { mutableStateOf<PendingBoundaryFocusHandoff?>(null) }
+    val inputModeManager = LocalInputModeManager.current
 
     LaunchedEffect(index, canMoveUp, canMoveDown, pendingBoundaryHandoff) {
         val handoff = pendingBoundaryHandoff ?: return@LaunchedEffect
         when (handoff.source) {
             ReorderBoundaryFocusSource.MOVE_UP -> {
                 if (!canMoveUp) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
                     val target = if (canMoveDown) moveDownFocusRequester else rowFocusRequester
                     val _ = runCatching { target.requestFocus() }
                     pendingBoundaryHandoff = null
@@ -722,6 +729,7 @@ fun NavigationLayoutDestinationRow(
 
             ReorderBoundaryFocusSource.MOVE_DOWN -> {
                 if (!canMoveDown) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
                     val target = if (canMoveUp) moveUpFocusRequester else rowFocusRequester
                     val _ = runCatching { target.requestFocus() }
                     pendingBoundaryHandoff = null
@@ -901,6 +909,7 @@ fun NavigationLayoutDestinationRow(
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
+                        modifier = Modifier.semantics { hideFromAccessibility() },
                     )
                     Text(
                         text = statusText,
@@ -913,7 +922,9 @@ fun NavigationLayoutDestinationRow(
                         maxLines = 2,
                         softWrap = true,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("settings_nav_layout_status_$key"),
+                        modifier = Modifier
+                            .testTag("settings_nav_layout_status_$key")
+                            .semantics { hideFromAccessibility() },
                     )
                 }
             }

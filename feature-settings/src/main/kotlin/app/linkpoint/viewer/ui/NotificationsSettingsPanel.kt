@@ -136,6 +136,8 @@ fun NotificationsSettingsPanel(
     val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
+    val friendPresenceHistoryEnabled by host.friendPresenceHistoryEnabled.collectAsStateWithLifecycle()
+    val ignoredSimulatorAlerts by host.ignoredSimulatorAlerts.collectAsStateWithLifecycle()
     val radarChimeState = UiSoundRowEffectiveState.resolve(
         effect = UiSoundEffect.RADAR_ALERT,
         settings = audioSettings,
@@ -484,6 +486,15 @@ fun NotificationsSettingsPanel(
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "settings_friend_presence",
             soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
+            historyEnabled = friendPresenceHistoryEnabled,
+            onHistoryEnabledChange = host::setFriendPresenceHistoryEnabled,
+            onClearHistory = host::clearFriendPresenceHistory,
+        )
+        ThemedHorizontalDivider()
+        IgnoredAlertsSubsection(
+            ignoredAlerts = ignoredSimulatorAlerts,
+            onRestoreAlert = host::restoreIgnoredSimulatorAlert,
+            onRestoreAll = host::restoreAllIgnoredSimulatorAlerts,
         )
     }
 }

@@ -19,6 +19,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
@@ -638,5 +639,52 @@ class MicSoundRecorderDialogComposeRobolectricTest {
         releaseEncode.countDown()
         composeRule.waitUntil(timeoutMillis = 5_000L) { recordedBytes != null }
         assertEquals(4, recordedBytes?.size)
+    }
+
+    @Test
+    fun stoppingCaptureReleasesCaptureBufferBackingStorageWhilePreservingRecordedPcm() {
+        val capturedBufferRef = java.util.concurrent.atomic.AtomicReference<MicPcmCaptureBuffer?>(null)
+        val recordedWav = java.util.concurrent.atomic.AtomicReference<ByteArray?>(null)
+        val sampleChunk = ShortArray(4096) { ((it % 64) * 200).toShort() }
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { bytes, _ -> recordedWav.set(bytes) },
+                onDismiss = {},
+                ioDispatcher = liveIoTestDispatcher(),
+                captureRunner = { buffer, _, _ ->
+                    capturedBufferRef.set(buffer)
+                    val _ = buffer.append(sampleChunk)
+                    assertTrue(
+                        "Expected captureBuffer to allocate backing storage during capture",
+                        buffer.backingCapacitySamples >= sampleChunk.size,
+                    )
+                    Result.success(buffer.toPcm16Array())
+                },
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.onAllNodes(hasTestTag("mic_record_use_btn"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val buffer = requireNotNull(capturedBufferRef.get())
+        assertEquals(
+            "Expected captureBuffer backing storage to be released immediately after recording stops",
+            0,
+            buffer.backingCapacitySamples,
+        )
+        assertEquals(0, buffer.sampleCount)
+        val _ = composeRule.onNodeWithTag("mic_record_use_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            recordedWav.get() != null
+        }
+        assertTrue("Expected recordedPcm to remain intact for export", recordedWav.get()!!.size > 44)
     }
 }

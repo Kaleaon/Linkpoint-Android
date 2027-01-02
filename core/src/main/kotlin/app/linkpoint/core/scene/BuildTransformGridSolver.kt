@@ -53,6 +53,7 @@ data class BuildGridSettings(
     val showLightRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
     val editAxisAtRoot: Boolean = false,
+    val selectBySurrounding: Boolean = false,
 ) {
     /** Effective linear grid step in meters (halved when [snapToSubUnits] is enabled). */
     val effectiveLinearStepMeters: Float
@@ -735,14 +736,6 @@ object BuildTransformGridSolver {
         }
         return bestTarget?.let { GeometrySnapMatch(target = it, distance = bestDistance) }
     }
-
-    /** Snaps [worldPosition] to the nearest matching target in [candidates] within [snapRadius]. */
-    fun snapPositionToTargets(
-        worldPosition: Vec3,
-        candidates: List<GeometrySnapTarget>,
-        snapRadius: Float = DEFAULT_GEOMETRY_SNAP_RADIUS_METERS,
-        allowedKinds: Set<GeometrySnapKind> = ALL_GEOMETRY_SNAP_KINDS,
-    ): Vec3 = findNearestSnapTarget(worldPosition, candidates, snapRadius, allowedKinds)?.target?.position ?: worldPosition
 
     /** Returns a deterministically sorted copy of [targets]. */
     fun sortSnapTargets(targets: List<GeometrySnapTarget>): List<GeometrySnapTarget> = targets.sortedWith(::compareSnapTargets)

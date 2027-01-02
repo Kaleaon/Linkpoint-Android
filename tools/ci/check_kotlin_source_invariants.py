@@ -122,20 +122,30 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
      at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
-     ceilings; stale allowlist entries emit informational notices only).
+     ceilings; stale allowlist entries fail CI).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
- 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
-     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
-     resets LocalFrostedBackdropHost provides false must also reset
-     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
-     and previews do not inherit nested Aero gloss suppression.
+ 30. Modal and frosted backdrop boundary-reset parity across configured UI Kotlin
+     source roots:
+     (a) every CompositionLocalProvider(...) that resets LocalFrostedBackdropHost
+         provides false must also reset LocalAeroGlossHost provides false and
+         LocalFrostedCompositeEnvelope provides emptyList();
+     (b) every CompositionLocalProvider(...) that sets LocalInsideModalWindow
+         provides true must either reset all three backdrop locals or wrap its
+         body in ProvideStandaloneModalSurfaceScope.
  31. Filament sun shadowFar tier-ceiling wiring:
      WorldRendererEnvironmentDelegate.syncSunShadows and
      WorldRendererSceneSyncFrameUpdate.collectSecondaryPassVisibilityVolumes
      must resolve sun shadowFar via WorldRenderOptimization.resolveFilamentSunShadowFar
      instead of calling resolveSunShadowFar with hardcoded SHADOW_MAX_CASTER_DISTANCE.
+ 32. Effective IME visibility detection across all discovered production Kotlin
+     roots: forbids boolean WindowInsets.ime.getBottom(...) visibility checks
+     (e.g. > 0, != 0, == 0, >= 1, <= 0, < 1 directly or via a local binding)
+     and direct rememberImeVisible() calls outside
+     viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt
+     (use rememberEffectiveImeVisible() instead so floating keyboards and
+     LocalHostImeVisible propagation work consistently).
 """
 
 from __future__ import annotations
@@ -168,6 +178,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_class_body_noise,
     strip_top_level_default_value as _strip_top_level_default_value,
 )
+from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 from ui_semantic_token_invariants import (  # noqa: E402
     THEME_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATHS,
@@ -267,14 +278,17 @@ VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/
 VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
-FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
+FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
+FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
+FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
     FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
     FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
+    FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH,
+    FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH,
+    FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH,
 )
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
@@ -535,15 +549,18 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
@@ -1869,15 +1886,25 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     checked_prefixes = (
         app_prefix,
         "viewer-ui-components/src/main/kotlin/",
+        "viewer-host-ui/src/main/kotlin/",
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
         "feature-inventory/src/main/kotlin/",
         "feature-social/src/main/kotlin/",
         "feature-world-tools/src/main/kotlin/",
     )
+    crystal_loader_exempt_suffixes = (
+        "/crystal/CrystalLoader.kt",
+        "/components/LinkpointLoadingState.kt",
+        "/components/StatePrimitives.kt",
+    )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
     alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
+    crystal_loader_call = re.compile(r"(?<![A-Za-z0-9_.])CrystalLoader\s*\(")
+    declaration_line = re.compile(
+        r"^\s*(?:(?:private|internal|public|protected|override|inline|data|sealed|abstract|open)\s+)*(?:fun|class)\b"
+    )
     errors: list[str] = []
     for path, source in main_sources.items():
         if not path.startswith(checked_prefixes):
@@ -1889,6 +1916,16 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             errors.append(f"{path}: Material loading fallback import is forbidden (skin-native dispatch is exhaustive)")
         if alias_call.search(source):
             errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
+        if not path.endswith(crystal_loader_exempt_suffixes):
+            masked = mask_kotlin_strings_and_comments(source)
+            for idx, line in enumerate(masked.splitlines(), start=1):
+                if declaration_line.match(line):
+                    continue
+                if crystal_loader_call.search(line):
+                    errors.append(
+                        f"{path}:{idx}: direct CrystalLoader call outside approved loading wrappers "
+                        "(use ThemedCircularProgressIndicator or LinkpointLoadingState instead)"
+                    )
 
     def _resolve_ui_source(name: str, fallback_prefixes: tuple[str, ...] = ()) -> str:
         primary = ui_prefix + name
@@ -2601,6 +2638,7 @@ def check_repo(
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
+        violations.extend(find_world_raw_stereo_preview_violations(source, rel_repo))
 
     effective_native_graphics_allowlist: frozenset[str]
     if robolectric_native_graphics_allowlist is not None:
@@ -2641,14 +2679,15 @@ def check_repo(
                 legacy_allowlist=effective_native_graphics_allowlist,
             )
         )
-    if stale_notices is not None and effective_native_graphics_allowlist:
-        stale_notices.extend(
-            find_stale_robolectric_native_graphics_allowlist_notices(
-                repo_root,
-                test_sources,
-                effective_native_graphics_allowlist,
-            )
+    if effective_native_graphics_allowlist:
+        stale_allowlist_violations = find_stale_robolectric_native_graphics_allowlist_notices(
+            repo_root,
+            test_sources,
+            effective_native_graphics_allowlist,
         )
+        violations.extend(stale_allowlist_violations)
+        if stale_notices is not None:
+            stale_notices.extend(stale_allowlist_violations)
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
@@ -2677,6 +2716,24 @@ def check_repo(
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
     violations.extend(find_migrated_radio_chip_picker_violations(main_sources))
 
+    discovered_prod_roots = discover_production_kotlin_roots(repo_root)
+    checked_ime_rel_paths: set[str] = set()
+    for root in discovered_prod_roots:
+        root_dir = root if root.is_absolute() else repo_root / root
+        if not root_dir.is_dir():
+            continue
+        for kt_file in sorted(root_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            if rel_repo in checked_ime_rel_paths:
+                continue
+            checked_ime_rel_paths.add(rel_repo)
+            source = main_sources.get(rel_repo)
+            if source is None:
+                source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_raw_ime_visibility_violations(source, rel_repo))
+
     return violations, len(ui_files), len(main_files)
 
 
@@ -2693,11 +2750,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    stale_notices: list[str] = []
-    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
-    if stale_notices:
-        for notice in stale_notices:
-            print(f"[check_kotlin_source_invariants] info: {notice}")
+    violations, ui_count, main_count = check_repo(repo_root)
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2711,7 +2764,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 31 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2953,7 +3006,7 @@ def find_stale_robolectric_native_graphics_allowlist_notices(
     test_sources: Mapping[str, str],
     allowlist: Collection[str],
 ) -> list[str]:
-    """Return informational notices for allowlisted files that were migrated or deleted."""
+    """Return violations for allowlisted files that were migrated or deleted."""
     notices: list[str] = []
     allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path in sorted(set(allowlist)):
@@ -3265,17 +3318,44 @@ _COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
 )
 _FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
 _AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+_FROSTED_COMPOSITE_ENVELOPE_RESET_RE = re.compile(
+    r"\bLocalFrostedCompositeEnvelope\s+provides\s+emptyList\s*(?:<[^>]*>\s*)?\(\s*\)"
+)
+_INSIDE_MODAL_WINDOW_TRUE_RE = re.compile(r"\bLocalInsideModalWindow\s+provides\s+true\b")
+_STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])ProvideStandaloneModalSurfaceScope\b"
+)
+_SPREAD_IDENT_RE = re.compile(r"\*\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def _resolve_provider_effective_args(masked: str, match_start: int, call_args: str) -> str:
+    parts = [call_args]
+    prefix = masked[:match_start]
+    for spread_match in _SPREAD_IDENT_RE.finditer(call_args):
+        var_name = spread_match.group(1)
+        decl_matches = list(
+            re.finditer(rf"\b(?:val|var)\s+{re.escape(var_name)}\b", prefix)
+        )
+        if decl_matches:
+            parts.append(prefix[decl_matches[-1].start() :])
+    return "\n".join(parts)
 
 
 def find_frosted_host_reset_missing_aero_gloss_reset_violations(
     source: str,
     rel_repo: str,
 ) -> list[str]:
-    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
-    if "LocalFrostedBackdropHost" not in source:
+    """Flag incomplete frosted backdrop resets and modal window providers missing backdrop resets."""
+    if (
+        "LocalFrostedBackdropHost" not in source
+        and "LocalInsideModalWindow" not in source
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _FROSTED_HOST_RESET_RE.search(masked):
+    if (
+        not _FROSTED_HOST_RESET_RE.search(masked)
+        and not _INSIDE_MODAL_WINDOW_TRUE_RE.search(masked)
+    ):
         return []
     violations: list[str] = []
     for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
@@ -3286,22 +3366,52 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
         if end_idx < 0:
             continue
         call_args = masked[open_idx:end_idx]
-        if not _FROSTED_HOST_RESET_RE.search(call_args):
-            continue
-        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
-            continue
+        effective_args = _resolve_provider_effective_args(masked, match.start(), call_args)
+        has_frosted_reset = bool(_FROSTED_HOST_RESET_RE.search(effective_args))
+        has_aero_reset = bool(_AERO_GLOSS_HOST_RESET_RE.search(effective_args))
+        has_envelope_reset = bool(_FROSTED_COMPOSITE_ENVELOPE_RESET_RE.search(effective_args))
+        has_modal_window = bool(_INSIDE_MODAL_WINDOW_TRUE_RE.search(effective_args))
         line_no = source.count("\n", 0, match.start()) + 1
-        violations.append(
-            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
-            "LocalFrostedBackdropHost provides false without also resetting "
-            "LocalAeroGlossHost provides false"
-        )
+
+        if has_frosted_reset:
+            missing: list[str] = []
+            if not has_aero_reset:
+                missing.append("LocalAeroGlossHost provides false")
+            if not has_envelope_reset:
+                missing.append("LocalFrostedCompositeEnvelope provides emptyList()")
+            if missing:
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+                    "LocalFrostedBackdropHost provides false without also resetting "
+                    + " and ".join(missing)
+                )
+
+        if has_modal_window and not (
+            has_frosted_reset and has_aero_reset and has_envelope_reset
+        ):
+            pos = end_idx
+            while pos < len(masked) and masked[pos].isspace():
+                pos += 1
+            body = ""
+            if pos < len(masked) and masked[pos] == "{":
+                body_end = _skip_balanced_braces(masked, pos)
+                if body_end > pos:
+                    body = masked[pos:body_end]
+            if not _STANDALONE_MODAL_SURFACE_SCOPE_CALL_RE.search(body):
+                violations.append(
+                    f"{rel_repo}:{line_no}: CompositionLocalProvider sets "
+                    "LocalInsideModalWindow provides true without wrapping its body in "
+                    "ProvideStandaloneModalSurfaceScope or resetting "
+                    "LocalFrostedBackdropHost provides false, "
+                    "LocalAeroGlossHost provides false, and "
+                    "LocalFrostedCompositeEnvelope provides emptyList()"
+                )
     return violations
 
 
 DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
     {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
@@ -3565,6 +3675,81 @@ def find_wear_non_voice_live_token_violations(
     return violations
 
 
+WORLD_STEREO_PREFERENCE_OWNER_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/BaseWorldRenderEngine.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt",
+    }
+)
+
+WORLD_STEREO_PURE_POLICY_PARAM_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/CameraPassthroughPolicy.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/OffscreenHiResSnapshotCapture.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldLookCompareDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererViewQualityHelpers.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesLocalProbeCapturePass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanarMirrorPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/CubemapCaptureCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/ViewportGizmoController.kt",
+    }
+)
+
+_RAW_STEREO_VALUE_READ_RE = re.compile(r"(?<![\w.])stereoPreviewEnabled(?!\s*[:=])")
+_QUALIFIED_STEREO_READ_RE = re.compile(r"\.\s*stereoPreviewEnabled\b")
+_SELF_ASSIGN_STEREO_NAMED_ARG_RE = re.compile(r"stereoPreviewEnabled\s*=\s*stereoPreviewEnabled\b")
+
+
+def find_world_raw_stereo_preview_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid raw stereoPreviewEnabled reads in internal world renderer code outside BaseWorldRenderEngine."""
+    prefix = "world/src/main/kotlin/app/linkpoint/viewer/world/"
+    if not rel_repo.startswith(prefix):
+        return []
+    if rel_repo in WORLD_STEREO_PREFERENCE_OWNER_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "stereoPreviewEnabled" not in masked:
+        return []
+    violations: list[str] = []
+    is_pure_policy = rel_repo in WORLD_STEREO_PURE_POLICY_PARAM_FILES
+    lines = masked.splitlines()
+    for idx, line in enumerate(lines, start=1):
+        if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(line):
+            if not is_pure_policy:
+                violations.append(
+                    f"{rel_repo}:{idx}: internal renderer code must not pass raw `stereoPreviewEnabled` "
+                    "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+                )
+            continue
+        if _QUALIFIED_STEREO_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read `.stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+            continue
+        if not is_pure_policy and _RAW_STEREO_VALUE_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read raw `stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+    if rel_repo == "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt":
+        marker = "internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass("
+        if marker in masked:
+            ext_body = masked.split(marker, 1)[1]
+            if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(ext_body):
+                violations.append(
+                    f"{rel_repo}: GlesWorldRenderer.renderWaterPlanarReflectionPass must pass "
+                    "`activeFrameEffectiveStereoActive` rather than raw `stereoPreviewEnabled`"
+                )
+    return violations
+
+
 _FILAMENT_SUN_SHADOW_FAR_CALL_SPECS: tuple[tuple[str, str], ...] = (
     (
         "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
@@ -3630,6 +3815,100 @@ def find_filament_sun_shadow_far_tier_ceiling_violations(
                     f"{rel_path}:{line}: {fun_name}(...) must not call resolveSunShadowFar(...) "
                     "directly; use WorldRenderOptimization.resolveFilamentSunShadowFar(...)"
                 )
+    return violations
+
+
+IME_VISIBILITY_PRIMITIVE_REL_PATH = (
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt"
+)
+_DIRECT_REMEMBER_IME_VISIBLE_RE = re.compile(r"\brememberImeVisible\s*\(")
+_WINDOW_INSETS_IME_GET_BOTTOM_RE = re.compile(r"\bWindowInsets\s*\.\s*ime\s*\.\s*getBottom\s*\(")
+_IME_BOTTOM_RHS_BOOL_CMP_RE = re.compile(
+    r"^\s*(?:>\s*0[fFLl]?\b|>=\s*1[fFLl]?\b|!=\s*0[fFLl]?\b|==\s*0[fFLl]?\b|<=\s*0[fFLl]?\b|<\s*1[fFLl]?\b)"
+)
+_IME_BOTTOM_LHS_BOOL_CMP_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_.])0[fFLl]?\s*(?:<|!=|==|>=)|(?<![A-Za-z0-9_.])1[fFLl]?\s*(?:<=|>))\s*$"
+)
+_IME_BOTTOM_LOCAL_DECL_RE = re.compile(
+    r"\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_.]+\s*)?=\s*$"
+)
+
+
+def _slice_enclosing_block_tail(masked: str, start: int) -> str:
+    """Return the remainder of the current brace-delimited block starting at *start*."""
+    depth = 0
+    for idx in range(start, len(masked)):
+        ch = masked[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            if depth == 0:
+                return masked[start:idx]
+            depth -= 1
+    return masked[start:]
+
+
+def find_raw_ime_visibility_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid boolean WindowInsets.ime.getBottom(...) checks and direct rememberImeVisible() calls.
+
+    Allows legitimate numeric WindowInsets.ime.getBottom(...) pixel arithmetic (padding,
+    hinge frames, snackbar clearance) and exempts SharedUiComponentPrimitives.kt where
+    rememberImeVisible() and rememberEffectiveImeVisible() are defined.
+    """
+    if rel_repo == IME_VISIBILITY_PRIMITIVE_REL_PATH:
+        return []
+    if "rememberImeVisible" not in source and "WindowInsets" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+
+    for match in _DIRECT_REMEMBER_IME_VISIBLE_RE.finditer(masked):
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: direct rememberImeVisible() call bypasses LocalHostImeVisible "
+            "(use rememberEffectiveImeVisible() instead)"
+        )
+
+    for match in _WINDOW_INSETS_IME_GET_BOTTOM_RE.finditer(masked):
+        open_paren = match.end() - 1
+        call_end = _skip_balanced_parens(masked, open_paren)
+        if call_end < 0:
+            continue
+        call_start = match.start()
+        if _IME_BOTTOM_RHS_BOOL_CMP_RE.match(masked[call_end:]) or _IME_BOTTOM_LHS_BOOL_CMP_RE.search(
+            masked[:call_start]
+        ):
+            line_no = source.count("\n", 0, call_start) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw boolean WindowInsets.ime.getBottom(...) visibility check "
+                "misses floating keyboards and LocalHostImeVisible "
+                "(use rememberEffectiveImeVisible() instead)"
+            )
+            continue
+
+        decl_match = _IME_BOTTOM_LOCAL_DECL_RE.search(masked[:call_start])
+        if decl_match is None:
+            continue
+        var_name = decl_match.group(1)
+        block_tail = _slice_enclosing_block_tail(masked, call_end)
+        var_cmp_re = re.compile(
+            rf"(?:\b{re.escape(var_name)}\s*(?:>\s*0[fFLl]?\b|>=\s*1[fFLl]?\b|!=\s*0[fFLl]?\b|"
+            rf"==\s*0[fFLl]?\b|<=\s*0[fFLl]?\b|<\s*1[fFLl]?\b)|"
+            rf"(?:(?<![A-Za-z0-9_.])0[fFLl]?\s*(?:<|!=|==|>=)|"
+            rf"(?<![A-Za-z0-9_.])1[fFLl]?\s*(?:<=|>))\s*{re.escape(var_name)}\b)"
+        )
+        for cmp_match in var_cmp_re.finditer(block_tail):
+            line_no = source.count("\n", 0, call_end + cmp_match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw boolean IME visibility check on '{var_name}' "
+                "(from WindowInsets.ime.getBottom(...)) misses floating keyboards and "
+                "LocalHostImeVisible (use rememberEffectiveImeVisible() instead)"
+            )
+
     return violations
 
 

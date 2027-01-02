@@ -146,7 +146,6 @@ fun AvatarRenderSettingsScreen(
     val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
         RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
     }
-
     var search by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf(AvatarRenderFilter.ALL) }
     var showAddResidentPicker by remember { mutableStateOf(false) }
@@ -333,6 +332,7 @@ fun AvatarRenderSettingsScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("avatar_render_add_resident"),
+                                    playInteractionSound = false,
                                 ) {
                                     Text(stringResource(FeatureSettingsR.string.avatar_render_settings_add_resident))
                                 }

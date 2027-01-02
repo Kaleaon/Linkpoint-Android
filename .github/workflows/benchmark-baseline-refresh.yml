@@ -326,14 +326,19 @@ jobs:
                   rm -f "app/build/reports/benchmarks/${suite}.json"
                 elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
                   CORE_TESTS+=(--tests "*${suite}")
+                  rm -f "core/build/reports/benchmarks/${suite}.json"
                 elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
                   WORLD_TESTS+=(--tests "*${suite}")
+                  rm -f "world/build/reports/benchmarks/${suite}.json"
                 elif find viewer-data/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
                   VIEWER_DATA_TESTS+=(--tests "*${suite}")
+                  rm -f "viewer-data/build/reports/benchmarks/${suite}.json"
                 elif find media-audio/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
                   MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
+                  rm -f "media-audio/build/reports/benchmarks/${suite}.json"
                 elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
                   APP_TESTS+=(--tests "*${suite}")
+                  rm -f "app/build/reports/benchmarks/${suite}.json"
                 else
                   echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for spread rerun."
                   exit 1

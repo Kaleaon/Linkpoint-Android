@@ -199,6 +199,10 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             val badgeCount = state.badgeCount(dest)
                             val blockIndex = state.navLayout.compactItems.indexOf(dest).coerceAtLeast(0)
                             val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
+                            val badgeColors = ShellTabBadgeColors(
+                                container = blockColors.badgeBackground,
+                                content = blockColors.badgeForeground,
+                            )
                             val pillBg = blockColors.background
                             val preferredPillFg = blockColors.foreground
                             val pillFg =
@@ -261,6 +265,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                     tint = pillFg,
                                     iconSize = lcars.compactNavTabIconSize,
                                     active = active,
+                                    badgeColors = badgeColors,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
@@ -513,12 +518,22 @@ internal fun LcarsStartRailSpine(
             val density = LocalLinkpointDensity.current
             val railBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f)
                 .coerceAtMost(lcars.railMergedBadgeVerticalPadding)
+            val activeSafetyPillCount = if (mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = density.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(
                 mergeHeaderIntoRail = mergeHeaderIntoRail,
                 effectiveFontScale = fontScale,
                 labelSmallLineHeightSp = labelSmallLineHeightSp,
                 badgeVerticalPadding = railBadgeVerticalPadding,
                 minBadgeHeight = lcars.railMergedBadgeHeight,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 modifier =
@@ -686,6 +701,10 @@ private fun LcarsRailDestinationItem(
             val active = state.isWideDestinationActive(dest)
             val badgeCount = state.badgeCount(dest)
             val blockColors = lcarsColors.primaryBlockFor(idx, active)
+            val badgeColors = ShellTabBadgeColors(
+                container = blockColors.badgeBackground,
+                content = blockColors.badgeForeground,
+            )
             val bg = blockColors.background
             val fg = blockColors.foreground
             val codeColor = blockColors.codeColor
@@ -859,6 +878,7 @@ private fun LcarsRailDestinationItem(
                                 count = badgeCount,
                                 destination = dest,
                                 active = active,
+                                badgeColors = badgeColors,
                             )
                             Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                             Text(
@@ -880,6 +900,7 @@ private fun LcarsRailDestinationItem(
                                 count = badgeCount,
                                 destination = dest,
                                 active = active,
+                                badgeColors = badgeColors,
                             )
                             Text(
                                 text = code,

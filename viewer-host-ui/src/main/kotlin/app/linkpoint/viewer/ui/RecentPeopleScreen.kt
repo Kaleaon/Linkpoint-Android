@@ -8,14 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -346,9 +344,9 @@ fun RecentPeopleScreen(host: ViewerHost) {
             inSplitCockpitPane = inSplitCockpitPane,
         )
         val recentListState = rememberLazyListState()
-        val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+        val imeVisible = rememberEffectiveImeVisible()
         val foldHeaderIntoList = windowLayoutClass.isCompactHeight ||
-            imeBottomPx > 0 ||
+            imeVisible ||
             shouldFoldSearchFilterHeaderIntoList(
                 availableHeight = maxHeight,
                 effectiveFontScale = currentEffectiveFontScale(),
@@ -492,6 +490,13 @@ fun RecentPeopleScreen(host: ViewerHost) {
                 ).displayName(rawName)
             }
         }.orEmpty()
+        val detailPaneWidth = computeAdaptiveSidePaneWidth(
+            containerWidth = maxWidth,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
         val density = LocalLinkpointDensity.current
         MovableListDetailContainer(
             useTwoPane = isExpanded,
@@ -499,18 +504,19 @@ fun RecentPeopleScreen(host: ViewerHost) {
             onDismissDetail = { selectedPersonId = null },
             detailSheetTitle = detailSheetTitle,
             layoutKey = isExpanded,
-            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight() },
+            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("recent_people_primary_pane") },
             detailTwoPaneModifier = {
                 Modifier
-                    .weight(0.95f)
+                    .width(detailPaneWidth)
                     .fillMaxHeight()
+                    .testTag("recent_people_detail_pane")
                     .padding(density.listSpacing)
             },
             detailSheetContentModifier = Modifier.padding(
                 horizontal = density.screenPadding,
                 vertical = density.menuItemVerticalPadding,
             ),
-            showVerticalDivider = false,
+            showVerticalDivider = true,
             wrapExpandedEmptyListInResponsiveContainer = true,
             primaryContent = listContent,
             detailContent = { detailMod ->

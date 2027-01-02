@@ -31,6 +31,40 @@ import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
+internal fun shouldShowInventoryShareRow(
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    rlvaAllowsShare: Boolean,
+    activeWornItemIds: Set<UUID> = emptySet(),
+): Boolean = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
+    caps.canShare ||
+    (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true, activeWornItemIds = activeWornItemIds).canShare)
+
+@Composable
+internal fun inventoryShareSubtitle(
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    rlvaAllowsShare: Boolean,
+    activeWornItemIds: Set<UUID> = emptySet(),
+): String = when {
+    caps.canShare -> stringResource(FeatureInventoryR.string.inventory_action_share_subtitle)
+
+    !rlvaAllowsShare -> stringResource(ViewerResourceBridge.stringResByName("core_notice_rlva_share_restricted", "Sharing inventory is blocked by RLVa restrictions."))
+
+    target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
+        stringResource(FeatureInventoryR.string.inventory_action_share_disabled_trash)
+
+    target is InventoryTarget.Item && target.item.isLink ->
+        stringResource(FeatureInventoryR.string.inventory_action_share_disabled_link)
+
+    target is InventoryTarget.Item && !target.item.canOwnerCopy && target.item.id in activeWornItemIds ->
+        stringResource(ViewerResourceBridge.stringResByName("inventory_share_blocked_worn_no_copy_item", "This no-copy item is currently worn. Take it off or detach it before sharing."))
+
+    else -> stringResource(FeatureInventoryR.string.inventory_action_share_disabled_no_transfer)
+}
+
 @Composable
 fun InventoryActionSheetShareRow(
     inv: InventoryState,
@@ -40,26 +74,21 @@ fun InventoryActionSheetShareRow(
     onShare: (InventoryTarget) -> Unit,
     activeWornItemIds: Set<UUID> = emptySet(),
 ) {
-    val showShareRow = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
-        caps.canShare ||
-        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true, activeWornItemIds = activeWornItemIds).canShare)
+    val showShareRow = shouldShowInventoryShareRow(
+        inv = inv,
+        target = target,
+        caps = caps,
+        rlvaAllowsShare = rlvaAllowsShare,
+        activeWornItemIds = activeWornItemIds,
+    )
     if (!showShareRow) return
-    val shareSubtitle = when {
-        caps.canShare -> stringResource(FeatureInventoryR.string.inventory_action_share_subtitle)
-
-        !rlvaAllowsShare -> stringResource(ViewerResourceBridge.stringResByName("core_notice_rlva_share_restricted", "Sharing inventory is blocked by RLVa restrictions."))
-
-        target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
-            stringResource(FeatureInventoryR.string.inventory_action_share_disabled_trash)
-
-        target is InventoryTarget.Item && target.item.isLink ->
-            stringResource(FeatureInventoryR.string.inventory_action_share_disabled_link)
-
-        target is InventoryTarget.Item && !target.item.canOwnerCopy && target.item.id in activeWornItemIds ->
-            stringResource(ViewerResourceBridge.stringResByName("inventory_share_blocked_worn_no_copy_item", "This no-copy item is currently worn. Take it off or detach it before sharing."))
-
-        else -> stringResource(FeatureInventoryR.string.inventory_action_share_disabled_no_transfer)
-    }
+    val shareSubtitle = inventoryShareSubtitle(
+        inv = inv,
+        target = target,
+        caps = caps,
+        rlvaAllowsShare = rlvaAllowsShare,
+        activeWornItemIds = activeWornItemIds,
+    )
     SafeListItem(
         enabled = caps.canShare,
         headlineContent = {

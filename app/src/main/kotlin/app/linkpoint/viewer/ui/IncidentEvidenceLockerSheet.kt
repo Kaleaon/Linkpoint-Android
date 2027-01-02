@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,13 +42,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
@@ -65,26 +63,39 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.submitEvidenceDossier
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
+import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
+import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
@@ -109,6 +120,25 @@ fun IncidentEvidenceLockerSheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
+    IncidentEvidenceLockerSheet(
+        host = host,
+        onDismiss = onDismiss,
+        submitDossier = { dossierId ->
+            host.submitEvidenceDossier(
+                dossierId = dossierId,
+                versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun IncidentEvidenceLockerSheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    submitDossier: suspend (String) -> AbuseReportResult,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val initialSelectedId by host.evidenceLockerSelectedDossierId.collectAsStateWithLifecycle()
@@ -118,25 +148,53 @@ fun IncidentEvidenceLockerSheet(
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     val paneTitle = stringResource(R.string.evidence_locker_title)
     var flushBeforeDismiss: () -> Unit by remember { mutableStateOf({}) }
+    var headerActiveDossier by remember(accountScope) { mutableStateOf<IncidentEvidenceDossier?>(null) }
+    var deleteActiveDossier: (String) -> Unit by remember(accountScope) { mutableStateOf({}) }
+    val dismissSheet: () -> Unit = {
+        if (!isSubmitting) {
+            flushBeforeDismiss()
+            onDismiss()
+        }
+    }
+    val headerSubtitle = headerActiveDossier?.let { dossier ->
+        stringResource(
+            R.string.evidence_locker_subtitle_saved,
+            evidenceSourceLabel(dossier.source),
+            IncidentEvidenceFormatting.formatUtcHourMinute(dossier.createdAtMs),
+        )
+    }
 
-    ThemedModalDialog(
-        onDismissRequest = {
-            if (!isSubmitting) {
-                flushBeforeDismiss()
-                onDismiss()
+    ThemedBottomSheet(
+        onDismissRequest = dismissSheet,
+        title = paneTitle,
+        subtitle = headerSubtitle,
+        paneTitleText = paneTitle,
+        onClose = dismissSheet,
+        closeTestTag = "evidence_locker_back_btn",
+        closeContentDescription = stringResource(R.string.evidence_locker_back_cd),
+        headerActions = headerActiveDossier?.let { dossier ->
+            {
+                ThemedIconButton(
+                    onClick = { deleteActiveDossier(dossier.id) },
+                    enabled = !isSubmitting,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("evidence_locker_delete_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.DeleteOutline,
+                        contentDescription = stringResource(R.string.evidence_locker_delete_cd),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
-        paneTitle = paneTitle,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         canDismiss = !isSubmitting,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = !isSubmitting,
-            dismissOnClickOutside = false,
-        ),
-        applySafeAreaInsets = true,
-        applyImePadding = true,
-    ) { dismiss ->
+        compactHeightScrollAdaptive = true,
+        showDragHandle = true,
+    ) {
         IncidentEvidenceLockerSheetBody(
             store = host.incidentEvidenceLockerStore,
             accountScope = accountScope,
@@ -145,6 +203,11 @@ fun IncidentEvidenceLockerSheet(
             errorMessage = errorMessage,
             onClearError = { errorMessage = null },
             onRegisterFlushHandler = { handler -> flushBeforeDismiss = handler },
+            onActiveDossierChanged = { dossier, deleteHandler ->
+                headerActiveDossier = dossier
+                deleteActiveDossier = deleteHandler
+            },
+            showTopBar = false,
             onCreateNewDraft = {
                 val region = host.session.region.value
                 host.incidentEvidenceLockerStore.createDossier(
@@ -162,10 +225,7 @@ fun IncidentEvidenceLockerSheet(
                     val _ = scope.launch {
                         val result: Result<AbuseReportResult> = try {
                             runCatchingCancellable {
-                                host.submitEvidenceDossier(
-                                    dossierId = dossierId,
-                                    versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
-                                )
+                                submitDossier(dossierId)
                             }
                         } finally {
                             isSubmitting = false
@@ -181,15 +241,8 @@ fun IncidentEvidenceLockerSheet(
                     }
                 }
             },
-            onClose = {
-                if (!isSubmitting) {
-                    dismiss()
-                }
-            },
+            onClose = dismissSheet,
             textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxSize(),
         )
     }
 }
@@ -207,7 +260,9 @@ internal fun IncidentEvidenceLockerSheetBody(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
     onRegisterFlushHandler: ((() -> Unit) -> Unit)? = null,
+    onActiveDossierChanged: ((IncidentEvidenceDossier?, (String) -> Unit) -> Unit)? = null,
     readThumbnailBytes: suspend (accountScope: String, dossierId: String) -> ByteArray? = { scope, id ->
         withContext(Dispatchers.IO) {
             store.readScreenshotThumbBytes(scope, id)
@@ -320,6 +375,25 @@ internal fun IncidentEvidenceLockerSheetBody(
         }
     }
 
+    val deleteDossier: (String) -> Unit = { dossierId ->
+        if (dossierId == activeDossierId) {
+            summaryDirty = false
+            detailsDirty = false
+        }
+        val _ = store.deleteDossier(accountScope, dossierId)
+        if (selectedDossierId == dossierId) {
+            selectedDossierId = null
+        }
+        onClearError()
+    }
+    val latestDeleteDossier by rememberUpdatedState(deleteDossier)
+
+    LaunchedEffect(activeDossier, onActiveDossierChanged) {
+        onActiveDossierChanged?.invoke(activeDossier) { dossierId ->
+            latestDeleteDossier(dossierId)
+        }
+    }
+
     IncidentEvidenceLockerContent(
         dossiers = dossiers,
         activeDossier = activeDossier,
@@ -342,17 +416,7 @@ internal fun IncidentEvidenceLockerSheetBody(
                 selectedDossierId = createdId
             }
         },
-        onDeleteDossier = { dossierId ->
-            if (dossierId == activeDossierId) {
-                summaryDirty = false
-                detailsDirty = false
-            }
-            val _ = store.deleteDossier(accountScope, dossierId)
-            if (selectedDossierId == dossierId) {
-                selectedDossierId = null
-            }
-            onClearError()
-        },
+        onDeleteDossier = deleteDossier,
         onSelectTarget = { dossierId, targetId ->
             flushPendingDraft()
             val _ = store.updateDraft(accountScope, dossierId) { d ->
@@ -433,6 +497,7 @@ internal fun IncidentEvidenceLockerSheetBody(
             }
         },
         textInputModifier = textInputModifier,
+        showTopBar = showTopBar,
         modifier = modifier,
     )
 }
@@ -460,6 +525,7 @@ internal fun IncidentEvidenceLockerContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
     decodedThumbnail: ImageBitmap? = null,
     draftSummary: String = activeDossier?.summary.orEmpty(),
     draftDetails: String = activeDossier?.details.orEmpty(),
@@ -501,115 +567,117 @@ internal fun IncidentEvidenceLockerContent(
         foreground = cs.onSurface,
     )
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surface,
-        contentColor = cs.onSurface,
-        useDefaultBorder = false,
-        allowBorderlessInBrutalist = false,
-        modifier = modifier.testTag("incident_evidence_locker_sheet"),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("incident_evidence_locker_sheet"),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        if (showTopBar) {
             IncidentEvidenceLockerTopBar(
                 activeDossier = activeDossier,
                 isSubmitting = isSubmitting,
                 onClose = onClose,
                 onDeleteDossier = onDeleteDossier,
             )
+        }
 
-            if (activeDossier == null) {
-                IncidentEvidenceLockerEmptyState(
-                    onCreateNewDraft = onCreateNewDraft,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                // Scrollable Body
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    if (dossiers.size > 1) {
-                        IncidentEvidenceDossierSwitcherStrip(
-                            dossiers = dossiers,
-                            activeDossierId = activeDossier.id,
-                            onSelectDossier = onSelectDossier,
-                        )
-                    }
-
-                    activeDossier.submission?.let { sub ->
-                        val submittedTime = IncidentEvidenceFormatting.formatUtcHourMinute(sub.submittedAtMs)
-                        val bannerMsg = if (sub.transport == AbuseReportTransport.CAPABILITY_WITH_SCREENSHOT && sub.screenshotUploaded) {
-                            stringResource(R.string.evidence_locker_submitted_capability, submittedTime)
-                        } else {
-                            stringResource(R.string.evidence_locker_submitted_udp, submittedTime)
-                        }
-                        ThemedInlineStatusBanner(
-                            message = bannerMsg,
-                            tone = StatusBadgeTone.PRIMARY,
-                            icon = LinkpointIcons.Status.CheckCircle,
-                            modifier = Modifier.testTag("evidence_locker_submitted_badge"),
-                        )
-                    }
-
-                    IncidentEvidenceFrozenSceneCard(
-                        activeDossier = activeDossier,
-                        decodedThumbnail = resolvedThumbnail,
-                        badgeBackdrop = badgeBackdrop,
-                        scrimBottomColor = scrimBottomColor,
+        if (activeDossier == null) {
+            IncidentEvidenceLockerEmptyState(
+                onCreateNewDraft = onCreateNewDraft,
+                modifier = Modifier.compactChromeAdaptiveVerticalScroll(
+                    columnScope = this,
+                    fill = false,
+                ),
+            )
+        } else {
+            // Scrollable Body
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .compactChromeAdaptiveVerticalScroll(
+                        columnScope = this,
+                        fill = false,
                     )
-
-                    if (activeDossier.targets.isNotEmpty()) {
-                        IncidentEvidenceTargetsSection(
-                            activeDossier = activeDossier,
-                            isSubmitting = isSubmitting,
-                            selectedTargetFill = selectedTargetFill,
-                            onSelectTarget = onSelectTarget,
-                        )
-                    }
-
-                    if (activeDossier.chatClips.isNotEmpty()) {
-                        IncidentEvidenceChatClipsSection(
-                            activeDossier = activeDossier,
-                            isSubmitting = isSubmitting,
-                            onToggleChatClip = onToggleChatClip,
-                        )
-                    }
-
-                    if (activeDossier.griefGuardIncidents.isNotEmpty()) {
-                        IncidentEvidenceGriefGuardSection(
-                            incidents = activeDossier.griefGuardIncidents,
-                        )
-                    }
-
-                    IncidentEvidenceDetailsForm(
-                        activeDossier = activeDossier,
-                        draftSummary = draftSummary,
-                        draftDetails = draftDetails,
-                        isSubmitting = isSubmitting,
-                        errorMessage = errorMessage,
-                        categoryMenuOpen = categoryMenuOpen,
-                        onCategoryMenuOpenChange = { categoryMenuOpen = it },
-                        onSelectCategory = onSelectCategory,
-                        onUpdateSummary = onUpdateSummary,
-                        onUpdateDetails = onUpdateDetails,
-                        modifier = textInputModifier,
+                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                if (dossiers.size > 1) {
+                    IncidentEvidenceDossierSwitcherStrip(
+                        dossiers = dossiers,
+                        activeDossierId = activeDossier.id,
+                        onSelectDossier = onSelectDossier,
                     )
-
-                    Spacer(Modifier.height(density.compactSpacing))
                 }
 
-                IncidentEvidenceBottomBar(
+                activeDossier.submission?.let { sub ->
+                    val submittedTime = IncidentEvidenceFormatting.formatUtcHourMinute(sub.submittedAtMs)
+                    val bannerMsg = if (sub.transport == AbuseReportTransport.CAPABILITY_WITH_SCREENSHOT && sub.screenshotUploaded) {
+                        stringResource(R.string.evidence_locker_submitted_capability, submittedTime)
+                    } else {
+                        stringResource(R.string.evidence_locker_submitted_udp, submittedTime)
+                    }
+                    ThemedInlineStatusBanner(
+                        message = bannerMsg,
+                        tone = StatusBadgeTone.PRIMARY,
+                        icon = LinkpointIcons.Status.CheckCircle,
+                        modifier = Modifier.testTag("evidence_locker_submitted_badge"),
+                    )
+                }
+
+                IncidentEvidenceFrozenSceneCard(
+                    activeDossier = activeDossier,
+                    decodedThumbnail = resolvedThumbnail,
+                    badgeBackdrop = badgeBackdrop,
+                    scrimBottomColor = scrimBottomColor,
+                )
+
+                if (activeDossier.targets.isNotEmpty()) {
+                    IncidentEvidenceTargetsSection(
+                        activeDossier = activeDossier,
+                        isSubmitting = isSubmitting,
+                        selectedTargetFill = selectedTargetFill,
+                        onSelectTarget = onSelectTarget,
+                    )
+                }
+
+                if (activeDossier.chatClips.isNotEmpty()) {
+                    IncidentEvidenceChatClipsSection(
+                        activeDossier = activeDossier,
+                        isSubmitting = isSubmitting,
+                        onToggleChatClip = onToggleChatClip,
+                    )
+                }
+
+                if (activeDossier.griefGuardIncidents.isNotEmpty()) {
+                    IncidentEvidenceGriefGuardSection(
+                        incidents = activeDossier.griefGuardIncidents,
+                    )
+                }
+
+                IncidentEvidenceDetailsForm(
                     activeDossier = activeDossier,
                     draftSummary = draftSummary,
+                    draftDetails = draftDetails,
                     isSubmitting = isSubmitting,
-                    onDeleteDossier = onDeleteDossier,
-                    onSubmitDossier = onSubmitDossier,
+                    errorMessage = errorMessage,
+                    categoryMenuOpen = categoryMenuOpen,
+                    onCategoryMenuOpenChange = { categoryMenuOpen = it },
+                    onSelectCategory = onSelectCategory,
+                    onUpdateSummary = onUpdateSummary,
+                    onUpdateDetails = onUpdateDetails,
+                    modifier = textInputModifier,
                 )
+
+                Spacer(Modifier.height(density.compactSpacing))
             }
+
+            IncidentEvidenceBottomBar(
+                activeDossier = activeDossier,
+                draftSummary = draftSummary,
+                isSubmitting = isSubmitting,
+                onDeleteDossier = onDeleteDossier,
+                onSubmitDossier = onSubmitDossier,
+            )
         }
     }
 }
@@ -621,75 +689,145 @@ private fun IncidentEvidenceLockerTopBar(
     onClose: () -> Unit,
     onDeleteDossier: (String) -> Unit,
 ) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
     val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerLow,
-        contentColor = cs.onSurface,
-        useDefaultBorder = false,
-        allowBorderlessInBrutalist = false,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        val surfaceCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.compactSpacing, vertical = density.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    val resolvedStyle = LookResolver.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = cs,
+        typography = typography,
+        accentColor = cs.primary,
+        extra = lp,
+        highContrast = look.highContrast,
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            containerColor = resolvedStyle.containerColor,
+            contentColor = resolvedStyle.contentColor,
+            useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            ThemedIconButton(
-                onClick = onClose,
-                enabled = !isSubmitting,
+            val surfaceCs = MaterialTheme.colorScheme
+            val deleteIconTint = ColorContrast.ensureMinContrast(
+                fg = surfaceCs.error,
+                bg = resolvedStyle.opaqueReferenceBackground,
+                minRatio = ColorContrast.textFloor(look.highContrast),
+            )
+            Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("evidence_locker_back_btn"),
+                    .fillMaxWidth()
+                    .padding(horizontal = density.compactSpacing, vertical = density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = stringResource(R.string.evidence_locker_back_cd),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.evidence_locker_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = surfaceCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (activeDossier != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.evidence_locker_subtitle_saved,
-                            evidenceSourceLabel(activeDossier.source),
-                            IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.createdAtMs),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = surfaceCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (activeDossier != null) {
                 ThemedIconButton(
-                    onClick = { onDeleteDossier(activeDossier.id) },
+                    onClick = onClose,
                     enabled = !isSubmitting,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("evidence_locker_delete_btn"),
+                        .testTag("evidence_locker_back_btn"),
                 ) {
                     Icon(
-                        imageVector = LinkpointIcons.Action.DeleteOutline,
-                        contentDescription = stringResource(R.string.evidence_locker_delete_cd),
-                        tint = surfaceCs.error,
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = stringResource(R.string.evidence_locker_back_cd),
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resolvedStyle.formatTitle(stringResource(R.string.evidence_locker_title)),
+                        style = resolvedStyle.titleStyle,
+                        color = resolvedStyle.contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("evidence_locker_header_title"),
+                    )
+                    if (activeDossier != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.evidence_locker_subtitle_saved,
+                                evidenceSourceLabel(activeDossier.source),
+                                IncidentEvidenceFormatting.formatUtcHourMinute(activeDossier.createdAtMs),
+                            ),
+                            style = resolvedStyle.subtitleStyle,
+                            color = resolvedStyle.subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (activeDossier != null) {
+                    ThemedIconButton(
+                        onClick = { onDeleteDossier(activeDossier.id) },
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("evidence_locker_delete_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.DeleteOutline,
+                            contentDescription = stringResource(R.string.evidence_locker_delete_cd),
+                            tint = deleteIconTint,
+                        )
+                    }
                 }
             }
         }
+        IncidentEvidenceLockerTopBarDivider(style = resolvedStyle)
+    }
+}
+
+@Composable
+private fun IncidentEvidenceLockerTopBarDivider(style: ScreenHeaderStyle) {
+    when (style.dividerStyle) {
+        ScreenHeaderDividerStyle.NONE -> Unit
+
+        ScreenHeaderDividerStyle.SINGLE -> ThemedHorizontalDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("evidence_locker_header_single_divider"),
+            thickness = style.dividerThickness,
+            color = style.dividerColor,
+        )
+
+        ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> ThemedHorizontalDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("evidence_locker_header_double_editorial_divider"),
+            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+        )
+
+        ScreenHeaderDividerStyle.ART_DECO_RULE -> ArtDecoRuleHeaderDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("evidence_locker_header_art_deco_divider"),
+            metallic = LocalLinkpoint.current.metallic,
+            fallbackAccent = MaterialTheme.colorScheme.primary,
+            showSteppedTicks = true,
+            surfaceBackground = style.opaqueReferenceBackground,
+        )
+
+        ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> StargateTacticalRuleDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("evidence_locker_header_stargate_divider"),
+            accentColor = style.accentBandColor,
+            surfaceBackground = style.opaqueReferenceBackground,
+        )
+
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> PipBoyHeaderTelemetryRule(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .testTag("evidence_locker_header_pipboy_divider")
+                .clearAndSetSemantics {},
+            accentColor = style.accentBandColor,
+            surfaceBackground = style.opaqueReferenceBackground,
+        )
     }
 }
 
@@ -703,7 +841,6 @@ private fun IncidentEvidenceLockerEmptyState(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(density.sectionSpacing),
         contentAlignment = Alignment.Center,
     ) {
@@ -954,14 +1091,12 @@ private fun IncidentEvidenceTargetsSection(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
-        Text(
-            text = stringResource(
+        ThemedSectionTitle(
+            title = stringResource(
                 R.string.evidence_locker_captured_targets_header,
                 activeDossier.targets.size,
             ),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
+            fillMaxWidth = true,
         )
         LinkpointHorizontalScrollStrip(
             modifier = Modifier.fillMaxWidth(),
@@ -1011,82 +1146,86 @@ private fun IncidentEvidenceChatClipsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
     val chatClipLabel = stringResource(R.string.evidence_locker_source_chat)
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
-        Text(
-            text = stringResource(
+        ThemedSectionTitle(
+            title = stringResource(
                 R.string.evidence_locker_clipped_chat_header,
                 activeDossier.chatClips.size,
             ),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
+            fillMaxWidth = true,
         )
-        activeDossier.chatClips.forEach { clip ->
-            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                action = chatClipLabel,
-                entity = clip.senderName,
-                fallbackEntity = clip.bodyText,
-            )
-            ThemedSurface(
-                onClick = {
-                    if (!activeDossier.isSubmitted && !isSubmitting) {
-                        onToggleChatClip(activeDossier.id, clip.id, !clip.includedInDetails)
-                    }
-                },
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("evidence_locker_chat_clip_${clip.id}"),
-            ) {
-                val surfaceCs = MaterialTheme.colorScheme
-                Row(
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+        ) {
+            activeDossier.chatClips.forEach { clip ->
+                val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                    action = chatClipLabel,
+                    entity = clip.senderName,
+                    fallbackEntity = clip.bodyText,
+                )
+                ThemedSurface(
+                    onClick = {
+                        if (!activeDossier.isSubmitted && !isSubmitting) {
+                            onToggleChatClip(activeDossier.id, clip.id, !clip.includedInDetails)
+                        }
+                    },
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                                look = LocalLinkpointLook.current,
-                                defaultHorizontal = density.cardPadding,
-                            ),
-                            vertical = density.cardPadding,
-                        ),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        .testTag("evidence_locker_chat_clip_${clip.id}"),
                 ) {
-                    Box(
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThemedCheckbox(
-                            checked = clip.includedInDetails,
-                            enabled = !activeDossier.isSubmitted && !isSubmitting,
-                            onCheckedChange = { checked ->
-                                onToggleChatClip(activeDossier.id, clip.id, checked)
-                            },
-                            modifier = Modifier
-                                .semantics { contentDescription = checkboxContentDescription }
-                                .testTag("evidence_locker_chat_checkbox_${clip.id}"),
-                        )
-                    }
-                    Column(
+                    val surfaceCs = MaterialTheme.colorScheme
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(top = density.microSpacing),
-                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = look,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
-                        Text(
-                            text = "${clip.senderName} · ${IncidentEvidenceFormatting.formatUtcHourMinute(clip.timestampMs)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = surfaceCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = clip.bodyText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = surfaceCs.onSurface,
-                        )
+                        Box(
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ThemedCheckbox(
+                                checked = clip.includedInDetails,
+                                enabled = !activeDossier.isSubmitted && !isSubmitting,
+                                onCheckedChange = { checked ->
+                                    onToggleChatClip(activeDossier.id, clip.id, checked)
+                                },
+                                modifier = Modifier
+                                    .semantics { contentDescription = checkboxContentDescription }
+                                    .testTag("evidence_locker_chat_checkbox_${clip.id}"),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = density.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        ) {
+                            Text(
+                                text = "${clip.senderName} · ${IncidentEvidenceFormatting.formatUtcHourMinute(clip.timestampMs)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = surfaceCs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = clip.bodyText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = surfaceCs.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -1100,35 +1239,41 @@ private fun IncidentEvidenceGriefGuardSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
-        Text(
-            text = stringResource(
+        ThemedSectionTitle(
+            title = stringResource(
                 R.string.evidence_locker_grief_guard_header,
                 incidents.size,
             ),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
+            fillMaxWidth = true,
         )
-        incidents.forEach { guard ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val surfaceCs = MaterialTheme.colorScheme
-                Text(
-                    text = IncidentEvidenceFormatting.formatGriefGuardLine(guard),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = surfaceCs.onSurface,
-                    modifier = Modifier.padding(
-                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                            look = LocalLinkpointLook.current,
-                            defaultHorizontal = density.cardPadding,
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+        ) {
+            incidents.forEach { guard ->
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("evidence_locker_grief_guard_${guard.incidentId}"),
+                ) {
+                    val surfaceCs = MaterialTheme.colorScheme
+                    Text(
+                        text = IncidentEvidenceFormatting.formatGriefGuardLine(guard),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = surfaceCs.onSurface,
+                        modifier = Modifier.padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = look,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.cardPadding,
                         ),
-                        vertical = density.cardPadding,
-                    ),
-                )
+                    )
+                }
             }
         }
     }

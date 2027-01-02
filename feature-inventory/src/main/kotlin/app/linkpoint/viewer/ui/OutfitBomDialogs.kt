@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -82,8 +81,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -182,42 +179,56 @@ fun SaveOutfitDialog(
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(ViewerResourceBridge.stringResByName("settings_cache_settings_cancel", "Cancel"))) }
         },
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Box(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = LocalLinkpointLook.current.cardShape,
             modifier = Modifier
                 .fillMaxWidth()
                 // guardrail-allow-fixed-dialog-height: 4:3 outfit thumbnail preview container
                 .heightIn(max = 160.dp)
                 .aspectRatio(4f / 3f)
-                .clip(LocalLinkpointLook.current.cardShape)
-                .background(contentCs.surfaceContainerHigh)
                 .testTag("save_outfit_thumbnail_preview"),
-            contentAlignment = Alignment.Center,
         ) {
-            if (imageBitmap != null) {
-                Image(
-                    bitmap = imageBitmap,
-                    contentDescription = stringResource(UiComponentsR.string.outfits_save_thumbnail_preview_cd),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding).testTag("save_outfit_thumbnail_fallback"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.Outfit,
-                        contentDescription = null,
-                        tint = contentCs.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp),
+            val previewCs = MaterialTheme.colorScheme
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (imageBitmap != null) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = stringResource(UiComponentsR.string.outfits_save_thumbnail_preview_cd),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Text(
-                        text = stringResource(UiComponentsR.string.outfits_save_thumbnail_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
+                } else {
+                    val look = LocalLinkpointLook.current
+                    val density = LocalLinkpointDensity.current
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                        modifier = Modifier
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = look,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            )
+                            .testTag("save_outfit_thumbnail_fallback"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.Outfit,
+                            contentDescription = null,
+                            tint = previewCs.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            text = stringResource(UiComponentsR.string.outfits_save_thumbnail_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = previewCs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -651,7 +662,7 @@ fun AppearanceSyncStatusBanner(
                 tone = StatusBadgeTone.PRIMARY,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                 },
                 textStyle = MaterialTheme.typography.labelMedium,
                 liveRegionAnnouncement = statusMessage,
@@ -864,7 +875,7 @@ fun BomWearablesStatusCard(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     if (isSyncActive) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                         Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking", "Rebaking…")))
                     } else {

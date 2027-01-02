@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
@@ -213,7 +214,7 @@ internal class BulkUploadController(
         activeIngestJobs.forEach { it.cancel() }
         activeIngestJobs.clear()
         queue.forEach { entry ->
-            entry.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+            val _ = SoundStudioChunkStager.deleteStagedFile(entry.stagedFilePath)
         }
         val prevDir = batchDirPath
         batchDirPath = null
@@ -288,7 +289,7 @@ internal class BulkUploadController(
 
     fun removeItem(itemId: Int) {
         val removed = queue.firstOrNull { it.id == itemId }
-        removed?.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+        val _ = SoundStudioChunkStager.deleteStagedFile(removed?.stagedFilePath)
         val _ = BulkUploadSpooler.deletePayloadFile(removed?.spooledPayloadPath)
         thumbnails[itemId]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
         thumbnails = thumbnails - itemId
@@ -333,9 +334,7 @@ internal class BulkUploadController(
                     status = BulkUploadItemStatus.PREPARING,
                 )
             } else {
-                if (!stagedPath.isNullOrBlank()) {
-                    val _ = runCatching { File(stagedPath).delete() }
-                }
+                val _ = SoundStudioChunkStager.deleteStagedFile(stagedPath)
                 BulkUploadItem(
                     id = itemId,
                     sourceUri = uri.toString(),
@@ -386,6 +385,7 @@ internal class BulkUploadController(
                         queue = queue.map { existing -> if (existing.id == itemId) outcome.item else existing }
                         outcome.thumbnail?.let { thumb -> thumbnails = thumbnails + (itemId to thumb) }
                     } else {
+                        val _ = SoundStudioChunkStager.deleteStagedFile(outcome.item.stagedFilePath)
                         val _ = BulkUploadSpooler.deletePayloadFile(outcome.item.spooledPayloadPath)
                         outcome.thumbnail?.let { thumb -> if (!thumb.isRecycled) thumb.recycle() }
                     }
@@ -397,6 +397,31 @@ internal class BulkUploadController(
         }
         jobRef = job
         val _ = activeIngestJobs.add(job)
+    }
+
+    /**
+     * Enqueues pre-staged WAV sound chunks streamed from the Waveform Sound Studio into the bulk
+     * upload queue so residents receive itemized L$ quotes per chunk without holding PCM or WAV
+     * byte arrays in memory.
+     */
+    @JvmName("enqueueStagedSoundChunks")
+    fun enqueueSoundChunks(
+        chunks: List<StagedWavSoundChunk>,
+        bvhOptions: BvhEncodeOptions,
+        onBeforeEnqueue: () -> Unit = {},
+    ) {
+        if (chunks.isEmpty()) return
+        chunks.forEach { chunk ->
+            SoundStudioChunkStager.registerActivePath(chunk.filePath)
+        }
+        enqueueUris(
+            uris = chunks.map { Uri.fromFile(File(it.filePath)) },
+            preferredKind = UploadAssetKind.SOUND,
+            bvhOptions = bvhOptions,
+            displayNames = chunks.map { "${it.plan.suggestedName}.wav" },
+            stagedPaths = chunks.map { it.filePath },
+            onBeforeEnqueue = onBeforeEnqueue,
+        )
     }
 
     /**
@@ -609,7 +634,7 @@ internal class BulkUploadController(
                             )
                         },
                         onItemUploaded = { uploadedItem, result ->
-                            uploadedItem.stagedFilePath?.let { path -> val _ = runCatchingCancellable { File(path).delete() } }
+                            val _ = SoundStudioChunkStager.deleteStagedFile(uploadedItem.stagedFilePath)
                             val _ = BulkUploadSpooler.deletePayloadFile(uploadedItem.spooledPayloadPath)
                             thumbnails[uploadedItem.id]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
                             thumbnails = thumbnails - uploadedItem.id

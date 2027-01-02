@@ -11,6 +11,7 @@ import java.util.UUID
  */
 enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     LOCAL_CHAT(UiSoundCategory.CHAT),
+    CHAT_TYPING(UiSoundCategory.CHAT),
     PRIVATE_IM(UiSoundCategory.IM_AND_GROUPS),
     VIP_FRIEND_IM(UiSoundCategory.IM_AND_GROUPS),
     IM_AND_GROUPS(UiSoundCategory.IM_AND_GROUPS),
@@ -18,6 +19,7 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     WORLD_EVENTS(UiSoundCategory.WORLD_EVENTS),
     COMBAT_DAMAGE(UiSoundCategory.WORLD_EVENTS),
     RADAR_ALERT(UiSoundCategory.WORLD_EVENTS),
+    RADAR_WATCHLIST_ALERT(UiSoundCategory.WORLD_EVENTS),
     ALERT(UiSoundCategory.WORLD_EVENTS),
     DEBIT_ALERT(UiSoundCategory.WORLD_EVENTS),
     KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
@@ -29,6 +31,8 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     companion object {
         fun defaultFor(effect: UiSoundEffect): UiSoundCooldownBucket = when (effect) {
             UiSoundEffect.CHAT_MESSAGE -> LOCAL_CHAT
+
+            UiSoundEffect.CHAT_TYPING -> CHAT_TYPING
 
             UiSoundEffect.VIP_FRIEND_IM -> VIP_FRIEND_IM
 
@@ -53,6 +57,8 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
             UiSoundEffect.HEALTH_REDUCTION -> COMBAT_DAMAGE
 
             UiSoundEffect.RADAR_ALERT -> RADAR_ALERT
+
+            UiSoundEffect.RADAR_WATCHLIST_ALERT -> RADAR_WATCHLIST_ALERT
 
             UiSoundEffect.ALERT -> ALERT
 

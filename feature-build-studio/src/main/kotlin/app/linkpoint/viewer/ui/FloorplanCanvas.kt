@@ -17,6 +17,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +37,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +61,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlin.math.abs
@@ -93,8 +98,8 @@ fun FloorplanCanvas(
     val density = look.densityTokens
     val textMeasurer = rememberTextMeasurer()
 
-    var pixelsPerMeter by remember { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
-    var panOffsetPx by remember { mutableStateOf(Offset.Zero) }
+    var pixelsPerMeter by rememberSaveable { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
+    var panOffsetPx by rememberSaveable(stateSaver = FloorplanOffsetSaver) { mutableStateOf(Offset.Zero) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var isCanvasCaptured by remember { mutableStateOf(false) }
 
@@ -103,9 +108,27 @@ fun FloorplanCanvas(
     val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
 
     val gridStepMeters = gridSettings.effectiveLinearStepMeters.coerceIn(0.1f, 5f)
+    val gridStepLabel = LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2)
     val canvasCd = viewerStringResource(
         "world_build_floorplan_canvas_cd",
         "2D floorplan drawing canvas",
+    )
+    val activeToolLabel = when (activeTool) {
+        FloorplanEditorTool.DRAW_WALL -> viewerStringResource("world_build_floorplan_tool_wall", "Wall")
+        FloorplanEditorTool.ADD_DOORWAY -> viewerStringResource("world_build_floorplan_tool_door", "Doorway")
+        FloorplanEditorTool.ADD_WINDOW -> viewerStringResource("world_build_floorplan_tool_window", "Window")
+        FloorplanEditorTool.ERASE -> viewerStringResource("world_build_floorplan_tool_erase", "Erase")
+        FloorplanEditorTool.PAN -> viewerStringResource("world_build_floorplan_tool_pan", "Pan")
+    }
+    val wallCount = document.walls.size
+    val canvasState = viewerPluralStringResource(
+        "world_build_floorplan_canvas_state",
+        "%1\$s tool, %2\$d wall, grid %3\$sm",
+        "%1\$s tool, %2\$d walls, grid %3\$sm",
+        wallCount,
+        activeToolLabel,
+        wallCount,
+        gridStepLabel,
     )
 
     val surfaceColor = cs.surfaceContainerLowest
@@ -157,8 +180,7 @@ fun FloorplanCanvas(
                 .fillMaxSize()
                 .background(surfaceColor)
                 .clipToBounds()
-                .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = canvasCd },
+                .onSizeChanged { canvasSize = it },
         ) {
             Canvas(
                 modifier = Modifier
@@ -166,6 +188,7 @@ fun FloorplanCanvas(
                     .edgeDragGestureExclusion()
                     .linkpointDpadCapture(
                         shape = LocalLinkpointLook.current.cardShape,
+                        baseStateDescription = canvasState,
                         onCaptureChanged = { isCanvasCaptured = it },
                         onCapturedKeyEvent = { event ->
                             when (classifyKeypadZoomKey(event.key, event.type)) {
@@ -226,13 +249,24 @@ fun FloorplanCanvas(
                             }
                         },
                     )
+                    .semantics {
+                        contentDescription = canvasCd
+                        stateDescription = canvasState
+                    }
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
+                        detectTransformGestures { centroid, pan, zoom, _ ->
                             val isZooming = zoom != 1f
                             if (isZooming || latestTool == FloorplanEditorTool.PAN) {
-                                pixelsPerMeter = (pixelsPerMeter * zoom)
-                                    .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                                panOffsetPx += pan
+                                val updated = applyFloorplanTransformGesture(
+                                    currentPixelsPerMeter = pixelsPerMeter,
+                                    currentPanOffsetPx = panOffsetPx,
+                                    canvasSize = canvasSize,
+                                    centroid = centroid,
+                                    pan = pan,
+                                    zoom = zoom,
+                                )
+                                pixelsPerMeter = updated.pixelsPerMeter
+                                panOffsetPx = updated.panOffsetPx
                             }
                         }
                     }
@@ -478,7 +512,7 @@ fun FloorplanCanvas(
             val gridLabel = viewerStringResource(
                 "world_build_floorplan_grid_badge",
                 "Grid %1\$sm",
-                LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
+                gridStepLabel,
             )
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -500,47 +534,114 @@ fun FloorplanCanvas(
             }
 
             // Bottom-right zoom & reset controls with 48dp minimum touch targets.
-            ThemedFlowActionRow(
-                horizontalSpacing = density.listSpacing,
-                verticalSpacing = density.listSpacing,
+            FloorplanViewportControls(
+                onZoomOut = {
+                    pixelsPerMeter = (pixelsPerMeter / 1.25f)
+                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                },
+                onZoomIn = {
+                    pixelsPerMeter = (pixelsPerMeter * 1.25f)
+                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                },
+                onResetView = {
+                    pixelsPerMeter = DEFAULT_PIXELS_PER_METER
+                    panOffsetPx = Offset.Zero
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(density.listSpacing),
-            ) {
-                ThemedChip(
-                    label = "-",
-                    icon = LinkpointIcons.Action.Decrease,
-                    onClick = {
-                        pixelsPerMeter = (pixelsPerMeter / 1.25f)
-                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_zoom_out"),
-                )
-                ThemedChip(
-                    label = "+",
-                    icon = LinkpointIcons.Action.Add,
-                    onClick = {
-                        pixelsPerMeter = (pixelsPerMeter * 1.25f)
-                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_zoom_in"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_reset_view", "Fit"),
-                    icon = LinkpointIcons.Action.Refresh,
-                    onClick = {
-                        pixelsPerMeter = DEFAULT_PIXELS_PER_METER
-                        panOffsetPx = Offset.Zero
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("floorplan_reset_view"),
-                )
-            }
+            )
         }
     }
+}
+
+@Composable
+private fun FloorplanViewportControls(
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    onResetView: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedFlowActionRow(
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
+        modifier = modifier,
+    ) {
+        ThemedChip(
+            label = "-",
+            icon = LinkpointIcons.Action.Decrease,
+            contentDescription = viewerStringResource(
+                "world_build_floorplan_zoom_out_cd",
+                "Zoom out floorplan",
+            ),
+            onClick = onZoomOut,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_zoom_out"),
+        )
+        ThemedChip(
+            label = "+",
+            icon = LinkpointIcons.Action.Add,
+            contentDescription = viewerStringResource(
+                "world_build_floorplan_zoom_in_cd",
+                "Zoom in floorplan",
+            ),
+            onClick = onZoomIn,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_zoom_in"),
+        )
+        ThemedChip(
+            label = viewerStringResource("world_build_floorplan_reset_view", "Fit"),
+            icon = LinkpointIcons.Action.Refresh,
+            onClick = onResetView,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("floorplan_reset_view"),
+        )
+    }
+}
+
+private val FloorplanOffsetSaver: Saver<Offset, Any> = listSaver(
+    save = { listOf(it.x, it.y) },
+    restore = { saved ->
+        if (saved.size >= 2 && saved[0].isFinite() && saved[1].isFinite()) {
+            Offset(saved[0], saved[1])
+        } else {
+            Offset.Zero
+        }
+    },
+)
+
+internal data class FloorplanViewportTransform(
+    val pixelsPerMeter: Float,
+    val panOffsetPx: Offset,
+)
+
+internal fun applyFloorplanTransformGesture(
+    currentPixelsPerMeter: Float,
+    currentPanOffsetPx: Offset,
+    canvasSize: IntSize,
+    centroid: Offset,
+    pan: Offset,
+    zoom: Float,
+    minPixelsPerMeter: Float = MIN_PIXELS_PER_METER,
+    maxPixelsPerMeter: Float = MAX_PIXELS_PER_METER,
+): FloorplanViewportTransform {
+    val oldScale = currentPixelsPerMeter.coerceIn(minPixelsPerMeter, maxPixelsPerMeter)
+    val safeZoom = if (zoom.isFinite() && zoom > 0f) zoom else 1f
+    val newScale = (oldScale * safeZoom).coerceIn(minPixelsPerMeter, maxPixelsPerMeter)
+    val effectiveZoom = newScale / oldScale
+    val newPan = if (canvasSize.width > 0 && canvasSize.height > 0 && effectiveZoom != 1f) {
+        val canvasCenter = Offset(canvasSize.width * 0.5f, canvasSize.height * 0.5f)
+        val focalFromCenter = centroid - canvasCenter
+        (focalFromCenter * (1f - effectiveZoom)) + (currentPanOffsetPx * effectiveZoom) + pan
+    } else {
+        currentPanOffsetPx + pan
+    }
+    return FloorplanViewportTransform(
+        pixelsPerMeter = newScale,
+        panOffsetPx = newPan,
+    )
 }

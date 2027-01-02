@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,12 +50,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -216,46 +220,59 @@ fun MeshAssetIntegrityScannerPanelContent(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                enabled = !isScanning,
-                onClick = {
-                    launchScan(includePrims = includePrimsAndAvatar, emitNotice = true)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("mesh_diag_scan_button"),
-            ) {
-                Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
-                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(
-                    stringResource(
-                        when {
-                            isScanning -> FeatureWorldToolsR.string.shell_bug_report_mesh_scanning
-                            summary == null -> FeatureWorldToolsR.string.shell_bug_report_scan_loaded_meshes
-                            else -> FeatureWorldToolsR.string.shell_bug_report_rescan_3d_assets
-                        },
-                    ),
-                )
-            }
-            ThemedChip(
-                label = stringResource(
-                    if (includePrimsAndAvatar) FeatureWorldToolsR.string.shell_bug_report_prims_rig_on else FeatureWorldToolsR.string.shell_bug_report_meshes_only,
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        val effectiveFontScale = currentEffectiveFontScale()
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            MovableReflowRowOrColumn(
+                useRow = !isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = effectiveFontScale,
                 ),
-                checked = includePrimsAndAvatar,
-                onClick = {
-                    val nextInclude = !includePrimsAndAvatar
-                    includePrimsAndAvatar = nextInclude
-                    if (scanSummary != null || isScanning) {
-                        launchScan(includePrims = nextInclude, emitNotice = false)
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+                primaryRowModifier = { Modifier.weight(1f) },
+                secondaryRowModifier = { Modifier },
+                primaryColumnModifier = { Modifier.fillMaxWidth() },
+                secondaryColumnModifier = { Modifier.fillMaxWidth() },
+                primaryContent = { buttonModifier ->
+                    ThemedButton(
+                        enabled = !isScanning,
+                        onClick = {
+                            launchScan(includePrims = includePrimsAndAvatar, emitNotice = true)
+                        },
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mesh_diag_scan_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(
+                            stringResource(
+                                when {
+                                    isScanning -> FeatureWorldToolsR.string.shell_bug_report_mesh_scanning
+                                    summary == null -> FeatureWorldToolsR.string.shell_bug_report_scan_loaded_meshes
+                                    else -> FeatureWorldToolsR.string.shell_bug_report_rescan_3d_assets
+                                },
+                            ),
+                        )
                     }
                 },
-                modifier = Modifier.testTag("mesh_diag_include_prims_chip"),
+                secondaryContent = { chipModifier ->
+                    ThemedChip(
+                        label = stringResource(
+                            if (includePrimsAndAvatar) FeatureWorldToolsR.string.shell_bug_report_prims_rig_on else FeatureWorldToolsR.string.shell_bug_report_meshes_only,
+                        ),
+                        checked = includePrimsAndAvatar,
+                        onClick = {
+                            val nextInclude = !includePrimsAndAvatar
+                            includePrimsAndAvatar = nextInclude
+                            if (scanSummary != null || isScanning) {
+                                launchScan(includePrims = nextInclude, emitNotice = false)
+                            }
+                        },
+                        modifier = chipModifier.testTag("mesh_diag_include_prims_chip"),
+                    )
+                },
             )
         }
 

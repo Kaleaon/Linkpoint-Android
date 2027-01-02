@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,9 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
+
+internal fun cyberpunkPanelLeadingBarShape(): CutCornerShape = cyberpunkChamferShape(1.5.dp)
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -199,14 +203,16 @@ fun rememberChromeArtDecoMetallicStyle(
         return null
     }
     val metallic = LocalLinkpoint.current.metallic
+    val shimmer = LocalLinkpoint.current.shimmer
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
+    return remember(metallic, shimmer, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = accentColor,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
             surfaceBackground = surfaceBackground,
+            shimmer = shimmer,
         )
     }
 }
@@ -531,7 +537,7 @@ fun PanelLeadingDecoration(
             Box(
                 Modifier
                     .size(width = 4.dp, height = 14.dp)
-                    .clip(ChamferedCornerShape(1.5.dp))
+                    .clip(cyberpunkPanelLeadingBarShape())
                     .background(accentColor),
             )
             Spacer(Modifier.width(2.dp))

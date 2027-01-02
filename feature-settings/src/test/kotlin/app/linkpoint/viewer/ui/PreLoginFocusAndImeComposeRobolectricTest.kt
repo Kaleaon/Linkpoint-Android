@@ -12,9 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,10 +25,13 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.LocalGridStatus
@@ -33,6 +39,7 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
@@ -45,9 +52,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PreLoginFocusAndImeComposeRobolectricTest {
 
     @get:Rule
@@ -101,6 +110,12 @@ class PreLoginFocusAndImeComposeRobolectricTest {
         onPasswordChange: (String) -> Unit = {},
         onMfaChange: (String) -> Unit = {},
         onCustomStartInputChange: (String) -> Unit = {},
+        onRequestAddCustomGrid: () -> Unit = {},
+        onRequestCredentialManager: (Boolean) -> Unit = {},
+        onRememberMeChange: (Boolean) -> Unit = {},
+        onSavePasswordChange: (Boolean) -> Unit = {},
+        onSaveProfile: () -> Unit = {},
+        onOpenOfflineBuildStudio: () -> Unit = {},
     ): LoginFormCallbacks = LoginFormCallbacks(
         onShowDisconnectChatSheetChange = {},
         onSelectLoginMode = {},
@@ -110,13 +125,13 @@ class PreLoginFocusAndImeComposeRobolectricTest {
         onSelectGrid = {},
         onEditCustomGrid = {},
         onDeleteCustomGrid = {},
-        onRequestAddCustomGrid = {},
+        onRequestAddCustomGrid = onRequestAddCustomGrid,
         onNameChange = onNameChange,
         onPasswordChange = onPasswordChange,
         onBeforeSubmitLogin = {},
         onTogglePasswordVisible = {},
         onMfaChange = onMfaChange,
-        onRequestCredentialManager = {},
+        onRequestCredentialManager = onRequestCredentialManager,
         onRequestBiometricUnlock = { _, _ -> },
         onStartMenuChange = {},
         onSelectPresetStart = {},
@@ -126,13 +141,13 @@ class PreLoginFocusAndImeComposeRobolectricTest {
         onCustomStartInputChange = onCustomStartInputChange,
         onApplyScannedSlurl = { _, _ -> },
         onConfirmScannedLocalRegion = {},
-        onRememberMeChange = {},
-        onSavePasswordChange = {},
+        onRememberMeChange = onRememberMeChange,
+        onSavePasswordChange = onSavePasswordChange,
         onClearSavedPassword = {},
         onTosAcceptedChange = {},
-        onSaveProfile = {},
+        onSaveProfile = onSaveProfile,
         onOpenOfflineHub = {},
-        onOpenOfflineBuildStudio = {},
+        onOpenOfflineBuildStudio = onOpenOfflineBuildStudio,
     )
 
     private fun buildFormState(
@@ -525,5 +540,238 @@ class PreLoginFocusAndImeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("grid_splash_web_dialog_overlay").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_splash_web_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun startLocationDropdownSectionHeadersRespectLayoutUppercaseHeaders() {
+        val host = createHost("pre_login_start_dropdown_headers_test")
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        val favoriteOption = LoginStartOption(
+            title = "Ahern Plaza",
+            subtitle = "Ahern (128, 128, 24)",
+            startUri = "uri:Ahern&128&128&24",
+            destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 24),
+        )
+        val recentOption = LoginStartOption(
+            title = "Morris Beach",
+            subtitle = "Morris (64, 64, 22)",
+            startUri = "uri:Morris&64&64&22",
+            destination = SlurlDestination(region = "Morris", x = 64, y = 64, z = 22),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(""),
+                layout = activeLayout,
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    LoginStartLocationSection(
+                        host = host,
+                        start = "last",
+                        customStartMode = false,
+                        customStartInput = "",
+                        selectedDest = null,
+                        selectedFavoriteName = null,
+                        favoriteOptions = listOf(favoriteOption),
+                        recentOptions = listOf(recentOption),
+                        startMenu = true,
+                        working = false,
+                        onStartMenuChange = {},
+                        onSelectPresetStart = {},
+                        onSelectFavorite = {},
+                        onSelectRecent = {},
+                        onSelectCustomMode = {},
+                        onCustomStartInputChange = {},
+                        onApplyScannedSlurl = { _, _ -> },
+                        onConfirmScannedLocalRegion = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_start_section_favorites")
+            .assertIsDisplayed()
+            .assertTextEquals("Favorites")
+        val _ = composeRule.onNodeWithTag("login_start_section_recent")
+            .assertIsDisplayed()
+            .assertTextEquals("Recent locations")
+
+        activeLayout = LayoutPacks.TERMINAL
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_start_section_favorites")
+            .assertIsDisplayed()
+            .assertTextEquals("FAVORITES")
+        val _ = composeRule.onNodeWithTag("login_start_section_recent")
+            .assertIsDisplayed()
+            .assertTextEquals("RECENT LOCATIONS")
+    }
+
+    @Test
+    fun compactPhoneGridModeLiftsLogInAboveCollapsedSecondaryOptionsAndRevealsAllOnExpand() {
+        val host = createHost("pre_login_compact_cta_order_test")
+        var addCustomGridClicks = 0
+        var savedCredentialClicks = 0
+        var rememberNameToggles = 0
+        var savePasswordToggles = 0
+        var saveProfileClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                CompositionLocalProvider(LocalLinkpointWindowClass provides LinkpointWindowClass.COMPACT_DEFAULT) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        LoginFormCard(
+                            host = host,
+                            state = buildFormState(grid = Grid.AGNI),
+                            callbacks = noopCallbacks(
+                                onRequestAddCustomGrid = { addCustomGridClicks += 1 },
+                                onRequestCredentialManager = { savedCredentialClicks += 1 },
+                                onRememberMeChange = { rememberNameToggles += 1 },
+                                onSavePasswordChange = { savePasswordToggles += 1 },
+                                onSaveProfile = { saveProfileClicks += 1 },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Primary flow renders credentials, ToS, and Log In first; secondary controls stay collapsed.
+        val _ = composeRule.onNodeWithTag("login_grid_selector").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_name_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_password_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_tos_checkbox").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+        val tosBounds = composeRule.onNodeWithTag("login_tos_checkbox").getUnclippedBoundsInRoot()
+        val submitBounds = composeRule.onNodeWithTag("login_submit_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected login_submit_button (${submitBounds.top}) directly after login_tos_checkbox (${tosBounds.bottom})",
+            submitBounds.top >= tosBounds.bottom,
+        )
+
+        composeRule.onNodeWithTag("login_add_custom_grid").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_use_saved_credential_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_start_selector").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_scan_qr_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_remember_name_checkbox").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_save_password_checkbox").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_save_profile_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_offline_build_studio_button").assertDoesNotExist()
+
+        // Expanding the disclosure reveals all secondary utilities with working callbacks.
+        val toggle = composeRule.onNodeWithTag("login_secondary_options_toggle")
+        val _ = toggle.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_add_custom_grid").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("login_use_saved_credential_button").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("login_start_selector").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_scan_qr_button").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_remember_name_checkbox").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("login_save_password_checkbox").performScrollTo().assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("login_save_profile_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("login_offline_build_studio_button").assertDoesNotExist()
+
+        assertEquals(1, addCustomGridClicks)
+        assertEquals(1, savedCredentialClicks)
+        assertEquals(1, rememberNameToggles)
+        assertEquals(1, savePasswordToggles)
+        assertEquals(1, saveProfileClicks)
+    }
+
+    @Test
+    fun compactPhoneSecondaryOptionsAutoExpandOnCustomStartErrorAndQrNotice() {
+        val host = createHost("pre_login_compact_auto_expand_test")
+        var customStartMode by mutableStateOf(false)
+        var customStartInput by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                CompositionLocalProvider(LocalLinkpointWindowClass provides LinkpointWindowClass.COMPACT_DEFAULT) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        LoginFormCard(
+                            host = host,
+                            state = buildFormState(
+                                grid = Grid.AGNI,
+                                customStartMode = customStartMode,
+                                customStartInput = customStartInput,
+                            ),
+                            callbacks = noopCallbacks(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("login_custom_start_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("login_qr_scan_notice").assertDoesNotExist()
+
+        // Invalid custom start input auto-expands the secondary disclosure immediately.
+        composeRule.runOnUiThread {
+            customStartMode = true
+            customStartInput = "Invalid/Region/Path"
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_custom_start_input").performScrollTo().assertIsDisplayed()
+
+        // Clear custom start error and collapse, then emit a disconnected QR pass payload.
+        composeRule.runOnUiThread {
+            customStartMode = false
+            customStartInput = ""
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("login_scan_qr_button").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            host.pendingDisconnectedPassPayload.value = PairingPayload.ResidentPass(
+                agentId = java.util.UUID(1L, 2L),
+                displayName = "Nova Resident",
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_qr_scan_notice").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineModeRendersOfflineBuildStudioBelowEnterWorldAndInvokesCallback() {
+        val host = createHost("pre_login_offline_build_studio_tab_test")
+        var openStudioClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                CompositionLocalProvider(LocalLinkpointWindowClass provides LinkpointWindowClass.COMPACT_DEFAULT) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        LoginFormCard(
+                            host = host,
+                            state = buildFormState(grid = Grid.MY_WORLD),
+                            callbacks = noopCallbacks(
+                                onOpenOfflineBuildStudio = { openStudioClicks += 1 },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val enterButton = composeRule.onNodeWithTag("world_enter_button").performScrollTo().assertIsDisplayed()
+        val studioButton = composeRule.onNodeWithTag("login_offline_build_studio_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val enterBounds = enterButton.getUnclippedBoundsInRoot()
+        val studioBounds = studioButton.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected login_offline_build_studio_button (${studioBounds.top}) below world_enter_button (${enterBounds.bottom})",
+            studioBounds.top >= enterBounds.bottom,
+        )
+
+        val _ = studioButton.performClick()
+        assertEquals(1, openStudioClicks)
     }
 }

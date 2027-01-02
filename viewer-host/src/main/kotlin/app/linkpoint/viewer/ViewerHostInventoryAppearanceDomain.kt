@@ -70,6 +70,7 @@ interface ViewerHostInventoryAppearanceDomain {
     val scriptDebugClearOnClose: MutableStateFlow<Boolean>
     fun setScriptDebugClearOnClose(enabled: Boolean)
     val outfitLookbookStore: app.linkpoint.viewer.data.OutfitLookbookStore
+    val attachmentFitPresetStore: app.linkpoint.viewer.data.AttachmentFitPresetStore
     val pinnedOutfitIds: MutableStateFlow<Set<UUID>>
     val outfitTagsByFolder: MutableStateFlow<Map<UUID, List<app.linkpoint.viewer.data.OutfitTag>>>
     val outfitColorsByFolder: MutableStateFlow<Map<UUID, List<Int>>>
@@ -99,6 +100,8 @@ interface ViewerHostInventoryAppearanceDomain {
     val multiAvatarPoseState: MutableStateFlow<MultiAvatarPoseState>
     val buildShapeClipboard: MutableStateFlow<BuildShapeClipboard>
     val lslPreprocessorConfig: StateFlow<app.linkpoint.core.lsl.LslPreprocessorConfig>
+    val scriptEditorFontSizeSp: StateFlow<Int>
+    fun setScriptEditorFontSizeSp(sizeSp: Int)
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
     )
@@ -341,6 +344,8 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
     ).also { outfitLookbookStoreRef = it }
 
+    override val attachmentFitPresetStore = AttachmentFitPresetStore(app)
+
     override val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
 
     override val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
@@ -487,6 +492,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override val buildShapeClipboard = MutableStateFlow(BuildShapeClipboard())
 
     override val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+
+    override val scriptEditorFontSizeSp = lslFolders.scriptEditorFontSizeSp
+
+    override fun setScriptEditorFontSizeSp(sizeSp: Int) = with(host) {
+        lslFolders.setScriptEditorFontSizeSp(sizeSp)
+    }
 
     override fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,

@@ -3005,7 +3005,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("reusable-verify.yml", "app-lint-release", True),
             ("reusable-verify.yml", "app-roborazzi", True),
             ("reusable-verify.yml", "benchmarks", True),
-            ("roborazzi-record.yml", "record", False),
+            ("roborazzi-record.yml", "record", True),
             ("benchmark-baseline-refresh.yml", "refresh-baseline", True),
             ("benchmark-record.yml", "record-benchmark", False),
         )
@@ -7963,6 +7963,208 @@ fi
                 self.assertEqual(len(gradle_steps), 1)
                 self.assertIn("RESTORED_LINT_CACHE_KEY", gradle_steps[0].get("env") or {})
                 self.assertIn("RESTORED_LINT_CACHE_KEY", str(gradle_steps[0].get("run") or ""))
+
+    def test_app_macrobenchmark_emulator_coverage_notice_detects_numeric_fallback(self) -> None:
+        steps = self._jobs["app-macrobenchmark"]["steps"]
+        notice_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Publish emulator hardware coverage notice"
+        ]
+        self.assertEqual(len(notice_steps), 1)
+        run_script = str(notice_steps[0].get("run") or "")
+        self.assertIn("is_macrobenchmark_cpu_fallback", run_script)
+
+        def _run_notice_script(
+            benchmark_files: dict[str, str | dict | list],
+            junit_files: dict[str, str] | None = None,
+        ) -> tuple[subprocess.CompletedProcess[str], str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                (tmp_path / "tools").mkdir(parents=True, exist_ok=True)
+                os.symlink(REPO_ROOT / "tools" / "ci", tmp_path / "tools" / "ci")
+
+                out_root = (
+                    tmp_path
+                    / "macrobenchmark"
+                    / "build"
+                    / "outputs"
+                    / "managed_device_android_test_additional_output"
+                    / "pixel6Api34Atd"
+                )
+                out_root.mkdir(parents=True, exist_ok=True)
+                for rel_name, content in benchmark_files.items():
+                    file_path = out_root / rel_name
+                    file_path.parent.mkdir(parents=True, exist_ok=True)
+                    if isinstance(content, str):
+                        file_path.write_text(content, encoding="utf-8")
+                    else:
+                        file_path.write_text(json.dumps(content), encoding="utf-8")
+
+                if junit_files:
+                    xml_root = (
+                        tmp_path
+                        / "macrobenchmark"
+                        / "build"
+                        / "outputs"
+                        / "androidTest-results"
+                        / "managedDevice"
+                        / "benchmark"
+                        / "pixel6Api34Atd"
+                    )
+                    xml_root.mkdir(parents=True, exist_ok=True)
+                    for rel_name, xml_content in junit_files.items():
+                        xml_path = xml_root / rel_name
+                        xml_path.parent.mkdir(parents=True, exist_ok=True)
+                        xml_path.write_text(xml_content, encoding="utf-8")
+
+                summary_file = tmp_path / "step_summary.md"
+                env = os.environ.copy()
+                env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+                proc = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", run_script],
+                    cwd=str(tmp_path),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                summary_text = (
+                    summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
+                )
+                return proc, summary_text
+
+        # 1) CPU-only fallback with synthetic frameOverrunMs present -> notice published
+        proc, summary = _run_notice_script(
+            {
+                "cpu_fallback-benchmarkData.json": {
+                    "benchmarks": [
+                        {
+                            "name": "viewportFilamentLocalFrameTiming",
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 1.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0, 1.0, 1.0],
+                                },
+                                "frameTimingGpuBacked": {
+                                    "minimum": 0.0,
+                                    "median": 0.0,
+                                    "maximum": 0.0,
+                                    "runs": [0.0, 0.0, 0.0],
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {"P50": 22.0, "P95": 31.0, "P99": 40.0},
+                                "frameOverrunMs": {"P50": 5.3, "P95": 14.3, "P99": 23.3},
+                            },
+                        }
+                    ]
+                }
+            }
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("> [!WARNING]", summary)
+        self.assertIn(
+            "`ResilientFrameTimingMetric` used `TimingSource.CPU_ONLY_FALLBACK` "
+            "(GPU and presentation latency excluded) for **1** benchmark case(s).",
+            summary,
+        )
+
+        # 2) GPU-backed SurfaceFlinger run -> no notice published
+        proc, summary = _run_notice_script(
+            {
+                "gpu_backed-benchmarkData.json": {
+                    "benchmarks": [
+                        {
+                            "name": "viewportFilamentLocalFrameTiming",
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 0.0,
+                                    "median": 0.0,
+                                    "maximum": 0.0,
+                                    "runs": [0.0, 0.0, 0.0],
+                                },
+                                "frameTimingGpuBacked": {
+                                    "minimum": 1.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0, 1.0, 1.0],
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {"P50": 11.0, "P95": 14.0, "P99": 16.0},
+                                "frameOverrunMs": {"P50": -5.6, "P95": -2.6, "P99": -0.6},
+                            },
+                        }
+                    ]
+                }
+            }
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(summary, "")
+
+        # 3) Partial-iteration fallback + invalid/malformed JSON + skipped Vulkan XML
+        proc, summary = _run_notice_script(
+            {
+                "broken-benchmarkData.json": "{not valid json",
+                "non_object-benchmarkData.json": ["unexpected", "list"],
+                "partial_fallback-benchmarkData.json": {
+                    "benchmarks": [
+                        "non-dict-entry",
+                        {
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "metrics": {
+                                "frameTimingCpuFallback": {
+                                    "minimum": 0.0,
+                                    "median": 0.0,
+                                    "maximum": 1.0,
+                                    "runs": [0.0, 0.0, 1.0, 0.0, 0.0],
+                                },
+                                "frameTimingGpuBacked": {
+                                    "minimum": 0.0,
+                                    "median": 1.0,
+                                    "maximum": 1.0,
+                                    "runs": [1.0, 1.0, 0.0, 1.0, 1.0],
+                                },
+                            },
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {"P50": 18.0, "P95": 26.0, "P99": 32.0},
+                                "frameOverrunMs": {"P50": 1.3, "P95": 9.3, "P99": 15.3},
+                            },
+                        },
+                        {
+                            "name": "startupColdBenchmark",
+                            "metrics": {
+                                "timeToInitialDisplayMs": {"median": 420.0},
+                                "frameTimingCpuFallback": {"median": 1.0},
+                            },
+                        },
+                    ]
+                },
+            },
+            junit_files={
+                "TEST-vulkan.xml": (
+                    '<testsuite name="VulkanSuite">'
+                    '<testcase classname="app.linkpoint.macrobenchmark.VulkanBenchmark" '
+                    'name="vulkanHardwareFrameTiming">'
+                    '<skipped message="Vulkan hardware required"/>'
+                    "</testcase>"
+                    "</testsuite>"
+                )
+            },
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn(
+            "`ResilientFrameTimingMetric` used `TimingSource.CPU_ONLY_FALLBACK` "
+            "(GPU and presentation latency excluded) for **1** benchmark case(s).",
+            summary,
+        )
+        self.assertIn(
+            "Hardware Vulkan benchmarks skipped via `assumeTrue`: **1** case(s).",
+            summary,
+        )
 
 
 if __name__ == "__main__":

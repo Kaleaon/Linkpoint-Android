@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +74,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SkinProgressStyleParityComposeRobolectricTest {
 
     @get:Rule
@@ -392,8 +395,8 @@ class SkinProgressStyleParityComposeRobolectricTest {
         assertEquals(expectedLcars.sliderSegmentHeight, look.lcars.sliderSegmentHeight)
         assertEquals(expectedLcars.sliderSegmentGap, look.lcars.sliderSegmentGap)
         assertEquals(expectedLcars.hudSurfaceBorderWidth, look.lcars.hudSurfaceBorderWidth)
-        assertEquals(LcarsChromeTokens.Default.progressCircularStrokeWidth, look.lcars.progressCircularStrokeWidth)
-        assertEquals(LcarsChromeTokens.Default.progressCircularMinStrokeWidth, look.lcars.progressCircularMinStrokeWidth)
+        assertEquals(expectedLcars.progressCircularStrokeWidth, look.lcars.progressCircularStrokeWidth)
+        assertEquals(expectedLcars.progressCircularMinStrokeWidth, look.lcars.progressCircularMinStrokeWidth)
         assertEquals(4.dp, LcarsChromeTokens.Default.progressCircularStrokeWidth)
         assertEquals(2.dp, LcarsChromeTokens.Default.progressCircularMinStrokeWidth)
         assertTrue(look.lcars.progressCircularStrokeWidth > look.lcars.progressCircularMinStrokeWidth)
@@ -690,7 +693,6 @@ class SkinProgressStyleParityComposeRobolectricTest {
         assertTrue("Rotation should advance when decorative motion is allowed (was $allowedRotation)", allowedRotation > 0f)
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun indeterminateSkinProgressIndicatorsStayStaticAndKeepSemanticsWhenDecorativeMotionDisallowed() {
         val packsToVerify = listOf(
@@ -1548,6 +1550,124 @@ class SkinProgressStyleParityComposeRobolectricTest {
         return RecordedCanvasStrokes(
             lineStrokeWidths = lineWidths,
             circleStrokeWidths = circleWidths,
+        )
+    }
+
+    @Test
+    fun standaloneThemedCircularProgressIndicatorExposesIndeterminatePoliteSemanticsAndAllowsNullOverride() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.ALL.first()) {
+                Column {
+                    ThemedCircularProgressIndicator(
+                        modifier = Modifier.size(18.dp).testTag("standalone_circular_progress"),
+                    )
+                    ThemedCircularProgressIndicator(
+                        modifier = Modifier.size(16.dp).testTag("inline_button_circular_progress"),
+                        contentDescription = null,
+                    )
+                }
+            }
+        }
+
+        val standaloneNode = composeRule.onNodeWithTag("standalone_circular_progress")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            ProgressBarRangeInfo.Indeterminate,
+            standaloneNode.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(
+            LiveRegionMode.Polite,
+            standaloneNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val standaloneDescriptions = standaloneNode.config.getOrNull(SemanticsProperties.ContentDescription)
+        assertTrue(
+            "Standalone ThemedCircularProgressIndicator must expose a non-blank localized contentDescription",
+            !standaloneDescriptions.isNullOrEmpty() && standaloneDescriptions.first().isNotBlank(),
+        )
+
+        val inlineNode = composeRule.onNodeWithTag("inline_button_circular_progress")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            ProgressBarRangeInfo.Indeterminate,
+            inlineNode.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertNull(
+            "Inline ThemedCircularProgressIndicator(contentDescription = null) should omit ContentDescription",
+            inlineNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(
+            "Inline ThemedCircularProgressIndicator(contentDescription = null) should omit LiveRegion",
+            inlineNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
+
+    @Test
+    fun boundedTestDefaultAllowsIndeterminateThemedCircularProgressToSettleOnWaitForIdle() {
+        val packsToVerify = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LCARS,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        composeRule.setContent {
+            Column {
+                for (pack in packsToVerify) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.size(16.dp).testTag("bounded_circular_${pack.key}"),
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Must settle cleanly with mainClock.autoAdvance = true (default) because
+        // TestViewerUiComponentsApp sets CrystalLoaderDefaults.defaultBounded = true.
+        composeRule.waitForIdle()
+        for (pack in packsToVerify) {
+            composeRule.onNodeWithTag("bounded_circular_${pack.key}").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun resolveCircularProgressStrokePxScalesCompactIndicatorsCleanly() {
+        val density = 2f
+        val defaultStrokePx = 4f * density
+
+        assertEquals(
+            "14dp indicator should scale default stroke to 1.75dp",
+            1.75f * density,
+            resolveCircularProgressStrokePx(defaultStrokePx, 14f * density, density),
+            0.01f,
+        )
+        assertEquals(
+            "16dp indicator should scale default stroke to 2.0dp",
+            2.0f * density,
+            resolveCircularProgressStrokePx(defaultStrokePx, 16f * density, density),
+            0.01f,
+        )
+        assertEquals(
+            "20dp indicator should scale default stroke to 2.5dp",
+            2.5f * density,
+            resolveCircularProgressStrokePx(defaultStrokePx, 20f * density, density),
+            0.01f,
+        )
+        assertEquals(
+            "24dp indicator should preserve standard 4.0dp stroke",
+            4.0f * density,
+            resolveCircularProgressStrokePx(defaultStrokePx, 24f * density, density),
+            0.01f,
+        )
+        assertEquals(
+            "40dp indicator should preserve standard 4.0dp stroke",
+            4.0f * density,
+            resolveCircularProgressStrokePx(defaultStrokePx, 40f * density, density),
+            0.01f,
         )
     }
 }

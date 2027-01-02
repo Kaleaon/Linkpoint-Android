@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,11 +18,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,12 +37,14 @@ import app.linkpoint.core.scene.FloorplanCompilationResult
 import app.linkpoint.core.scene.FloorplanCompiler
 import app.linkpoint.core.scene.FloorplanDocument
 import app.linkpoint.core.scene.FloorplanEditorHistory
+import app.linkpoint.core.scene.FloorplanEditorHistorySnapshot
 import app.linkpoint.core.scene.FloorplanEditorTool
 import app.linkpoint.core.scene.FloorplanGeometryUtils
 import app.linkpoint.core.scene.FloorplanLinkMode
 import app.linkpoint.core.scene.FloorplanOpening
 import app.linkpoint.core.scene.FloorplanOpeningKind
 import app.linkpoint.core.scene.FloorplanPoint
+import app.linkpoint.core.scene.FloorplanSlabOptions
 import app.linkpoint.core.scene.FloorplanWallSegment
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.StudioPlanPreflightBlocker
@@ -48,7 +55,9 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -59,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -68,6 +78,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.util.UUID
 
 /** Target environment for [FloorplanEditorDialog]. */
@@ -105,13 +119,21 @@ fun FloorplanEditorDialog(
     val scope = rememberCoroutineScope()
     val density = LocalLinkpointLook.current.densityTokens
 
-    val history = remember(initialDocument) { FloorplanEditorHistory(initialDocument) }
-    var document by remember(initialDocument) { mutableStateOf(initialDocument) }
-    var historyRevision by remember { mutableIntStateOf(0) }
-    var activeTool by remember { mutableStateOf(FloorplanEditorTool.DRAW_WALL) }
-    var chainAnchor by remember { mutableStateOf<FloorplanPoint?>(null) }
-    var nextIdCounter by remember { mutableIntStateOf(1) }
+    val history = rememberSaveable(
+        initialDocument,
+        saver = FloorplanEditorHistorySaver,
+    ) {
+        FloorplanEditorHistory(initialDocument)
+    }
+    var document by remember(history) { mutableStateOf(history.current) }
+    var historyRevision by rememberSaveable { mutableIntStateOf(0) }
+    var activeTool by rememberSaveable { mutableStateOf(FloorplanEditorTool.DRAW_WALL) }
+    var chainAnchor by rememberSaveable(stateSaver = NullableFloorplanPointSaver) {
+        mutableStateOf<FloorplanPoint?>(null)
+    }
+    var nextIdCounter by rememberSaveable { mutableIntStateOf(1) }
     var exportStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var showDiscardConfirmation by rememberSaveable { mutableStateOf(false) }
 
     fun commitDoc(next: FloorplanDocument) {
         if (history.commit(next)) {
@@ -259,16 +281,23 @@ fun FloorplanEditorDialog(
         "world_build_floorplan_subtitle",
         "Sketch snapped walls, add doors & windows, and compile to PrimForge (.pfs)",
     )
+    val requestDismiss: () -> Unit = {
+        if (document != initialDocument || chainAnchor != null) {
+            showDiscardConfirmation = true
+        } else {
+            onDismiss()
+        }
+    }
 
     ThemedDialog(
         title = title,
         subtitle = subtitle,
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = requestDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -486,6 +515,16 @@ fun FloorplanEditorDialog(
             )
         }
     }
+
+    if (showDiscardConfirmation) {
+        ConfirmDiscardChangesDialog(
+            onDiscard = {
+                showDiscardConfirmation = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirmation = false },
+        )
+    }
 }
 
 @Composable
@@ -597,37 +636,88 @@ private fun FloorplanInspectorPane(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val stackSteppers = currentEffectiveFontScale() >= FLOORPLAN_STEPPER_STACK_FONT_SCALE
     Column(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         modifier = modifier.testTag("floorplan_inspector_pane"),
     ) {
         // Wall height & thickness steppers.
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            FloorplanStepperControl(
-                label = viewerStringResource(
-                    "world_build_floorplan_wall_height",
-                    "Height %1\$sm",
-                    LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
-                ),
-                decreaseTag = "floorplan_height_dec",
-                increaseTag = "floorplan_height_inc",
-                onDecrease = onDecreaseWallHeight,
-                onIncrease = onIncreaseWallHeight,
-            )
-            FloorplanStepperControl(
-                label = viewerStringResource(
-                    "world_build_floorplan_wall_thickness",
-                    "Thick %1\$sm",
-                    LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
-                ),
-                decreaseTag = "floorplan_thickness_dec",
-                increaseTag = "floorplan_thickness_inc",
-                onDecrease = onDecreaseWallThickness,
-                onIncrease = onIncreaseWallThickness,
-            )
+        val heightLabel = viewerStringResource(
+            "world_build_floorplan_wall_height",
+            "Height %1\$sm",
+            LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
+        )
+        val heightDecreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_height_dec_cd",
+            "Decrease wall height",
+        )
+        val heightIncreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_height_inc_cd",
+            "Increase wall height",
+        )
+        val thicknessLabel = viewerStringResource(
+            "world_build_floorplan_wall_thickness",
+            "Thick %1\$sm",
+            LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
+        )
+        val thicknessDecreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_thickness_dec_cd",
+            "Decrease wall thickness",
+        )
+        val thicknessIncreaseCd = viewerStringResource(
+            "world_build_floorplan_wall_thickness_inc_cd",
+            "Increase wall thickness",
+        )
+        if (stackSteppers) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FloorplanStepperControl(
+                    label = heightLabel,
+                    decreaseTag = "floorplan_height_dec",
+                    increaseTag = "floorplan_height_inc",
+                    decreaseContentDescription = heightDecreaseCd,
+                    increaseContentDescription = heightIncreaseCd,
+                    onDecrease = onDecreaseWallHeight,
+                    onIncrease = onIncreaseWallHeight,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FloorplanStepperControl(
+                    label = thicknessLabel,
+                    decreaseTag = "floorplan_thickness_dec",
+                    increaseTag = "floorplan_thickness_inc",
+                    decreaseContentDescription = thicknessDecreaseCd,
+                    increaseContentDescription = thicknessIncreaseCd,
+                    onDecrease = onDecreaseWallThickness,
+                    onIncrease = onIncreaseWallThickness,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                FloorplanStepperControl(
+                    label = heightLabel,
+                    decreaseTag = "floorplan_height_dec",
+                    increaseTag = "floorplan_height_inc",
+                    decreaseContentDescription = heightDecreaseCd,
+                    increaseContentDescription = heightIncreaseCd,
+                    onDecrease = onDecreaseWallHeight,
+                    onIncrease = onIncreaseWallHeight,
+                )
+                FloorplanStepperControl(
+                    label = thicknessLabel,
+                    decreaseTag = "floorplan_thickness_dec",
+                    increaseTag = "floorplan_thickness_inc",
+                    decreaseContentDescription = thicknessDecreaseCd,
+                    increaseContentDescription = thicknessIncreaseCd,
+                    onDecrease = onDecreaseWallThickness,
+                    onIncrease = onIncreaseWallThickness,
+                )
+            }
         }
 
         // Slab toggles.
@@ -711,6 +801,9 @@ private fun FloorplanToolSelector(
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        modifier = Modifier
+            .selectableGroup()
+            .testTag("floorplan_tool_group"),
     ) {
         FloorplanToolChip(
             label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
@@ -762,6 +855,7 @@ private fun FloorplanToolChip(
         label = label,
         icon = icon,
         selected = selected,
+        role = Role.RadioButton,
         onClick = onClick,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -769,42 +863,93 @@ private fun FloorplanToolChip(
     )
 }
 
+private val FLOORPLAN_STEPPER_INLINE_MIN_WIDTH = 260.dp
+private const val FLOORPLAN_STEPPER_STACK_FONT_SCALE = 1.5f
+
 @Composable
 private fun FloorplanStepperControl(
     label: String,
     decreaseTag: String,
     increaseTag: String,
+    decreaseContentDescription: String,
+    increaseContentDescription: String,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        ThemedChip(
-            label = "-",
-            icon = LinkpointIcons.Action.Decrease,
-            onClick = onDecrease,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag(decreaseTag),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        ThemedChip(
-            label = "+",
-            icon = LinkpointIcons.Action.Add,
-            onClick = onIncrease,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag(increaseTag),
-        )
+    val effectiveFontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier) {
+        val stackControls = effectiveFontScale >= FLOORPLAN_STEPPER_STACK_FONT_SCALE ||
+            maxWidth < FLOORPLAN_STEPPER_INLINE_MIN_WIDTH
+        if (stackControls) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = true,
+                ) {
+                    ThemedChip(
+                        label = "-",
+                        icon = LinkpointIcons.Action.Decrease,
+                        contentDescription = decreaseContentDescription,
+                        onClick = onDecrease,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag(decreaseTag),
+                    )
+                    ThemedChip(
+                        label = "+",
+                        icon = LinkpointIcons.Action.Add,
+                        contentDescription = increaseContentDescription,
+                        onClick = onIncrease,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag(increaseTag),
+                    )
+                }
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedChip(
+                    label = "-",
+                    icon = LinkpointIcons.Action.Decrease,
+                    contentDescription = decreaseContentDescription,
+                    onClick = onDecrease,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag(decreaseTag),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                ThemedChip(
+                    label = "+",
+                    icon = LinkpointIcons.Action.Add,
+                    contentDescription = increaseContentDescription,
+                    onClick = onIncrease,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag(increaseTag),
+                )
+            }
+        }
     }
 }
 
@@ -838,8 +983,6 @@ private fun FloorplanPreflightCard(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("floorplan_budget_summary"),
             )
             Text(
@@ -853,8 +996,7 @@ private fun FloorplanPreflightCard(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("floorplan_dimensions_summary"),
             )
 
             val warnings = buildPreflightMessages(mode = mode, compilation = compilation, preflight = preflight)
@@ -1020,3 +1162,224 @@ private fun buildPreflightMessages(
     }
     return messages
 }
+
+private const val FLOORPLAN_HISTORY_SAVER_VERSION = 1
+internal const val MAX_SAVED_FLOORPLAN_HISTORY_ENTRIES = 16
+internal const val MAX_SAVED_FLOORPLAN_HISTORY_BYTES = 64 * 1024
+
+internal val NullableFloorplanPointSaver: Saver<FloorplanPoint?, Any> = Saver(
+    save = { point ->
+        if (point == null) FloatArray(0) else floatArrayOf(point.x, point.y)
+    },
+    restore = { saved ->
+        val coords = saved as? FloatArray ?: return@Saver null
+        if (coords.size < 2) return@Saver null
+        val x = coords[0]
+        val y = coords[1]
+        if (!x.isFinite() || !y.isFinite()) return@Saver null
+        FloorplanPoint(x = x, y = y)
+    },
+)
+
+internal val FloorplanEditorHistorySaver: Saver<FloorplanEditorHistory, Any> = Saver(
+    save = { history ->
+        encodeFloorplanHistorySnapshot(
+            snapshot = history.snapshot(maxEntriesPerStack = MAX_SAVED_FLOORPLAN_HISTORY_ENTRIES),
+            maxBytes = MAX_SAVED_FLOORPLAN_HISTORY_BYTES,
+        )
+    },
+    restore = { saved ->
+        val bytes = saved as? ByteArray ?: return@Saver null
+        val snapshot = decodeFloorplanHistorySnapshot(bytes) ?: return@Saver null
+        FloorplanEditorHistory.fromSnapshot(snapshot)
+    },
+)
+
+internal fun encodeFloorplanHistorySnapshot(
+    snapshot: FloorplanEditorHistorySnapshot,
+    maxBytes: Int = MAX_SAVED_FLOORPLAN_HISTORY_BYTES,
+): ByteArray {
+    val currentBytes = encodeFloorplanDocument(snapshot.current)
+    var usedBytes = 16 + currentBytes.size
+
+    val undoEncoded = mutableListOf<ByteArray>()
+    for (entry in snapshot.undoStack.takeLast(MAX_SAVED_FLOORPLAN_HISTORY_ENTRIES).asReversed()) {
+        val encoded = encodeFloorplanDocument(entry)
+        if (usedBytes + 4 + encoded.size > maxBytes) break
+        usedBytes += 4 + encoded.size
+        val _ = undoEncoded.add(encoded)
+    }
+    undoEncoded.reverse()
+
+    val redoEncoded = mutableListOf<ByteArray>()
+    for (entry in snapshot.redoStack.takeLast(MAX_SAVED_FLOORPLAN_HISTORY_ENTRIES).asReversed()) {
+        val encoded = encodeFloorplanDocument(entry)
+        if (usedBytes + 4 + encoded.size > maxBytes) break
+        usedBytes += 4 + encoded.size
+        val _ = redoEncoded.add(encoded)
+    }
+    redoEncoded.reverse()
+
+    val out = ByteArrayOutputStream(usedBytes.coerceAtLeast(32))
+    DataOutputStream(out).use { data ->
+        data.writeInt(FLOORPLAN_HISTORY_SAVER_VERSION)
+        data.writeInt(currentBytes.size)
+        data.write(currentBytes)
+        data.writeInt(undoEncoded.size)
+        for (entry in undoEncoded) {
+            data.writeInt(entry.size)
+            data.write(entry)
+        }
+        data.writeInt(redoEncoded.size)
+        for (entry in redoEncoded) {
+            data.writeInt(entry.size)
+            data.write(entry)
+        }
+    }
+    return out.toByteArray()
+}
+
+internal fun decodeFloorplanHistorySnapshot(bytes: ByteArray): FloorplanEditorHistorySnapshot? = runCatching {
+    DataInputStream(ByteArrayInputStream(bytes)).use { data ->
+        if (data.readInt() != FLOORPLAN_HISTORY_SAVER_VERSION) return null
+        val currentLen = data.readInt()
+        if (currentLen < 0 || currentLen > bytes.size) return null
+        val currentBytes = ByteArray(currentLen)
+        data.readFully(currentBytes)
+        val current = decodeFloorplanDocument(currentBytes) ?: return null
+
+        val undoCount = data.readInt()
+        if (undoCount < 0 || undoCount > FloorplanEditorHistory.DEFAULT_MAX_ENTRIES) return null
+        val undoStack = ArrayList<FloorplanDocument>(undoCount)
+        repeat(undoCount) {
+            val len = data.readInt()
+            if (len < 0 || len > bytes.size) return null
+            val entryBytes = ByteArray(len)
+            data.readFully(entryBytes)
+            val entry = decodeFloorplanDocument(entryBytes) ?: return null
+            val _ = undoStack.add(entry)
+        }
+
+        val redoCount = data.readInt()
+        if (redoCount < 0 || redoCount > FloorplanEditorHistory.DEFAULT_MAX_ENTRIES) return null
+        val redoStack = ArrayList<FloorplanDocument>(redoCount)
+        repeat(redoCount) {
+            val len = data.readInt()
+            if (len < 0 || len > bytes.size) return null
+            val entryBytes = ByteArray(len)
+            data.readFully(entryBytes)
+            val entry = decodeFloorplanDocument(entryBytes) ?: return null
+            val _ = redoStack.add(entry)
+        }
+
+        FloorplanEditorHistorySnapshot(
+            current = current,
+            undoStack = undoStack,
+            redoStack = redoStack,
+        )
+    }
+}.getOrNull()
+
+private fun encodeFloorplanDocument(document: FloorplanDocument): ByteArray {
+    val out = ByteArrayOutputStream()
+    DataOutputStream(out).use { data ->
+        data.writeUTF(document.name)
+        data.writeFloat(document.defaultWallHeightMeters)
+        data.writeFloat(document.defaultWallThicknessMeters)
+        data.writeBoolean(document.slabs.includeFloor)
+        data.writeBoolean(document.slabs.includeCeiling)
+        data.writeFloat(document.slabs.slabThicknessMeters)
+        data.writeUTF(document.linkMode.name)
+        data.writeInt(document.walls.size)
+        for (wall in document.walls) {
+            data.writeUTF(wall.id)
+            data.writeFloat(wall.start.x)
+            data.writeFloat(wall.start.y)
+            data.writeFloat(wall.end.x)
+            data.writeFloat(wall.end.y)
+            val height = wall.heightMeters
+            data.writeBoolean(height != null)
+            if (height != null) data.writeFloat(height)
+            val thickness = wall.thicknessMeters
+            data.writeBoolean(thickness != null)
+            if (thickness != null) data.writeFloat(thickness)
+            data.writeInt(wall.openings.size)
+            for (opening in wall.openings) {
+                data.writeUTF(opening.id)
+                data.writeUTF(opening.kind.name)
+                data.writeFloat(opening.offsetMeters)
+                data.writeFloat(opening.widthMeters)
+                data.writeFloat(opening.sillHeightMeters)
+                data.writeFloat(opening.heightMeters)
+            }
+        }
+    }
+    return out.toByteArray()
+}
+
+private fun decodeFloorplanDocument(bytes: ByteArray): FloorplanDocument? = runCatching {
+    DataInputStream(ByteArrayInputStream(bytes)).use { data ->
+        val name = data.readUTF()
+        val defaultWallHeight = data.readFloat()
+        val defaultWallThickness = data.readFloat()
+        val includeFloor = data.readBoolean()
+        val includeCeiling = data.readBoolean()
+        val slabThickness = data.readFloat()
+        val linkMode = FloorplanLinkMode.valueOf(data.readUTF())
+        val wallCount = data.readInt()
+        if (wallCount < 0) return null
+        val walls = ArrayList<FloorplanWallSegment>(wallCount)
+        repeat(wallCount) {
+            val id = data.readUTF()
+            val startX = data.readFloat()
+            val startY = data.readFloat()
+            val endX = data.readFloat()
+            val endY = data.readFloat()
+            val heightMeters = if (data.readBoolean()) data.readFloat() else null
+            val thicknessMeters = if (data.readBoolean()) data.readFloat() else null
+            val openingCount = data.readInt()
+            if (openingCount < 0) return null
+            val openings = ArrayList<FloorplanOpening>(openingCount)
+            repeat(openingCount) {
+                val openingId = data.readUTF()
+                val kind = FloorplanOpeningKind.valueOf(data.readUTF())
+                val offsetMeters = data.readFloat()
+                val widthMeters = data.readFloat()
+                val sillHeightMeters = data.readFloat()
+                val openingHeightMeters = data.readFloat()
+                val _ = openings.add(
+                    FloorplanOpening(
+                        id = openingId,
+                        kind = kind,
+                        offsetMeters = offsetMeters,
+                        widthMeters = widthMeters,
+                        sillHeightMeters = sillHeightMeters,
+                        heightMeters = openingHeightMeters,
+                    ),
+                )
+            }
+            val _ = walls.add(
+                FloorplanWallSegment(
+                    id = id,
+                    start = FloorplanPoint(startX, startY),
+                    end = FloorplanPoint(endX, endY),
+                    heightMeters = heightMeters,
+                    thicknessMeters = thicknessMeters,
+                    openings = openings,
+                ),
+            )
+        }
+        FloorplanDocument(
+            name = name,
+            walls = walls,
+            defaultWallHeightMeters = defaultWallHeight,
+            defaultWallThicknessMeters = defaultWallThickness,
+            slabs = FloorplanSlabOptions(
+                includeFloor = includeFloor,
+                includeCeiling = includeCeiling,
+                slabThicknessMeters = slabThickness,
+            ),
+            linkMode = linkMode,
+        )
+    }
+}.getOrNull()

@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
 val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
@@ -419,7 +420,7 @@ internal fun metroFoldedHeaderOverflowActions(
     val soundLabel = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound"))
     val notificationsLabel = stringResource(ViewerResourceBridge.stringResByName("shell_notification_center_notifications"))
     val accountMenuLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_account_menu"), presenceStatusLabel)
-    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
     val parcelStatus = state.parcelStatus
     val onOpenParcelStatus = state.onOpenParcelStatus
 
@@ -589,7 +590,7 @@ fun MetroCompactAppBarRow(
     val lookDensity = LocalLinkpointLook.current.densityTokens
     val localAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
     val fallbackWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp()
-    val headerActionController = rememberHeaderActionIconsController()
+    val headerActionController = rememberHeaderActionIconsController(host)
     val guestHandoffActive = if (compactWorldMode) {
         host.guestHandoffState.collectAsStateWithLifecycle().value.active
     } else {
@@ -775,7 +776,8 @@ internal fun MetroUltraCompactWorldOverflowActions(
     modifier: Modifier = Modifier,
 ) {
     val host = state.host
-    val headerActionController = rememberHeaderActionIconsController()
+    val headerActionController = rememberHeaderActionIconsController(host)
+    val guestHandoffActive = host.guestHandoffState.collectAsStateWithLifecycle().value.active
     val pocketModeEnabled = host.pocketModeEnabled.collectAsStateWithLifecycle().value
     val privacyShield = host.privacyShieldState.collectAsStateWithLifecycle().value
     val unreadNotificationCount = host.session.unreadNotificationCount.collectAsStateWithLifecycle().value
@@ -784,18 +786,13 @@ internal fun MetroUltraCompactWorldOverflowActions(
         availableWidthDp = 0.dp,
         remainingStatusWidthDp = 0.dp,
         preferBalanceOnlyStatus = true,
-        slotVisibility = HeaderActionSlotVisibility(
-            showPocketModePill = false,
-            showPrivacyShieldPill = false,
-            showSoundButton = false,
-            showNotificationsButton = false,
-            showAccountHubButton = false,
-        ),
-        foldedPocketMode = pocketModeEnabled,
+        slotVisibility = HeaderActionSlotVisibility.MODAL_HOST_ONLY,
+        foldedGuestHandoff = guestHandoffActive,
+        foldedPocketMode = !guestHandoffActive && pocketModeEnabled,
         foldedPrivacyShield = privacyShield.isActive,
         foldedSound = true,
-        foldedNotifications = true,
-        foldedAccountHub = true,
+        foldedNotifications = !guestHandoffActive,
+        foldedAccountHub = !guestHandoffActive,
     )
     val foldedHeaderActions = metroFoldedHeaderOverflowActions(
         state = state,
@@ -808,7 +805,7 @@ internal fun MetroUltraCompactWorldOverflowActions(
     )
     val balanceLabel = "${state.balance} · ${stringResource(ViewerResourceBridge.stringResByName("shell_root_refresh_balance"))}"
     val actions = buildList {
-        if (state.balance.isNotBlank()) {
+        if (!guestHandoffActive && state.balance.isNotBlank()) {
             add(
                 OverflowMenuAction(
                     label = balanceLabel,
@@ -822,11 +819,12 @@ internal fun MetroUltraCompactWorldOverflowActions(
         }
         addAll(foldedHeaderActions)
     }
-    val unreadLabel = if (unreadNotificationCount > 0) {
+    val visibleUnreadNotificationCount = if (guestHandoffActive) 0 else unreadNotificationCount
+    val unreadLabel = if (visibleUnreadNotificationCount > 0) {
         pluralStringResource(
             ViewerResourceBridge.pluralResByName("shell_tab_unread_count"),
-            unreadNotificationCount,
-            unreadNotificationCount,
+            visibleUnreadNotificationCount,
+            visibleUnreadNotificationCount,
         )
     } else {
         null
@@ -846,10 +844,10 @@ internal fun MetroUltraCompactWorldOverflowActions(
             contentDescription = stringResource(ViewerResourceBridge.stringResByName("tab_more")),
             triggerTestTag = "metro_appbar_more_button",
             stateDescription = unreadLabel,
-            triggerBadge = if (unreadNotificationCount > 0) {
+            triggerBadge = if (visibleUnreadNotificationCount > 0) {
                 {
                     ShellTabBadge(
-                        count = unreadNotificationCount,
+                        count = visibleUnreadNotificationCount,
                         destination = NavDestination.MORE,
                         modifier = Modifier.clearAndSetSemantics {
                             testTag = "metro_appbar_more_badge"

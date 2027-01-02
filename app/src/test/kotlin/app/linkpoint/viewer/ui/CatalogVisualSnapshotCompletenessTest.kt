@@ -219,8 +219,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
         assertEquals(
-            "Expected 9 committed 1440x900 desktop accessibility variant goldens (3 packs x 3 variants)",
-            9,
+            "Expected 12 committed 1440x900 desktop accessibility variant goldens (3 packs x 4 variants)",
+            12,
             expectedVariantFiles.size,
         )
         assertTrue(
@@ -234,6 +234,10 @@ class CatalogVisualSnapshotCompletenessTest {
         assertTrue(
             "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 2.0x font-scale 1440x900 goldens",
             expectedVariantFiles.any { it.endsWith("_font_scale_200.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include high-contrast 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_high_contrast.png") },
         )
 
         val labeled = expectedVariantFiles.map { fileName ->

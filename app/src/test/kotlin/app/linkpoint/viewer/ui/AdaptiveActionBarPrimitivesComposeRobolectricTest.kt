@@ -76,9 +76,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     @get:Rule
@@ -807,7 +810,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         val widthLabel = "${widthDp}dp"
         RuntimeEnvironment.setQualifiers(qualifiers)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val filtersTitle = app.getString(R.string.commerce_grid_search_filters)
+        val filtersTitle = app.getString(UiComponentsR.string.commerce_grid_search_filters)
         val fontScaleState = mutableFloatStateOf(1.5f)
 
         composeRule.setContent {

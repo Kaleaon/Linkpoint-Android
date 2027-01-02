@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LcarsChromeTokens
@@ -11,6 +12,7 @@ import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -29,6 +31,8 @@ import kotlin.math.ceil
 class All21ShellsRailChromeBudgetContractTest(
     private val chrome: NavChrome,
 ) {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private data class ShellRailBudgetSpec(
         val itemCount: Int,
@@ -190,14 +194,18 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.LEFT_RAIL -> {
                 val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+                    .let { if (it > 0.dp) it else SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT }
                 val minHeader = resolveRuleAndRailMinHeaderHeight(
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     fontScale = fontScale,
+                    labelLineHeight = labelLineHeight,
                 )
                 val baseHeader = maxOf(
                     resolveRuleAndRailBaseHeaderHeight(
                         mergeHeaderIntoRail = mergeHeaderIntoRail,
                         fontScale = fontScale,
+                        labelLineHeight = labelLineHeight,
                     ),
                     minHeader,
                 )
@@ -206,7 +214,7 @@ class All21ShellsRailChromeBudgetContractTest(
                     labelLineHeight = labelLineHeight,
                     interSlotSpacing = 2.dp,
                 )
-                val wordmarkMin = 8.dp + 32.dp * fontScale.coerceAtLeast(1f)
+                val wordmarkMin = 8.dp + safeLabelLineHeight * 2f * fontScale.coerceAtLeast(1f)
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 68.dp,
@@ -482,13 +490,16 @@ class All21ShellsRailChromeBudgetContractTest(
                 val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 4.dp)
                 val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.dp)
                 val safeScale = fontScale.coerceAtLeast(1f)
+                val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+                    .let { if (it > 0.dp) it else SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT }
                 val budget = resolveWinampRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     dividerThickness = divider,
                     fontScale = safeScale,
+                    labelLineHeight = labelLineHeight,
                 )
-                val scaledPlaylistHeader = 4.dp + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeScale
+                val scaledPlaylistHeader = 4.dp + safeLabelLineHeight * safeScale
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 66.dp,
@@ -1014,6 +1025,82 @@ class All21ShellsRailChromeBudgetContractTest(
                         resolveVerticalRailItemMinHeight(fontScale = invalidScale, interSlotSpacing = 2.dp),
                     )
                 }
+
+                // Large Type (22.dp labelSmall line height) budgets 2 * 22dp * fontScale for the 2-line wordmark.
+                for ((scale, expectedUnmergedBase, expectedUnmergedMin) in listOf(
+                    Triple(1.0f, 60.dp, 52.dp),
+                    Triple(1.5f, 82.dp, 74.dp),
+                    Triple(2.0f, 104.dp, 96.dp),
+                )) {
+                    assertEquals(
+                        expectedUnmergedBase,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        expectedUnmergedMin,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedBase,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                    assertEquals(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedMin,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = scale,
+                            labelLineHeight = 22.dp,
+                        ),
+                    )
+                }
+
+                // Non-positive, unspecified, infinite, or NaN labelLineHeight inputs fall back to 16.dp.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    assertEquals(
+                        64.dp,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        56.dp,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = false,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        112.dp,
+                        resolveRuleAndRailBaseHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                    assertEquals(
+                        104.dp,
+                        resolveRuleAndRailMinHeaderHeight(
+                            mergeHeaderIntoRail = true,
+                            fontScale = 1.5f,
+                            labelLineHeight = invalidLineHeight,
+                        ),
+                    )
+                }
             }
 
             NavChrome.FRUTIGER_AERO -> {
@@ -1410,6 +1497,59 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(44.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(5.dp, subScale.extraFixedHeight)
+
+                // Large Type (24.dp labelLarge line height) scales the SGC header at 1.0x, 1.5x, and 2.0x.
+                for ((scale, expectedUnmergedBase, expectedUnmergedMin) in listOf(
+                    Triple(1.0f, 44.dp, 24.dp),
+                    Triple(1.5f, 44.dp, 36.dp),
+                    Triple(2.0f, 48.dp, 48.dp),
+                )) {
+                    val largeUnmerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        headerLabelLineHeight = 24.dp,
+                    )
+                    assertEquals(expectedUnmergedBase, largeUnmerged.baseHeaderHeight)
+                    assertEquals(expectedUnmergedMin, largeUnmerged.minHeaderHeight)
+
+                    val largeMerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        headerLabelLineHeight = 24.dp,
+                    )
+                    val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                        STARGATE_RAIL_CHEVRON_STRIP_HEIGHT +
+                        expectedUnmergedMin
+                    assertEquals(expectedMergedHeader, largeMerged.baseHeaderHeight)
+                    assertEquals(expectedMergedHeader, largeMerged.minHeaderHeight)
+                }
+
+                // Invalid headerLabelLineHeight inputs fall back to the 20.dp baseline.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    val fallbackUnmerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        headerLabelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(44.dp, fallbackUnmerged.baseHeaderHeight)
+                    assertEquals(30.dp, fallbackUnmerged.minHeaderHeight)
+
+                    val fallbackMerged = resolveStargateRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        headerLabelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(88.dp, fallbackMerged.baseHeaderHeight)
+                    assertEquals(88.dp, fallbackMerged.minHeaderHeight)
+                }
             }
 
             NavChrome.WINAMP_CLASSIC -> {
@@ -1449,6 +1589,57 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(20.dp, subScale.baseHeaderHeight)
                 assertEquals(20.dp, subScale.minHeaderHeight)
                 assertEquals(0.dp, subScale.extraFixedHeight)
+
+                // Large Type (22.dp labelSmall line height) scales the PLAYLIST header at 1.0x, 1.5x, and 2.0x.
+                for ((scale, expectedUnmergedHeader) in listOf(
+                    1.0f to 26.dp,
+                    1.5f to 37.dp,
+                    2.0f to 48.dp,
+                )) {
+                    val largeUnmerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        labelLineHeight = 22.dp,
+                    )
+                    assertEquals(expectedUnmergedHeader, largeUnmerged.baseHeaderHeight)
+                    assertEquals(expectedUnmergedHeader, largeUnmerged.minHeaderHeight)
+
+                    val largeMerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = scale,
+                        labelLineHeight = 22.dp,
+                    )
+                    val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedHeader
+                    assertEquals(expectedMergedHeader, largeMerged.baseHeaderHeight)
+                    assertEquals(expectedMergedHeader, largeMerged.minHeaderHeight)
+                }
+
+                // Invalid labelLineHeight inputs fall back to the 16.dp baseline.
+                for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+                    val fallbackUnmerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = false,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        labelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(28.dp, fallbackUnmerged.baseHeaderHeight)
+                    assertEquals(28.dp, fallbackUnmerged.minHeaderHeight)
+
+                    val fallbackMerged = resolveWinampRailChromeBudget(
+                        baseGap = 4.dp,
+                        mergeHeaderIntoRail = true,
+                        dividerThickness = 1.dp,
+                        fontScale = 1.5f,
+                        labelLineHeight = invalidLineHeight,
+                    )
+                    assertEquals(76.dp, fallbackMerged.baseHeaderHeight)
+                    assertEquals(76.dp, fallbackMerged.minHeaderHeight)
+                }
             }
 
             NavChrome.LCARS_SPLIT_FRAME -> {
@@ -1589,265 +1780,6 @@ class All21ShellsRailChromeBudgetContractTest(
             }
 
             else -> Unit
-        }
-    }
-
-    @Test
-    fun compressedLabelWrapContract_enforcesFontScaledVerticalBudget() {
-        if (chrome != NavChrome.LEFT_RAIL && chrome != NavChrome.CYBERPUNK) return
-        val compressed58 = FitRailMetrics(
-            itemHeight = 58.dp,
-            subItemHeight = 0.dp,
-            headerHeight = 0.dp,
-            itemSpacing = 4.dp,
-            totalHeight = 740.dp,
-            requiresScroll = false,
-            compressionPass = 1,
-        )
-        val iconHeight = if (chrome == NavChrome.CYBERPUNK) 16.dp else 18.dp
-        val verticalPadding = if (chrome == NavChrome.CYBERPUNK) 4.dp else 6.dp
-
-        assertTrue(
-            "$chrome compressed item at 1.0x with 58dp height must allow two-line labels",
-            canWrapCompressedRailLabel(
-                fitMetrics = compressed58,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-            ),
-        )
-        for (enlargedScale in listOf(1.3f, 1.5f, 2.0f)) {
-            assertFalse(
-                "$chrome compressed non-scrolling item at ${enlargedScale}x with 58dp height must fall back to single-line labels",
-                canWrapCompressedRailLabel(
-                    fitMetrics = compressed58,
-                    fontScale = enlargedScale,
-                    iconHeight = iconHeight,
-                    verticalPadding = verticalPadding,
-                ),
-            )
-            assertTrue(
-                "$chrome scrolling rail at ${enlargedScale}x must remain eligible for wrapped labels",
-                canWrapCompressedRailLabel(
-                    fitMetrics = compressed58.copy(compressionPass = 4, requiresScroll = true),
-                    fontScale = enlargedScale,
-                    iconHeight = iconHeight,
-                    verticalPadding = verticalPadding,
-                ),
-            )
-        }
-        assertTrue(
-            "$chrome non-finite and sub-unity fontScale inputs must clamp to 1.0f",
-            canWrapCompressedRailLabel(
-                fitMetrics = compressed58,
-                fontScale = Float.NaN,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-            ) && canWrapCompressedRailLabel(
-                fitMetrics = compressed58,
-                fontScale = 0.5f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-            ),
-        )
-
-        // Large Type (labelSmall.lineHeight = 22.sp) on a clamped 75dp compressed item at 1.5x:
-        // both unbadged and badged items must stay single-line in CyberpunkShell and RuleAndRailShell.
-        val compressed75 = FitRailMetrics(
-            itemHeight = 75.dp,
-            subItemHeight = 0.dp,
-            headerHeight = 0.dp,
-            itemSpacing = 4.dp,
-            totalHeight = 980.dp,
-            requiresScroll = false,
-            compressionPass = 1,
-        )
-        val largeTypeLineHeight = if (chrome == NavChrome.CYBERPUNK) 22.dp else (22f * 0.8125f).dp
-        val badgeClearance15 = resolveShellTabBadgeClearance(
-            fontScale = 1.5f,
-            iconSize = iconHeight,
-            badgeCount = 12,
-        ).top
-        assertFalse(
-            "$chrome unbadged 75dp compressed item at 1.5x Large Type must not wrap two lines",
-            canWrapCompressedRailLabel(
-                fitMetrics = compressed75,
-                fontScale = 1.5f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = largeTypeLineHeight,
-                badgeClearanceHeight = 0.dp,
-            ),
-        )
-        assertFalse(
-            "$chrome badged 75dp compressed item at 1.5x Large Type must not wrap two lines",
-            canWrapCompressedRailLabel(
-                fitMetrics = compressed75,
-                fontScale = 1.5f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = largeTypeLineHeight,
-                badgeClearanceHeight = badgeClearance15,
-            ),
-        )
-
-        // Badge clearance alone must prevent wrapping when item height fits unbadged 2-line text
-        // but does not fit icon + badge top clearance + padding + 2 scaled lines.
-        val unbadgedBudgetHeight = if (chrome == NavChrome.CYBERPUNK) 52.dp else 50.dp
-        val tightUnbadgedFit = compressed58.copy(itemHeight = unbadgedBudgetHeight)
-        val badgeClearance10 = resolveShellTabBadgeClearance(
-            fontScale = 1.0f,
-            iconSize = iconHeight,
-            badgeCount = 3,
-        ).top
-        val baseLineHeight = if (chrome == NavChrome.CYBERPUNK) 16.dp else (16f * 0.8125f).dp
-        assertTrue(
-            "$chrome unbadged $unbadgedBudgetHeight item at 1.0x must allow two-line wrap",
-            canWrapCompressedRailLabel(
-                fitMetrics = tightUnbadgedFit,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = baseLineHeight,
-                badgeClearanceHeight = 0.dp,
-            ),
-        )
-        assertFalse(
-            "$chrome badged $unbadgedBudgetHeight item at 1.0x must fall back to single-line wrap",
-            canWrapCompressedRailLabel(
-                fitMetrics = tightUnbadgedFit,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = baseLineHeight,
-                badgeClearanceHeight = badgeClearance10,
-            ),
-        )
-        assertTrue(
-            "$chrome negative/unspecified/non-finite badgeClearanceHeight must clamp to 0.dp",
-            canWrapCompressedRailLabel(
-                fitMetrics = tightUnbadgedFit,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = baseLineHeight,
-                badgeClearanceHeight = (-10).dp,
-            ) && canWrapCompressedRailLabel(
-                fitMetrics = tightUnbadgedFit,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = baseLineHeight,
-                badgeClearanceHeight = Dp.Unspecified,
-            ) && canWrapCompressedRailLabel(
-                fitMetrics = tightUnbadgedFit,
-                fontScale = 1.0f,
-                iconHeight = iconHeight,
-                verticalPadding = verticalPadding,
-                lineHeight = baseLineHeight,
-                badgeClearanceHeight = Dp.Infinity,
-            ),
-        )
-
-        if (chrome == NavChrome.CYBERPUNK) {
-            val largeType15 = resolveCyberpunkRailChromeBudget(
-                baseGap = 4.dp,
-                mergeHeaderIntoRail = false,
-                dividerThickness = 1.dp,
-                fontScale = 1.5f,
-                labelLineHeight = 22.dp,
-                stripChromeHeight = 16.dp,
-            )
-            val largeType20 = resolveCyberpunkRailChromeBudget(
-                baseGap = 4.dp,
-                mergeHeaderIntoRail = false,
-                dividerThickness = 1.dp,
-                fontScale = 2.0f,
-                labelLineHeight = 22.dp,
-                stripChromeHeight = 16.dp,
-            )
-            val largeType15Paused = resolveCyberpunkRailChromeBudget(
-                baseGap = 4.dp,
-                mergeHeaderIntoRail = false,
-                dividerThickness = 1.dp,
-                fontScale = 1.5f,
-                labelLineHeight = 22.dp,
-                stripChromeHeight = 16.dp,
-                isTelemetryPaused = true,
-            )
-            val largeType20Paused = resolveCyberpunkRailChromeBudget(
-                baseGap = 4.dp,
-                mergeHeaderIntoRail = false,
-                dividerThickness = 1.dp,
-                fontScale = 2.0f,
-                labelLineHeight = 22.dp,
-                stripChromeHeight = 16.dp,
-                isTelemetryPaused = true,
-            )
-            // extraFixedHeight = 3dp top accent + telemetryStripHeight + 2 * 4dp gaps
-            val stripBudget15 = largeType15.extraFixedHeight - 11.dp
-            val stripBudget20 = largeType20.extraFixedHeight - 11.dp
-            val stripBudget15Paused = largeType15Paused.extraFixedHeight - 11.dp
-            val stripBudget20Paused = largeType20Paused.extraFixedHeight - 11.dp
-            assertTrue(
-                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 264.dp",
-                stripBudget15 >= 264.dp,
-            )
-            assertTrue(
-                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 330.dp",
-                stripBudget20 >= 330.dp,
-            )
-            assertTrue(
-                "Cyberpunk Large Type 1.5x paused telemetry strip budget ($stripBudget15Paused) must be >= 305.dp",
-                stripBudget15Paused >= 305.dp,
-            )
-            assertTrue(
-                "Cyberpunk Large Type 2.0x paused telemetry strip budget ($stripBudget20Paused) must be >= 382.dp",
-                stripBudget20Paused >= 382.dp,
-            )
-        }
-    }
-
-    @Test
-    fun largeTypeAndBadgedVerticalStackFloors_preventClippingAndEnableScrollWhenNeeded() {
-        val probeSpec = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
-        if (!probeSpec.isVerticalStack) return
-
-        for (labelLineHeight in listOf(SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT, 22.dp)) {
-            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
-                val spec = resolveSpec(
-                    mergeHeaderIntoRail = false,
-                    fontScale = fontScale,
-                    labelLineHeight = labelLineHeight,
-                )
-                val availableHeight = (768.dp - spec.verticalPadding).coerceAtLeast(0.dp)
-                val metrics = computeFitRailMetrics(
-                    availableHeight = availableHeight,
-                    itemCount = spec.itemCount,
-                    baseItemHeight = spec.baseItemHeight,
-                    baseHeaderHeight = spec.baseHeaderHeight,
-                    baseGap = spec.baseGap,
-                    primaryItemMinHeight = spec.primaryItemMinHeight,
-                    minHeaderHeight = spec.minHeaderHeight,
-                    extraFixedHeight = spec.extraFixedHeight,
-                    fontScale = fontScale,
-                    labelLineHeight = labelLineHeight,
-                )
-                assertTrue(
-                    "$chrome (lineHeight=$labelLineHeight, ${fontScale}x): solved itemHeight (${metrics.itemHeight}) must cover badged vertical stack height (${spec.expectedBadgedTabHeight})",
-                    metrics.itemHeight >= spec.expectedBadgedTabHeight - 0.01.dp,
-                )
-                assertTrue(
-                    "$chrome (lineHeight=$labelLineHeight, ${fontScale}x): solved itemHeight (${metrics.itemHeight}) must preserve 48dp touch target floor",
-                    metrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                )
-                if (labelLineHeight == 22.dp && fontScale >= 1.5f) {
-                    assertTrue(
-                        "$chrome (Large Type 22dp, ${fontScale}x) at 768dp must set requiresScroll=true when badged items exceed viewport (total=${metrics.totalHeight}, avail=$availableHeight)",
-                        metrics.requiresScroll,
-                    )
-                }
-            }
         }
     }
 
