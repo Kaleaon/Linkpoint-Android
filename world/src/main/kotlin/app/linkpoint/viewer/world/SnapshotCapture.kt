@@ -55,7 +55,9 @@ import kotlin.math.roundToInt
  */
 object SnapshotCapture {
 
-    private const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
+    const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
+    const val DEFAULT_THUMBNAIL_MAX_EDGE_PX = 320
+    const val DEFAULT_THUMBNAIL_QUALITY = 58
     const val MIN_CUSTOM_DIMENSION_PX = 64
     const val MAX_CUSTOM_DIMENSION_CONSTRAINED_PX = 1920
     const val MAX_CUSTOM_DIMENSION_STANDARD_PX = 4096
@@ -1292,34 +1294,20 @@ object SnapshotCapture {
         recycleSource: Boolean = false,
         maxEdgePx: Int = 1280,
         quality: Int = 82,
-        thumbnailMaxEdgePx: Int = 320,
-        thumbnailQuality: Int = 58,
+        thumbnailMaxEdgePx: Int = DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+        thumbnailQuality: Int = DEFAULT_THUMBNAIL_QUALITY,
         source: SnapshotSource = SnapshotSource.VIEWPORT_SNAPSHOT,
     ): CapturedSnapshot? = withContext(Dispatchers.Default) {
         var displayBmp: Bitmap? = null
-        var thumbBmp: Bitmap? = null
         try {
             if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return@withContext null
             displayBmp = scaleDownPreservingAspect(bitmap, maxEdgePx)
             val fullBytes = compressJpeg(displayBmp, quality)
-
-            var edge = thumbnailMaxEdgePx
-            var q = thumbnailQuality
-            var thumbBytes = ByteArray(0)
-            while (edge >= 120) {
-                val candidate = scaleDownPreservingAspect(displayBmp, edge)
-                if (thumbBmp !== candidate && thumbBmp != null && thumbBmp !== displayBmp && thumbBmp !== bitmap) {
-                    thumbBmp.recycle()
-                }
-                thumbBmp = candidate
-                thumbBytes = compressJpeg(candidate, q)
-                if (thumbBytes.size <= MAX_ENDPOINT_THUMBNAIL_RAW_BYTES) break
-                if (q > 42) {
-                    q -= 10
-                } else {
-                    edge = (edge * 3) / 4
-                }
-            }
+            val thumbBytes = encodeCompactThumbnailBytes(
+                sourceBitmap = displayBmp,
+                thumbnailMaxEdgePx = thumbnailMaxEdgePx,
+                thumbnailQuality = thumbnailQuality,
+            )
             val thumbDataUri = if (thumbBytes.isNotEmpty()) {
                 "data:image/jpeg;base64," + Base64.Default.encode(thumbBytes)
             } else {
@@ -1332,11 +1320,9 @@ object SnapshotCapture {
                 thumbnailDataUri = thumbDataUri,
                 mimeType = "image/jpeg",
                 source = source,
+                thumbnailJpegBytes = thumbBytes,
             )
         } finally {
-            if (thumbBmp != null && thumbBmp !== displayBmp && thumbBmp !== bitmap && !thumbBmp.isRecycled) {
-                thumbBmp.recycle()
-            }
             if (displayBmp != null && displayBmp !== bitmap && !displayBmp.isRecycled) {
                 displayBmp.recycle()
             }
@@ -1344,6 +1330,75 @@ object SnapshotCapture {
                 bitmap.recycle()
             }
         }
+    }
+
+    /**
+     * Decode [jpegBytes] with a bounded `RGB_565` subsampled decode and encode a compact JPEG
+     * thumbnail capped at [maxEdgePx] on its longest edge and [MAX_ENDPOINT_THUMBNAIL_RAW_BYTES]
+     * on disk. Used as a fallback when a [CapturedSnapshot] does not carry precomputed
+     * [CapturedSnapshot.thumbnailJpegBytes].
+     */
+    suspend fun downscaleJpegToCompactThumbnail(
+        jpegBytes: ByteArray,
+        maxEdgePx: Int = DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+        quality: Int = DEFAULT_THUMBNAIL_QUALITY,
+    ): ByteArray? = withContext(Dispatchers.Default) {
+        if (jpegBytes.isEmpty() || maxEdgePx <= 0) return@withContext null
+        val decoded = BoundedBitmapDecoder.decodeByteArray(
+            bytes = jpegBytes,
+            maxEdgePx = maxEdgePx,
+            preferredConfig = Bitmap.Config.RGB_565,
+            preserveMinimumResolution = true,
+        ) ?: return@withContext null
+        try {
+            encodeCompactThumbnailBytes(
+                sourceBitmap = decoded,
+                thumbnailMaxEdgePx = maxEdgePx,
+                thumbnailQuality = quality,
+            ).takeIf { it.isNotEmpty() }
+        } finally {
+            if (!decoded.isRecycled) {
+                decoded.recycle()
+            }
+        }
+    }
+
+    private fun encodeCompactThumbnailBytes(
+        sourceBitmap: Bitmap,
+        thumbnailMaxEdgePx: Int,
+        thumbnailQuality: Int,
+    ): ByteArray {
+        if (sourceBitmap.isRecycled || sourceBitmap.width <= 0 || sourceBitmap.height <= 0 || thumbnailMaxEdgePx <= 0) {
+            return ByteArray(0)
+        }
+        val minEdge = minOf(120, thumbnailMaxEdgePx)
+        var edge = thumbnailMaxEdgePx
+        var q = thumbnailQuality
+        var thumbBytes = ByteArray(0)
+        var thumbBmp: Bitmap? = null
+        try {
+            while (edge >= minEdge) {
+                val candidate = scaleDownPreservingAspect(sourceBitmap, edge)
+                if (thumbBmp !== candidate && thumbBmp != null && thumbBmp !== sourceBitmap && !thumbBmp.isRecycled) {
+                    thumbBmp.recycle()
+                }
+                thumbBmp = candidate
+                thumbBytes = compressJpeg(candidate, q)
+                if (thumbBytes.size <= MAX_ENDPOINT_THUMBNAIL_RAW_BYTES) break
+                if (q > 42) {
+                    q -= 10
+                } else {
+                    val nextEdge = (edge * 3) / 4
+                    if (nextEdge >= edge) break
+                    edge = nextEdge
+                }
+            }
+        } finally {
+            if (thumbBmp != null && thumbBmp !== sourceBitmap && !thumbBmp.isRecycled) {
+                thumbBmp.recycle()
+            }
+        }
+        return thumbBytes
     }
 
     private fun scaleDownPreservingAspect(src: Bitmap, maxEdgePx: Int): Bitmap {

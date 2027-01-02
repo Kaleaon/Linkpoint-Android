@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,10 +53,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.util.runCatchingCancellable
+import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
@@ -104,10 +106,22 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val EVIDENCE_DRAFT_PERSIST_DEBOUNCE_MS = 300L
+internal const val EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX = 512
+
+internal fun decodeEvidenceThumbnailPreviewBitmap(
+    bytes: ByteArray,
+    maxEdgePx: Int = EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX,
+): Bitmap? = BoundedBitmapDecoder.decodeByteArray(
+    bytes = bytes,
+    maxEdgePx = maxEdgePx,
+    preferredConfig = Bitmap.Config.RGB_565,
+)
 
 /**
  * Root-mounted Incident Evidence Locker modal sheet.
@@ -199,6 +213,7 @@ fun IncidentEvidenceLockerSheet(
                 }
             },
             textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            memoryTrimEvents = host.creativeToolTrimEvent,
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxSize(),
@@ -220,9 +235,12 @@ internal fun IncidentEvidenceLockerSheetBody(
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
     onRegisterFlushHandler: ((() -> Unit) -> Unit)? = null,
+    memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     readThumbnailBytes: suspend (accountScope: String, dossierId: String) -> ByteArray? = { scope, id ->
         withContext(Dispatchers.IO) {
-            store.readScreenshotThumbBytes(scope, id)
+            runCatchingCancellable {
+                store.readScreenshotThumbBytes(scope, id)
+            }.getOrNull()
         }
     },
     draftPersistDebounceMs: Long = EVIDENCE_DRAFT_PERSIST_DEBOUNCE_MS,
@@ -238,14 +256,32 @@ internal fun IncidentEvidenceLockerSheetBody(
     }
     val activeDossierId = activeDossier?.id
     val activeThumbFileName = activeDossier?.screenshotThumbFileName
-    var thumbnailBytes by remember(activeDossierId, activeThumbFileName, accountScope) {
-        mutableStateOf<ByteArray?>(null)
-    }
+    var thumbnailBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var thumbnailTrimmed by remember { mutableStateOf(false) }
+
     LaunchedEffect(activeDossierId, activeThumbFileName, accountScope) {
-        thumbnailBytes = if (activeDossierId != null && !activeThumbFileName.isNullOrBlank()) {
-            readThumbnailBytes(accountScope, activeDossierId)
-        } else {
-            null
+        thumbnailTrimmed = false
+        thumbnailBytes = null
+        if (activeDossierId != null && !activeThumbFileName.isNullOrBlank()) {
+            val loaded = readThumbnailBytes(accountScope, activeDossierId)
+            if (!thumbnailTrimmed) {
+                thumbnailBytes = loaded
+            }
+        }
+    }
+
+    LaunchedEffect(memoryTrimEvents) {
+        val trimFlow = memoryTrimEvents ?: return@LaunchedEffect
+        trimFlow.drop(1).collect { event ->
+            when (event.tier) {
+                MemoryTrimTier.MODERATE,
+                MemoryTrimTier.NORMAL,
+                MemoryTrimTier.AGGRESSIVE,
+                -> {
+                    thumbnailTrimmed = true
+                    thumbnailBytes = null
+                }
+            }
         }
     }
 
@@ -488,7 +524,7 @@ internal fun IncidentEvidenceLockerContent(
         value = decodedThumbnail ?: thumbnailBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
             withContext(Dispatchers.IO) {
                 runCatchingCancellable {
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    decodeEvidenceThumbnailPreviewBitmap(bytes)?.asImageBitmap()
                 }.getOrNull()
             }
         }
@@ -917,11 +953,15 @@ private fun IncidentEvidenceFrozenSceneCard(
                         bitmap = decodedThumbnail,
                         contentDescription = stringResource(R.string.evidence_locker_frozen_j2k_badge),
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("evidence_locker_preview_image"),
                     )
                 } else {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("evidence_locker_preview_placeholder"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
