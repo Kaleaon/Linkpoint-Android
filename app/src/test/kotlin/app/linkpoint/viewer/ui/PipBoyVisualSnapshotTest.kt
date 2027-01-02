@@ -144,7 +144,9 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "foldable720dpBookPosturePipBoySplitHost",
         "foldable720dpTabletopPosturePipBoyCockpitPane",
         "foldable720dpTabletopPosturePipBoySplitHost",
+        "tablet1024dpPipBoyFriendsSplitRadarHeader",
         "tablet1024dpPipBoyInventoryTerminalSplitPane",
+        "tablet1024dpPipBoySplitCollapsedRail",
         "tablet1024dpPipBoyWideRailShell",
         "tablet1024x600dpPipBoyWorldInShellHud",
         "wideCompactLandscape844dpPipBoyShellMergedHeaderRail",
@@ -2190,6 +2192,124 @@ class PipBoyVisualSnapshotTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
         captureRootSnapshot(frameCount = 4)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPipBoyFriendsSplitRadarHeader() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = true,
+                selectedDestination = NavDestination.FRIENDS,
+                title = "Friends",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            containerOrigin = coords.positionInWindow()
+                        },
+                ) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.FRIENDS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState(),
+                        containerOriginInWindow = containerOrigin,
+                        containerWidthPx = constraints.maxWidth.toFloat(),
+                        containerHeightPx = constraints.maxHeight.toFloat(),
+                        paneMode = PersistentSidePaneMode.MAP,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Friends",
+                                subtitle = "2 online · 3 total contacts",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Elena Vance — Ahern <134, 132, 25>",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPipBoySplitCollapsedRail() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = true,
+                selectedDestination = NavDestination.FRIENDS,
+                title = "Friends",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            containerOrigin = coords.positionInWindow()
+                        },
+                ) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.FRIENDS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState(),
+                        containerOriginInWindow = containerOrigin,
+                        containerWidthPx = constraints.maxWidth.toFloat(),
+                        containerHeightPx = constraints.maxHeight.toFloat(),
+                        paneMode = PersistentSidePaneMode.MAP,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = false,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Friends",
+                                subtitle = "Side pane collapsed",
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Tap the phosphor toggle rail to reopen the Radar/Map pane.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
     }
 
     private companion object {
