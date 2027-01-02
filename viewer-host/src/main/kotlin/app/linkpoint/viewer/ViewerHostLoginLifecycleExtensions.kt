@@ -655,6 +655,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     inventoryShareFeedback.value = null
     pendingInventoryReveal.value = null
     pendingBuildStudioEdit.value = null
+    pendingAttachmentFitter.value = null
     pendingDesktopBuildCommand.value = null
     buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
     abuseReportTarget.value = null
@@ -769,6 +770,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
     resetGuestHandoffOnLogout()
+    companionWindowRegistry.closeAllForSessionDisconnect()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()

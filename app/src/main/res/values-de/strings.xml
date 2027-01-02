@@ -173,6 +173,8 @@
     <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
     <string name="desktop_camera_hud_mode_look">BLICK</string>
     <string name="desktop_camera_hud_mode_orb">ORBIT</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mouselook-Modus</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Orbit-Modus</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Zwischen Orbit- und Mouselook-Kameramodus wechseln</string>
     <string name="desktop_camera_hud_orbit_down_cd">Kamera nach unten schwenken</string>
     <string name="desktop_camera_hud_orbit_left_cd">Kamera nach links schwenken</string>
@@ -565,7 +567,7 @@
     <string name="offline_grid_asset_type_sound">Ton</string>
     <string name="offline_grid_asset_type_texture">Textur</string>
     <string name="offline_grid_asset_upload_btn">ZU SL HOCHLADEN</string>
-    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Inventar-Upload-Funktion nicht an.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Lokale Assets vormerken und in eine aktive Second-Life-Sitzung hochladen</string>
     <string name="offline_grid_asset_upload_center_title">Lokale Assets &amp; SL-Upload-Center</string>
     <string name="offline_grid_asset_upload_failed">Asset-Upload fehlgeschlagen: %1$s</string>
@@ -925,6 +927,7 @@
     <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
+    <string name="simulator_alert_dont_show_again">Nicht mehr anzeigen</string>
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
@@ -1142,7 +1145,7 @@
     <string name="thumbnail_error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="thumbnail_status_cleared">Vorschaubild für %1$s gelöscht.</string>
     <string name="thumbnail_status_update_failed">Vorschaubild für %1$s konnte nicht aktualisiert werden: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Die Textur-Upload-Funktion ist in dieser Region nicht verfügbar.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Textur-Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="thumbnail_upload_confirm_balance">Guthaben: L$%1$d · Verbleibend: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Für L$%1$d hochladen</string>
     <string name="thumbnail_upload_confirm_btn_free">Hochladen (Kostenlos)</string>

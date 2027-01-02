@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -89,8 +90,6 @@ import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -337,11 +336,10 @@ fun CacheOperationStatusBanner(
                 tone = StatusBadgeTone.NEUTRAL,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier
                             .size(16.dp)
                             .testTag("settings_cache_operation_loader"),
-                        variant = CrystalLoaderVariant.Inline,
                         contentDescription = null,
                     )
                 },
@@ -720,6 +718,9 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
 
     AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL ->
         viewerStringResource("settings_cache_shared_bulk_upload_spool_label", "Bulk Upload Staging")
+
+    AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS ->
+        viewerStringResource("settings_cache_shared_sound_studio_chunks_label", "Sound Studio Staging")
 
     AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
         viewerStringResource("settings_cache_shared_video_clip_temp_label", "Temporary Video Clips")
@@ -1552,7 +1553,7 @@ private fun CacheSavedPasswordsCard(
     val subtitle = if (savedPwdCount == 0) {
         stringResource(FeatureSettingsR.string.settings_cache_no_passwords_saved)
     } else {
-        viewerPluralStringResource("settings_cache_encrypted_passwords_stored", "%1\$d encrypted account password stored in Android Keystore.", "%1\$d encrypted account passwords stored in Android Keystore.", savedPwdCount, savedPwdCount)
+        viewerPluralStringResource("settings_cache_encrypted_passwords_stored", "%1\$d encrypted account password stored on this device.", "%1\$d encrypted account passwords stored on this device.", savedPwdCount, savedPwdCount)
     }
     ThemedToolPanel(
         title = stringResource(FeatureSettingsR.string.settings_cache_settings_saved_login_passwords_aes_gcm),
