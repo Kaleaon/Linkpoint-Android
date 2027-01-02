@@ -442,6 +442,7 @@ fun OfflineBuildStudioScreen(
         state.subObjectEditMode,
         state.selectedSubObjectIds,
         state.editedMeshRevision,
+        screenState.soundRadiusPreviewOverride,
     ) {
         val subObjectActive = state.isSubObjectEditActive
         val resolvedReferenceLocalId = state.referenceLocalId?.takeIf { it in state.selectedLocalIds }
@@ -467,6 +468,8 @@ fun OfflineBuildStudioScreen(
             subObjectLocalId = if (subObjectActive) state.subObjectEditLocalId else null,
             subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
             showLightRadius = state.gridSettings.showLightRadius,
+            showSoundRadius = state.gridSettings.showSoundRadius,
+            soundRadiusPreviewOverride = screenState.soundRadiusPreviewOverride,
             showHiddenSelection = state.gridSettings.showHiddenSelection,
             referenceObjectLocalId = resolvedReferenceLocalId,
             editAxisAtRoot = state.gridSettings.editAxisAtRoot,
@@ -679,21 +682,10 @@ fun OfflineBuildStudioScreen(
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
             onUpdateSitTargetGhostPreview = { screenState.sitTargetGhostPreview = it },
             onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
-            onEditScript = { prim, item ->
-                screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
-                    localId = prim.localId,
-                    itemId = item.itemId,
-                )
-            },
-            onViewNotecard = { prim, item ->
-                screenState.viewingOfflineNotecardTarget = OfflineTaskContentTarget(
-                    localId = prim.localId,
-                    itemId = item.itemId,
-                )
-            },
-            resolveSubObjectMeshForPrim = { obj ->
-                resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider)
-            },
+            onUpdateSoundRadiusPreview = { screenState.soundRadiusPreviewOverride = it },
+            onEditScript = { prim, item -> screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(prim.localId, item.itemId) },
+            onViewNotecard = { prim, item -> screenState.viewingOfflineNotecardTarget = OfflineTaskContentTarget(prim.localId, item.itemId) },
+            resolveSubObjectMeshForPrim = { obj -> resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider) },
         )
     }
 
