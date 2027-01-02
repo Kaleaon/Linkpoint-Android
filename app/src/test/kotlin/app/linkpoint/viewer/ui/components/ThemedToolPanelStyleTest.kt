@@ -152,6 +152,8 @@ class ThemedToolPanelStyleTest {
 
                     NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
 
+                    NavChrome.PIP_BOY -> PanelDividerStyle.PIP_BOY_TELEMETRY_RULE
+
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
                     NavChrome.WIN95_CLASSIC,

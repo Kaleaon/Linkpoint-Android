@@ -154,4 +154,63 @@ class GroupTitleRegionRuleStoreTest {
             GroupTitleRegionRuleReducer.resolveForRegion(decoded, "ahern"),
         )
     }
+
+    @Test
+    fun updateLimitsDiskMetricsAndReclaimBytesPrioritizeInactiveAccounts() {
+        val root = tempFolder.newFolder("group_title_rules_caps")
+        val store = GroupTitleRegionRuleStore(root)
+        val oldScope = "agni_${"a".repeat(64)}"
+        val activeScope = "aditi_${"b".repeat(64)}"
+
+        fun largeSnapshot(prefix: String): GroupTitleRegionRulesSnapshot {
+            var snap = GroupTitleRegionRulesSnapshot()
+            repeat(120) { idx ->
+                snap = GroupTitleRegionRuleReducer.assignRegion(
+                    snap,
+                    regionName = "${prefix}_region_$idx",
+                    groupId = UUID.randomUUID(),
+                    roleId = UUID.randomUUID(),
+                )
+            }
+            return snap
+        }
+
+        store.save(oldScope, largeSnapshot("old"))
+        val oldFile = store.fileForAccount(oldScope)!!
+        assertTrue(oldFile.setLastModified(1_000L))
+
+        store.save(activeScope, largeSnapshot("active"))
+        val activeFile = store.fileForAccount(activeScope)!!
+        assertTrue(activeFile.setLastModified(50_000L))
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) > 0L)
+        assertTrue((perGrid["aditi"] ?: 0L) > 0L)
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+        assertTrue(store.totalBytesOnDisk() > GroupTitleRegionRuleStore.MIN_MAX_TOTAL_BYTES)
+
+        // Tightening limits via updateLimits() evicts the oldest account directory immediately.
+        store.updateLimits(maxTotalBytes = activeFile.length().coerceAtLeast(GroupTitleRegionRuleStore.MIN_MAX_TOTAL_BYTES))
+        assertEquals(
+            activeFile.length().coerceAtLeast(GroupTitleRegionRuleStore.MIN_MAX_TOTAL_BYTES),
+            store.maxTotalBytes,
+        )
+        assertFalse(oldFile.exists())
+        assertTrue(activeFile.exists())
+
+        // ReclaimBytes prioritizes inactive scopes and falls back to active scope when needed.
+        store.updateLimits(maxTotalBytes = GroupTitleRegionRuleStore.DEFAULT_MAX_TOTAL_BYTES)
+        store.save(oldScope, largeSnapshot("old2"))
+        assertTrue(store.fileForAccount(oldScope)!!.setLastModified(2_000L))
+
+        val partial = store.reclaimBytes(bytesToFree = 1L, activeAccountScope = activeScope)
+        assertTrue(partial.bytesFreed > 0L)
+        assertFalse(store.fileForAccount(oldScope)!!.exists())
+        assertTrue(activeFile.exists())
+
+        val fallback = store.reclaimBytes(bytesToFree = activeFile.length(), activeAccountScope = activeScope)
+        assertTrue(fallback.bytesFreed >= activeFile.length())
+        assertEquals(0L, store.totalBytesOnDisk())
+    }
 }
