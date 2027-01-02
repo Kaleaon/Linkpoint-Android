@@ -117,11 +117,13 @@ object FilamentRenderPolicy {
         gpuOverloaded: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
+        thermalPreThrottle: Boolean = false,
     ): FilamentPowerLoadPolicy = resolvePowerLoadPolicyImpl(
         batterySaverEnabled = batterySaverEnabled,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
         conserveMode = conserveMode,
+        thermalPreThrottle = thermalPreThrottle,
     )
 
     /**

@@ -163,7 +163,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
         )
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
-        val stereoPreviewActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+        val stereoPreviewActive = activeCubemapPose == null && activeFrameEffectiveStereoActive
         frustumCuller = if (activeCubemapPose != null) {
             occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
@@ -439,6 +439,38 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
+        updateEnvironmentWaterAndEffects(
+            dt = dt,
+            now = now,
+            activeWidth = activeWidth,
+            activeHeight = activeHeight,
+            activeAspect = activeAspect,
+            frozen = frozen,
+            simDt = simDt,
+            avatarPos = avatarPos,
+            pose = pose,
+            isMouselookNow = isMouselookNow,
+            regionHandleForFrame = regionHandleForFrame,
+            shouldSyncNow = shouldSyncNow,
+        )
+    }
+}
+
+private fun WorldRendererSceneSyncDelegate.updateEnvironmentWaterAndEffects(
+    dt: Float,
+    now: Long,
+    activeWidth: Int,
+    activeHeight: Int,
+    activeAspect: Double,
+    frozen: Boolean,
+    simDt: Float,
+    avatarPos: Vec3,
+    pose: CameraPose,
+    isMouselookNow: Boolean,
+    regionHandleForFrame: Long,
+    shouldSyncNow: Boolean,
+) {
+    with(host) {
         val lookSnap = cinematicLook
         val powerPolicy = currentPowerLoadPolicy()
         val effectsBudget = resolveEffectsBudget()
@@ -717,6 +749,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
     isMouselookNow: Boolean,
     effectsBudget: ResolvedEffectsBudget,
 ) {
+    val effectiveStereoActive = activeFrameEffectiveStereoActive
     val labelsStartNs = System.nanoTime()
     val labelAvatarQuality = resolveAvatarQualityPolicy()
     val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
@@ -730,6 +763,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
         isolatedLocalId = renderDebugFilter.isolatedLocalId,
         selfLocalId = ownLocalId,
         ownAvatarId = session.selfId,
+        avatarOverrides = avatarRenderer.avatarOverrides,
     )
     CoreTrace.section("Linkpoint.ProjectedLabels") {
         projectedLabels.update(
@@ -744,7 +778,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
             nowNanos = now,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
@@ -776,7 +810,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
             nowNanos = now,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             lastStereoEyes = lastStereoEyes,
         )
     }
@@ -1160,6 +1194,7 @@ private fun WorldRendererSceneSyncDelegate.patchActiveMovingTransforms(nowNanos:
 private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
     activeWidth: Int = host.viewportWidth,
     activeHeight: Int = host.viewportHeight,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     with(host) {
         if (destroyed) return
@@ -1168,7 +1203,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
             monoPose = lastCameraPose,
             monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
             stereoEyes = lastStereoEyes,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             viewportWidth = activeWidth,
             viewportHeight = activeHeight,
             fovDegrees = fovDegrees,

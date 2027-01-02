@@ -45,6 +45,9 @@ fun ConferenceSelectionActionBar(
     onTeleport: (() -> Unit)? = null,
     teleportEnabled: Boolean = false,
     teleportButtonTestTag: String? = null,
+    onPlanMeetup: (() -> Unit)? = null,
+    planMeetupEnabled: Boolean = false,
+    planMeetupButtonTestTag: String? = null,
 ) {
     val canStart = isConnected && selectedCount >= 2
     val startLabel = if (selectedCount > 0) {
@@ -108,6 +111,26 @@ fun ConferenceSelectionActionBar(
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(teleportLabel)
+                    }
+                }
+                if (onPlanMeetup != null) {
+                    ThemedButton(
+                        onClick = onPlanMeetup,
+                        enabled = planMeetupEnabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = if (planMeetupButtonTestTag != null) {
+                            Modifier.testTag(planMeetupButtonTestTag)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.Calendar,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(FeatureWorldToolsR.string.social_conference_plan_meetup))
                     }
                 }
                 ThemedButton(

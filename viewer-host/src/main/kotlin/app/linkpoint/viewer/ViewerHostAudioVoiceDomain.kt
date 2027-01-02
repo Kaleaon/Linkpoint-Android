@@ -197,6 +197,7 @@ interface ViewerHostAudioVoiceDomain {
     fun setDynamicResolutionEnabled(on: Boolean)
     fun setRadarAlertSound(on: Boolean)
     fun setFriendPresenceSound(on: Boolean)
+    fun setChatTypingSound(on: Boolean)
     fun setNotifyIncomingVoiceCalls(on: Boolean)
     fun setNotifyMissedVoiceCalls(on: Boolean)
     fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean
@@ -1230,6 +1231,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
                 it.withEffectMuted(UiSoundEffect.FRIEND_ONLINE, !on)
                     .withEffectMuted(UiSoundEffect.FRIEND_OFFLINE, !on)
             }
+        }
+    }
+
+    override fun setChatTypingSound(on: Boolean) {
+        with(host) {
+            setAudio { it.withEffectMuted(UiSoundEffect.CHAT_TYPING, !on) }
         }
     }
 
