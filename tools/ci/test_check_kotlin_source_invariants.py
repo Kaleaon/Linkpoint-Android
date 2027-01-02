@@ -4240,6 +4240,20 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/GeneratedWearDesignTokensModernDark.kt",
+            ),
+            [],
+        )
+        self.assertTrue(
+            find_wear_semantic_token_violations(
+                offending,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/HandwrittenWearPalette.kt",
+            ),
+            "Non-generated files under wear/.../palettes/ must not be exempted",
+        )
 
     def test_raw_clickable_safe_list_item_and_surface_guardrails(self) -> None:
         from ui_semantic_token_invariants import (

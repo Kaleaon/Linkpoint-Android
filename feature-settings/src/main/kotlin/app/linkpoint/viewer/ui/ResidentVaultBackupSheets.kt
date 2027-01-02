@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,7 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import java.util.Locale
@@ -322,6 +325,9 @@ fun ExportResidentVaultSheet(
             }
 
             // Section 3: Vault Encryption
+            val passphraseTooShortError = passphraseTooShort && passphrase.isNotEmpty()
+            val passphraseHintText = stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_hint)
+            val passphraseMismatchText = stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_mismatch)
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_encryption_header),
                 style = MaterialTheme.typography.labelLarge,
@@ -332,6 +338,8 @@ fun ExportResidentVaultSheet(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_label)) },
                 singleLine = true,
+                isError = passphraseTooShortError,
+                errorMessage = passphraseHintText.takeIf { passphraseTooShortError },
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
@@ -386,20 +394,19 @@ fun ExportResidentVaultSheet(
                     },
                 ),
                 isError = passphraseMismatch,
+                errorMessage = passphraseMismatchText.takeIf { passphraseMismatch },
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(confirmPassphraseFocusRequester)
                     .testTag("settings_backup_export_confirm_passphrase_input"),
             )
-            Text(
-                text = if (passphraseMismatch) {
-                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_mismatch)
-                } else {
-                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_hint)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (passphraseMismatch || (passphraseTooShort && passphrase.isNotEmpty())) cs.error else cs.onSurfaceVariant,
-            )
+            if (!passphraseTooShortError && !passphraseMismatch) {
+                Text(
+                    text = passphraseHintText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
 
             Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
             AdaptiveActionButtonGroup(
@@ -527,13 +534,15 @@ fun UnlockResidentVaultSheet(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(unlockError)
                     .testTag("settings_backup_restore_passphrase_input"),
             )
             if (unlockError != null) {
-                Text(
+                ThemedInlineStatusText(
                     text = unlockError,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
+                    liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("settings_backup_restore_unlock_error"),
                 )
             }
