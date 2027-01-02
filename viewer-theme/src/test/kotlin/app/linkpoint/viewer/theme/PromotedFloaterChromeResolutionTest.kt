@@ -109,7 +109,7 @@ class PromotedFloaterChromeResolutionTest {
     }
 
     @Test
-    fun winampClassicEnablesCrispSingleBevelFramingAndTokenDrivenCaptionButtonRadii() {
+    fun winampClassicResolvesCrispSingleBevelFrameAndTokenDrivenCaptionRadii() {
         assertTrue(
             "Non-floater LookResolver.isSharpBevel must remain true for WINAMP",
             LookResolver.isSharpBevel(LayoutPacks.WINAMP),
@@ -133,8 +133,8 @@ class PromotedFloaterChromeResolutionTest {
                 assertEquals(RoundedCornerShape(2.dp), chrome.shape)
                 assertEquals(1.5.dp, chrome.borderWidth)
                 assertNotNull("WINAMP floater must render explicit 1.5dp frame border", chrome.border)
-                assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
                 assertEquals(0.dp, chrome.elevation)
+                assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
                 assertEquals(FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                 assertEquals(24.dp, chrome.actionButtonSize)
                 assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
@@ -147,7 +147,7 @@ class PromotedFloaterChromeResolutionTest {
             }
         }
 
-        // Caption button radii must follow effectiveControlRadius directly with no hardcoded 2.dp floor.
+        // Caption button shape reads effectiveControlRadius directly from tokens without a 2.dp floor.
         val zeroRadiusAdaptation = LayoutPacks.WINAMP.desktopAdaptation.copy(
             windowChrome = LayoutPacks.WINAMP.desktopAdaptation.windowChrome.copy(controlRadius = 0.dp),
         )
@@ -314,9 +314,19 @@ class PromotedFloaterChromeResolutionTest {
                         }
 
                         if (chrome.isWinampClassicChrome) {
-                            assertTrue("$tag Winamp must enable isBevelFrame", chrome.isBevelFrame)
+                            assertTrue("$tag Winamp must enable single-bevel framing", chrome.isBevelFrame)
                             assertEquals("$tag Winamp elevation must be 0.dp", 0.dp, chrome.elevation)
                             assertEquals("$tag Winamp shadow must be NONE", DesktopShadowSpec.NONE, chrome.shadow)
+                            assertEquals(
+                                "$tag Winamp borderWidth",
+                                if (highContrast) 2.dp else 1.5.dp,
+                                chrome.borderWidth,
+                            )
+                            assertEquals(
+                                "$tag Winamp caption button shape",
+                                RoundedCornerShape(2.dp),
+                                chrome.actionButtonShape,
+                            )
                         }
 
                         if (chrome.isWinampClassicChrome && !highContrast) {

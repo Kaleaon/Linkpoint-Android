@@ -549,6 +549,9 @@
     <string name="buy_linden_configure_billing">Configura fatturazione</string>
     <string name="buy_linden_confirm_cta">Acquista %1$s ora</string>
     <string name="buy_linden_current_balance_label">Saldo attuale</string>
+    <string name="buy_linden_error_purchase_failed">Acquisto di valuta non riuscito.</string>
+    <string name="buy_linden_error_quote_failed">Impossibile recuperare un preventivo in tempo reale.</string>
+    <string name="buy_linden_error_service_unavailable">Il servizio di valuta non è disponibile.</string>
     <string name="buy_linden_estimated_cost_label">Costo stimato</string>
     <string name="buy_linden_exact_chip">Esatto (%1$s)</string>
     <string name="buy_linden_fetching_quote">Recupero quotazione…</string>
@@ -2631,6 +2634,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e 4x MSAA (ES 2.0 supporta 4x MSAA); TAA richiede Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 usa FXAA al posto di 4x MSAA mentre SSAO, SSR o la profondità di campo sono attivi</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA e MSAA in pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
@@ -2640,6 +2644,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Disattivato — mantiene l\'esposizione della fotocamera fissa all\'ambiente attuale</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adatta gradualmente l\'esposizione della fotocamera tra esterni luminosi e interni in ombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">In pausa con il risparmio energetico attivo per ridurre la banda GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Disattivato sui dispositivi con risorse limitate per restare entro la banda di memoria GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">In pausa con la protezione termica attiva per ridurre il calore della GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Limitato a 4x durante la riduzione termica per mantenere stabile la temperatura della GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
@@ -2676,6 +2685,7 @@
     <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
     <string name="settings_graphics_badge_low_battery">Batteria scarica</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Riduzione termica</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestito dalla modalità Gioco di Android (Batteria)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestito dal risparmio energetico di sistema</string>
     <string name="settings_graphics_bloom_strength_summary_on">Regola l’intensità del bloom su OpenGL ES e Filament</string>
@@ -2684,6 +2694,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Disattivato — renderizza sempre alla risoluzione nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Regola automaticamente la scala GPU nelle scene pesanti per mantenere FPS fluidi</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestito dalla protezione termica — scala di rendering 3D ridotta per mantenere sicure le temperature del dispositivo</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Attivo automaticamente durante la riduzione termica (limite al %1$d%% di scala) per mantenere stabili le temperature</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Limitato a %1$s (%2$d luce locale) mentre il risparmio batteria è attivo. La preferenza salvata viene mantenuta.</item>
         <item quantity="many">Limitato a %1$s (%2$d luci locali) mentre il risparmio batteria è attivo. La preferenza salvata viene mantenuta.</item>

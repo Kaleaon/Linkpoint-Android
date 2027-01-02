@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
@@ -683,7 +684,10 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
         color = look.wireframeInactiveBorderColor(cs),
         alpha = 0.25f,
     )
-    val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
+    val bridge = cs.themedSurfaceTint(
+        tint = cs.surfaceContainerHighest,
+        alpha = 0.35f,
+    )
     val outlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
     val centerGuideWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
     Canvas(modifier = modifier) {

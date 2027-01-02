@@ -573,6 +573,10 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
                 .performScrollTo()
                 .assertHeightIsAtLeast(48.dp)
                 .performClick()
+            val _ = composeRule.onNodeWithTag("build_grid_opt_select_by_surrounding")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
 
             // Reject out-of-range max select distance (500 > 256) without closing dialog.
             val distNode = composeRule.onNodeWithTag("build_grid_opt_max_select_distance")
@@ -591,6 +595,7 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
             val reloaded = app.host.prefs.loadBuildGridSettings()
             assertTrue(reloaded.selectOwnedOnly)
             assertTrue(reloaded.selectMovableOnly)
+            assertTrue(reloaded.selectBySurrounding)
             assertTrue(reloaded.limitSelectDistance)
             assertEquals(64f, reloaded.maxSelectDistanceMeters, 1e-4f)
         } finally {
@@ -623,6 +628,11 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("build_filter_by_surrounding_chip")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
             val _ = composeRule.onNodeWithTag("build_filter_owned_only_chip")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -642,6 +652,7 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val reloaded = app.host.prefs.loadBuildGridSettings()
+            assertTrue(reloaded.selectBySurrounding)
             assertTrue(reloaded.selectOwnedOnly)
             assertTrue(reloaded.selectMovableOnly)
             assertEquals(false, reloaded.limitSelectDistance)

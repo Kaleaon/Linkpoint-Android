@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.ChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -200,6 +201,7 @@ internal fun Composer(
     replyTemplatesStrip: (@Composable () -> Unit)? = null,
     smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     onSend: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -406,11 +408,12 @@ internal fun Composer(
                     color = if (showSendingAsBadge) activeAccountAccentColor else (barChrome.dividerColor ?: Color.Unspecified),
                 )
             }
-            Column(
-                modifier = Modifier
-                    .widthIn(max = readingMeasure)
-                    .fillMaxWidth(),
-            ) {
+            val contentWidthModifier = if (widthPolicy == PanelContentWidthPolicy.READING) {
+                Modifier.widthIn(max = readingMeasure)
+            } else {
+                Modifier
+            }
+            Column(modifier = contentWidthModifier.fillMaxWidth()) {
                 val listeningState = dictationState as? DictationState.Listening
                 if (listeningState != null) {
                     ChatComposerDictationBanner(listeningState = listeningState)

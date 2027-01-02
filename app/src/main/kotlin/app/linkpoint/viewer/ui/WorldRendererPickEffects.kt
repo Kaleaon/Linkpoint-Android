@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.core.net.toUri
 import app.linkpoint.core.duplicateObjectsOnRay
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BuildGridSettings
@@ -587,12 +585,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                                 parcelMedia?.url.orEmpty(),
                             )
                             if (safeUrl != null) {
-                                val opened = runCatching {
-                                    ctx.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }.isSuccess
+                                val opened = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host).isSuccess
                                 if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                             } else {
                                 ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
@@ -877,12 +870,7 @@ private fun WorldScreenState.handleQuickTouchPick(
                             parcelMedia?.url.orEmpty(),
                         )
                         if (safeUrl != null) {
-                            val opened = runCatching {
-                                ctx.startActivity(
-                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }.isSuccess
+                            val opened = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host).isSuccess
                             if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                         } else {
                             ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)

@@ -230,6 +230,12 @@ class GlesConstrainedShaderProfileTest {
         val constrainedFs = constrainedClouds.fragmentSource
         assertFalse("CONSTRAINED SKY_CLOUDS must omit uCloudQuality uniform", constrainedFs.contains("uniform float uCloudQuality;"))
         assertFalse("CONSTRAINED SKY_CLOUDS must omit multi-tap disturbance fetches", constrainedFs.contains("disturbance"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit cirrus parallax fetches", constrainedFs.contains("cirrusPlane"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit cirrus compositing", constrainedFs.contains("cirrusAlpha"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit 3-tap sun march", constrainedFs.contains("sunStep"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit Beer-powder volumetric march", constrainedFs.contains("opticalDepth"))
+        assertTrue("CONSTRAINED SKY_CLOUDS must evaluate highp hgPhase", constrainedFs.contains("highp float hgPhase(highp float cosTheta, highp float g)"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must replace legacy WindLight hazeGlow pow", constrainedFs.contains("pow(hazeGlow, uGlow.z)"))
         val constrainedMain = constrainedFs.substringAfter("void main()")
         assertEquals(
             "CONSTRAINED SKY_CLOUDS main() must invoke cloudNoise exactly once",
@@ -249,15 +255,42 @@ class GlesConstrainedShaderProfileTest {
         assertEquals("STANDARD SKY_CLOUDS must emit gles30 label", "gles30", standardClouds.glslVersionLabel)
         val standardFs = standardClouds.fragmentSource
         assertTrue("STANDARD SKY_CLOUDS must declare uCloudQuality uniform", standardFs.contains("uniform float uCloudQuality;"))
+        assertEquals(
+            "STANDARD SKY_CLOUDS must keep exactly 2 noise samplers",
+            2,
+            Regex("""uniform\s+sampler2D\s+\w+;""").findAll(standardFs).count(),
+        )
         assertTrue(
             "STANDARD SKY_CLOUDS must branch on uCloudQuality > 0.5",
             Regex("if \\(uCloudQuality > 0\\.5\\)").findAll(standardFs).count() == 2,
         )
         assertTrue("STANDARD SKY_CLOUDS must retain 7-tap disturbance path", standardFs.contains("disturbance2"))
+        assertTrue("STANDARD SKY_CLOUDS must declare highp hgPhase helper", standardFs.contains("highp float hgPhase(highp float cosTheta, highp float g)"))
+        assertTrue("STANDARD SKY_CLOUDS must guard hgPhase denominator in highp", standardFs.contains("highp float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);"))
+        assertTrue("STANDARD SKY_CLOUDS must evaluate forward HG lobe", standardFs.contains("highp float hgForward = hgPhase(cosTheta, 0.72);"))
+        assertTrue("STANDARD SKY_CLOUDS must evaluate broad HG lobe", standardFs.contains("highp float hgBroad = hgPhase(cosTheta, -0.20);"))
+        assertTrue("STANDARD SKY_CLOUDS must blend dual-lobe HG at 0.70", standardFs.contains("highp float phaseScatter = mix(hgBroad, hgForward, 0.70) * 4.0 * uSunMoonGlow;"))
+        assertTrue("STANDARD SKY_CLOUDS must gate hazeGlow by uSunMoonGlow < 1.0", standardFs.contains("float hazeGlow = (uSunMoonGlow < 1.0) ? 0.0 : (phaseScatter + 0.25);"))
+        assertFalse("STANDARD SKY_CLOUDS must remove legacy WindLight hazeGlow pow", standardFs.contains("pow(hazeGlow, uGlow.z)"))
+        assertTrue("STANDARD SKY_CLOUDS must compute highp cirrus parallax deck", standardFs.contains("highp vec2 cirrusPlane = dir.xy / (dir.z + 0.14);"))
+        assertTrue("STANDARD SKY_CLOUDS must scroll cirrus UV slowly", standardFs.contains("cirrusUv += uCloudPosDensity1.xy * 0.35 + uCloudPosDensity2.xy * 0.15;"))
+        assertTrue("STANDARD SKY_CLOUDS must use cirrus-aware early discard", standardFs.contains("if (alpha1 <= 0.001 && cirrusAlpha <= 0.001)"))
+        assertTrue("STANDARD SKY_CLOUDS must evaluate 3-tap sun march tap1", standardFs.contains("cloudNoise(uv1 + sunStep * 0.0125).x"))
+        assertTrue("STANDARD SKY_CLOUDS must evaluate 3-tap sun march tap2", standardFs.contains("cloudNoise(uv1 + sunStep * 0.0300).x"))
+        assertTrue("STANDARD SKY_CLOUDS must evaluate 3-tap sun march tap3", standardFs.contains("cloudNoise(uv1 + sunStep * 0.0600).x"))
+        assertTrue("STANDARD SKY_CLOUDS must compute Beer-Lambert attenuation", standardFs.contains("float beer = exp(-opticalDepth * 2.2);"))
+        assertTrue("STANDARD SKY_CLOUDS must compute Schneider powder contrast", standardFs.contains("float powder = 1.0 - exp(-opticalDepth * 4.0);"))
+        assertTrue("STANDARD SKY_CLOUDS must raise volumetric radiance range before doubling", standardFs.contains("volColor = clamp(volColor, vec3(0.0), vec3(4.0)) * 2.0;"))
+        assertTrue("STANDARD SKY_CLOUDS must composite cirrus alpha over volumetric clouds", standardFs.contains("float combinedAlpha = alpha1 + cirrusAlpha * (1.0 - alpha1);"))
+        assertTrue("STANDARD SKY_CLOUDS must preserve 8.0 linear HDR ceiling", standardFs.contains("color = clamp(volColor, vec3(0.0), vec3(8.0));"))
         assertTrue("STANDARD SKY_CLOUDS must include 1-tap fallback path", standardFs.contains("alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);"))
         assertTrue(
             "STANDARD SKY_CLOUDS must preserve uLinearOutput HDR tone-map guard",
             standardFs.contains("if (uLinearOutput < 0.5) {\n        color = toneMapSky(color);\n    }"),
+        )
+        assertTrue(
+            "STANDARD SKY_CLOUDS must output premultiplied RGB using outAlpha",
+            standardFs.contains("fragColor = vec4(color * outAlpha, outAlpha);"),
         )
 
         val es2Clouds = GlesShaderCatalog.shaderPair(
@@ -265,7 +298,17 @@ class GlesConstrainedShaderProfileTest {
             useEs3 = false,
             profile = GlesShaderProfile.STANDARD,
         )
-        assertFalse("ES 2.0 SKY_CLOUDS must not declare uCloudQuality", es2Clouds.fragmentSource.contains("uCloudQuality"))
+        val es2Fs = es2Clouds.fragmentSource
+        assertFalse("ES 2.0 SKY_CLOUDS must not declare uCloudQuality", es2Fs.contains("uCloudQuality"))
+        assertFalse("ES 2.0 SKY_CLOUDS must omit cirrus parallax fetches", es2Fs.contains("cirrusPlane"))
+        assertFalse("ES 2.0 SKY_CLOUDS must omit 3-tap sun march", es2Fs.contains("sunStep"))
+        assertTrue("ES 2.0 SKY_CLOUDS must evaluate HIGHP hgPhase", es2Fs.contains("HIGHP float hgPhase(HIGHP float cosTheta, HIGHP float g)"))
+        val es2Main = es2Fs.substringAfter("void main()")
+        assertEquals(
+            "ES 2.0 SKY_CLOUDS main() must invoke cloudNoise exactly once",
+            1,
+            Regex("\\bcloudNoise\\(").findAll(es2Main).count(),
+        )
     }
 
     @Test

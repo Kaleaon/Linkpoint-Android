@@ -579,6 +579,7 @@
     <string name="world_build_studio_features_section_physics">Fisica</string>
     <string name="world_build_studio_features_section_projector">Proiettore luce</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda di riflessione</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Per inclusione</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Distanza max</string>
     <string name="world_build_studio_filter_movable_chip">Spostabili</string>
     <string name="world_build_studio_filter_my_objects_chip">Miei oggetti</string>
@@ -747,6 +748,10 @@
     <string name="world_build_studio_particles_burst_rate">Frequenza Raffica</string>
     <string name="world_build_studio_particles_clear_texture">Cancella</string>
     <string name="world_build_studio_particles_copy_lsl">Copia LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Compilazione dello script sul simulatore non riuscita.</string>
+    <string name="world_build_studio_particles_deploy_failed">Impossibile distribuire lo script delle particelle.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script creato, ma il contenuto del prim non si è aggiornato in tempo.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Il prim selezionato non è più disponibile.</string>
     <string name="world_build_studio_particles_deploy_script">Distribuisci script su prim</string>
     <string name="world_build_studio_particles_deploy_success">Script particelle distribuito sul prim.</string>
     <string name="world_build_studio_particles_deploying">Distribuzione…</string>
@@ -959,6 +964,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
     <string name="world_build_studio_sculpt_stitching_plane">Piano</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Sfera</string>
+    <string name="world_build_studio_select_by_surrounding_label">Seleziona per inclusione</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Seleziona solo gli oggetti interamente dentro il rettangolo di trascinamento</string>
     <string name="world_build_studio_select_movable_only_label">Seleziona solo oggetti spostabili</string>
     <string name="world_build_studio_select_movable_only_summary">Salta gli oggetti bloccati o non spostabili</string>
     <string name="world_build_studio_select_owned_only_label">Seleziona solo i miei oggetti</string>
@@ -1069,6 +1076,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Campioni materiale</string>
     <string name="world_build_studio_swatch_unpin_cd">Rimuovi fissaggio campione</string>
+    <string name="world_build_studio_sync_materials">Sincronizza materiali</string>
+    <string name="world_build_studio_sync_materials_summary">Blocca UV diffuso, normale e speculare</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizza con UV diffuso</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_array">Serie</string>

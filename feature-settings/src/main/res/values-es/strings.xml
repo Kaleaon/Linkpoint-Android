@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
     <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Personalizar</string>
+    <string name="settings_chat_typing_sound_preview">Probar</string>
+    <string name="settings_chat_typing_sound_status_custom">Sonido de escritura: sonido personalizado</string>
+    <string name="settings_chat_typing_sound_status_default">Sonido de escritura: tono predeterminado</string>
+    <string name="settings_chat_typing_sound_summary_off">Desactivado — permanece en silencio cuando residentes cercanos empiezan a escribir en el chat local</string>
+    <string name="settings_chat_typing_sound_summary_on">Activado — reproduce un aviso suave cuando residentes cercanos empiezan a escribir en el chat local</string>
+    <string name="settings_chat_typing_sound_title">Reproducir sonido de escritura en el chat cercano</string>
     <string name="settings_clear_history_cancel">Cancelar</string>
     <string name="settings_clear_history_cat_chat_logs">Registros de chat y MI</string>
     <string name="settings_clear_history_cat_linden_tx">Historial de transacciones Linden</string>
@@ -717,6 +724,13 @@
     <string name="settings_connection_open_cache_manager">Abrir gestor avanzado de caché</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>
+    <string name="settings_connection_web_browser_in_app_all">En la app (todos los enlaces)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">En la app (enlaces de SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Abre los enlaces web en una pestaña integrada para que el visor 3D siga activo.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Abre los enlaces de Second Life y de la cuadrícula en la app; otros enlaces usan el navegador externo.</string>
+    <string name="settings_connection_web_browser_summary_system">Abre todos los enlaces web en tu navegador externo predeterminado.</string>
+    <string name="settings_connection_web_browser_system">Navegador externo</string>
+    <string name="settings_connection_web_browser_title">Navegador web</string>
     <string name="settings_controller_action_short_crouch_fly_down">Agacharse / Bajar</string>
     <string name="settings_controller_action_short_focus_chat">Chat local</string>
     <string name="settings_controller_action_short_interact_reticle">Interactuar</string>
@@ -1264,7 +1278,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia resumen respuestas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_behavior">chat comportamiento entrada dictado escritura escribir animación indicador burbujas flotantes autorreemplazo comando pose ooc colores de texto marcas de tiempo anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat traducción traducir sin conexión paquete idioma</string>
-    <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red conectividad ancho de banda caché alarmas recordatorios bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red conectividad ancho de banda caché alarmas recordatorios bandwidth cache alarms navegador web enlaces externo</string>
     <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración</string>
     <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
     <string name="settings_search_keywords_display_accessibility">pantalla accesibilidad densidad compacto texto grande ventanas flotantes escritorio reducir movimiento tamaño fuente</string>
@@ -1626,6 +1640,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_handoff_banner_local">Traspaso listo — al iniciar sesión se pedirá a tu otro dispositivo en esta red Wi-Fi que cierre sesión limpiamente primero.</string>
     <string name="shell_login_handoff_banner_region">Continuando traspaso a %1$s (pestaña %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
+    <string name="shell_login_hide_options">Ocultar opciones de inicio de sesión</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>
@@ -1645,6 +1660,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_mfa_required_label">Código de autenticación (obligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Espera al siguiente código de 6 dígitos en tu aplicación de autenticación e inténtalo de nuevo.</string>
     <string name="shell_login_mode_grid">Acceso a la red</string>
+    <string name="shell_login_more_options">Más opciones de inicio de sesión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
     <string name="shell_login_offline_build_studio">Estudio de construcción sin conexión</string>
     <string name="shell_login_password_not_saved_disclosure">Las contraseñas solo se envían al servicio de inicio de sesión de la red y no se guardan en este dispositivo.</string>

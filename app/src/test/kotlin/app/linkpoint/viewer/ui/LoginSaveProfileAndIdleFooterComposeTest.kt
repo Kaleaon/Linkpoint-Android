@@ -54,6 +54,8 @@ class LoginSaveProfileAndIdleFooterComposeTest {
         composeRule.onNodeWithTag("login_name_input").performTextReplacement("Ruth Resident")
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_save_profile_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -92,6 +94,8 @@ class LoginSaveProfileAndIdleFooterComposeTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_save_profile_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 

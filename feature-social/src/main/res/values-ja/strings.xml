@@ -949,7 +949,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">最近のローカルチャットを開く</string>
     <string name="world_minimap_about_land">土地情報</string>
+    <string name="world_minimap_action_inspect_crosshair">照準のパーセルを調べる</string>
     <string name="world_minimap_action_inspect_target">%1$sを調べる</string>
+    <string name="world_minimap_action_open_pin">ピン %1$s を開く</string>
     <string name="world_minimap_action_teleport_center">リージョン中央へテレポート</string>
     <string name="world_minimap_action_teleport_target">%1$sへテレポート</string>
     <string name="world_minimap_action_walk_center">リージョン中央へ歩く</string>
@@ -984,7 +986,12 @@
     <string name="world_minimap_show_objects">オブジェクトを表示</string>
     <string name="world_minimap_show_parcels_for_sale">販売中の区画を表示</string>
     <string name="world_minimap_show_property_lines">境界線を表示</string>
+    <string name="world_minimap_soft_key_inspect">調べる</string>
+    <string name="world_minimap_soft_key_open_pin">ピンを開く</string>
     <string name="world_minimap_state_camera_up">カメラ上</string>
+    <string name="world_minimap_state_crosshair_coords">照準 %1$d、%2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">照準の位置は非表示</string>
+    <string name="world_minimap_state_crosshair_pin">ピン %1$s</string>
     <string name="world_minimap_state_north_up">北が上</string>
     <string name="world_minimap_state_with_waypoint">%1$s、ウェイポイント %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s、ウェイポイント有効</string>
