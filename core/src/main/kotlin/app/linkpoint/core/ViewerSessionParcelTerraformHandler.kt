@@ -354,6 +354,58 @@ internal fun ViewerSession.terraformLandImpl(
     return true
 }
 
+/**
+ * Apply a terraform [action] across an arbitrary selected land rectangle [bounds] (`ModifyLand`,
+ * Low 124). Clamps `west`, `south`, `east`, and `north` to [activeRegionBounds], rejects inverted
+ * or non-finite bounds, and enforces RLVa, [canTerraformCurrentParcel], and an active simulator
+ * connection before sending the packet.
+ *
+ * Returns `true` if a `ModifyLand` packet was sent, or `false` if blocked or invalid.
+ */
+internal fun ViewerSession.terraformLandSelectionImpl(
+    action: TerraformAction,
+    bounds: ParcelSelectionBounds,
+    brushSize: Int = 1,
+    seconds: Float = 0.25f,
+    height: Float? = null,
+    parcel: ParcelInfo? = null,
+): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
+    val targetParcel = parcel ?: _parcel.value
+    if (!canTerraformCurrentParcel(parcel = targetParcel, region = _region.value)) return false
+    val currentCircuit = circuit
+    if (_state.value != ConnectionState.CONNECTED || currentCircuit == null) return false
+    if (!bounds.west.isFinite() || !bounds.south.isFinite() || !bounds.east.isFinite() || !bounds.north.isFinite()) {
+        return false
+    }
+    if (bounds.west >= bounds.east || bounds.south >= bounds.north) return false
+    val (regionMaxX, regionMaxY) = activeRegionBounds()
+    val clampedWest = bounds.west.coerceIn(0f, regionMaxX)
+    val clampedSouth = bounds.south.coerceIn(0f, regionMaxY)
+    val clampedEast = bounds.east.coerceIn(0f, regionMaxX)
+    val clampedNorth = bounds.north.coerceIn(0f, regionMaxY)
+    if (clampedWest >= clampedEast || clampedSouth >= clampedNorth) return false
+    val localId = targetParcel?.localId ?: -1
+    val z = (height ?: _agentPosition.value?.z ?: 25f).takeIf { it.isFinite() } ?: 25f
+    currentCircuit.send(
+        Messages.modifyLand(
+            agentId = agentId,
+            sessionId = sessionId,
+            localId = localId,
+            action = action.code,
+            brushSize = brushSize.coerceIn(0, 2),
+            seconds = seconds.coerceIn(0.05f, 2.0f),
+            height = z,
+            west = clampedWest,
+            south = clampedSouth,
+            east = clampedEast,
+            north = clampedNorth,
+        ),
+    )
+    system(SystemChatReason.TerraformedLand(action))
+    return true
+}
+
 /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
 internal fun ViewerSession.undoTerraformImpl() {
     if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return

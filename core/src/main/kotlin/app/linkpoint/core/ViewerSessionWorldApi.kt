@@ -433,6 +433,20 @@ interface ViewerSessionWorldApi {
         height: Float? = null,
     ): Boolean
 
+    /**
+     * Apply a terraform [action] across a selected land rectangle [bounds] (`ModifyLand`, Low 124).
+     * Clamps coordinates to the active region bounds, validates non-inverted finite coordinates,
+     * and gates on RLVa, [canTerraformCurrentParcel], and an active simulator connection.
+     */
+    fun terraformLandSelection(
+        action: TerraformAction,
+        bounds: ParcelSelectionBounds,
+        brushSize: Int = 1,
+        seconds: Float = 0.25f,
+        height: Float? = null,
+        parcel: ParcelInfo? = null,
+    ): Boolean
+
     /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
     fun undoTerraform()
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean

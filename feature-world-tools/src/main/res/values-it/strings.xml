@@ -1736,6 +1736,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parcella suddivisa (confermato dal simulatore).</string>
     <string name="settings_parcel_bounds_subdividing">Invio richiesta di suddivisione…</string>
     <string name="settings_parcel_bounds_subtitle">Trascina sulla mappa della regione da 256 m per selezionare un rettangolo allineato a 4 m da suddividere o unire.</string>
+    <string name="settings_parcel_bounds_terrain_applied">%1$s applicato all\'area selezionata di %2$s m².</string>
+    <string name="settings_parcel_bounds_terrain_apply">Applica %1$s alla selezione</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">Applicare %1$s all\'area selezionata di %2$s m² (O %3$dm, S %4$dm, E %5$dm, N %6$dm)?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">Applicare %1$s alla selezione?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Ripristinare il terreno nell\'area selezionata di %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) alla mappa altimetrica salvata della regione?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Ripristinare il terreno selezionato?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Intensità</string>
+    <string name="settings_parcel_bounds_terrain_title">Terreno sulla selezione</string>
     <string name="settings_parcel_bounds_timeout">Richiesta sui confini inviata, ma nessuna risposta dal simulatore è ancora arrivata.</string>
     <string name="settings_parcel_bounds_title">Selettore confini parcella (griglia 4 m)</string>
     <string name="settings_parcel_bounds_unauthorized">Solo il proprietario della parcella, il proprietario dell\'estate o un responsabile del gruppo con permesso di dividere/unire terreni può suddividere o unire le parcelle.</string>
