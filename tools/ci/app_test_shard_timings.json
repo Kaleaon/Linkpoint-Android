@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1050,
-  "totalSeconds": 3481.86,
+  "classCount": 1048,
+  "totalSeconds": 3447.941,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -562,7 +562,6 @@
     "app/linkpoint/viewer/ui/NestedCardInToolPanelContractTest": 0.081,
     "app/linkpoint/viewer/ui/NonScrollableDialogAspectRatioGuardrailTest": 0.5,
     "app/linkpoint/viewer/ui/NonWorldDetailSummaryDividerGuardComposeRobolectricTest": 0.656,
-    "app/linkpoint/viewer/ui/NonWorldSplitPrimarySubViewBarRobolectricTest": 4.815,
     "app/linkpoint/viewer/ui/NonWorldSplitSelectionStateTest": 0.19,
     "app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest": 6.2,
     "app/linkpoint/viewer/ui/NotificationAlertsDndUiRobolectricTest": 5.9,
@@ -972,7 +971,6 @@
     "app/linkpoint/viewer/ui/WorldMinimapPerformanceTest": 2.9,
     "app/linkpoint/viewer/ui/WorldMovementAndMinimapStateTest": 0.175,
     "app/linkpoint/viewer/ui/WorldObjectSheetLogicTest": 0.1,
-    "app/linkpoint/viewer/ui/WorldOverlayContentReaderParityComposeRobolectricTest": 29.104,
     "app/linkpoint/viewer/ui/WorldOverlaysHingeAndTabletopComposeRobolectricTest": 2.3,
     "app/linkpoint/viewer/ui/WorldPresentationAndCockpitTest": 8.9,
     "app/linkpoint/viewer/ui/WorldQuickTouchRlvaGateTest": 0.5,
