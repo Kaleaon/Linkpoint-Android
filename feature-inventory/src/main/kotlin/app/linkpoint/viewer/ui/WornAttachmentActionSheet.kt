@@ -44,6 +44,7 @@ fun WornAttachmentActionSheet(
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
     onDrop: (() -> Unit)? = null,
+    onFitAttachment: ((Long) -> Unit)? = null,
     rlvaAllowsRez: Boolean = true,
     attachToBlockReason: String? = null,
     touchBlockReason: String? = null,
@@ -60,6 +61,7 @@ fun WornAttachmentActionSheet(
     val canDrop = canActInScene && rlvaAllowsRez
     val sceneUnavailableText = stringResource(FeatureInventoryR.string.outfits_worn_attachment_scene_unavailable)
     val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
+    val fitLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_fit)
     val editLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_edit)
     val attachToLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_attach_to)
     val findOriginalLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original", "Find Original"))
@@ -119,6 +121,37 @@ fun WornAttachmentActionSheet(
                     liveLocalId?.let(onTouch)
                 },
             )
+            if (onFitAttachment != null) {
+                SafeListItem(
+                    enabled = canActInScene,
+                    headlineContent = { Text(fitLabel) },
+                    supportingContent = {
+                        Text(
+                            if (liveLocalId != null) {
+                                stringResource(FeatureInventoryR.string.outfits_worn_attachment_fit_desc)
+                            } else {
+                                sceneUnavailableText
+                            },
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
+                            contentDescription = null,
+                            tint = if (canActInScene) contentCs.primary else LocalContentColor.current,
+                        )
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(fitLabel, entry.name)
+                        }
+                        .testTag("worn_attachment_action_fit"),
+                    role = Role.Button,
+                    onClick = {
+                        liveLocalId?.let(onFitAttachment)
+                    },
+                )
+            }
             SafeListItem(
                 enabled = canActInScene,
                 headlineContent = { Text(editLabel) },

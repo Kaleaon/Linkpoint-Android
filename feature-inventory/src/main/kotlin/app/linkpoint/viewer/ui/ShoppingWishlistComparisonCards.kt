@@ -225,6 +225,8 @@ fun ShoppingWishlistComparisonCard(
     modifier: Modifier = Modifier,
     isWearingDemo: Boolean = false,
     demoActionEnabled: Boolean = !isWearingDemo,
+    nowMs: Long = System.currentTimeMillis(),
+    onScheduleReminder: ((ShoppingWishlistItem) -> Unit)? = null,
 ) {
     val item = compared.item
     val cs = MaterialTheme.colorScheme
@@ -361,6 +363,12 @@ fun ShoppingWishlistComparisonCard(
                         )
                     }
                 }
+                if (item.saleEndsAtMs != null) {
+                    ShoppingWishlistSaleBadge(
+                        item = item,
+                        nowMs = nowMs,
+                    )
+                }
             }
 
             Row(
@@ -402,6 +410,23 @@ fun ShoppingWishlistComparisonCard(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (onScheduleReminder != null && item.isSaleActive(nowMs)) {
+                    val remindLabel = stringResource(FeatureInventoryR.string.commerce_wishlist_remind_action)
+                    ThemedIconButton(
+                        onClick = { onScheduleReminder(item) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = remindLabel }
+                            .testTag("shopping_wishlist_card_remind_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Comms.Notifications,
+                            contentDescription = null,
+                            tint = contentCs.tertiary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

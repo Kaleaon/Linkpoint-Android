@@ -29,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -184,6 +185,7 @@ class LpDirectionalPadComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun desktopWindowGeometryPopoverRendersMoveAndResize3x3CrossesWith48dpTargetsAndStaysOpen() {
         var rect by mutableStateOf(LpRect(xDp = 120, yDp = 120, widthDp = 360, heightDp = 280))
         var dismissed = false

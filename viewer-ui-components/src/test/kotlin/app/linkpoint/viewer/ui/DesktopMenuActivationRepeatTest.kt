@@ -113,6 +113,47 @@ class DesktopMenuActivationRepeatTest {
     }
 
     @Test
+    fun bubbleEscapeAutoRepeatIsConsumedWithoutSecondDismissalOrCue() {
+        var dismissals = 0
+        val sounds = mutableListOf<UiInteractionSound>()
+        fun dispatch(
+            repeat: Int,
+            action: Int = AndroidKeyEvent.ACTION_DOWN,
+            meta: Int = 0,
+            modal: Boolean = false,
+            worldOverlay: Boolean = false,
+            hasTopOverlay: Boolean = true,
+        ): Boolean = dispatchRootBubbleKeyEvent(
+            keyEvent = event(AndroidKeyEvent.KEYCODE_ESCAPE, repeat, action, meta),
+            textInputFocused = false,
+            hasOpenShellModal = modal,
+            hasOpenWorldOverlay = worldOverlay,
+            isDesktopModeEnabled = false,
+            performUiAudio = { sounds += it },
+            onActivateMenuBar = {},
+            hasActiveTopOverlay = hasTopOverlay,
+            onDismissTopOverlay = {
+                dismissals++
+                true
+            },
+        )
+
+        assertTrue(dispatch(0))
+        assertTrue(dispatch(1))
+        assertTrue(dispatch(2))
+        assertEquals(1, dismissals)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+        assertFalse(dispatch(0, action = AndroidKeyEvent.ACTION_UP))
+        assertFalse(dispatch(0, meta = AndroidKeyEvent.META_CTRL_ON))
+        assertFalse(dispatch(0, meta = AndroidKeyEvent.META_META_ON))
+        assertFalse(dispatch(0, modal = true))
+        assertFalse(dispatch(0, worldOverlay = true))
+        assertFalse(dispatch(0, hasTopOverlay = false))
+        assertEquals(1, dismissals)
+        assertEquals(1, sounds.size)
+    }
+
+    @Test
     fun dropdownF10AutoRepeatDoesNotReleaseFocusOrCloseAgain() {
         var releases = 0
         fun dispatch(repeat: Int, action: Int = AndroidKeyEvent.ACTION_DOWN, meta: Int = 0): Boolean = event(AndroidKeyEvent.KEYCODE_F10, repeat, action, meta)

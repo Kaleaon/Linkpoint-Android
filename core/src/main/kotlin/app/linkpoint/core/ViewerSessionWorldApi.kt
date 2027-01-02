@@ -550,6 +550,7 @@ interface ViewerSessionWorldApi {
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray?
+    suspend fun fetchRawMeshBytesForExport(meshId: UUID): ByteArray?
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray?
     suspend fun fetchTaskAssetBytes(
         taskId: UUID,

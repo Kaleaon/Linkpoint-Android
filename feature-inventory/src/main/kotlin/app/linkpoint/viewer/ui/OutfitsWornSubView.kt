@@ -706,10 +706,6 @@ fun OutfitsWornSubView(
                 actionSheetAttachmentKey = null
                 onTouchWornAttachment(activeSheetAttachment, localId)
             },
-            onEditInBuildStudio = { localId ->
-                actionSheetAttachmentKey = null
-                host.requestBuildStudioEdit(localId, BuildStudioTab.OBJECT)
-            },
             onAttachTo = { invItem ->
                 actionSheetAttachmentKey = null
                 attachPickerInitialFilter = AttachmentPointFilter.ALL
@@ -792,7 +788,6 @@ private fun WornAttachmentActionSheetHost(
     rlvaAllowsRez: Boolean,
     onDismiss: () -> Unit,
     onTouch: (Long) -> Unit,
-    onEditInBuildStudio: (Long) -> Unit,
     onAttachTo: (InventoryItem) -> Unit,
     onFindOriginal: (java.util.UUID) -> Unit,
     onDrop: (sheetIsHud: Boolean, sheetPointName: String) -> Unit,
@@ -870,7 +865,14 @@ private fun WornAttachmentActionSheetHost(
         detachBlockReason = gateState.detachBlockReason,
         onDismiss = onDismiss,
         onTouch = onTouch,
-        onEditInBuildStudio = onEditInBuildStudio,
+        onFitAttachment = { localId ->
+            onDismiss()
+            host.requestAttachmentFitter(localId)
+        },
+        onEditInBuildStudio = { localId ->
+            onDismiss()
+            host.requestBuildStudioEdit(localId, BuildStudioTab.OBJECT)
+        },
         onAttachTo = onAttachTo,
         onFindOriginal = onFindOriginal,
         onDrop = { onDrop(sheetIsHud, sheetPointName) },

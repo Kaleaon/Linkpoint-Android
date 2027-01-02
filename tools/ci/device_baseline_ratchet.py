@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve macrobenchmark fail-on-new ratchets without swallowing config errors."""
+"""Resolve device baseline fail-on-new ratchets without swallowing config errors."""
 
 import json
 from pathlib import Path
@@ -11,7 +11,36 @@ if _CI_DIR not in sys.path:
 
 from perfetto_trace_catalog import RENDERER_TRACE_METRIC_TOKENS  # noqa: E402
 
-RATCHET_KEYS = {"emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"}
+MACROBENCHMARK_RATCHET_KEYS = {
+    "emulatorMacrobenchmarkFailOnNew",
+    "physicalMacrobenchmarkFailOnNew",
+}
+INSTRUMENTATION_RATCHET_KEYS = {
+    "physicalPssSoakFailOnNew",
+    "physicalThermalStabilityFailOnNew",
+}
+RATCHET_KEYS = MACROBENCHMARK_RATCHET_KEYS | INSTRUMENTATION_RATCHET_KEYS
+
+
+def _has_calibrated_instrumentation_provenance(data: dict) -> bool:
+    provenance = data.get("provenance", {})
+    workload_contract = data.get("workloadContract", {})
+    if not isinstance(provenance, dict) or not isinstance(workload_contract, dict):
+        raise ValueError("Invalid instrumentation baseline provenance or workloadContract metadata")
+    workflow = provenance.get("workflow")
+    run_id = provenance.get("runId")
+    has_run_provenance = (
+        isinstance(workflow, str)
+        and bool(workflow.strip())
+        and isinstance(run_id, str)
+        and run_id.strip().isdigit()
+        and int(run_id.strip()) > 0
+    )
+    has_pending_calibration = (
+        "pendingCalibration" in workload_contract
+        and workload_contract["pendingCalibration"] is not None
+    )
+    return has_run_provenance and not has_pending_calibration
 
 
 def fail_on_new(config: Path, baseline: Path, key: str) -> bool:
@@ -25,7 +54,9 @@ def fail_on_new(config: Path, baseline: Path, key: str) -> bool:
         raise ValueError("Invalid device baseline ratchet config")
     data = json.loads(baseline.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("Invalid device macrobenchmark baseline")
+        raise ValueError("Invalid device baseline")
+    if key in INSTRUMENTATION_RATCHET_KEYS:
+        return ratchet[key] or _has_calibrated_instrumentation_provenance(data)
     benchmarks = data.get("benchmarks", {})
     commit = data.get("commit", {})
     if not isinstance(benchmarks, dict) or not isinstance(commit, dict):

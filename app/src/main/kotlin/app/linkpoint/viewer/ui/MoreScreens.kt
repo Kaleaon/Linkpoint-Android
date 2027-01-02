@@ -623,15 +623,22 @@ fun MoreScreen(
         val collapsedSections = collapsedSectionNames.mapNotNull { name ->
             MoreSection.entries.firstOrNull { it.name == name }
         }.toSet()
+        val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
         val openItem: (MoreScreen) -> Unit = { target ->
-            when (target) {
-                MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
+            val promotedDestination = resolvePromotedPrimaryDestinationForMoreItem(
+                screen = target,
+                visibleNavDestinations = effectiveVisibleNavDestinations,
+            )
+            when {
+                promotedDestination != null -> onSelectNavDestination(promotedDestination)
 
-                MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+                target == MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
 
-                MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+                target == MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
-                MoreScreen.PROFILE -> {
+                target == MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+
+                target == MoreScreen.PROFILE -> {
                     if (host.session.selfId != null) {
                         host.openOwnProfile()
                     } else {
@@ -704,7 +711,6 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
                     val sectionItems = resolveMoreSectionScreens(
                         section = section,
                         visibleNavDestinations = effectiveVisibleNavDestinations,
