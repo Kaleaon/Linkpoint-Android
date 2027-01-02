@@ -1005,6 +1005,125 @@ class GesturesScreenComposeRobolectricTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscapeCompactHeight640x360FallsBackToReadingPolicyAndSingleColumn() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.reset()
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+        val rootId = UUID.randomUUID()
+        val gesturesFolderId = UUID.randomUUID()
+        seedSessionGestures(
+            session = host.session,
+            active = active,
+            inventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    gesturesFolderId to InventoryFolder(id = gesturesFolderId, parentId = rootId, name = "Gestures", typeDefault = 21, version = 1),
+                ),
+                items = mapOf(gesturesFolderId to inv.map { it.copy(parentId = gesturesFolderId) }),
+                loaded = setOf(rootId, gesturesFolderId),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 640f, heightDp = 360f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    GesturesScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            SubViewBarWidthPolicy.READING,
+            host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES),
+        )
+
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
+        val cardA = composeRule.onNodeWithTag("gesture_active_card_$waveId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$spinId")
+        composeRule.waitForIdle()
+        val cardB = composeRule.onNodeWithTag("gesture_active_card_$spinId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected stacked 1-column cards on 640x360dp compact-height landscape: cardA=$cardA cardB=$cardB",
+            kotlin.math.abs(cardA.left.value - cardB.left.value) <= 2f &&
+                kotlin.math.abs(cardA.width.value - cardB.width.value) <= 2f &&
+                cardB.left < cardA.right,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun expandedViewportAtLargeFontScaleFallsBackToReadingPolicyAndSingleColumn() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.reset()
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+        val rootId = UUID.randomUUID()
+        val gesturesFolderId = UUID.randomUUID()
+        seedSessionGestures(
+            session = host.session,
+            active = active,
+            inventory = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    gesturesFolderId to InventoryFolder(id = gesturesFolderId, parentId = rootId, name = "Gestures", typeDefault = 21, version = 1),
+                ),
+                items = mapOf(gesturesFolderId to inv.map { it.copy(parentId = gesturesFolderId) }),
+                loaded = setOf(rootId, gesturesFolderId),
+            ),
+        )
+        var testFontScale by mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = testFontScale),
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1024f, heightDp = 768f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    GesturesScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (scale in listOf(1.5f, 2.0f)) {
+            composeRule.runOnUiThread { testFontScale = scale }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Expected READING width policy at ${scale}x font scale",
+                SubViewBarWidthPolicy.READING,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES),
+            )
+
+            val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+            composeRule.waitForIdle()
+            val cardA = composeRule.onNodeWithTag("gesture_active_card_$waveId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$spinId")
+            composeRule.waitForIdle()
+            val cardB = composeRule.onNodeWithTag("gesture_active_card_$spinId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected stacked 1-column cards at ${scale}x font scale: cardA=$cardA cardB=$cardB",
+                kotlin.math.abs(cardA.left.value - cardB.left.value) <= 2f &&
+                    kotlin.math.abs(cardA.width.value - cardB.width.value) <= 2f &&
+                    cardB.left < cardA.right,
+            )
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun seedSessionGestures(
         session: ViewerSession,

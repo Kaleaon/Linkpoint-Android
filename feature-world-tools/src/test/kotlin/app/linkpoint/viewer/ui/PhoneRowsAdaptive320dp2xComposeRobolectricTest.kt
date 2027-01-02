@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.app.Application
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -32,6 +36,9 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.data.ScriptCompileOutcome
+import app.linkpoint.viewer.data.ScriptRevision
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
@@ -50,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -252,5 +260,183 @@ class PhoneRowsAdaptive320dp2xComposeRobolectricTest {
 
         val _ = chooseNode.performClick()
         assertTrue("Expected Choose button callback to fire", chooseClicks == 1)
+    }
+
+    private fun assertNoVisualTextOverflow(label: String, node: SemanticsNodeInteraction) {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected TextLayoutResult for $label", invoked && results.isNotEmpty())
+        val layout = results.first()
+        assertFalse(
+            "Expected $label text '${layout.layoutInput.text}' not to be ellipsized",
+            layout.isLineEllipsized(0),
+        )
+        assertTrue(
+            "Expected $label text '${layout.layoutInput.text}' lineRight (${layout.getLineRight(0)}) <= width (${layout.size.width})",
+            layout.getLineRight(0) <= layout.size.width + 1f,
+        )
+    }
+
+    @Test
+    fun statusBanners_keepExitButtonsReadableAndClickableAt320dpAnd2xFontScale() {
+        var showAllClicks = 0
+        var resumeClicks = 0
+        val containerWidth = 320.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(
+                        modifier = Modifier.width(containerWidth),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ShowFriendsOnlyHudBanner(onShowAll = { showAllClicks += 1 })
+                        WorldFrozenBanner(onResume = { resumeClicks += 1 })
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val showAllButton = composeRule.onNodeWithTag("world_friends_only_show_all_button")
+        val _ = showAllButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val showAllBounds = showAllButton.getUnclippedBoundsInRoot()
+        assertReadableWithinWidth("world_friends_only_show_all_button", showAllBounds, containerWidth)
+        assertTrue(
+            "Expected Show All button width >= 48.dp at 320dp/2.0x, actual=${showAllBounds.width}",
+            showAllBounds.width >= 48.dp,
+        )
+        assertNoVisualTextOverflow("Show All button", showAllButton)
+
+        val friendsLabelNode = composeRule.onNodeWithText(
+            app.getString(FeatureWorldToolsR.string.world_friends_only_banner_title),
+            useUnmergedTree = true,
+        )
+        val friendsLabelBounds = friendsLabelNode.getUnclippedBoundsInRoot()
+        assertReadableWithinWidth("world_friends_only_banner_title", friendsLabelBounds, containerWidth)
+        assertFalse(
+            "Friends-only label ($friendsLabelBounds) must not overlap Show All button ($showAllBounds)",
+            rectsOverlap(friendsLabelBounds, showAllBounds),
+        )
+
+        val resumeButton = composeRule.onNodeWithTag("world_frozen_resume_button")
+        val _ = resumeButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val resumeBounds = resumeButton.getUnclippedBoundsInRoot()
+        assertReadableWithinWidth("world_frozen_resume_button", resumeBounds, containerWidth)
+        assertTrue(
+            "Expected Resume button width >= 48.dp at 320dp/2.0x, actual=${resumeBounds.width}",
+            resumeBounds.width >= 48.dp,
+        )
+        assertNoVisualTextOverflow("Resume button", resumeButton)
+
+        val frozenLabelNode = composeRule.onNodeWithText(
+            app.getString(FeatureWorldToolsR.string.world_frozen_banner_label),
+            useUnmergedTree = true,
+        )
+        val frozenLabelBounds = frozenLabelNode.getUnclippedBoundsInRoot()
+        assertReadableWithinWidth("world_frozen_banner_label", frozenLabelBounds, containerWidth)
+        assertFalse(
+            "World-frozen label ($frozenLabelBounds) must not overlap Resume button ($resumeBounds)",
+            rectsOverlap(frozenLabelBounds, resumeBounds),
+        )
+
+        val _ = showAllButton.performClick()
+        val _ = resumeButton.performClick()
+        assertTrue("Expected Show All click callback to fire", showAllClicks == 1)
+        assertTrue("Expected Resume click callback to fire", resumeClicks == 1)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port", fontScale = 2.0f)
+    fun lslScriptRevisionHistoryDiff_scalesThreeDigitLineNumbersAndPrefixesAt2xFontScale() {
+        val baseLines = (1..105).map { idx -> "    llSay(0, \"line_$idx\");" }
+        val oldSource = baseLines.joinToString("\n")
+        val newSource = baseLines.mapIndexed { idx, line ->
+            when (idx + 1) {
+                101 -> "    llSay(0, \"line_101_updated\");"
+                102 -> "    llSay(0, \"line_102_updated\");"
+                else -> line
+            }
+        }.joinToString("\n")
+        val revision = ScriptRevision(
+            id = "rev_100",
+            scriptKey = "inv-diff-2x",
+            timestampMs = 2_000L,
+            kind = ScriptRevisionKind.POST_COMPILE,
+            compileOutcome = ScriptCompileOutcome.SUCCESS,
+            target = "MONO",
+            source = oldSource,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptRevisionHistoryDialog(
+                        scriptName = "ScaledDiff.lsl",
+                        revisions = listOf(revision),
+                        currentSource = newSource,
+                        baselineSource = oldSource,
+                        readOnly = false,
+                        initialSelectedRevisionId = revision.id,
+                        onRollback = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_revision_diff_preview").assertIsDisplayed()
+
+        // Hunk 0 starts around line 98 (3 context lines before line 101); indices 3 and 5 are removed/added lines 101.
+        val removedLineNo = composeRule.onNodeWithTag("lsl_diff_line_no_0_3", useUnmergedTree = true)
+        val removedPrefix = composeRule.onNodeWithTag("lsl_diff_prefix_0_3", useUnmergedTree = true)
+        val addedLineNo = composeRule.onNodeWithTag("lsl_diff_line_no_0_5", useUnmergedTree = true)
+        val addedPrefix = composeRule.onNodeWithTag("lsl_diff_prefix_0_5", useUnmergedTree = true)
+
+        val _ = removedLineNo.assertIsDisplayed()
+        val _ = removedPrefix.assertIsDisplayed()
+        val _ = addedLineNo.assertIsDisplayed()
+        val _ = addedPrefix.assertIsDisplayed()
+
+        val removedLineNoBounds = removedLineNo.getUnclippedBoundsInRoot()
+        val removedPrefixBounds = removedPrefix.getUnclippedBoundsInRoot()
+        val addedLineNoBounds = addedLineNo.getUnclippedBoundsInRoot()
+        val addedPrefixBounds = addedPrefix.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected line number gutter to scale to ~72dp at 2.0x font scale, actual=${removedLineNoBounds.width}",
+            removedLineNoBounds.width >= 70.dp,
+        )
+        assertTrue(
+            "Expected prefix gutter to scale to ~28dp at 2.0x font scale, actual=${removedPrefixBounds.width}",
+            removedPrefixBounds.width >= 27.dp,
+        )
+        assertNoVisualTextOverflow("three-digit removed line number", removedLineNo)
+        assertNoVisualTextOverflow("removed diff prefix", removedPrefix)
+        assertNoVisualTextOverflow("three-digit added line number", addedLineNo)
+        assertNoVisualTextOverflow("added diff prefix", addedPrefix)
+
+        assertFalse(
+            "Line number gutter ($removedLineNoBounds) must not overlap prefix gutter ($removedPrefixBounds)",
+            rectsOverlap(removedLineNoBounds, removedPrefixBounds),
+        )
+        assertTrue(
+            "Line number gutters must stay aligned across rows: $removedLineNoBounds vs $addedLineNoBounds",
+            abs(removedLineNoBounds.left.value - addedLineNoBounds.left.value) <= 1f &&
+                abs(removedLineNoBounds.width.value - addedLineNoBounds.width.value) <= 1f,
+        )
+        assertTrue(
+            "Prefix gutters must stay aligned across rows: $removedPrefixBounds vs $addedPrefixBounds",
+            abs(removedPrefixBounds.left.value - addedPrefixBounds.left.value) <= 1f &&
+                abs(removedPrefixBounds.width.value - addedPrefixBounds.width.value) <= 1f,
+        )
     }
 }

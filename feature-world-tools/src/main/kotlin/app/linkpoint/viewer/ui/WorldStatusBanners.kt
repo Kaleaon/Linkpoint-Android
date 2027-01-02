@@ -136,6 +136,7 @@ fun ShowFriendsOnlyHudBanner(
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             ThemedClickableSurface(
                 onClick = onShowAll,
@@ -325,6 +326,7 @@ fun WorldFrozenBanner(
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             val resumeCd = stringResource(FeatureWorldToolsR.string.world_frozen_banner_resume_cd)
             ThemedClickableSurface(
@@ -351,6 +353,7 @@ fun WorldFrozenBanner(
                         text = stringResource(FeatureWorldToolsR.string.world_frozen_banner_resume),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
