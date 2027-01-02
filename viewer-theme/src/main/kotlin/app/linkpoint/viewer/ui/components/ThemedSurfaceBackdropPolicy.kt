@@ -158,7 +158,16 @@ fun resolveThemedSurfaceBackdropPolicy(
         allowRuleBorderRouting &&
         surfaceTreatment == SurfaceTreatment.BEVEL &&
         resolvedContainerColor != Color.Transparent &&
-        (callerBorder == null || callerSolidColor != null)
+        (
+            callerBorder == null ||
+                (
+                    callerSolidColor != null &&
+                        !isSemanticSharpBevelBorderColor(
+                            color = callerSolidColor,
+                            colorScheme = colorScheme,
+                        )
+                    )
+            )
     val surfaceBorder = when {
         suppressSharpBevelBorder -> null
 
