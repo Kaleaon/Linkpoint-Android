@@ -56,6 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class PendingBouncerBatchAction(
     val action: BouncerBatchAction,
@@ -370,7 +372,7 @@ internal fun BouncerBatchConfirmSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("radar_bouncer_cancel_btn"),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -423,7 +425,7 @@ internal fun BouncerBatchConfirmSheet(
                     verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     ThemedRadioRow(
-                        title = stringResource(R.string.settings_parcel_admin_ban_duration_temporary),
+                        title = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_temporary),
                         selected = banDurationMode == ParcelBanDurationMode.TEMPORARY,
                         onClick = { banDurationMode = ParcelBanDurationMode.TEMPORARY },
                         modifier = Modifier.testTag("radar_bouncer_ban_mode_temporary"),
@@ -431,9 +433,9 @@ internal fun BouncerBatchConfirmSheet(
                     if (banDurationMode == ParcelBanDurationMode.TEMPORARY) {
                         ThemedFlowActionRow(horizontalSpacing = 6.dp, verticalSpacing = 6.dp) {
                             listOf(
-                                1 to R.string.settings_parcel_admin_ban_duration_preset_1h,
-                                24 to R.string.settings_parcel_admin_ban_duration_preset_24h,
-                                168 to R.string.settings_parcel_admin_ban_duration_preset_7d,
+                                1 to FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_preset_1h,
+                                24 to FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_preset_24h,
+                                168 to FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_preset_7d,
                             ).forEach { (hours, labelRes) ->
                                 ThemedChip(
                                     label = stringResource(labelRes),
@@ -451,7 +453,7 @@ internal fun BouncerBatchConfirmSheet(
                                 banHoursText = raw.filter { it.isDigit() }.take(5)
                             },
                             label = {
-                                Text(stringResource(R.string.settings_parcel_admin_ban_duration_hours_label))
+                                Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_hours_label))
                             },
                             isError = parsedBanHours == null,
                             singleLine = true,
@@ -462,7 +464,7 @@ internal fun BouncerBatchConfirmSheet(
                         )
                     }
                     ThemedRadioRow(
-                        title = stringResource(R.string.settings_parcel_admin_ban_duration_always),
+                        title = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_always),
                         selected = banDurationMode == ParcelBanDurationMode.ALWAYS,
                         onClick = { banDurationMode = ParcelBanDurationMode.ALWAYS },
                         modifier = Modifier.testTag("radar_bouncer_ban_mode_always"),

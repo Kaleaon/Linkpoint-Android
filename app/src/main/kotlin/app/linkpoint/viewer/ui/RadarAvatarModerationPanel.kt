@@ -21,6 +21,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.upsertSafetyWatchlistEntry
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun RadarAvatarModerationPanel(
@@ -49,7 +51,7 @@ internal fun RadarAvatarModerationPanel(
                 modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
             ) {
                 val muteLabel = stringResource(
-                    if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
+                    if (blocked) UiComponentsR.string.chat_action_unblock else R.string.voice_action_mute,
                 )
                 ThemedChip(
                     label = muteLabel,
@@ -93,7 +95,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.testTag("radar_action_derender"),
                 )
-                val freezeLabel = stringResource(R.string.radar_action_freeze)
+                val freezeLabel = stringResource(FeatureWorldToolsR.string.radar_action_freeze)
                 ThemedChip(
                     label = freezeLabel,
                     icon = LinkpointIcons.Action.ScrollFreeze,
@@ -109,7 +111,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
-                val ejectLabel = stringResource(R.string.group_action_eject)
+                val ejectLabel = stringResource(FeatureWorldToolsR.string.group_action_eject)
                 ThemedChip(
                     label = ejectLabel,
                     icon = LinkpointIcons.System.Logout,
@@ -125,7 +127,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
-                val banLabel = stringResource(R.string.group_action_ban)
+                val banLabel = stringResource(FeatureWorldToolsR.string.group_action_ban)
                 ThemedChip(
                     label = banLabel,
                     icon = LinkpointIcons.Action.BlockBan,
@@ -213,7 +215,7 @@ internal fun RadarAvatarModerationPanel(
                             .testTag("radar_action_watchlist"),
                     )
                 }
-                val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                val reportRadarLabel = stringResource(UiComponentsR.string.report_abuse_title)
                 ThemedChip(
                     label = reportRadarLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,

@@ -76,6 +76,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.hypot
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val DEFAULT_RADAR_FILTERS_EXPANDED = false
 
@@ -447,7 +450,7 @@ internal fun RadarScreenContent(
                         onClick = { confirmRemoveFriendId = null },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         variant = ThemedButtonVariant.TEXT,
-                    ) { Text(stringResource(R.string.social_info_cancel)) }
+                    ) { Text(stringResource(FeatureSocialR.string.social_info_cancel)) }
                 },
             ) {
                 Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
@@ -813,7 +816,7 @@ internal fun RadarScreenContent(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Nav.ExpandLess,
-                                    contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.settings_panel_collapse_cd, radarTitle),
                                 )
                             }
                         }
@@ -928,7 +931,7 @@ internal fun RadarScreenContent(
                                                 ) {
                                                     Icon(
                                                         imageVector = LinkpointIcons.Nav.ExpandMore,
-                                                        contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                                        contentDescription = stringResource(FeatureWorldToolsR.string.settings_panel_expand_cd, radarTitle),
                                                     )
                                                 }
                                             }
@@ -1124,7 +1127,7 @@ private fun RadarNearbyFilterHeader(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.ClearInput,
-                                contentDescription = stringResource(R.string.radar_search_clear_cd),
+                                contentDescription = stringResource(UiComponentsR.string.radar_search_clear_cd),
                             )
                         }
                     }
@@ -1185,7 +1188,7 @@ private fun RadarNearbyFilterHeader(
                         ThemedChip(
                             selected = objectFilter == RadarObjectFilter.ATTACHMENTS,
                             onClick = { onObjectFilterChange(RadarObjectFilter.ATTACHMENTS) },
-                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                            label = { Text(stringResource(FeatureWorldToolsR.string.radar_filter_attachments)) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("radar_object_filter_attachments"),

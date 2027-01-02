@@ -56,6 +56,7 @@ internal fun OfflineBuildStudioActiveTabSection(
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit,
     onEditScript: (SimObject, TaskInventoryItem) -> Unit,
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit,
@@ -390,5 +391,16 @@ internal fun OfflineBuildStudioActiveTabSection(
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
             onStatus = setStatus,
         )
+
+        BuildStudioTab.SIT_TARGET -> if (selectedPrim != null) {
+            OfflineBuildStudioSitTargetTabHost(
+                state = state,
+                backend = backend,
+                selectedPrim = selectedPrim,
+                propsMap = propsMap,
+                onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
+                onStatus = setStatus,
+            )
+        }
     }
 }

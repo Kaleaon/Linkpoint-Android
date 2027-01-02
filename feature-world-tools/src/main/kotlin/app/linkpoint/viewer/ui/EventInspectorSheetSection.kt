@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -11,6 +12,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderSyncState
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -25,9 +27,12 @@ fun GridSearchScreenState.EventInspectorSheetSection(
 
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
+        val fallbackSnackbarHost = LocalSnackbarHostState.current
+        var modalSnackbarHost by remember(info.eventId) { mutableStateOf<SnackbarHostState?>(null) }
         val calendarExportState = rememberCalendarExportState(
             key = info.eventId,
             scope = scope,
+            snackbarHostState = modalSnackbarHost ?: fallbackSnackbarHost,
             onError = { msg ->
                 statusIsError = true
                 statusMessage = msg
@@ -55,6 +60,15 @@ fun GridSearchScreenState.EventInspectorSheetSection(
             isConnected = isConnected,
             isExportingCalendar = calendarExportState.isExporting,
             exportErrorBanner = {
+                val dialogSnackbarHost = LocalSnackbarHostState.current
+                DisposableEffect(dialogSnackbarHost) {
+                    modalSnackbarHost = dialogSnackbarHost
+                    onDispose {
+                        if (modalSnackbarHost === dialogSnackbarHost) {
+                            modalSnackbarHost = null
+                        }
+                    }
+                }
                 CalendarExportErrorBanner(
                     state = calendarExportState,
                     modifier = Modifier.testTag("grid_search_event_export_error"),
