@@ -404,11 +404,7 @@ fun OfflineBuildStudioScreen(
     val selectedPrim = state.primarySelectedPrim()
     val selectedInspectInfo = selectedPrim?.let { state.inspectInfoFor(it.localId) }
     val posSizeDecimals = state.gridSettings.decimalPrecision
-    val rotDecimals = if (state.gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
-        1
-    } else {
-        state.gridSettings.decimalPrecision
-    }
+    val rotDecimals = if (posSizeDecimals == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) 1 else posSizeDecimals
     val objectEditGuard = rememberOfflineBuildStudioObjectEditGuard(
         state = state,
         selectedPrim = selectedPrim,
@@ -677,6 +673,7 @@ fun OfflineBuildStudioScreen(
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { screenState.faceDropperActive = true },
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
+            onUpdateSitTargetGhostPreview = { screenState.sitTargetGhostPreview = it },
             onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
             onEditScript = { prim, item ->
                 screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
@@ -972,6 +969,7 @@ private fun OfflineBuildStudioDialogs(
                                 materialOverridesProvider = state.scene::overridesFor,
                                 maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
                                 maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
+                                allScenePrims = prims,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
@@ -1314,6 +1312,7 @@ private fun OfflineBuildStudioViewportPane(
                 cameraState = screenState.cameraState,
                 onCameraChange = { screenState.cameraState = it },
                 arrayGhostPreview = screenState.arrayGhostPreview,
+                sitTargetGhostPreview = screenState.sitTargetGhostPreview,
                 particlePreviewOverride = screenState.particlePreviewOverride,
                 gizmoConfig = gizmoConfig,
                 gizmoCallbacks = gizmoCallbacks,

@@ -174,8 +174,20 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                 }
             },
             radarPresenceEvents = session.radarPresenceEvents,
+            resolveWatchlistEntry = { avatarId ->
+                with(runtime.host) {
+                    val canShowNames = !privacyShieldState.value.isActive && (!rlvaEnabled.value || session.rlva.canShowNames())
+                    if (canShowNames && canShowNearby.value) {
+                        safetyWatchlistStore.activeEntry(avatarId)
+                    } else {
+                        null
+                    }
+                }
+            },
             shouldPlayRadarPresenceSound = { event ->
                 with(runtime.host) {
+                    val canShowNames = !privacyShieldState.value.isActive && (!rlvaEnabled.value || session.rlva.canShowNames())
+                    val watchlistEntry = safetyWatchlistStore.activeEntry(event.avatarId)
                     !RadarAlertFormatter.shouldSuppress(
                         event = event,
                         mutedIds = session.mutedIds.value,
@@ -183,8 +195,9 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
                         youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
-                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+                        canShowNames = canShowNames,
                         canShowNearby = canShowNearby.value,
+                        watchlistEntry = watchlistEntry,
                     )
                 }
             },
@@ -202,6 +215,8 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             onSpokenAlert = spokenReadout::onAlertEvent,
             shouldSpeakRadarPresence = { event ->
                 with(runtime.host) {
+                    val canShowNames = !privacyShieldState.value.isActive && (!rlvaEnabled.value || session.rlva.canShowNames())
+                    val watchlistEntry = safetyWatchlistStore.activeEntry(event.avatarId)
                     !RadarAlertFormatter.shouldSuppress(
                         event = event,
                         mutedIds = session.mutedIds.value,
@@ -209,8 +224,9 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
                         youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
-                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+                        canShowNames = canShowNames,
                         canShowNearby = canShowNearby.value,
+                        watchlistEntry = watchlistEntry,
                     )
                 }
             },
