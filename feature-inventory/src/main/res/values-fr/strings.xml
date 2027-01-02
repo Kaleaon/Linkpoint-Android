@@ -206,7 +206,7 @@
     <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">L\'affichage ou la modification des notes est bloqué par les restrictions RLVa.</string>
     <string name="inventory_action_change_thumbnail">Changer la miniature</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Définir ou effacer la miniature synchronisée AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Définir ou effacer la miniature synchronisée dans le cloud</string>
     <string name="inventory_action_cleanup_broken_links">Nettoyer les liens cassés…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecter et supprimer les liens orphelins de tenues ou d’inventaire</string>
     <string name="inventory_action_copy">Copier</string>
@@ -750,7 +750,7 @@
     <string name="inventory_settings_apply_local">Appliquer uniquement pour moi</string>
     <string name="inventory_settings_apply_local_desc">Prévisualiser cet environnement localement sans modifier les paramètres de la parcelle</string>
     <string name="inventory_settings_apply_parcel">Appliquer à la parcelle</string>
-    <string name="inventory_settings_apply_parcel_desc">Appliquer cet environnement à la parcelle actuelle via ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Appliquer cet environnement à la parcelle actuelle</string>
     <string name="inventory_settings_confirm_parcel_body">Appliquer « %1$s » à %2$s ? Les visiteurs de cette parcelle verront cet environnement.</string>
     <string name="inventory_settings_confirm_parcel_title">Appliquer la ressource d\'environnement à la parcelle ?</string>
     <string name="inventory_settings_open_eep">Ouvrir dans l\'éditeur EEP</string>
@@ -1339,7 +1339,7 @@
     <string name="thumbnail_clear_confirm_body">Supprimer la miniature actuelle de %1$s ? Cette action est irréversible.</string>
     <string name="thumbnail_clear_confirm_title">Effacer la miniature ?</string>
     <string name="thumbnail_picker_dialog_title">Choisir une texture de miniature</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">Synchronisation de miniatures AISv3 indisponible sur cette grille · Aperçu local uniquement</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Synchronisation cloud des miniatures indisponible sur cette grille · Aperçu local uniquement</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vue 3D ou photo de l\'appareil · Frais d\'import de L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">Capturer et importer un instantané</string>
     <string name="thumbnail_sheet_clear_action">Effacer la miniature</string>
@@ -1350,8 +1350,8 @@
     <string name="thumbnail_sheet_save_local_title">Enregistrer l\'aperçu local uniquement</string>
     <string name="thumbnail_sheet_synced_caption">Synchronisée entre les visionneuses Second Life</string>
     <string name="thumbnail_sheet_title">Changer la miniature : %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">La synchronisation de miniatures AISv3 est indisponible sur cette grille. La capture d\'aperçu local fonctionne toujours.</string>
-    <string name="thumbnail_status_cleared_local_only">Miniature locale effacée pour %1$s (synchronisation AISv3 indisponible sur cette grille).</string>
+    <string name="thumbnail_status_ais_unavailable">La synchronisation cloud des miniatures n’est pas disponible sur cette grille. Vous pouvez toujours enregistrer un aperçu local.</string>
+    <string name="thumbnail_status_cleared_local_only">Miniature locale effacée pour %1$s (la synchronisation cloud est indisponible sur cette grille).</string>
     <string name="thumbnail_status_synced">Miniature synchronisée pour %1$s.</string>
     <string name="thumbnail_upload_asset_description">Miniature de %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s miniature</string>

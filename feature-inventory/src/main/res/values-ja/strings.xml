@@ -192,7 +192,7 @@
     <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_viewnote_restricted">ノートカードの閲覧および編集は RLVa 制限によりブロックされています。</string>
     <string name="inventory_action_change_thumbnail">サムネイルを変更</string>
-    <string name="inventory_action_change_thumbnail_subtitle">同期された AISv3 サムネイルを設定または消去</string>
+    <string name="inventory_action_change_thumbnail_subtitle">同期されたクラウドサムネイルを設定またはクリア</string>
     <string name="inventory_action_cleanup_broken_links">壊れたリンクを整理…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">ぶら下がったアウトフィットまたはインベントリのリンクを検査して削除</string>
     <string name="inventory_action_copy">コピー</string>
@@ -692,7 +692,7 @@
     <string name="inventory_settings_apply_local">自分のみに適用</string>
     <string name="inventory_settings_apply_local_desc">区画の設定を変更せずにこの環境をローカルでプレビューします</string>
     <string name="inventory_settings_apply_parcel">区画に適用</string>
-    <string name="inventory_settings_apply_parcel_desc">ExtEnvironment 経由で現在の区画にこの環境を適用します</string>
+    <string name="inventory_settings_apply_parcel_desc">この環境を現在の区画に適用します</string>
     <string name="inventory_settings_confirm_parcel_body">「%1$s」を %2$s に適用しますか？この区画の訪問者にこの環境が表示されます。</string>
     <string name="inventory_settings_confirm_parcel_title">環境アセットを区画に適用しますか？</string>
     <string name="inventory_settings_open_eep">EEP エディターで開く</string>
@@ -1235,7 +1235,7 @@
     <string name="thumbnail_clear_confirm_body">%1$s の現在のサムネイルを削除しますか？この操作は元に戻せません。</string>
     <string name="thumbnail_clear_confirm_title">サムネイルをクリアしますか？</string>
     <string name="thumbnail_picker_dialog_title">サムネイルテクスチャを選択</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">このグリッドでは AISv3 サムネイル同期を利用できません · ローカルプレビューのみ</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">このグリッドではクラウドサムネイル同期を利用できません · ローカル表示のみ</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D ビューポートまたは端末の写真 · アップロード手数料 L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">スナップショットを撮影してアップロード</string>
     <string name="thumbnail_sheet_clear_action">サムネイルを消去</string>
@@ -1246,8 +1246,8 @@
     <string name="thumbnail_sheet_save_local_title">ローカルプレビューのみ保存</string>
     <string name="thumbnail_sheet_synced_caption">Second Life ビューワー間で同期</string>
     <string name="thumbnail_sheet_title">サムネイルを変更: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">このグリッドでは AISv3 サムネイル同期を利用できません。ローカルプレビューの撮影は引き続き利用できます。</string>
-    <string name="thumbnail_status_cleared_local_only">%1$s のローカルサムネイルを消去しました（このグリッドでは AISv3 同期を利用できません）。</string>
+    <string name="thumbnail_status_ais_unavailable">このグリッドではクラウドサムネイル同期を利用できません。ローカルプレビューは引き続き保存できます。</string>
+    <string name="thumbnail_status_cleared_local_only">%1$s のローカルサムネイルをクリアしました（このグリッドではクラウド同期を利用できません）。</string>
     <string name="thumbnail_status_synced">%1$s のサムネイルを同期しました。</string>
     <string name="thumbnail_upload_asset_description">%1$sのサムネイル</string>
     <string name="thumbnail_upload_asset_name">%1$s サムネイル</string>

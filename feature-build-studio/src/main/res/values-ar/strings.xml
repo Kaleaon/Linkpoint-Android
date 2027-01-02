@@ -1383,7 +1383,7 @@
     <string name="world_oxp_import_error_empty">الأرشيف فارغ.</string>
     <string name="world_oxp_import_error_invalid_manifest">ملف بيان الأرشيف ليس ملف XML صالحًا.</string>
     <string name="world_oxp_import_error_invalid_zip">الملف ليس أرشيف ZIP .oxp مضغوطًا صالحًا.</string>
-    <string name="world_oxp_import_error_missing_manifest">الأرشيف يفتقد بيان LLSD.</string>
+    <string name="world_oxp_import_error_missing_manifest">يفتقد هذا الأرشيف إلى ملف البيان المطلوب. صدّر أرشيف .oxp صالحاً وحاول مرة أخرى.</string>
     <string name="world_oxp_import_error_open_file">تعذر فتح الأرشيف المحدد.</string>
     <string name="world_oxp_import_error_safety_limit">يتجاوز الأرشيف حدود أمان فك الضغط.</string>
     <string name="world_oxp_import_error_unsupported_version">إصدار تنسيق .oxp غير مدعوم %1$d (الحد الأقصى %2$d).</string>

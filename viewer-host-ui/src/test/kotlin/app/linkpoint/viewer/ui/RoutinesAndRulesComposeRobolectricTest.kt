@@ -41,14 +41,20 @@ import app.linkpoint.core.mcp.AutomationContactSetMatch
 import app.linkpoint.core.mcp.AutomationMaturityMatcher
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
+import app.linkpoint.core.mcp.AutomationStorageCodec
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
 import app.linkpoint.core.mcp.AutomationTriggerPayload
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.DefaultAutomationRules
+import app.linkpoint.core.mcp.McpToolCategory
+import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.mcp.RoutineSimulationReport
+import app.linkpoint.core.mcp.RoutineSimulationStepOutcome
+import app.linkpoint.core.mcp.RoutineStepSimulationResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -60,6 +66,8 @@ import app.linkpoint.viewer.AutomationBannerEvent
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1420,5 +1428,355 @@ class RoutinesAndRulesComposeRobolectricTest {
         assertEquals("\"30\"", step.arguments["frameRateCap"]?.toString())
         assertEquals("\"strict\"", step.arguments["cellularDataSaverPreset"]?.toString())
         assertEquals("true", step.arguments["pocketModeEnabled"]?.toString())
+    }
+
+    @Test
+    fun routineStudioAllToolsPickerFiltersCatalogExcludesRestrictedToolsAndBuildsSchemaStep() {
+        var savedRoutine: QuickRoutine? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_ROUTINES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = { savedRoutine = it },
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("routines_rules_new_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("routine_builder_name_input").performTextInput("Voice Mute Check")
+        composeRule.waitForIdle()
+
+        // Expand the dynamic 38-tool All Tools picker.
+        val _ = composeRule.onNodeWithTag("routine_studio_all_tools_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Restricted tools must never appear even when searched explicitly.
+        val searchInput = composeRule.onNodeWithTag("routine_studio_tool_search_input")
+        val _ = searchInput.performScrollTo()
+        searchInput.performTextInput("rez_prim")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("routine_studio_tool_rez_prim").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("routine_studio_no_tools_match").performScrollTo().assertIsDisplayed()
+
+        // Search for an allowed generic tool outside the 10 specialized pickers.
+        searchInput.performTextReplacement("voice_media_control")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("routine_studio_tool_voice_media_control")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Schema-driven parameter editor renders enum chip for voice_media_control.action.
+        val _ = composeRule.onNodeWithTag("routine_schema_editor_voice_media_control")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_schema_enum_action_toggle_mute")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_builder_add_step_button")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_builder_save_button")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val routine = savedRoutine
+        assertNotNull(routine)
+        assertEquals(1, routine!!.steps.size)
+        assertEquals("voice_media_control", routine.steps.first().toolName)
+        assertEquals("toggle_mute", routine.steps.first().stringArg("action"))
+    }
+
+    @Test
+    fun routineStudioDryRunTabShowsStepTimelineAndFixButtonJumpsBackToBuild() {
+        var simulateCalls = 0
+        val customRoutine = QuickRoutine(
+            id = "custom_dry_run_demo",
+            name = "Dry-Run Demo",
+            summary = "Two-step dry-run test routine",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(
+                AutomationStepBuilders.outfitStep("Lounge Wear"),
+                requireNotNull(
+                    AutomationStepBuilders.genericToolStep(
+                        toolName = "sit_or_stand",
+                        arguments = buildJsonObject { put("action", JsonPrimitive("stand")) },
+                    ),
+                ),
+            ),
+            isBuiltIn = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL + customRoutine,
+                    customRoutines = listOf(customRoutine),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_ROUTINES,
+                    onSimulateRoutine = { routine ->
+                        simulateCalls++
+                        RoutineSimulationReport(
+                            routineId = routine.id,
+                            routineName = routine.name,
+                            killSwitchEngaged = false,
+                            steps = listOf(
+                                RoutineStepSimulationResult(
+                                    stepIndex = 0,
+                                    step = routine.steps[0],
+                                    toolCategory = McpToolCategory.SOCIAL,
+                                    outcome = RoutineSimulationStepOutcome.READY,
+                                    policyPermission = McpToolPermission.ALLOW,
+                                    reason = "Ready to run without extra confirmation.",
+                                ),
+                                RoutineStepSimulationResult(
+                                    stepIndex = 1,
+                                    step = routine.steps[1],
+                                    toolCategory = McpToolCategory.SOCIAL,
+                                    outcome = RoutineSimulationStepOutcome.BLOCKED,
+                                    policyPermission = McpToolPermission.OFF,
+                                    reason = "Policy blocks this tool.",
+                                ),
+                            ),
+                            overallOutcome = RoutineSimulationStepOutcome.BLOCKED,
+                            summary = "1 ready, 1 blocked",
+                        )
+                    },
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_edit_${customRoutine.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_studio_tab_dry_run").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_dry_run_summary_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_dry_run_step_0").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_dry_run_step_1").performScrollTo().assertIsDisplayed()
+        assertTrue("Expected dry-run simulator callback to run", simulateCalls >= 1)
+
+        // Tapping Fix on the blocked step jumps back to the Build tab with the step loaded for editing.
+        val _ = composeRule.onNodeWithTag("routine_dry_run_fix_step_1")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_builder_update_step_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun automationRuleCardDryRunOpensRuleDryRunSheetWithZeroSideEffects() {
+        val starterRule = DefaultAutomationRules.STARTER_RULES.first()
+        var ranRoutineCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = listOf(starterRule),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = { ranRoutineCount++ },
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_rule_simulate_${starterRule.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("automation_rule_dry_run_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("automation_rule_dry_run_outcome_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("automation_rule_dry_run_checks_card").performScrollTo().assertIsDisplayed()
+        assertEquals("Rule dry-run must never execute a live routine", 0, ranRoutineCount)
+    }
+
+    @Test
+    fun routineManageCardShareOpensRecipeShareSheetWithQrAndDeepLink() {
+        val targetRoutine = BuiltInRoutines.BATTERY_SAVER
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_ROUTINES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_routine_share_${targetRoutine.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_recipe_share_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_recipe_qr_canvas").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_recipe_deep_link_text")
+            .performScrollTo()
+            .assertTextContains("linkpoint://routine-recipe", substring = true)
+    }
+
+    @Test
+    fun importRecipeSheetStripsDisallowedToolsRemapsLocalRefsAndRequiresExplicitConfirmation() {
+        var savedRoutine: QuickRoutine? = null
+        val sharedJson = """
+            {
+              "schemaVersion": 1,
+              "type": "${AutomationStorageCodec.RECIPE_ENVELOPE_TYPE}",
+              "recipe": {
+                "id": "shared_club_prep",
+                "name": "Club Prep",
+                "icon": "SPARKLES",
+                "steps": [
+                  {
+                    "toolName": "rez_prim",
+                    "arguments": {"primType": "box"}
+                  },
+                  {
+                    "toolName": "wear_or_detach_inventory",
+                    "arguments": {"action": "wear_outfit", "query": "Sender Outfit"}
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = listOf("Club AO"),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_ROUTINES,
+                    initialImportRecipePayload = sharedJson,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = { savedRoutine = it },
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        // Sheet opens automatically on initialImportRecipePayload, but does NOT save without explicit confirmation.
+        val _ = composeRule.onNodeWithTag("routine_recipe_import_sheet").assertIsDisplayed()
+        assertEquals(null, savedRoutine)
+
+        // Stripped disallowed tool warning and local outfit reference remap card are visible.
+        val _ = composeRule.onNodeWithTag("routine_recipe_import_stripped_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("routine_recipe_import_local_refs_card")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Remap the local outfit reference before confirming.
+        val remapField = composeRule.onNodeWithTag("routine_recipe_remap_0")
+        val _ = remapField.performScrollTo()
+        remapField.performTextReplacement("My Local Club Fit")
+        composeRule.waitForIdle()
+
+        // Explicit confirmation saves the sanitized & remapped routine.
+        val _ = composeRule.onNodeWithTag("routine_recipe_import_confirm_button")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val imported = savedRoutine
+        assertNotNull("Expected routine to be saved only after explicit confirmation", imported)
+        assertEquals("Club Prep", imported!!.name)
+        assertEquals(1, imported.steps.size)
+        assertEquals("wear_or_detach_inventory", imported.steps.first().toolName)
+        assertEquals("My Local Club Fit", imported.steps.first().stringArg("query"))
     }
 }

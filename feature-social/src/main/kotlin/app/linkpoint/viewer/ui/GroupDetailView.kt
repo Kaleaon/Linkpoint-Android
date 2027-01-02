@@ -869,6 +869,8 @@ private fun GroupDetailShellHeaderEffect(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("group_share_pass_btn"),
+                        // ui-audio-quiet: opens group pass sheet which emits DRAWER_OPEN
+                        playInteractionSound = false,
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.QrCode,
@@ -925,6 +927,8 @@ private fun GroupDetailInlineHeader(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("group_share_pass_btn"),
+                    // ui-audio-quiet: opens group pass sheet which emits DRAWER_OPEN
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.QrCode,

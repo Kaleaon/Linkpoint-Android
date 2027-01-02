@@ -1318,7 +1318,7 @@
     <string name="world_oxp_import_error_empty">아카이브가 비어 있습니다.</string>
     <string name="world_oxp_import_error_invalid_manifest">아카이브 매니페스트가 올바른 XML 파일이 아닙니다.</string>
     <string name="world_oxp_import_error_invalid_zip">유효한 압축 .oxp ZIP 아카이브가 아닙니다.</string>
-    <string name="world_oxp_import_error_missing_manifest">아카이브에 LLSD 매니페스트가 없습니다.</string>
+    <string name="world_oxp_import_error_missing_manifest">이 아카이브에 필수 매니페스트 파일이 없습니다. 유효한 .oxp 아카이브를 내보낸 후 다시 시도하세요.</string>
     <string name="world_oxp_import_error_open_file">선택한 아카이브를 열 수 없습니다.</string>
     <string name="world_oxp_import_error_safety_limit">아카이브가 압축 해제 안전 한도를 초과합니다.</string>
     <string name="world_oxp_import_error_unsupported_version">지원되지 않는 .oxp 형식 버전 %1$d(최대 %2$d).</string>

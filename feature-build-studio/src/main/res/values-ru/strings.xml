@@ -1357,7 +1357,7 @@
     <string name="world_oxp_import_error_empty">Архив пуст.</string>
     <string name="world_oxp_import_error_invalid_manifest">Манифест архива не является корректным XML-файлом.</string>
     <string name="world_oxp_import_error_invalid_zip">Файл не является корректным сжатым ZIP-архивом .oxp.</string>
-    <string name="world_oxp_import_error_missing_manifest">В архиве отсутствует манифест LLSD.</string>
+    <string name="world_oxp_import_error_missing_manifest">В этом архиве отсутствует обязательный файл манифеста. Экспортируйте корректный архив .oxp и повторите попытку.</string>
     <string name="world_oxp_import_error_open_file">Не удалось открыть выбранный архив.</string>
     <string name="world_oxp_import_error_safety_limit">Архив превышает лимиты безопасности распаковки.</string>
     <string name="world_oxp_import_error_unsupported_version">Неподдерживаемая версия формата .oxp: %1$d (макс. %2$d).</string>

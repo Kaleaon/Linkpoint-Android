@@ -65,6 +65,7 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -456,39 +457,37 @@ fun PoserDrawer(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = saveName,
-                    onValueChange = { saveName = it.take(32) },
-                    label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("poser_save_name_input"),
-                )
-                ThemedButton(
-                    onClick = {
-                        host.avatarPoser.saveCurrentPosePreset(saveName)
-                        saveName = ""
-                    },
-                    enabled = saveName.isNotBlank() && poseState.activeBoneCount > 0,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("poser_save_preset_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-                    Text(stringResource(R.string.world_poser_save))
-                }
-            }
+            AdaptiveInputActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                input = { fieldModifier ->
+                    ThemedTextField(
+                        value = saveName,
+                        onValueChange = { saveName = it.take(32) },
+                        label = { Text(stringResource(R.string.world_poser_save_pose_name)) },
+                        singleLine = true,
+                        modifier = fieldModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("poser_save_name_input"),
+                    )
+                },
+                action = { buttonModifier ->
+                    ThemedButton(
+                        onClick = {
+                            host.avatarPoser.saveCurrentPosePreset(saveName)
+                            saveName = ""
+                        },
+                        enabled = saveName.isNotBlank() && poseState.activeBoneCount > 0,
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("poser_save_preset_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                        Text(stringResource(R.string.world_poser_save))
+                    }
+                },
+            )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             PoserAdvancedAccordionsSection(

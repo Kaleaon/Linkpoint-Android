@@ -1,17 +1,23 @@
 package app.linkpoint.viewer.ui.lens
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,7 +27,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -30,6 +38,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -70,9 +79,18 @@ import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.KeypadModeState
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.PhototoolsCaptureMode
 import app.linkpoint.viewer.ui.PhototoolsDrawer
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyHost
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.WorldActionSheet
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import org.junit.Assert.assertEquals
@@ -84,9 +102,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1206,5 +1226,376 @@ class VisualLensUiComposeTest {
                 bitmapHeight = scaledH,
             ),
         )
+    }
+
+    @Test
+    fun visualLensHost_isolatesDpadFocusFromBackgroundHudAndDismissesSheetViaSoftRight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val softKeyHost = SoftKeyHost()
+        val keypadMode = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+        var showLens by mutableStateOf(true)
+        var backgroundButtonFocused = false
+        var shellRightInvoked = 0
+        var dismissCount = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Gallery Notice Board" },
+            qrEngine = VisualLensQrEngine { null },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides keypadMode,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { shellRightInvoked++ },
+                    )
+                    Box {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier
+                                .testTag("background_hud_button")
+                                .onFocusChanged { backgroundButtonFocused = it.isFocused },
+                        ) {
+                            Text("HUD Control")
+                        }
+                        if (showLens) {
+                            VisualLensHost(
+                                host = host,
+                                target = VisualLensSessionTarget.ViewportLens,
+                                surfaceViewProvider = { null },
+                                onDismiss = {
+                                    dismissCount += 1
+                                    showLens = false
+                                },
+                                scannerOverride = scanner,
+                                captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Crop mode renders inside AccessibleModalOverlayHost with MODAL soft keys.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("visual_lens_modal_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        assertEquals(SoftKeyPriority.MODAL, softKeyHost.activeEntry.value?.priority)
+        assertFalse("Background HUD button must not hold focus while crop overlay is open", backgroundButtonFocused)
+
+        // Traversing with D-pad inside crop overlay must not escape to background HUD button.
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_scan")
+            .requestFocus()
+            .performKeyPress(ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        composeRule.waitForIdle()
+        assertFalse("D-pad traversal must stay inside Visual Lens crop dialog", backgroundButtonFocused)
+
+        // Scan transitions to VisualLensSheet inside the same modal dialog.
+        composeRule.onNodeWithTag("visual_lens_crop_scan").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("visual_lens_sheet_hinge_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+        assertEquals(SoftKeyPriority.MODAL, softKeyHost.activeEntry.value?.priority)
+        assertFalse("Background HUD button must not hold focus while VisualLensSheet is open", backgroundButtonFocused)
+
+        // Initial focus lands on the sheet header and stays contained during D-pad traversal.
+        val _ = composeRule.onNodeWithTag("visual_lens_header").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("visual_lens_header").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)),
+        )
+        composeRule.waitForIdle()
+        assertFalse("D-pad traversal must stay inside VisualLensSheet dialog", backgroundButtonFocused)
+
+        // KEYCODE_SOFT_RIGHT on the sheet dispatches through AccessibleModalOverlayHost and dismisses.
+        val _ = composeRule.onNodeWithTag("visual_lens_header").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertEquals(0, shellRightInvoked)
+        assertFalse(showLens)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun visualLensHost_cropOverlayBackOverrideReturnsToSheetWhenResultsExistAndDismissesDuringInitialLoading() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val softKeyHost = SoftKeyHost()
+        var showLens by mutableStateOf(true)
+        var dismissCount = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Storefront Sign" },
+            qrEngine = VisualLensQrEngine { null },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftKeyRegistry provides softKeyHost) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showLens) {
+                        VisualLensHost(
+                            host = host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = {
+                                dismissCount += 1
+                                showLens = false
+                            },
+                            scannerOverride = scanner,
+                            captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Initial crop overlay while scanState is Loading -> Back dismisses VisualLensHost.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("visual_lens_modal_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertFalse(showLens)
+
+        // Re-open, scan to get Content state, re-open crop overlay -> Back returns to VisualLensSheet.
+        composeRule.runOnUiThread { showLens = true }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_crop_scan").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_source_crop").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("visual_lens_modal_overlay").performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertTrue(showLens)
+    }
+
+    @Test
+    fun visualLensHostCropSoftKeysEmitSingleDrawerCloseOnDismissAndReturnToSheet() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        val keypadMode = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+        val sounds = mutableListOf<UiInteractionSound>()
+        var showLens by mutableStateOf(true)
+        var scanCount = 0
+        var dismissCount = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine {
+                scanCount++
+                "Sign Result"
+            },
+            qrEngine = VisualLensQrEngine { null },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sounds += it },
+                LocalKeypadMode provides keypadMode,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showLens) {
+                        VisualLensHost(
+                            host = app.host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = {
+                                dismissCount++
+                                showLens = false
+                            },
+                            scannerOverride = scanner,
+                            captureSnapshot = { createBitmap(32, 32, Bitmap.Config.ARGB_8888) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. Initial crop overlay (Loading state): SOFT_RIGHT dismisses with a single DRAWER_CLOSE.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        sounds.clear()
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertFalse(showLens)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // 2. Re-open, scan to VisualLensSheet, re-open crop overlay, then SOFT_RIGHT returns to sheet.
+        sounds.clear()
+        composeRule.runOnUiThread { showLens = true }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        sounds.clear()
+
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, scanCount)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+
+        // Re-open crop overlay from sheet (prior scan state exists).
+        composeRule.onNodeWithTag("visual_lens_source_crop").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        sounds.clear()
+
+        // SOFT_RIGHT returns to VisualLensSheet without dismissing VisualLensHost.
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertTrue(showLens)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @Test
+    fun visualLensHostRegistersModalSoftKeysAndModalBarForCropAndSheetModes() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        val keypadMode = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+        var showLens by mutableStateOf(true)
+        var shellRightInvoked = 0
+        var lensDismissed = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Welcome to Ahern Plaza" },
+            qrEngine = VisualLensQrEngine { null },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides keypadMode,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { shellRightInvoked++ },
+                    )
+                    Text("World HUD Background")
+                    if (showLens) {
+                        VisualLensHost(
+                            host = app.host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = {
+                                lensDismissed++
+                                showLens = false
+                            },
+                            scannerOverride = scanner,
+                            captureSnapshot = { createBitmap(32, 32, Bitmap.Config.ARGB_8888) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. Crop overlay mode: MODAL priority with Scan / Select / Close in ModalSoftKeyBar.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val cropEntry = softKeyHost.activeEntry.value
+        assertNotNull(cropEntry)
+        assertEquals(SoftKeyPriority.MODAL, cropEntry?.priority)
+        assertEquals("Scan Area", cropEntry?.left?.label)
+        assertEquals("Select", cropEntry?.center?.label)
+        assertTrue(cropEntry?.center?.legendOnly == true)
+        assertEquals("Close", cropEntry?.right?.label)
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_left").assertTextEquals("Scan Area")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_center").assertTextEquals("Select")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        // 2. Left soft key triggers scan and transitions to VisualLensSheet in the same Dialog.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val sheetEntry = softKeyHost.activeEntry.value
+        assertNotNull(sheetEntry)
+        assertEquals(SoftKeyPriority.MODAL, sheetEntry?.priority)
+        assertEquals(null, sheetEntry?.left)
+        assertEquals("Select", sheetEntry?.center?.label)
+        assertTrue(sheetEntry?.center?.legendOnly == true)
+        assertEquals("Close", sheetEntry?.right?.label)
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_center").assertTextEquals("Select")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertTextEquals("Close")
+
+        // 3. Right soft key dismisses VisualLensSheet without falling through to root shell.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, lensDismissed)
+        assertEquals(0, shellRightInvoked)
+        assertFalse(showLens)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
     }
 }

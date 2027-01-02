@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -233,7 +234,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "controls_section_filter") {

@@ -109,6 +109,7 @@ fun ProxyAndHandoffSettingsPanel(
                     interactionSource = proxyInteractionSource,
                     indication = LocalIndication.current,
                     role = Role.Button,
+                    sound = null,
                 ) {
                     showProxySettingsSheet = true
                 }

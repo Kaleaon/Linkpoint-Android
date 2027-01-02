@@ -1338,7 +1338,7 @@
     <string name="world_oxp_import_error_empty">Archive is empty.</string>
     <string name="world_oxp_import_error_invalid_manifest">Archive manifest is not a valid XML file.</string>
     <string name="world_oxp_import_error_invalid_zip">File is not a valid compressed .oxp ZIP archive.</string>
-    <string name="world_oxp_import_error_missing_manifest">Archive is missing an LLSD manifest.</string>
+    <string name="world_oxp_import_error_missing_manifest">This archive is missing its required manifest file. Export a valid .oxp archive and try again.</string>
     <string name="world_oxp_import_error_open_file">Could not open selected archive.</string>
     <string name="world_oxp_import_error_safety_limit">Archive exceeds decompression safety limits.</string>
     <string name="world_oxp_import_error_unsupported_version">Unsupported .oxp format version %1$d (max %2$d).</string>

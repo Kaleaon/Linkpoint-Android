@@ -50,6 +50,7 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -709,7 +710,7 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
                 .assertIsDisplayed()
                 .assertTextContains(
-                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(bodyAttachment.name)),
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(bodyAttachment.name)),
                     substring = true,
                 )
 
@@ -729,7 +730,7 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
             val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
                 .assertIsDisplayed()
                 .assertTextContains(
-                    app.getString(R.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(hudAttachment.name)),
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi(hudAttachment.name)),
                     substring = true,
                 )
 

@@ -378,7 +378,7 @@ internal fun SpendByCategoryCard(
                                     text = label,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = labelModifier,
@@ -395,14 +395,14 @@ internal fun SpendByCategoryCard(
                                         fontFamily = look.monoFontFamily,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
-                                    color = if (isSelected) contentCs.primary else contentCs.onSurface,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     modifier = valueModifier,
                                 )
                             },
                         )
                         ThemedLinearTrack(
                             progress = entry.shareFraction,
-                            fillColor = if (isSelected) contentCs.primary else contentCs.secondary,
+                            fillColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                             height = 6.dp,
                             decorative = true,
                             modifier = Modifier.fillMaxWidth(),

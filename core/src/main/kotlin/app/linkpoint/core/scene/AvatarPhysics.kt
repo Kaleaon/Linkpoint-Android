@@ -100,12 +100,6 @@ class AvatarPhysicsSolver {
     /** Current scaled displacement output for [channelIndex] (`0..5`). */
     fun channelOutput(channelIndex: Int): Float = out[channelIndex]
 
-    /** Current normalized spring displacement (`-1f..1f`) for [channelIndex] (`0..5`). */
-    fun channelPosition(channelIndex: Int): Float = pos[channelIndex]
-
-    /** Current spring velocity for [channelIndex] (`0..5`). */
-    fun channelVelocity(channelIndex: Int): Float = vel[channelIndex]
-
     /**
      * True while any channel still has noticeable displacement relative to its static gravity
      * equilibrium or non-zero velocity so callers can distinguish active oscillation from rest.
