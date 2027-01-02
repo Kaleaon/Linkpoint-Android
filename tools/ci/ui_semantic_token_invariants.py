@@ -963,6 +963,12 @@ _INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
 _PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
 _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
+_LCARS_TOKENS_FOR_DECL_RE = re.compile(r"\bfun\s+(?:lcarsTokensFor|resolveLcarsTokens)\s*\(")
+_UNSCALED_LCARS_CHROME_TOKENS_RE = re.compile(r"\bLcarsChromeTokens(?:\s*\.\s*Default|\s*\(\s*\))")
+_VIEWER_THEME_LCARS_CONST_DP_RE = re.compile(
+    r"\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*\b[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*_DP\b\s*(?::\s*(?:Int|Float|Double|Long|Number))?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)[fFdDlL]?\b"
+)
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth"
@@ -985,6 +991,10 @@ _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"|\b[A-Za-z_][A-Za-z0-9_]*\s*:\s*Dp\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|^\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\s*,?\s*$"
+    r"|\b(?:const\s+)?(?:val|var)\s+[A-Z][A-Z0-9_]*_DP\b\s*(?::\s*(?:Int|Float|Double|Long|Number))?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)[fFdDlL]?\b"
+    r"|\b[A-Z][A-Z0-9_]*_DP\b\s*\.\s*dp\b"
+    r"|\([^)\n]*?\b[A-Z][A-Z0-9_]*_DP\b[^)\n]*?\)\s*\.\s*dp\b"
+    r"|[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
 )
 _HARDCODED_LCARS_ELBOW_PADDING_RE = re.compile(
     r"\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2395,6 +2405,52 @@ def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
         end_line = _line_index_for_offset(line_starts, end_idx) + 1
         exempt_lines.update(range(start_line, end_line + 1))
     return exempt_lines
+
+
+def _lcars_tokens_for_function_lines(source: str) -> set[int]:
+    """Return 1-based line numbers belonging to `fun lcarsTokensFor(...)` or `fun resolveLcarsTokens(...)`."""
+    if not source or ("lcarsTokensFor" not in source and "resolveLcarsTokens" not in source):
+        return set()
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    line_starts = _get_line_starts(source)
+    exempt_lines: set[int] = set()
+    for match in _LCARS_TOKENS_FOR_DECL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        brace_open = masked.find("{", close_idx + 1)
+        if brace_open < 0:
+            continue
+        brace_close = _find_matching_delimiter(masked, brace_open, "{", "}")
+        if brace_close <= brace_open:
+            continue
+        start_line = _line_index_for_offset(line_starts, match.start()) + 1
+        end_line = _line_index_for_offset(line_starts, brace_close) + 1
+        exempt_lines.update(range(start_line, end_line + 1))
+    return exempt_lines
+
+
+def find_unscaled_lcars_chrome_tokens_violations(
+    source: str,
+    display: str,
+    *,
+    exempt_lines: set[int] | frozenset[int] = frozenset(),
+) -> list[str]:
+    """Flag unscaled `LcarsChromeTokens.Default` and `LcarsChromeTokens()` calls in production code."""
+    if not source or "LcarsChromeTokens" not in source:
+        return []
+    hits: list[str] = []
+    for line_no, raw_line, mline in collect_non_comment_lines(source):
+        if line_no in exempt_lines:
+            continue
+        if _UNSCALED_LCARS_CHROME_TOKENS_RE.search(mline) is not None:
+            hits.append(
+                f"{display}:{line_no}: unscaled LcarsChromeTokens.Default or LcarsChromeTokens() "
+                f"bypasses DensityProfile scaling (use LookResolver.lcarsTokensFor or "
+                f"LocalLinkpointLook.current.lcars): {raw_line.strip()}"
+            )
+    return hits
 
 
 def collect_lcars_branch_lines(
@@ -4414,7 +4470,8 @@ def check_ui_semantic_token_invariants(
         # 27b. Bounded maxLines Text/BasicText calls omitting explicit ellipsis overflow (zero allowlist)
         violations.extend(find_bounded_max_lines_text_without_ellipsis_violations(source, display))
 
-        # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
+        # 28-33. LCARS branch and unscaled token checks in UI files (including components/LcarsPrimitives.kt)
+        violations.extend(find_unscaled_lcars_chrome_tokens_violations(source, display))
         if rel_ui != "components/LcarsPrimitives.kt":
             dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
             lcars_branch_lines = (
@@ -4469,14 +4526,23 @@ def check_ui_semantic_token_invariants(
             if dedicated_lcars_module:
                 violations.extend(find_lcars_isolation_import_violations(source, display))
         else:
-            # LcarsPrimitives.kt checks: letterSpacing, FontWeight > 700, import isolation
-            raw_lines = source.splitlines()
-            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
-            for idx, mline in enumerate(masked_lines):
+            # LcarsPrimitives.kt checks: hardcoded geometry .dp / *_DP, letterSpacing, FontWeight > 700, import isolation
+            primitives_code_lines = collect_non_comment_lines(source)
+            for line_no, raw_line, mline in primitives_code_lines:
+                trimmed = raw_line.strip()
+                if (
+                    _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                    or _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                ):
+                    violations.append(
+                        f"{display}:{line_no}: hardcoded LCARS geometry dp literal in LcarsPrimitives.kt: {trimmed}"
+                    )
                 if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                     violations.append(
-                        f"{display}:{idx + 1}: hardcoded LCARS letterSpacing .sp literal: {raw_lines[idx].strip()}"
+                        f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                     )
+            raw_lines = source.splitlines()
+            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
             numbered = [
                 (idx + 1, raw_lines[idx], masked_lines[idx])
                 for idx in range(min(len(raw_lines), len(masked_lines)))
@@ -4699,6 +4765,23 @@ def check_ui_semantic_token_invariants(
                 rel_theme not in manifest.canonical_theme_registry_files
                 and not rel_theme.startswith("palettes/GeneratedCanonicalPalettes")
             ):
+                if rel_theme != "LookTokenModels.kt":
+                    unscaled_exempt_lines = (
+                        _lcars_tokens_for_function_lines(source)
+                        if rel_theme in ("LookResolver.kt", "LookLcarsTokenResolver.kt")
+                        else frozenset()
+                    )
+                    violations.extend(
+                        find_unscaled_lcars_chrome_tokens_violations(
+                            source, display, exempt_lines=unscaled_exempt_lines
+                        )
+                    )
+                    for line_no, raw_line, mline in collect_non_comment_lines(source):
+                        if _VIEWER_THEME_LCARS_CONST_DP_RE.search(mline) is not None:
+                            violations.append(
+                                f"{display}:{line_no}: hardcoded file-level LCARS geometry constant "
+                                f"in viewer-theme (move into LcarsChromeTokens): {raw_line.strip()}"
+                            )
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
                 lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 exempt_shape_lines = (

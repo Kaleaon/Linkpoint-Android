@@ -7293,10 +7293,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 "SampleLcarsShell.kt": (
                     "package app.linkpoint.viewer.ui\n"
-                    "internal val LCARS_GOOD_CONST: Dp = LcarsChromeTokens.Default.railMergedBadgeHeight\n"
+                    "internal val LCARS_GOOD_CONST: Dp = LookResolver.lcarsTokensFor(LayoutPacks.LCARS).railMergedBadgeHeight\n"
                     "fun resolveSample(\n"
-                    "    railWidth: Dp = LcarsChromeTokens.Default.compactSpineWidth,\n"
-                    "    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,\n"
+                    "    railWidth: Dp = LookResolver.lcarsTokensFor(LayoutPacks.LCARS).compactSpineWidth,\n"
+                    "    railGap: Dp = LookResolver.lcarsTokensFor(LayoutPacks.LCARS).worldRailGap,\n"
                     ") {\n"
                     "    val a = x.coerceAtMost(look.lcars.terminatorMaxHeight)\n"
                     "    val b = y.coerceIn(0.dp, density.microSpacing)\n"
@@ -7316,6 +7316,154 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             )
             clean_geom_hits = [v for v in clean_violations if "hardcoded LCARS geometry dp literal" in v]
             self.assertEqual(clean_geom_hits, [], msg=f"Unexpected violations on clean LCARS sources: {clean_geom_hits}")
+            clean_unscaled_hits = [
+                v for v in clean_violations if "unscaled LcarsChromeTokens.Default or LcarsChromeTokens()" in v
+            ]
+            self.assertEqual(
+                clean_unscaled_hits,
+                [],
+                msg=f"Unexpected unscaled token violations on clean LCARS sources: {clean_unscaled_hits}",
+            )
+
+    def test_unified_lcars_token_and_geometry_guardrails_catch_all_four_bypass_classes(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            (theme_dir / "LookTokenModels.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "data class LcarsChromeTokens(\n"
+                "    val floaterElbowSeparatorWidth: Dp = 2.dp,\n"
+                ") {\n"
+                "    companion object {\n"
+                "        val Default: LcarsChromeTokens = LcarsChromeTokens()\n"
+                "    }\n"
+                "}\n"
+                "data class ResolvedLook(val lcars: LcarsChromeTokens = LcarsChromeTokens())\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "object LookResolver {\n"
+                "    fun lcarsTokensFor(layout: LayoutPack): LcarsChromeTokens {\n"
+                "        return LcarsChromeTokens()\n"
+                "    }\n"
+                "    fun badHelper(lcars: LcarsChromeTokens = LcarsChromeTokens()): Dp = lcars.floaterElbowSeparatorWidth\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookFloaterChromeResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp\n"
+                "private const val LCARS_BAD_FLOAT_DP = 12f\n"
+                "private val LCARS_ZERO_OK: Dp = 0.dp\n"
+                "fun resolveBad(layout: LayoutPack) = LcarsChromeTokens.Default.multilineInputShape\n",
+                encoding="utf-8",
+            )
+            bad_ui_sources = {
+                "LcarsWorldChromeSizing.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "internal const val LCARS_WORLD_TOP_BAR_VERTICAL_PADDING_DP = 16f\n"
+                    "internal const val LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP = 18f\n"
+                    "fun resolveBad(\n"
+                    "    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,\n"
+                    "): Dp = LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp + (LCARS_WORLD_TOP_BAR_VERTICAL_PADDING_DP * 2).dp\n"
+                ),
+                "components/LcarsPrimitives.kt": (
+                    "package app.linkpoint.viewer.ui.components\n"
+                    "const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60\n"
+                    "fun resolveBadge(verticalPadding: Dp = 2.dp): Dp {\n"
+                    "    val path = Path()\n"
+                    "    path.arcTo(rect, 0f, 90f, false)\n"
+                    "    val zero = 0.dp\n"
+                    "    return ceil(10f).dp + 2.dp + LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp + zero\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                bad_ui_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+
+            # 1. Unscaled LcarsChromeTokens.Default / LcarsChromeTokens() flagged outside LookTokenModels & lcarsTokensFor
+            unscaled_hits = [
+                v for v in violations if "unscaled LcarsChromeTokens.Default or LcarsChromeTokens()" in v
+            ]
+            for expected in (
+                "LcarsWorldChromeSizing.kt:5:",
+                "LookResolver.kt:6:",
+                "LookFloaterChromeResolver.kt:5:",
+            ):
+                self.assertTrue(
+                    any(expected in hit for hit in unscaled_hits),
+                    msg=f"Missing unscaled token violation for {expected}; got: {unscaled_hits}",
+                )
+            self.assertFalse(
+                any("LookTokenModels.kt" in hit for hit in unscaled_hits),
+                msg=f"LookTokenModels.kt must be exempt from unscaled token check: {unscaled_hits}",
+            )
+            self.assertFalse(
+                any("LookResolver.kt:4:" in hit for hit in unscaled_hits),
+                msg=f"LookResolver.lcarsTokensFor must be exempt from unscaled token check: {unscaled_hits}",
+            )
+
+            # 2. Dedicated LCARS *_DP float constants & identifier-based .dp conversions flagged
+            geom_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            for expected in (
+                "LcarsWorldChromeSizing.kt:2:",
+                "LcarsWorldChromeSizing.kt:3:",
+                "LcarsWorldChromeSizing.kt:6:",
+            ):
+                self.assertTrue(
+                    any(expected in hit for hit in geom_hits),
+                    msg=f"Missing *_DP geometry violation for {expected}; got: {geom_hits}",
+                )
+
+            # 3. File-level LCARS_* geometry constants in non-canonical viewer-theme flagged (0.dp allowed)
+            theme_const_hits = [
+                v for v in violations if "hardcoded file-level LCARS geometry constant in viewer-theme" in v
+            ]
+            self.assertTrue(
+                any("LookFloaterChromeResolver.kt:2:" in hit for hit in theme_const_hits),
+                msg=f"Missing viewer-theme LCARS .dp constant violation: {theme_const_hits}",
+            )
+            self.assertTrue(
+                any("LookFloaterChromeResolver.kt:3:" in hit for hit in theme_const_hits),
+                msg=f"Missing viewer-theme LCARS *_DP constant violation: {theme_const_hits}",
+            )
+            self.assertFalse(
+                any("LookFloaterChromeResolver.kt:4:" in hit for hit in theme_const_hits),
+                msg=f"0.dp constant must not be flagged: {theme_const_hits}",
+            )
+
+            # 4. LcarsPrimitives.kt geometry literals flagged while Canvas/Path/arcTo and 0.dp stay allowed
+            primitives_geom_hits = [
+                v for v in violations if "hardcoded LCARS geometry dp literal in LcarsPrimitives.kt" in v
+            ]
+            for expected in (
+                "components/LcarsPrimitives.kt:2:",
+                "components/LcarsPrimitives.kt:3:",
+                "components/LcarsPrimitives.kt:7:",
+            ):
+                self.assertTrue(
+                    any(expected in hit for hit in primitives_geom_hits),
+                    msg=f"Missing LcarsPrimitives.kt geometry violation for {expected}; got: {primitives_geom_hits}",
+                )
+            self.assertFalse(
+                any("components/LcarsPrimitives.kt:6:" in hit for hit in primitives_geom_hits),
+                msg=f"0.dp must be allowed in LcarsPrimitives.kt: {primitives_geom_hits}",
+            )
+            self.assertFalse(
+                any("inline LCARS Canvas elbow path" in v and "LcarsPrimitives.kt" in v for v in violations),
+                msg=f"Canvas/Path/arcTo must remain allowed in LcarsPrimitives.kt: {violations}",
+            )
 
     def test_direct_control_state_tokens_resolve_in_composable_invariant(self) -> None:
         from ui_semantic_token_invariants import (
