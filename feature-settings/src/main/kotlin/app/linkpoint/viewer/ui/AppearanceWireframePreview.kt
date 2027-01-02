@@ -77,6 +77,62 @@ private fun DrawScope.drawSkeuomorphBevelAccents(
     )
 }
 
+private fun DrawScope.drawCyberpunkWireframe(
+    path: Path,
+    widthPx: Float,
+    heightPx: Float,
+    accent: Color,
+    secondary: Color,
+    surface: Color,
+    muted: Color,
+) {
+    // Asymmetric 2-corner chamfered telemetry start rail + top HUD bar + main viewport (RTL-mirrored)
+    val geometry = computeCyberpunkWireframeGeometry(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        layoutDirection = layoutDirection,
+    )
+    drawChamferedRect(
+        path = path,
+        left = geometry.rail.left,
+        top = geometry.rail.top,
+        width = geometry.rail.width,
+        height = geometry.rail.height,
+        cut = geometry.rail.cut,
+        fillColor = accent.copy(alpha = 0.25f),
+        strokeColor = accent,
+        strokeWidth = 1.2f,
+        chamferMode = geometry.chamferMode,
+        layoutDirection = geometry.layoutDirection,
+    )
+    drawChamferedRect(
+        path = path,
+        left = geometry.header.left,
+        top = geometry.header.top,
+        width = geometry.header.width,
+        height = geometry.header.height,
+        cut = geometry.header.cut,
+        fillColor = secondary.copy(alpha = 0.22f),
+        strokeColor = secondary,
+        strokeWidth = 1f,
+        chamferMode = geometry.chamferMode,
+        layoutDirection = geometry.layoutDirection,
+    )
+    drawChamferedRect(
+        path = path,
+        left = geometry.viewport.left,
+        top = geometry.viewport.top,
+        width = geometry.viewport.width,
+        height = geometry.viewport.height,
+        cut = geometry.viewport.cut,
+        fillColor = surface,
+        strokeColor = muted,
+        strokeWidth = 1f,
+        chamferMode = geometry.chamferMode,
+        layoutDirection = geometry.layoutDirection,
+    )
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 fun LayoutWireframePreview(
@@ -99,28 +155,16 @@ fun LayoutWireframePreview(
         val w = size.width
         val h = size.height
         val r = wireframeOuterCornerRadius(chrome, density)
+        val outerChamferMode = wireframeChamferMode(chrome)
         when {
-            chrome == NavChrome.CYBERPUNK -> {
+            outerChamferMode != ChamferMode.NONE -> {
                 reusablePath.setChamferedRect(
                     left = 0f,
                     top = 0f,
                     width = w,
                     height = h,
                     cut = 3.5f,
-                    chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
-                    layoutDirection = layoutDirection,
-                )
-                drawPath(path = reusablePath, color = frameBg)
-            }
-
-            chrome == NavChrome.STARGATE_COMMAND -> {
-                reusablePath.setChamferedRect(
-                    left = 0f,
-                    top = 0f,
-                    width = w,
-                    height = h,
-                    cut = 3.5f,
-                    chamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+                    chamferMode = outerChamferMode,
                     layoutDirection = layoutDirection,
                 )
                 drawPath(path = reusablePath, color = frameBg)
@@ -810,50 +854,14 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.CYBERPUNK -> {
-                // Asymmetric 2-corner chamfered telemetry start rail + top HUD bar + main viewport (RTL-mirrored)
-                val geometry = computeCyberpunkWireframeGeometry(
+                drawCyberpunkWireframe(
+                    path = reusablePath,
                     widthPx = w,
                     heightPx = h,
-                    layoutDirection = layoutDirection,
-                )
-                drawChamferedRect(
-                    path = reusablePath,
-                    left = geometry.rail.left,
-                    top = geometry.rail.top,
-                    width = geometry.rail.width,
-                    height = geometry.rail.height,
-                    cut = geometry.rail.cut,
-                    fillColor = accent.copy(alpha = 0.25f),
-                    strokeColor = accent,
-                    strokeWidth = 1.2f,
-                    chamferMode = geometry.chamferMode,
-                    layoutDirection = geometry.layoutDirection,
-                )
-                drawChamferedRect(
-                    path = reusablePath,
-                    left = geometry.header.left,
-                    top = geometry.header.top,
-                    width = geometry.header.width,
-                    height = geometry.header.height,
-                    cut = geometry.header.cut,
-                    fillColor = cs.secondary.copy(alpha = 0.22f),
-                    strokeColor = cs.secondary,
-                    strokeWidth = 1f,
-                    chamferMode = geometry.chamferMode,
-                    layoutDirection = geometry.layoutDirection,
-                )
-                drawChamferedRect(
-                    path = reusablePath,
-                    left = geometry.viewport.left,
-                    top = geometry.viewport.top,
-                    width = geometry.viewport.width,
-                    height = geometry.viewport.height,
-                    cut = geometry.viewport.cut,
-                    fillColor = surface,
-                    strokeColor = muted,
-                    strokeWidth = 1f,
-                    chamferMode = geometry.chamferMode,
-                    layoutDirection = geometry.layoutDirection,
+                    accent = accent,
+                    secondary = cs.secondary,
+                    surface = surface,
+                    muted = muted,
                 )
             }
         }
