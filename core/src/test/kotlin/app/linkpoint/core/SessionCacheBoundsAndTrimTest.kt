@@ -24,7 +24,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +51,7 @@ class SessionCacheBoundsAndTrimTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val avatarPropertiesRequests = CopyOnWriteArrayList<UUID>()
+        val avatarPropertiesSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -110,6 +110,7 @@ class SessionCacheBoundsAndTrimTest {
                         val _ = reader.uuid()
                         val _ = reader.uuid()
                         val _ = avatarPropertiesRequests.add(reader.uuid())
+                        avatarPropertiesSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -1112,9 +1113,11 @@ class SessionCacheBoundsAndTrimTest {
                 session.enqueueRadarAvatarAgeLookups(listOf(departedId, activeId))
 
                 // Wait for activeId to be requested via UDP.
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (activeId !in sim.avatarPropertiesRequests && System.currentTimeMillis() < deadline) {
-                    delay(25L)
+                sim.avatarPropertiesSignal.awaitCondition(
+                    timeoutMs = 5_000L,
+                    what = "Active avatar AvatarPropertiesRequest",
+                ) {
+                    activeId in sim.avatarPropertiesRequests
                 }
                 assertTrue("Active avatar must be requested", activeId in sim.avatarPropertiesRequests)
                 assertFalse("Departed avatar must NOT be requested via UDP", departedId in sim.avatarPropertiesRequests)
@@ -1129,9 +1132,11 @@ class SessionCacheBoundsAndTrimTest {
                     NearbyAvatar(departedId, "Returned", 130, 128, 30, 7.0),
                 )
                 session.enqueueRadarAvatarAgeLookups(listOf(departedId))
-                val returnDeadline = System.currentTimeMillis() + 5_000L
-                while (departedId !in sim.avatarPropertiesRequests && System.currentTimeMillis() < returnDeadline) {
-                    delay(25L)
+                sim.avatarPropertiesSignal.awaitCondition(
+                    timeoutMs = 5_000L,
+                    what = "Returned avatar AvatarPropertiesRequest",
+                ) {
+                    departedId in sim.avatarPropertiesRequests
                 }
                 assertTrue("Returned avatar must be re-requested", departedId in sim.avatarPropertiesRequests)
             } finally {
