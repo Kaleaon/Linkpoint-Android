@@ -494,6 +494,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "texture_console_truncated_notice",
             "unpack_triage_confirm_file_and_trash",
             "upload_local_texture_promotion_shortfall_status",
+            "venue_profile_avatar_budgets_non_impostor_cap",
             "wear_complication_im_short",
             "wear_nav_offers_count_summary",
             "wear_unread_im_count",
