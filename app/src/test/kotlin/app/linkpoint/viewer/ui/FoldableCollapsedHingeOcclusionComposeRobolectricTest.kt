@@ -59,12 +59,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Compose Robolectric tests verifying hinge occlusion gating in [FoldableTwoPaneScaffold] and
  * shared [LocalBookSplitCollapsed] width synchronization across `BOOK` shell chrome.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FoldableCollapsedHingeOcclusionComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

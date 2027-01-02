@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">已开启 — 在物体进入视野前于扩展视锥中预加载低分辨率 Mipmap (32–128px)%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">省电模式开启时已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
@@ -958,6 +959,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太阳 / 月亮 + 投影</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">省电模式开启时已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">帧率调控器处于节能模式时将暂停聚光灯投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 上限</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
@@ -971,6 +973,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">帧率调控器处于节能模式时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效时将暂停日月阴影</string>
     <string name="settings_graphics_shadows_title">阴影</string>
     <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>

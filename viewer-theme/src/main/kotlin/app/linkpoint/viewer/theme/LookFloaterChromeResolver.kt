@@ -506,14 +506,9 @@ fun resolveFloaterChromeInternal(
                 overlayBlendMode = paletteOverlayBlendMode,
                 minTextContrast = textFloor,
             )
-            val envelope = buildList(frostedEnvelope.size + 2) {
-                add(opaqueTitleBarBackground)
-                add(glossedComposited)
-                addAll(frostedEnvelope)
-            }
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = candidate,
-                backgrounds = envelope,
+                backgrounds = buildFrostedTitleBarEnvelope(opaqueTitleBarBackground, glossedComposited, frostedEnvelope, isPspXmbChrome),
                 minRatio = textFloor,
             )
         } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= textFloor &&
@@ -844,9 +839,16 @@ private fun resolveFloaterActionButtonChrome(
     val alpha = if (isBevelActionButton || isBrutalist) {
         1f
     } else {
+        val targetBackgrounds = buildList {
+            add(if (highContrast) opaqueTitleBarBackground else titleBarBackground)
+            if (isPspXmbChrome && !highContrast) {
+                add(opaqueTitleBarBackground)
+                addAll(pspXmbSheenPeakSurfaces(opaqueTitleBarBackground))
+            }
+        }
         resolveActionButtonAlpha(
             foreground = foreground,
-            background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
+            backgrounds = targetBackgrounds,
             preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
             minRatio = textFloor,
         )
@@ -864,7 +866,6 @@ private fun resolveFloaterActionButtonChrome(
 }
 
 const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
-private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp
 private const val ORBITAL_INACTIVE_BORDER_BLEND_RATIO = 0.55f
 
 /**
@@ -979,7 +980,7 @@ private fun resolveFloaterElbowBadgeTokens(
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
         separatorColor = elbowBadgeSeparatorColor,
-        separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
+        separatorWidth = if (elbowBadgeVisible) lcars.floaterElbowSeparatorWidth else 0.dp,
     )
 }
 
@@ -1161,32 +1162,76 @@ private fun resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius: Dp): Paddi
     )
 }
 
+private const val PSP_XMB_SHEEN_PEAK_ALPHA = 0.18f
+
+private fun compositeOverSrgb(foreground: Color, background: Color): Color {
+    val alpha = foreground.alpha.coerceIn(0f, 1f)
+    return Color(
+        red = background.red + (foreground.red - background.red) * alpha,
+        green = background.green + (foreground.green - background.green) * alpha,
+        blue = background.blue + (foreground.blue - background.blue) * alpha,
+        alpha = 1f,
+    )
+}
+
+private fun pspXmbSheenPeakSurfaces(opaqueTitleBarBackground: Color): List<Color> {
+    val peakStop = ColorContrast.WHITE.copy(alpha = PSP_XMB_SHEEN_PEAK_ALPHA)
+    return listOf(
+        ColorContrast.compositeOver(peakStop, opaqueTitleBarBackground),
+        compositeOverSrgb(peakStop, opaqueTitleBarBackground),
+    )
+}
+
+private fun buildFrostedTitleBarEnvelope(
+    opaqueTitleBarBackground: Color,
+    glossedComposited: Color,
+    frostedEnvelope: List<Color>,
+    isPspXmbChrome: Boolean,
+): List<Color> = buildList(frostedEnvelope.size + if (isPspXmbChrome) 4 else 2) {
+    add(opaqueTitleBarBackground)
+    add(glossedComposited)
+    addAll(frostedEnvelope)
+    if (isPspXmbChrome) {
+        addAll(pspXmbSheenPeakSurfaces(opaqueTitleBarBackground))
+    }
+}
+
 /**
  * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action
- * buttons such that [foreground] composited over [background] meets WCAG 2.2 AA [minRatio]
- * (`>= 4.5:1`), keeping [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
+ * buttons such that [foreground] composited over every surface in [backgrounds] meets WCAG 2.2 AA
+ * [minRatio] (`>= 4.5:1`) under both Compose Oklab and sRGB `SrcOver` compositing, keeping
+ * [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
  */
 private fun resolveActionButtonAlpha(
     foreground: Color,
-    background: Color,
+    backgrounds: List<Color>,
     preferredAlpha: Float = 0.85f,
     minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Float {
-    val opaqueBg = background.copy(alpha = 1f)
+    val opaqueBackgrounds = backgrounds.map { it.copy(alpha = 1f) }.distinct()
     val opaqueFg = foreground.copy(alpha = 1f)
     val baseAlpha = preferredAlpha.coerceIn(0f, 1f)
-    fun compositedContrast(alpha: Float): Double = ColorContrast.contrastRatio(
-        ColorContrast.compositeOver(opaqueFg.copy(alpha = alpha), opaqueBg),
-        opaqueBg,
-    )
-    if (compositedContrast(baseAlpha) >= minRatio) {
+    if (opaqueBackgrounds.isEmpty()) {
+        return baseAlpha
+    }
+    fun passesAll(alpha: Float): Boolean {
+        val translucentFg = opaqueFg.copy(alpha = alpha)
+        return opaqueBackgrounds.all { opaqueBg ->
+            ColorContrast.contrastRatio(
+                ColorContrast.compositeOver(translucentFg, opaqueBg),
+                opaqueBg,
+            ) >= minRatio &&
+                ColorContrast.compositedContrastRatio(translucentFg, opaqueBg) >= minRatio
+        }
+    }
+    if (passesAll(baseAlpha)) {
         return baseAlpha
     }
     var lo = baseAlpha
     var hi = 1f
     repeat(16) {
         val mid = (lo + hi) * 0.5f
-        if (compositedContrast(mid) >= minRatio) {
+        if (passesAll(mid)) {
             hi = mid
         } else {
             lo = mid
