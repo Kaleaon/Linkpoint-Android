@@ -34,6 +34,7 @@ import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOpaquePeerToken
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceKeys
@@ -1465,10 +1466,53 @@ class WearDataLayerBridgeTest {
             outfit2.folderId,
             WearCompanionDataMapCodec.outfitsFromDataMap(dispatched.last().second).activeOutfitId,
         )
+
+        // Transitioning switchState (IDLE -> SWITCHING -> FAILED) bypasses throttling and sets urgent.
+        now += 100L
+        assertTrue(
+            WearCompanionPublisher.publishSavedOutfits(
+                context,
+                WearOutfitsSnapshot(
+                    connected = true,
+                    activeOutfitId = outfit2.folderId,
+                    activeOutfitTitle = "Formal",
+                    outfits = listOf(outfit1, outfit2),
+                    switchState = WearOutfitSwitchState.SWITCHING,
+                    pendingOutfitId = outfit1.folderId,
+                ),
+            ),
+        )
+        assertEquals(6, dispatched.size)
+        assertTrue(dispatched.last().third)
+        assertEquals(
+            WearOutfitSwitchState.SWITCHING,
+            WearCompanionDataMapCodec.outfitsFromDataMap(dispatched.last().second).switchState,
+        )
+
+        now += 100L
+        assertTrue(
+            WearCompanionPublisher.publishSavedOutfits(
+                context,
+                WearOutfitsSnapshot(
+                    connected = true,
+                    activeOutfitId = outfit2.folderId,
+                    activeOutfitTitle = "Formal",
+                    outfits = listOf(outfit1, outfit2),
+                    switchState = WearOutfitSwitchState.FAILED,
+                    pendingOutfitId = outfit1.folderId,
+                    statusMessage = "Blocked by RLVa",
+                ),
+            ),
+        )
+        assertEquals(7, dispatched.size)
+        assertTrue(dispatched.last().third)
+        val failedDecoded = WearCompanionDataMapCodec.outfitsFromDataMap(dispatched.last().second)
+        assertEquals(WearOutfitSwitchState.FAILED, failedDecoded.switchState)
+        assertEquals("Blocked by RLVa", failedDecoded.statusMessage)
     }
 
     @Test
-    fun `command coordinator dispatches RespondToOffer and WearSavedOutfit and forces companion sync`() {
+    fun `command coordinator dispatches RespondToOffer with companion sync and WearSavedOutfit without premature sync`() {
         ViewerService.isRunning = true
         val active = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 3)
         val _ = SessionPresenceStore.publish(context, active, forceImmediate = true)
@@ -1540,7 +1584,72 @@ class WearDataLayerBridgeTest {
         )
         assertTrue(outfitResult.executed)
         assertEquals(listOf(folderId to true), handledOutfits)
-        assertEquals(3, companionSyncCount)
+        assertEquals(2, companionSyncCount)
+    }
+
+    @Test
+    fun `mapSavedOutfits embeds switching and error states and clears them under privacy shield or disconnect`() {
+        val outfitId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val pendingId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val inventorySnapshot = OutfitsInventorySnapshot(
+            activeBaseOutfitId = outfitId,
+            activeOutfitTitle = "Casual",
+            savedOutfitFolders = listOf(
+                InventoryFolder(id = outfitId, parentId = UUID.randomUUID(), name = "Casual", typeDefault = 47, version = 1),
+                InventoryFolder(id = pendingId, parentId = UUID.randomUUID(), name = "Formal", typeDefault = 47, version = 1),
+            ),
+        )
+
+        val busyMapped = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = inventorySnapshot,
+            isOutfitMutationBusy = true,
+            activeOutfitOperationFolderId = pendingId,
+            switchStatus = WearOutfitSwitchStatus(
+                switchState = WearOutfitSwitchState.FAILED,
+                pendingOutfitId = outfitId.toString(),
+                statusMessage = "Stale error",
+            ),
+        )
+        assertEquals(WearOutfitSwitchState.SWITCHING, busyMapped.switchState)
+        assertEquals(pendingId.toString(), busyMapped.pendingOutfitId)
+        assertNull(busyMapped.statusMessage)
+
+        val failedStatus = WearOutfitSwitchStatus(
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = pendingId.toString(),
+            statusMessage = "RLVa blocked",
+        )
+        val failedMapped = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = inventorySnapshot,
+            switchStatus = failedStatus,
+        )
+        assertEquals(WearOutfitSwitchState.FAILED, failedMapped.switchState)
+        assertEquals(pendingId.toString(), failedMapped.pendingOutfitId)
+        assertEquals("RLVa blocked", failedMapped.statusMessage)
+
+        val shielded = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.CONNECTED,
+            snapshot = inventorySnapshot,
+            privacyPolicy = WearCompanionPrivacyPolicy(privacyShieldActive = true),
+            isOutfitMutationBusy = true,
+            activeOutfitOperationFolderId = pendingId,
+            switchStatus = failedStatus,
+        )
+        assertEquals(WearOutfitSwitchState.IDLE, shielded.switchState)
+        assertNull(shielded.pendingOutfitId)
+        assertNull(shielded.statusMessage)
+        assertTrue(shielded.outfits.isEmpty())
+
+        val disconnected = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = ConnectionState.DISCONNECTED,
+            snapshot = inventorySnapshot,
+            isOutfitMutationBusy = true,
+            activeOutfitOperationFolderId = pendingId,
+            switchStatus = failedStatus,
+        )
+        assertEquals(WearOutfitsSnapshot.EMPTY, disconnected)
     }
 
     @Test

@@ -21,6 +21,7 @@ import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOpaquePeerToken
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearQuickRoutineItem
@@ -169,6 +170,57 @@ object WearOpaqueImTokenStore {
             sb.append(hexChars[v and 0x0F])
         }
         return sb.toString()
+    }
+}
+
+/**
+ * Transient outfit switch status synced to Wear OS alongside saved outfits.
+ */
+data class WearOutfitSwitchStatus(
+    val switchState: WearOutfitSwitchState = WearOutfitSwitchState.IDLE,
+    val pendingOutfitId: String? = null,
+    val statusMessage: String? = null,
+) {
+    companion object {
+        val IDLE = WearOutfitSwitchStatus()
+    }
+}
+
+/**
+ * Thread-safe holder for transient watch-initiated outfit switch status so background
+ * inventory collectors do not clobber [WearOutfitSwitchState.APPLIED] or
+ * [WearOutfitSwitchState.FAILED] outcomes before the next switch, disconnect, or Privacy Shield.
+ */
+object WearOutfitSwitchStatusStore {
+    private val lock = Any()
+    private var currentStatus: WearOutfitSwitchStatus = WearOutfitSwitchStatus.IDLE
+
+    fun current(): WearOutfitSwitchStatus = synchronized(lock) { currentStatus }
+
+    fun update(status: WearOutfitSwitchStatus) {
+        synchronized(lock) {
+            currentStatus = status
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            currentStatus = WearOutfitSwitchStatus.IDLE
+        }
+    }
+
+    fun clearTerminal() {
+        synchronized(lock) {
+            if (currentStatus.switchState == WearOutfitSwitchState.APPLIED ||
+                currentStatus.switchState == WearOutfitSwitchState.FAILED
+            ) {
+                currentStatus = WearOutfitSwitchStatus.IDLE
+            }
+        }
+    }
+
+    fun resetForTesting() {
+        clear()
     }
 }
 
@@ -559,6 +611,9 @@ object WearCompanionSnapshotMapper {
         connectionState: ConnectionState,
         snapshot: OutfitsInventorySnapshot,
         privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        isOutfitMutationBusy: Boolean = false,
+        activeOutfitOperationFolderId: UUID? = null,
+        switchStatus: WearOutfitSwitchStatus = WearOutfitSwitchStatus.IDLE,
     ): WearOutfitsSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearOutfitsSnapshot.EMPTY
@@ -569,6 +624,9 @@ object WearCompanionSnapshotMapper {
                 activeOutfitId = null,
                 activeOutfitTitle = null,
                 outfits = emptyList(),
+                switchState = WearOutfitSwitchState.IDLE,
+                pendingOutfitId = null,
+                statusMessage = null,
             )
         }
         val outfits = snapshot.savedOutfitFolders.map { folder ->
@@ -577,11 +635,38 @@ object WearCompanionSnapshotMapper {
                 name = folder.name,
             )
         }
+        val effectiveSwitchState = if (isOutfitMutationBusy) {
+            WearOutfitSwitchState.SWITCHING
+        } else {
+            switchStatus.switchState
+        }
+        val effectivePendingOutfitId = when (effectiveSwitchState) {
+            WearOutfitSwitchState.SWITCHING ->
+                activeOutfitOperationFolderId?.toString() ?: switchStatus.pendingOutfitId
+
+            WearOutfitSwitchState.APPLIED,
+            WearOutfitSwitchState.FAILED,
+            -> switchStatus.pendingOutfitId
+
+            WearOutfitSwitchState.IDLE -> null
+        }
+        val effectiveStatusMessage = when (effectiveSwitchState) {
+            WearOutfitSwitchState.APPLIED,
+            WearOutfitSwitchState.FAILED,
+            -> switchStatus.statusMessage
+
+            WearOutfitSwitchState.IDLE,
+            WearOutfitSwitchState.SWITCHING,
+            -> null
+        }
         return WearOutfitsSnapshot(
             connected = true,
             activeOutfitId = snapshot.activeBaseOutfitId?.toString(),
             activeOutfitTitle = snapshot.activeOutfitTitle,
             outfits = outfits,
+            switchState = effectiveSwitchState,
+            pendingOutfitId = effectivePendingOutfitId,
+            statusMessage = effectiveStatusMessage,
         ).normalized()
     }
 

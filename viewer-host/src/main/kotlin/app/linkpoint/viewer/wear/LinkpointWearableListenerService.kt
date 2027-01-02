@@ -23,12 +23,14 @@ import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearOpaquePeerToken
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.formatOutfitActionOutcome
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.tiles.handleAwayTileClick
@@ -454,6 +456,7 @@ fun handleWearSavedOutfit(
     val state = host.session.state.value
     val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
     if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
+        WearOutfitSwitchStatusStore.clear()
         val _ = WearCompanionPublisher.publishSavedOutfits(
             context = context,
             snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
@@ -464,6 +467,9 @@ fun handleWearSavedOutfit(
             forceImmediate = true,
             alreadyNormalized = true,
         )
+        return false
+    }
+    if (host.session.isOutfitMutationBusy.value) {
         return false
     }
     val targetUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return false
@@ -635,9 +641,6 @@ object WearCommandCoordinator {
                 val succeeded = runCatching {
                     onWearSavedOutfit(command.folderId, command.replace)
                 }.getOrDefault(false)
-                if (succeeded) {
-                    onForceCompanionSync(context)
-                }
                 WearCommandResult(executed = succeeded, publishedSnapshot = current)
             }
 
@@ -900,28 +903,91 @@ internal suspend fun executeRemoteWearOutfit(
         host.session.wearOutfitFolderResult(folderId = id, replace = shouldReplace)
     },
 ): Boolean {
+    val folderIdString = folderId.toString()
+    var finalStatus = WearOutfitSwitchStatus.IDLE
     try {
+        val connectionState = host.session.state.value
         val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
-        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
+        if (connectionState != ConnectionState.CONNECTED ||
+            privacyPolicy.privacyShieldActive ||
+            privacyPolicy.hideInventory
+        ) {
             return false
         }
+        val switchingStatus = WearOutfitSwitchStatus(
+            switchState = WearOutfitSwitchState.SWITCHING,
+            pendingOutfitId = folderIdString,
+            statusMessage = null,
+        )
+        WearOutfitSwitchStatusStore.update(switchingStatus)
+        val switchingOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = connectionState,
+            snapshot = host.session.outfitsInventorySnapshot.value,
+            privacyPolicy = privacyPolicy,
+            isOutfitMutationBusy = true,
+            activeOutfitOperationFolderId = folderId,
+            switchStatus = switchingStatus,
+        )
+        val _ = WearCompanionPublisher.publishSavedOutfits(
+            context = context,
+            snapshot = switchingOutfits,
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
         val result = host.wearOutfitFolderAndHandleOutcome(
             folderId = folderId,
             replace = replace,
             context = context,
             wearOutfit = wearOutfit,
         )
+        val outcome = host.formatOutfitActionOutcome(result = result, context = context)
+        finalStatus = if (result.isSuccess) {
+            WearOutfitSwitchStatus(
+                switchState = WearOutfitSwitchState.APPLIED,
+                pendingOutfitId = folderIdString,
+                statusMessage = outcome.message.takeIf { it.isNotBlank() },
+            )
+        } else {
+            WearOutfitSwitchStatus(
+                switchState = WearOutfitSwitchState.FAILED,
+                pendingOutfitId = folderIdString,
+                statusMessage = outcome.message.takeIf { it.isNotBlank() },
+            )
+        }
         return result.isSuccess
     } catch (cancelled: CancellationException) {
+        finalStatus = WearOutfitSwitchStatus.IDLE
         throw cancelled
     } catch (_: Throwable) {
-        // Safety errors are surfaced via ViewerSession notices; always resync outfits below.
+        val localizedContext = LocalizedContextProvider.wrap(context)
+        val fallbackError = ViewerHostBridge.getString(
+            localizedContext,
+            ViewerHostStringKey.OUTFITS_ACTION_FAILED,
+        )
+        finalStatus = WearOutfitSwitchStatus(
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = folderIdString,
+            statusMessage = fallbackError.takeIf { it.isNotBlank() },
+        )
         return false
     } finally {
+        val currentState = host.session.state.value
+        val currentPrivacy = host.currentWearCompanionPrivacyPolicy()
+        if (currentState != ConnectionState.CONNECTED ||
+            currentPrivacy.privacyShieldActive ||
+            currentPrivacy.hideInventory
+        ) {
+            WearOutfitSwitchStatusStore.clear()
+        } else {
+            WearOutfitSwitchStatusStore.update(finalStatus)
+        }
         val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
-            connectionState = host.session.state.value,
+            connectionState = currentState,
             snapshot = host.session.outfitsInventorySnapshot.value,
-            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+            privacyPolicy = currentPrivacy,
+            isOutfitMutationBusy = host.session.isOutfitMutationBusy.value,
+            activeOutfitOperationFolderId = host.session.activeOutfitOperationFolderId.value,
+            switchStatus = WearOutfitSwitchStatusStore.current(),
         )
         val _ = WearCompanionPublisher.publishSavedOutfits(
             context = context,

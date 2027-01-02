@@ -8,7 +8,13 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -45,6 +51,7 @@ import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceSnapshot
@@ -54,9 +61,11 @@ import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.wear.data.WearCommandResult
+import app.linkpoint.wear.ui.LocalWearFeedback
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
+import app.linkpoint.wear.ui.WearFeedbackCue
 import app.linkpoint.wear.ui.buildImReplyRemoteInputIntent
 import app.linkpoint.wear.ui.buildLocalChatRemoteInputIntent
 import app.linkpoint.wear.ui.extractImReplyText
@@ -666,6 +675,86 @@ class WearCompanionScreenComposeTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(WearCommand.WearSavedOutfit(folderId = formalId, replace = true), commands.last())
+    }
+
+    @Test
+    fun `outfits screen disables buttons while switching, announces failures assertively, and emits feedback cues`() {
+        val activeId = "44444444-4444-4444-4444-444444444444"
+        val formalId = "55555555-5555-5555-5555-555555555555"
+        val emittedCues = mutableListOf<WearFeedbackCue>()
+        val baseOutfits = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = activeId,
+            activeOutfitTitle = "Casual Denim",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = activeId, name = "Casual Denim"),
+                WearSavedOutfitItem(folderId = formalId, name = "Formal Suit"),
+            ),
+        )
+        var outfitsState by mutableStateOf(
+            baseOutfits.copy(
+                switchState = WearOutfitSwitchState.SWITCHING,
+                pendingOutfitId = formalId,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearFeedback provides { cue -> emittedCues += cue }) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    savedOutfits = outfitsState,
+                    initialDestination = WearDestination.OUTFITS,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        // Switching status card is visible and all outfit buttons are disabled.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OUTFITS_STATUS_CARD))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD).assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Polite,
+            composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD)
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId").assertIsNotEnabled()
+        assertTrue(emittedCues.isEmpty())
+
+        // Transition to FAILED shows error message, uses assertive live region, re-enables button, and emits ERROR cue.
+        outfitsState = baseOutfits.copy(
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = formalId,
+            statusMessage = "Blocked by RLVa lock",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OUTFITS_STATUS_CARD))
+        val failedCard = composeRule.onNodeWithTag(WearCompanionTestTags.OUTFITS_STATUS_CARD)
+        failedCard.assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            failedCard.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        composeRule.onNodeWithText("Blocked by RLVa lock").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}$formalId").assertIsEnabled()
+        assertEquals(listOf(WearFeedbackCue.ERROR), emittedCues)
+
+        // Transition to APPLIED emits SUCCESS cue.
+        outfitsState = baseOutfits.copy(
+            activeOutfitId = formalId,
+            activeOutfitTitle = "Formal Suit",
+            switchState = WearOutfitSwitchState.APPLIED,
+            pendingOutfitId = formalId,
+            statusMessage = "Applied outfit",
+        )
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearFeedbackCue.ERROR, WearFeedbackCue.SUCCESS), emittedCues)
     }
 
     @Test

@@ -13,6 +13,7 @@ import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
@@ -1046,6 +1047,12 @@ object WearCompanionPublisher {
             context = context,
             normalized = normalized,
             forceImmediate = forceImmediate,
+            priorityBypass = { previous, candidate ->
+                val prevState = previous?.switchState
+                prevState != null &&
+                    prevState != candidate.switchState &&
+                    (candidate.switchState != WearOutfitSwitchState.IDLE || prevState == WearOutfitSwitchState.SWITCHING)
+            },
         )
     }
 
@@ -1156,6 +1163,7 @@ object WearCompanionPublisher {
         localChatProvider = null
         activeGesturesProvider = null
         WearOpaqueImTokenStore.resetForTesting()
+        WearOutfitSwitchStatusStore.resetForTesting()
     }
 
     private fun <T> publishChannel(

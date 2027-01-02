@@ -180,7 +180,10 @@
     <string name="wear_offers_fee_linden">Quota: L$%1$d</string>
     <string name="wear_offers_title">Offerte in sospeso</string>
     <string name="wear_outfits_active_badge">Attivo</string>
+    <string name="wear_outfits_applied">Outfit applicato</string>
     <string name="wear_outfits_empty">Nessun completo salvato</string>
+    <string name="wear_outfits_failed">Cambio outfit non riuscito</string>
+    <string name="wear_outfits_switching">Cambio in corso…</string>
     <string name="wear_outfits_title">Completi salvati</string>
     <string name="wear_outfits_wearing_hint">Completo indossato ora</string>
     <string name="wear_overview_empty_body">Connetti il telefono per sincronizzare regione, presenza e azioni rapide.</string>

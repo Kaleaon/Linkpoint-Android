@@ -808,4 +808,60 @@ class WearDataLayerContractTest {
             ),
         )
     }
+
+    @Test
+    fun `outfits snapshot round-trips switch state and status message, enforces bounds, and defaults legacy payloads`() {
+        val outfitId = "44444444-4444-4444-4444-444444444444"
+        val pendingId = "55555555-5555-5555-5555-555555555555"
+        val longMessage = "  " + "e".repeat(220) + "  "
+        val original = WearOutfitsSnapshot(
+            connected = true,
+            activeOutfitId = outfitId,
+            activeOutfitTitle = "Casual",
+            outfits = listOf(
+                WearSavedOutfitItem(folderId = outfitId, name = "Casual"),
+                WearSavedOutfitItem(folderId = pendingId, name = "Formal"),
+            ),
+            updatedAtMs = 88_000L,
+            switchState = WearOutfitSwitchState.FAILED,
+            pendingOutfitId = " $pendingId ",
+            statusMessage = longMessage,
+        )
+        val decoded = WearOutfitsSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(WearOutfitSwitchState.FAILED, decoded.switchState)
+        assertEquals(pendingId, decoded.pendingOutfitId)
+        assertEquals(WearSyncBounds.MAX_STATUS_MESSAGE_CHARS, decoded.statusMessage?.length)
+        assertEquals(88_000L, decoded.updatedAtMs)
+
+        // contentEquals is sensitive to switchState, pendingOutfitId, and statusMessage.
+        assertTrue(decoded.contentEquals(original.copy(updatedAtMs = 99_000L)))
+        assertFalse(decoded.contentEquals(original.copy(switchState = WearOutfitSwitchState.APPLIED)))
+        assertFalse(decoded.contentEquals(original.copy(pendingOutfitId = outfitId)))
+        assertFalse(decoded.contentEquals(original.copy(statusMessage = "Different error")))
+
+        // IDLE normalization clears pendingOutfitId and statusMessage.
+        val idle = original.copy(switchState = WearOutfitSwitchState.IDLE).normalized()
+        assertEquals(WearOutfitSwitchState.IDLE, idle.switchState)
+        assertNull(idle.pendingOutfitId)
+        assertNull(idle.statusMessage)
+
+        // Disconnected normalization clears outfits and switch status fields.
+        val offline = original.copy(connected = false).normalized()
+        assertFalse(offline.connected)
+        assertTrue(offline.outfits.isEmpty())
+        assertEquals(WearOutfitSwitchState.IDLE, offline.switchState)
+        assertNull(offline.pendingOutfitId)
+        assertNull(offline.statusMessage)
+
+        // Legacy payload without switchState/pendingOutfitId/statusMessage decodes safely.
+        val legacy = WearOutfitsSnapshot.fromJsonString(
+            """{"connected":true,"activeOutfitId":"$outfitId","activeOutfitTitle":"Casual","updatedAtMs":42,"outfits":[{"folderId":"$outfitId","name":"Casual"}]}""",
+        )
+        assertTrue(legacy.connected)
+        assertEquals(WearOutfitSwitchState.IDLE, legacy.switchState)
+        assertNull(legacy.pendingOutfitId)
+        assertNull(legacy.statusMessage)
+    }
 }

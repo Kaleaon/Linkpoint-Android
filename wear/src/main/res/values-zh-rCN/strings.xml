@@ -154,7 +154,10 @@
     <string name="wear_offers_fee_linden">费用：L$%1$d</string>
     <string name="wear_offers_title">待处理请求</string>
     <string name="wear_outfits_active_badge">当前</string>
+    <string name="wear_outfits_applied">已应用服装</string>
     <string name="wear_outfits_empty">暂无已保存装扮</string>
+    <string name="wear_outfits_failed">服装切换失败</string>
+    <string name="wear_outfits_switching">正在切换…</string>
     <string name="wear_outfits_title">已保存装扮</string>
     <string name="wear_outfits_wearing_hint">当前穿着的装扮</string>
     <string name="wear_overview_empty_body">请连接手机以同步区域、在线状态和快捷操作。</string>

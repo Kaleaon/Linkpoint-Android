@@ -148,6 +148,7 @@ object WearCompanionTestTags {
 
     const val OUTFITS_LIST = "wear_outfits_list"
     const val OUTFITS_ACTIVE_CARD = "wear_outfits_active_card"
+    const val OUTFITS_STATUS_CARD = "wear_outfits_status_card"
     const val OUTFITS_EMPTY_TEXT = "wear_outfits_empty_text"
     const val OUTFITS_OFFLINE_TEXT = "wear_outfits_offline_text"
     const val OUTFIT_ITEM_PREFIX = "wear_outfit_item_"
@@ -344,6 +345,7 @@ fun WearCompanionScreen(
     val latestOnToggleLocalUiAudioMuted by rememberUpdatedState(onToggleLocalUiAudioMuted)
     val latestRoutines by rememberUpdatedState(routines)
     val latestCameraStatus by rememberUpdatedState(cameraStatus)
+    val latestSavedOutfits by rememberUpdatedState(savedOutfits)
     var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val emitFeedback = rememberWearFeedback()
@@ -653,7 +655,7 @@ fun WearCompanionScreen(
                     WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
                         WearOutfitsScreen(
                             isConnected = norm.connected,
-                            outfitsSnapshot = savedOutfits,
+                            outfitsSnapshot = latestSavedOutfits,
                             listState = listState,
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,

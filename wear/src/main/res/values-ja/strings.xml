@@ -154,7 +154,10 @@
     <string name="wear_offers_fee_linden">参加費: L$%1$d</string>
     <string name="wear_offers_title">保留中のオファー</string>
     <string name="wear_outfits_active_badge">着用中</string>
+    <string name="wear_outfits_applied">アウトフィットを適用しました</string>
     <string name="wear_outfits_empty">保存済みアウトフィットがありません</string>
+    <string name="wear_outfits_failed">アウトフィットの切り替えに失敗</string>
+    <string name="wear_outfits_switching">切り替え中…</string>
     <string name="wear_outfits_title">保存済みアウトフィット</string>
     <string name="wear_outfits_wearing_hint">現在着用中のアウトフィット</string>
     <string name="wear_overview_empty_body">スマホを接続してリージョン、ステータス、クイック操作を同期してください。</string>

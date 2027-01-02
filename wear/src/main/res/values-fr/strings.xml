@@ -180,7 +180,10 @@
     <string name="wear_offers_fee_linden">Frais : L$%1$d</string>
     <string name="wear_offers_title">Offres en attente</string>
     <string name="wear_outfits_active_badge">Actif</string>
+    <string name="wear_outfits_applied">Tenue appliquée</string>
     <string name="wear_outfits_empty">Aucune tenue enregistrée</string>
+    <string name="wear_outfits_failed">Échec du changement de tenue</string>
+    <string name="wear_outfits_switching">Changement…</string>
     <string name="wear_outfits_title">Tenues enregistrées</string>
     <string name="wear_outfits_wearing_hint">Tenue portée actuellement</string>
     <string name="wear_overview_empty_body">Connectez votre téléphone pour synchroniser la région, la présence et les actions rapides.</string>

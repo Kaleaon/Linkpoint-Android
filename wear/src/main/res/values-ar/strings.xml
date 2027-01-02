@@ -219,7 +219,10 @@
     <string name="wear_offers_fee_linden">الرسوم: ⁦L$%1$d⁩</string>
     <string name="wear_offers_title">العروض المعلقة</string>
     <string name="wear_outfits_active_badge">نشط</string>
+    <string name="wear_outfits_applied">تم تطبيق الزي</string>
     <string name="wear_outfits_empty">لا توجد أزياء محفوظة</string>
+    <string name="wear_outfits_failed">فشل تبديل الزي</string>
+    <string name="wear_outfits_switching">جارٍ التبديل…</string>
     <string name="wear_outfits_title">الأزياء المحفوظة</string>
     <string name="wear_outfits_wearing_hint">الزي المرتدى حالياً</string>
     <string name="wear_overview_empty_body">وصّل هاتفك لمزامنة المنطقة والحالة والإجراءات السريعة.</string>

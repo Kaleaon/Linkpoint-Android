@@ -7,6 +7,7 @@ import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.wear.WearOpaqueImTokenStore
+import app.linkpoint.viewer.wear.WearOutfitSwitchStatusStore
 import app.linkpoint.viewer.wear.WearPresencePublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -279,15 +280,28 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     session.state,
                     session.outfitsInventorySnapshot,
                     wearPrivacyPolicyFlow,
-                ) { state, outfits, privacyPolicy ->
+                    session.isOutfitMutationBusy,
+                    session.activeOutfitOperationFolderId,
+                ) { state, outfits, privacyPolicy, isOutfitMutationBusy, activeOutfitOperationFolderId ->
                     val connectionTransition = isWearConnectionTransition(lastConnected, state)
                     lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
+                    if (state != ConnectionState.CONNECTED ||
+                        privacyPolicy.privacyShieldActive ||
+                        privacyPolicy.hideInventory
+                    ) {
+                        WearOutfitSwitchStatusStore.clear()
+                    } else if (isOutfitMutationBusy) {
+                        WearOutfitSwitchStatusStore.clearTerminal()
+                    }
                     val snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
                         connectionState = state,
                         snapshot = outfits,
                         privacyPolicy = privacyPolicy,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                        switchStatus = WearOutfitSwitchStatusStore.current(),
                     )
                     snapshot to (privacyChanged || connectionTransition)
                 }
@@ -495,10 +509,21 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
         )
     }
     WearCompanionPublisher.savedOutfitsProvider = { _ ->
+        val state = session.state.value
+        val privacyPolicy = currentWearCompanionPrivacyPolicy()
+        if (state != ConnectionState.CONNECTED ||
+            privacyPolicy.privacyShieldActive ||
+            privacyPolicy.hideInventory
+        ) {
+            WearOutfitSwitchStatusStore.clear()
+        }
         WearCompanionSnapshotMapper.mapSavedOutfits(
-            connectionState = session.state.value,
+            connectionState = state,
             snapshot = session.outfitsInventorySnapshot.value,
-            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+            privacyPolicy = privacyPolicy,
+            isOutfitMutationBusy = session.isOutfitMutationBusy.value,
+            activeOutfitOperationFolderId = session.activeOutfitOperationFolderId.value,
+            switchStatus = WearOutfitSwitchStatusStore.current(),
         )
     }
     WearCompanionPublisher.localChatProvider = { _ ->

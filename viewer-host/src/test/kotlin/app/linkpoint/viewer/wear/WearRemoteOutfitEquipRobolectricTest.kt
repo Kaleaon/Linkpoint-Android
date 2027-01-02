@@ -12,6 +12,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -184,9 +185,18 @@ class WearRemoteOutfitEquipRobolectricTest {
 
         val _ = dispatchedVersion.awaitState(timeoutMs = 3_000L, what = "republish saved outfits on success") {
             synchronized(dispatched) {
-                dispatched.drop(beforePublish).any { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                dispatched.drop(beforePublish).count { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH } >= 2
             }
         }
+        val publishedSnapshots = synchronized(dispatched) {
+            dispatched.drop(beforePublish)
+                .filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                .map { WearCompanionDataMapCodec.outfitsFromDataMap(it.second) }
+        }
+        assertEquals(WearOutfitSwitchState.SWITCHING, publishedSnapshots.first().switchState)
+        assertEquals(folderId.toString(), publishedSnapshots.first().pendingOutfitId)
+        assertEquals(WearOutfitSwitchState.APPLIED, publishedSnapshots.last().switchState)
+        assertEquals(folderId.toString(), publishedSnapshots.last().pendingOutfitId)
         collectJob.cancel()
     }
 
@@ -221,9 +231,16 @@ class WearRemoteOutfitEquipRobolectricTest {
         assertTrue(errorNotices.single().expectedUserError)
         val _ = dispatchedVersion.awaitState(timeoutMs = 3_000L, what = "republish saved outfits on failure") {
             synchronized(dispatched) {
-                dispatched.drop(beforeFirst).any { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                dispatched.drop(beforeFirst).count { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH } >= 2
             }
         }
+        val firstFailureSnapshot = synchronized(dispatched) {
+            dispatched.drop(beforeFirst)
+                .last { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                .let { WearCompanionDataMapCodec.outfitsFromDataMap(it.second) }
+        }
+        assertEquals(WearOutfitSwitchState.FAILED, firstFailureSnapshot.switchState)
+        assertEquals("Outfit folder is empty", firstFailureSnapshot.statusMessage)
 
         // 2. Blank unnotified failure reason falls back to localized OUTFITS_ACTION_FAILED string.
         val beforeSecond = synchronized(dispatched) { dispatched.size }
@@ -325,7 +342,69 @@ class WearRemoteOutfitEquipRobolectricTest {
         val publishedSnapshot = WearCompanionDataMapCodec.outfitsFromDataMap(latestPublish.second)
         assertNull(publishedSnapshot.activeOutfitId)
         assertTrue(publishedSnapshot.outfits.isEmpty())
+        assertEquals(WearOutfitSwitchState.IDLE, publishedSnapshot.switchState)
+        assertNull(publishedSnapshot.pendingOutfitId)
+        assertNull(publishedSnapshot.statusMessage)
         collectJob.cancel()
+    }
+
+    @Test
+    fun handleWearSavedOutfitRejectsWhenOutfitMutationBusy() {
+        val host = createHost("wear_outfit_busy_guard")
+        val folderId = UUID.randomUUID()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_isOutfitMutationBusy", true)
+
+        var triggered = false
+        val accepted = handleWearSavedOutfit(
+            context = app,
+            host = host,
+            folderId = folderId.toString(),
+            replace = true,
+            onTriggerWearOutfit = { _, _ -> triggered = true },
+        )
+
+        assertFalse(accepted)
+        assertFalse(triggered)
+    }
+
+    @Test
+    fun rlvaBusyAndExceptionFailuresPublishFailedStateWithNonEmptyMessage() = runTest {
+        val (dispatched, dispatchedVersion) = installRecordingGateway()
+        val host = createHost("wear_outfit_rlva_busy_exception")
+        val folderId = UUID.randomUUID()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+
+        val cases: List<suspend (UUID, Boolean) -> OutfitActionResult> = listOf(
+            { _, _ -> OutfitActionResult.BlockedByRlva("Outfit changes locked by RLVa") },
+            { _, _ -> OutfitActionResult.Failed("Outfit swap already in progress") },
+            { _, _ -> throw IllegalStateException("COF write failed") },
+        )
+
+        for (wearAction in cases) {
+            val before = synchronized(dispatched) { dispatched.size }
+            val result = executeRemoteWearOutfit(
+                context = app,
+                host = host,
+                folderId = folderId,
+                replace = true,
+                wearOutfit = wearAction,
+            )
+            assertFalse(result)
+            val _ = dispatchedVersion.awaitState(timeoutMs = 3_000L, what = "publish switching and failed snapshots") {
+                synchronized(dispatched) {
+                    dispatched.drop(before).count { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH } >= 2
+                }
+            }
+            val latest = synchronized(dispatched) {
+                dispatched.drop(before)
+                    .last { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                    .let { WearCompanionDataMapCodec.outfitsFromDataMap(it.second) }
+            }
+            assertEquals(WearOutfitSwitchState.FAILED, latest.switchState)
+            assertEquals(folderId.toString(), latest.pendingOutfitId)
+            assertTrue("Expected non-empty statusMessage on FAILED", !latest.statusMessage.isNullOrBlank())
+        }
     }
 
     @Test

@@ -168,7 +168,10 @@
     <string name="wear_offers_fee_linden">Fee: L$%1$d</string>
     <string name="wear_offers_title">Pending Offers</string>
     <string name="wear_outfits_active_badge">Active</string>
+    <string name="wear_outfits_applied">Outfit applied</string>
     <string name="wear_outfits_empty">No saved outfits</string>
+    <string name="wear_outfits_failed">Outfit switch failed</string>
+    <string name="wear_outfits_switching">Switching…</string>
     <string name="wear_outfits_title">Saved Outfits</string>
     <string name="wear_outfits_wearing_hint">Currently worn outfit</string>
     <string name="wear_overview_empty_body">Connect your phone to sync region, presence, and quick actions.</string>

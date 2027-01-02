@@ -4,9 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -19,6 +26,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearOutfitSwitchState
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.wear.R
 
@@ -34,10 +42,40 @@ internal fun WearOutfitsScreen(
 ) {
     val norm = outfitsSnapshot.normalized()
     val effectiveConnected = isConnected && norm.connected
-    val canMutate = effectiveConnected && !isSending
+    val isSwitching = effectiveConnected && norm.switchState == WearOutfitSwitchState.SWITCHING
+    val canMutate = effectiveConnected && !isSending && !isSwitching
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
     val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
+    val currentEmitFeedback by rememberUpdatedState(rememberWearFeedback())
+    var lastHandledStatus by remember {
+        mutableStateOf(
+            if (effectiveConnected) {
+                Triple(norm.switchState, norm.pendingOutfitId, norm.statusMessage)
+            } else {
+                Triple(WearOutfitSwitchState.IDLE, null, null)
+            },
+        )
+    }
+
+    LaunchedEffect(effectiveConnected, norm.switchState, norm.pendingOutfitId, norm.statusMessage) {
+        val nextStatus = if (effectiveConnected) {
+            Triple(norm.switchState, norm.pendingOutfitId, norm.statusMessage)
+        } else {
+            Triple(WearOutfitSwitchState.IDLE, null, null)
+        }
+        if (nextStatus == lastHandledStatus) return@LaunchedEffect
+        lastHandledStatus = nextStatus
+        when (nextStatus.first) {
+            WearOutfitSwitchState.APPLIED -> currentEmitFeedback(WearFeedbackCue.SUCCESS)
+
+            WearOutfitSwitchState.FAILED -> currentEmitFeedback(WearFeedbackCue.ERROR)
+
+            WearOutfitSwitchState.IDLE,
+            WearOutfitSwitchState.SWITCHING,
+            -> Unit
+        }
+    }
 
     TransformingLazyColumn(
         modifier = modifier
@@ -79,6 +117,71 @@ internal fun WearOutfitsScreen(
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.OUTFITS_OFFLINE_TEXT),
                 )
+            }
+        }
+
+        if (effectiveConnected && norm.switchState != WearOutfitSwitchState.IDLE) {
+            item {
+                val statusHeader = when (norm.switchState) {
+                    WearOutfitSwitchState.SWITCHING -> stringResource(R.string.wear_outfits_switching)
+                    WearOutfitSwitchState.APPLIED -> stringResource(R.string.wear_outfits_applied)
+                    WearOutfitSwitchState.FAILED -> stringResource(R.string.wear_outfits_failed)
+                    WearOutfitSwitchState.IDLE -> ""
+                }
+                val statusColor = when (norm.switchState) {
+                    WearOutfitSwitchState.SWITCHING -> palette.active
+                    WearOutfitSwitchState.APPLIED -> palette.positive
+                    WearOutfitSwitchState.FAILED -> palette.error
+                    WearOutfitSwitchState.IDLE -> palette.textSecondary
+                }
+                val statusLiveRegion = when (norm.switchState) {
+                    WearOutfitSwitchState.SWITCHING,
+                    WearOutfitSwitchState.APPLIED,
+                    -> LiveRegionMode.Polite
+
+                    WearOutfitSwitchState.FAILED -> LiveRegionMode.Assertive
+
+                    WearOutfitSwitchState.IDLE -> null
+                }
+                val targetOutfitName = norm.pendingOutfitId?.let { pendingId ->
+                    norm.outfits.firstOrNull { it.folderId == pendingId }?.name
+                }
+                WearInfoCard(
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textSecondary,
+                    titleColor = palette.textPrimary,
+                    timeColor = statusColor,
+                    transformation = SurfaceTransformation(transformationSpec),
+                    liveRegionMode = statusLiveRegion,
+                    title = {
+                        Text(
+                            text = targetOutfitName?.let { isolateWearDynamicName(it) }
+                                ?: stringResource(R.string.wear_outfits_title),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    time = {
+                        Text(
+                            text = statusHeader,
+                            color = statusColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.OUTFITS_STATUS_CARD),
+                ) {
+                    norm.statusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
@@ -136,6 +239,7 @@ internal fun WearOutfitsScreen(
         } else {
             items(norm.outfits, key = { it.folderId }) { outfit ->
                 val isActive = outfit.folderId == norm.activeOutfitId
+                val isPending = isSwitching && outfit.folderId == norm.pendingOutfitId
                 WearPrimaryActionChip(
                     onClick = {
                         onWearOutfit(
@@ -165,16 +269,28 @@ internal fun WearOutfitsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    secondaryLabel = if (isActive) {
-                        {
-                            Text(
-                                text = stringResource(R.string.wear_outfits_active_badge),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    secondaryLabel = when {
+                        isPending -> {
+                            {
+                                Text(
+                                    text = stringResource(R.string.wear_outfits_switching),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                    } else {
-                        null
+
+                        isActive -> {
+                            {
+                                Text(
+                                    text = stringResource(R.string.wear_outfits_active_badge),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        else -> null
                     },
                     modifier = Modifier
                         .fillMaxWidth()
