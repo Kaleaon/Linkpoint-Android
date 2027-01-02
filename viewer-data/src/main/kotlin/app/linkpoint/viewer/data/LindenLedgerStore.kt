@@ -34,6 +34,7 @@ data class LindenLedgerRecord(
     val balanceAfter: Int? = null,
     val timestampMs: Long,
     val categoryOverride: SpendCategory? = null,
+    val eventSessionId: String? = null,
 ) {
     fun toPaymentNotice(displayId: Long): PaymentNotice = PaymentNotice(
         id = displayId,
@@ -49,6 +50,7 @@ data class LindenLedgerRecord(
         balanceAfter = balanceAfter,
         timestampMs = timestampMs,
         categoryOverride = categoryOverride,
+        eventSessionId = eventSessionId,
     )
 
     companion object {
@@ -69,6 +71,7 @@ data class LindenLedgerRecord(
             balanceAfter = notice.balanceAfter,
             timestampMs = notice.timestampMs,
             categoryOverride = notice.categoryOverride,
+            eventSessionId = notice.eventSessionId,
         )
     }
 }
@@ -202,6 +205,36 @@ class LindenLedgerStore(
             if (record.recordKey == recordKey && record.categoryOverride != category) {
                 modified = true
                 record.copy(categoryOverride = category)
+            } else {
+                record
+            }
+        }
+        if (modified) {
+            writeAllLocked(accountDir, updated)
+            enforceGlobalByteCapLocked()
+            loadAllLocked(accountDir)
+        } else {
+            existing
+        }
+    }
+
+    /**
+     * Associates [recordKey] with an [eventSessionId] (or `null` to clear) in place, returning the
+     * updated list of records for [accountKey].
+     */
+    fun updateEventSessionId(
+        accountKey: String,
+        recordKey: String,
+        eventSessionId: String?,
+    ): List<LindenLedgerRecord> = synchronized(lock) {
+        val cleanSessionId = eventSessionId?.trim()?.takeIf { it.isNotEmpty() }
+        val accountDir = dirForAccount(accountKey)
+        val existing = loadAllLocked(accountDir)
+        var modified = false
+        val updated = existing.map { record ->
+            if (record.recordKey == recordKey && record.eventSessionId != cleanSessionId) {
+                modified = true
+                record.copy(eventSessionId = cleanSessionId)
             } else {
                 record
             }
@@ -423,10 +456,16 @@ class LindenLedgerStore(
                 esc(r.simulatorMessage),
             )
             val categoryOverride = r.categoryOverride
-            return if (categoryOverride != null) {
-                (baseColumns + categoryOverride.name).joinToString("\t")
-            } else {
-                baseColumns.joinToString("\t")
+            val eventSessionId = r.eventSessionId?.trim()?.takeIf { it.isNotEmpty() }
+            return when {
+                eventSessionId != null ->
+                    (baseColumns + (categoryOverride?.name.orEmpty()) + esc(eventSessionId)).joinToString("\t")
+
+                categoryOverride != null ->
+                    (baseColumns + categoryOverride.name).joinToString("\t")
+
+                else ->
+                    baseColumns.joinToString("\t")
             }
         }
 
@@ -447,7 +486,8 @@ class LindenLedgerStore(
             val balanceAfter = parts[9].takeIf { it.isNotBlank() }?.toIntOrNull()
             val description = unesc(parts[10])
             val simulatorMessage = unesc(parts[11])
-            val categoryOverride = parts.getOrNull(12)?.let { SpendCategory.fromWireName(unesc(it)) }
+            val categoryOverride = parts.getOrNull(12)?.takeIf { it.isNotBlank() }?.let { SpendCategory.fromWireName(unesc(it)) }
+            val eventSessionId = parts.getOrNull(13)?.let { unesc(it).trim().takeIf { s -> s.isNotEmpty() } }
             return LindenLedgerRecord(
                 recordKey = key,
                 direction = direction,
@@ -462,6 +502,7 @@ class LindenLedgerStore(
                 balanceAfter = balanceAfter,
                 timestampMs = timestampMs,
                 categoryOverride = categoryOverride,
+                eventSessionId = eventSessionId,
             )
         }
 

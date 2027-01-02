@@ -518,6 +518,7 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     refreshOutfitLookbookState()
     chatLogStore.clearGrid(gridCacheKey, legacyGridKey = legacyGridKey)
     lindenLedger.clearGridAndAwait(gridCacheKey)
+    eventHostDeck.clearGrid(gridCacheKey)
     performanceDeckController.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!PerformanceDeckStore.matchesGrid(accountScope, gridCacheKey)) {

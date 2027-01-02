@@ -64,6 +64,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     latestWatchlistAlert.value = null
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
+    eventHostDeck.reset()
     merchantReplyTemplates.reset()
     performanceDeckController.reset()
     landWatchdog.reset()

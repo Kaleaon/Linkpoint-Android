@@ -347,6 +347,80 @@ data class ParcelVenueSnapshot(
 }
 
 /**
+ * Strategy for assigning integer division remainder L$ during a tip split so payout shares always
+ * sum exactly to the selected tip pot.
+ */
+@Serializable
+enum class TipSplitRemainderPolicy {
+    /** Assigns remainder L$ to the recipient with the largest share (ties broken by list order). */
+    PRIMARY_RECIPIENT,
+
+    /** Assigns remainder L$ to the first recipient whose role is "Host" (falling back to primary). */
+    HOST,
+
+    /** Assigns remainder L$ to the first recipient in the preset. */
+    FIRST_RECIPIENT,
+}
+
+/**
+ * Single staff/venue recipient entry inside a reusable [TipSplitPreset].
+ */
+@Serializable
+data class TipSplitRecipient(
+    val name: String,
+    val recipientId: String? = null,
+    val role: String = "",
+    val percentage: Int,
+) {
+    val normalizedRecipientId: String?
+        get() = ParcelVenueKey.normalizeUuid(recipientId)
+
+    val recipientUuid: UUID?
+        get() = normalizedRecipientId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+
+    fun sanitized(): TipSplitRecipient = copy(
+        name = name.trim().take(MAX_NAME_LENGTH),
+        recipientId = normalizedRecipientId,
+        role = role.trim().take(MAX_ROLE_LENGTH),
+        percentage = percentage.coerceIn(0, 100),
+    )
+
+    companion object {
+        const val MAX_NAME_LENGTH: Int = 96
+        const val MAX_ROLE_LENGTH: Int = 48
+    }
+}
+
+/**
+ * Reusable venue tip-split preset persisted on a [ParcelVenueProfile] keyed by [ParcelVenueKey].
+ */
+@Serializable
+data class TipSplitPreset(
+    val name: String = DEFAULT_NAME,
+    val recipients: List<TipSplitRecipient> = emptyList(),
+    val remainderPolicy: TipSplitRemainderPolicy = TipSplitRemainderPolicy.PRIMARY_RECIPIENT,
+) {
+    val totalPercentage: Int
+        get() = recipients.sumOf { it.percentage }
+
+    val isValid: Boolean
+        get() = recipients.isNotEmpty() &&
+            recipients.all { it.name.isNotBlank() && it.percentage in 1..100 } &&
+            totalPercentage == 100
+
+    fun sanitized(): TipSplitPreset = copy(
+        name = name.trim().take(MAX_PRESET_NAME_LENGTH).ifEmpty { DEFAULT_NAME },
+        recipients = recipients.map { it.sanitized() }.filter { it.name.isNotEmpty() }.take(MAX_RECIPIENTS),
+    )
+
+    companion object {
+        const val DEFAULT_NAME: String = "Club Night"
+        const val MAX_PRESET_NAME_LENGTH: Int = 64
+        const val MAX_RECIPIENTS: Int = 12
+    }
+}
+
+/**
  * Persisted per-parcel venue profile stored locally per grid scope.
  */
 @Serializable
@@ -358,6 +432,7 @@ data class ParcelVenueProfile(
     val autoRevertOnExit: Boolean = true,
     val paused: Boolean = false,
     val updatedAtEpochMs: Long = 0L,
+    val tipSplitPreset: TipSplitPreset? = null,
 ) {
     fun sanitized(canonicalGridScope: String = key.gridScope.trim()): ParcelVenueProfile = copy(
         key = key.sanitized(canonicalGridScope),
@@ -365,6 +440,7 @@ data class ParcelVenueProfile(
         regionName = regionName.trim().take(MAX_NAME_LENGTH),
         snapshot = snapshot.sanitized(),
         updatedAtEpochMs = updatedAtEpochMs.coerceAtLeast(0L),
+        tipSplitPreset = tipSplitPreset?.sanitized()?.takeIf { it.isValid },
     )
 
     fun matches(
@@ -556,6 +632,47 @@ class ParcelVenueProfileStore(
         val target = key.sanitized(scope)
         val current = loadAll(scope).map { existing ->
             if (existing.key.matches(target)) existing.copy(autoRevertOnExit = autoRevertOnExit) else existing
+        }
+        return persist(scope, current)
+    }
+
+    /**
+     * Saves or updates [preset] on the [ParcelVenueProfile] matching [key], preserving any
+     * existing graphics/audio venue snapshot or creating a lightweight profile if none exists.
+     */
+    fun saveTipSplitPreset(
+        key: ParcelVenueKey,
+        parcelName: String,
+        regionName: String = "",
+        preset: TipSplitPreset?,
+        updatedAtEpochMs: Long = System.currentTimeMillis(),
+        gridScope: String = key.gridScope,
+    ): List<ParcelVenueProfile> {
+        val scope = prefs.resolveGridScope(gridScope)
+        val cleanKey = key.sanitized(scope)
+        if (!cleanKey.isValid) return loadAll(scope)
+        val cleanPreset = preset?.sanitized()?.takeIf { it.isValid }
+        val current = loadAll(scope).toMutableList()
+        val existingIdx = current.indexOfFirst { it.key.matches(cleanKey) }
+        if (existingIdx >= 0) {
+            val existing = current[existingIdx]
+            current[existingIdx] = existing.copy(
+                parcelName = parcelName.trim().ifEmpty { existing.parcelName },
+                regionName = regionName.trim().ifEmpty { existing.regionName },
+                tipSplitPreset = cleanPreset,
+                updatedAtEpochMs = updatedAtEpochMs.coerceAtLeast(existing.updatedAtEpochMs),
+            ).sanitized(scope)
+        } else if (cleanPreset != null) {
+            current.add(
+                ParcelVenueProfile(
+                    key = cleanKey,
+                    parcelName = parcelName.trim(),
+                    regionName = regionName.trim(),
+                    snapshot = ParcelVenueSnapshot(),
+                    updatedAtEpochMs = updatedAtEpochMs,
+                    tipSplitPreset = cleanPreset,
+                ).sanitized(scope),
+            )
         }
         return persist(scope, current)
     }

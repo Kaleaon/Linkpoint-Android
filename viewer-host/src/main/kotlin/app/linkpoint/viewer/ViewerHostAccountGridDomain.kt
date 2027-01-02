@@ -69,6 +69,8 @@ interface ViewerHostAccountGridDomain {
     val savedAccounts: MutableStateFlow<List<app.linkpoint.viewer.data.SavedAccountProfile>>
     val lindenLedgerStore: app.linkpoint.viewer.data.LindenLedgerStore
     val lindenLedger: LindenLedgerController
+    val eventSessionStore: app.linkpoint.viewer.data.EventSessionStore
+    val eventHostDeck: EventHostDeckController
     val autoReconnect: MutableStateFlow<Boolean>
     val autoReconnectState: StateFlow<AutoReconnectState>
     val altMonitorSheetOpen: MutableStateFlow<Boolean>
@@ -393,6 +395,46 @@ internal class ViewerHostAccountGridDomainImpl(
             }
         },
     )
+
+    override val eventSessionStore = EventSessionStore(
+        rootDir = File(app.filesDir, "event_sessions"),
+    )
+
+    override val eventHostDeck: EventHostDeckController by lazy {
+        EventHostDeckController(
+            sessionStore = eventSessionStore,
+            venueProfileStore = host.parcelVenueProfileStore,
+            lindenLedger = lindenLedger,
+            scope = scope,
+            sendLocalChatAction = { text ->
+                if (host.session.state.value != ConnectionState.CONNECTED) {
+                    false
+                } else {
+                    host.session.sendChat(text, chatType = 1, channel = 0)
+                    true
+                }
+            },
+            canSendPublicChat = {
+                !host.rlvaEnabled.value || host.session.rlva.canSendChat(0)
+            },
+            isConnectedProvider = { host.session.state.value == ConnectionState.CONNECTED },
+            selfAvatarIdProvider = { host.session.selfId },
+            knownNamesProvider = { host.session.knownNames.value },
+            paymentNoticesFlowProvider = { host.session.paymentNotices },
+            submitConfirmedPaymentAction = { targetId, targetName, amount, description ->
+                host.session.submitConfirmedPayment(
+                    targetId = targetId,
+                    targetName = targetName,
+                    amount = amount,
+                    isResident = true,
+                    ownerName = null,
+                    description = description,
+                    usingCustomInput = true,
+                )
+            },
+            ioDispatcher = runtime.persistenceIoDispatcher,
+        )
+    }
 
     internal var recentPeopleBoundAccountScope: String? = null
 

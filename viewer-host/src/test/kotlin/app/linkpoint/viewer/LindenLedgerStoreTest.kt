@@ -529,4 +529,33 @@ class LindenLedgerStoreTest {
         assertNull(cleared.single().categoryOverride)
         assertNull(LindenLedgerStore(root).loadAll(account).single().categoryOverride)
     }
+
+    @Test
+    fun persistsEventSessionIdAndRemainsBackwardCompatibleWith13ColumnRows() {
+        val root = tempFolder.newFolder("ledger_event_session_id")
+        val store = LindenLedgerStore(root)
+        val account = canonicalAccount("agni", 'f')
+        val rec = LindenLedgerRecord(
+            recordKey = "ev_tx_1",
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.fromString("11111111-1111-1111-1111-111111111111"),
+            targetName = "DJ Nova",
+            isResident = true,
+            amount = 2_550,
+            description = "Event Tip Split: DJ",
+            timestampMs = 1_700_000_500_000L,
+            categoryOverride = SpendCategory.EVENTS_AND_TIPS,
+            eventSessionId = null,
+        )
+        val _ = store.upsert(account, rec)
+        assertNull(store.loadAll(account).single().eventSessionId)
+
+        val tagged = store.updateEventSessionId(account, "ev_tx_1", "session-midnight-1")
+        assertEquals("session-midnight-1", tagged.single().eventSessionId)
+
+        val reloaded = LindenLedgerStore(root).loadAll(account)
+        assertEquals("session-midnight-1", reloaded.single().eventSessionId)
+        assertEquals("session-midnight-1", reloaded.single().toPaymentNotice(1L).eventSessionId)
+    }
 }
