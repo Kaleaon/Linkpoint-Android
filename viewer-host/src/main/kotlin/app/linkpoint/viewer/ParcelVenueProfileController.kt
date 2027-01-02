@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.data.ParcelVenueKey
 import app.linkpoint.viewer.data.ParcelVenueProfile
 import app.linkpoint.viewer.data.ParcelVenueProfileStore
@@ -46,6 +47,7 @@ data class ParcelVenueResolvedApply(
     val effectiveGraphicsPreset: GraphicsPreset?,
     val effectivePresetSnapshot: GraphicsQualitySnapshot?,
     val clampedByDeviceLimits: Boolean,
+    val applyScope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.WORLD_ONLY,
 )
 
 /**
@@ -174,6 +176,14 @@ object ParcelVenueProfilePolicy {
         } else {
             base.maxAttachmentsPerAvatar
         },
+        maxNonImpostorAvatars = if (
+            ceiling.maxNonImpostorAvatars > 0 &&
+            (base.maxNonImpostorAvatars <= 0 || base.maxNonImpostorAvatars > ceiling.maxNonImpostorAvatars)
+        ) {
+            ceiling.maxNonImpostorAvatars
+        } else {
+            base.maxNonImpostorAvatars
+        },
     )
 
     fun resolveApply(
@@ -188,26 +198,22 @@ object ParcelVenueProfilePolicy {
             GraphicsPreset.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
         }
         val maxPresetLevel = maxPresetLevelFor(caps)
+        val ceilingPreset = if (maxPresetLevel != Int.MAX_VALUE) {
+            GraphicsPreset.entries.firstOrNull { it.level == maxPresetLevel } ?: GraphicsPreset.LOW
+        } else {
+            null
+        }
         val effectivePreset = requestedPreset?.let { preset ->
             if (preset.level > maxPresetLevel) {
                 clamped = true
-                GraphicsPreset.entries.firstOrNull { it.level == maxPresetLevel } ?: GraphicsPreset.LOW
+                ceilingPreset ?: GraphicsPreset.LOW
             } else {
                 preset
             }
         }
 
         val maxDrawDistance = maxDrawDistanceFor(caps)
-        val effectiveDrawDistance = minOf(clean.drawDistanceMeters, maxDrawDistance)
-        if (effectiveDrawDistance < clean.drawDistanceMeters) {
-            clamped = true
-        }
-
         val maxComplexityCap = maxComplexityCapFor(caps)
-        val effectiveComplexity = clampAvatarComplexity(clean.maxAvatarComplexity, maxComplexityCap)
-        if (effectiveComplexity != clean.maxAvatarComplexity) {
-            clamped = true
-        }
 
         val effectiveMusicOn = if (caps.cellularDataSaverActive && clean.musicOn && !currentSettings.musicOn) {
             clamped = true
@@ -222,25 +228,84 @@ object ParcelVenueProfilePolicy {
             clean.mediaOn
         }
 
-        val effectivePresetSnapshot = effectivePreset?.toSnapshot()?.let { base ->
+        val embeddedGraphics = clean.graphicsSnapshot
+        val applyScope: GraphicsPresetApplyScope
+        val effectiveDrawDistance: Float
+        val effectiveComplexity: Int
+        val effectivePresetSnapshot: GraphicsQualitySnapshot?
+
+        if (embeddedGraphics != null) {
+            applyScope = GraphicsPresetApplyScope.ALL
+            var effectiveGraphics = embeddedGraphics
+            if (ceilingPreset != null) {
+                val presetCapped = clampGraphicsSnapshotToPresetCeiling(
+                    base = effectiveGraphics,
+                    ceiling = ceilingPreset.toSnapshot(),
+                )
+                if (presetCapped != effectiveGraphics) {
+                    clamped = true
+                    effectiveGraphics = presetCapped
+                }
+            }
+            val graphicsDrawDistance = minOf(effectiveGraphics.drawDistanceMeters, maxDrawDistance)
+            val graphicsComplexity = clampAvatarComplexity(effectiveGraphics.maxAvatarComplexity, maxComplexityCap)
             val cappedTextureDim = CellularDataSaverPolicy.effectiveMaxTextureDimension(
-                savedDimension = base.maxTextureDimension,
+                savedDimension = effectiveGraphics.maxTextureDimension,
                 saverActive = caps.cellularDataSaverActive,
                 preset = caps.cellularDataSaverPreset,
             )
             val cappedPreload = CellularDataSaverPolicy.effectivePredictivePreloading(
-                savedEnabled = base.predictiveTexturePreloading,
+                savedEnabled = effectiveGraphics.predictiveTexturePreloading,
                 saverActive = caps.cellularDataSaverActive,
             )
-            if (cappedTextureDim < base.maxTextureDimension || cappedPreload != base.predictiveTexturePreloading) {
+            if (
+                graphicsDrawDistance != effectiveGraphics.drawDistanceMeters ||
+                graphicsComplexity != effectiveGraphics.maxAvatarComplexity ||
+                cappedTextureDim != effectiveGraphics.maxTextureDimension ||
+                cappedPreload != effectiveGraphics.predictiveTexturePreloading
+            ) {
+                clamped = true
+                effectiveGraphics = effectiveGraphics.copy(
+                    drawDistanceMeters = graphicsDrawDistance,
+                    maxAvatarComplexity = graphicsComplexity,
+                    maxTextureDimension = cappedTextureDim,
+                    predictiveTexturePreloading = cappedPreload,
+                )
+            }
+            effectiveGraphics = effectiveGraphics.clamped()
+            effectiveDrawDistance = effectiveGraphics.drawDistanceMeters
+            effectiveComplexity = effectiveGraphics.maxAvatarComplexity
+            effectivePresetSnapshot = effectiveGraphics
+        } else {
+            applyScope = GraphicsPresetApplyScope.WORLD_ONLY
+            effectiveDrawDistance = minOf(clean.drawDistanceMeters, maxDrawDistance)
+            if (effectiveDrawDistance < clean.drawDistanceMeters) {
                 clamped = true
             }
-            base.copy(
-                drawDistanceMeters = effectiveDrawDistance,
-                maxAvatarComplexity = effectiveComplexity,
-                maxTextureDimension = cappedTextureDim,
-                predictiveTexturePreloading = cappedPreload,
-            ).clamped()
+            effectiveComplexity = clampAvatarComplexity(clean.maxAvatarComplexity, maxComplexityCap)
+            if (effectiveComplexity != clean.maxAvatarComplexity) {
+                clamped = true
+            }
+            effectivePresetSnapshot = effectivePreset?.toSnapshot()?.let { base ->
+                val cappedTextureDim = CellularDataSaverPolicy.effectiveMaxTextureDimension(
+                    savedDimension = base.maxTextureDimension,
+                    saverActive = caps.cellularDataSaverActive,
+                    preset = caps.cellularDataSaverPreset,
+                )
+                val cappedPreload = CellularDataSaverPolicy.effectivePredictivePreloading(
+                    savedEnabled = base.predictiveTexturePreloading,
+                    saverActive = caps.cellularDataSaverActive,
+                )
+                if (cappedTextureDim < base.maxTextureDimension || cappedPreload != base.predictiveTexturePreloading) {
+                    clamped = true
+                }
+                base.copy(
+                    drawDistanceMeters = effectiveDrawDistance,
+                    maxAvatarComplexity = effectiveComplexity,
+                    maxTextureDimension = cappedTextureDim,
+                    predictiveTexturePreloading = cappedPreload,
+                ).clamped()
+            }
         }
 
         val effective = clean.copy(
@@ -249,6 +314,7 @@ object ParcelVenueProfilePolicy {
             maxAvatarComplexity = effectiveComplexity,
             musicOn = effectiveMusicOn,
             mediaOn = effectiveMediaOn,
+            graphicsSnapshot = if (embeddedGraphics != null) effectivePresetSnapshot else null,
         )
 
         return ParcelVenueResolvedApply(
@@ -257,6 +323,7 @@ object ParcelVenueProfilePolicy {
             effectiveGraphicsPreset = effectivePreset,
             effectivePresetSnapshot = effectivePresetSnapshot,
             clampedByDeviceLimits = clamped,
+            applyScope = applyScope,
         )
     }
 
@@ -395,6 +462,7 @@ object ParcelVenueProfilePolicy {
 data class ParcelVenueBaseline(
     val graphicsSnapshot: GraphicsQualitySnapshot,
     val venueSnapshot: ParcelVenueSnapshot,
+    val restoreScope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
 )
 
 /**
@@ -526,14 +594,22 @@ class ParcelVenueProfileController(
 
             if (matched != null && !matched.paused) {
                 // Entering a profiled venue: capture baseline only if this is the first venue in a chain.
-                val baseline = activeBaseline ?: captureBaseline().also { activeBaseline = it }
                 val caps = captureRuntimeCaps()
-                val currentSettings = captureBaseline().venueSnapshot
+                val liveSnapshot = captureBaseline()
                 val resolved = ParcelVenueProfilePolicy.resolveApply(
                     requested = matched.snapshot,
                     caps = caps,
-                    currentSettings = currentSettings,
+                    currentSettings = liveSnapshot.venueSnapshot,
                 )
+                val targetScope = requiredRestoreScope(resolved)
+                val baseline = activeBaseline?.let { existing ->
+                    if (targetScope == GraphicsPresetApplyScope.ALL && existing.restoreScope != GraphicsPresetApplyScope.ALL) {
+                        existing.copy(restoreScope = GraphicsPresetApplyScope.ALL)
+                    } else {
+                        existing
+                    }
+                } ?: liveSnapshot.copy(restoreScope = targetScope)
+                activeBaseline = baseline
                 applyProfileSnapshot(resolved)
                 activeAppliedProfile = matched
                 pendingBannerAction = PendingVenueBannerAction.UndoApply(
@@ -637,14 +713,22 @@ class ParcelVenueProfileController(
                 false
             } else {
                 skippedKeyForCurrentVisit = null
-                val baseline = activeBaseline ?: captureBaseline().also { activeBaseline = it }
                 val caps = captureRuntimeCaps()
-                val currentSettings = captureBaseline().venueSnapshot
+                val liveSnapshot = captureBaseline()
                 val resolved = ParcelVenueProfilePolicy.resolveApply(
                     requested = updated.snapshot,
                     caps = caps,
-                    currentSettings = currentSettings,
+                    currentSettings = liveSnapshot.venueSnapshot,
                 )
+                val targetScope = requiredRestoreScope(resolved)
+                val baseline = activeBaseline?.let { existing ->
+                    if (targetScope == GraphicsPresetApplyScope.ALL && existing.restoreScope != GraphicsPresetApplyScope.ALL) {
+                        existing.copy(restoreScope = GraphicsPresetApplyScope.ALL)
+                    } else {
+                        existing
+                    }
+                } ?: liveSnapshot.copy(restoreScope = targetScope)
+                activeBaseline = baseline
                 applyProfileSnapshot(resolved)
                 activeAppliedProfile = updated
                 pendingBannerAction = PendingVenueBannerAction.UndoApply(
@@ -781,6 +865,16 @@ class ParcelVenueProfileController(
         }
     }
 
+    private fun requiredRestoreScope(resolved: ParcelVenueResolvedApply): GraphicsPresetApplyScope = if (
+        resolved.applyScope == GraphicsPresetApplyScope.ALL ||
+        resolved.effective.governorDegradationPriorityKey != null ||
+        resolved.effective.renderFriendsOnly != null
+    ) {
+        GraphicsPresetApplyScope.ALL
+    } else {
+        GraphicsPresetApplyScope.WORLD_ONLY
+    }
+
     private fun revertActiveBaselineLocked(emitRevertBanner: Boolean) {
         val baseline = activeBaseline ?: return
         val exited = activeAppliedProfile
@@ -829,7 +923,7 @@ class ParcelVenueProfileController(
 
     companion object {
         internal fun captureViewerBaseline(host: ViewerHost): ParcelVenueBaseline {
-            val graphics = host.currentGraphicsSnapshot()
+            val graphics = host.currentGraphicsSnapshot().clamped()
             val matchedPreset = WorldRenderOptimization.matchingWorldPreset(
                 snapshot = graphics,
                 activeBackend = host.renderBackendStatus.value.activeBackend,
@@ -838,13 +932,16 @@ class ParcelVenueProfileController(
             val audio = host.audioSettings.value
             val venueSnapshot = ParcelVenueSnapshot(
                 graphicsPresetKey = matchedPreset?.key,
-                drawDistanceMeters = host.drawDistanceMeters.value,
-                maxAvatarComplexity = host.maxAvatarComplexity.value,
+                drawDistanceMeters = graphics.drawDistanceMeters,
+                maxAvatarComplexity = graphics.maxAvatarComplexity,
                 musicOn = audio.musicOn,
                 musicVolume = audio.musicVolume,
                 mediaOn = audio.mediaOn,
                 voiceMuted = host.session.voice.microphoneMuted.value,
                 miniMapVisible = host.miniMapState.value.visible,
+                graphicsSnapshot = graphics,
+                governorDegradationPriorityKey = host.governorDegradationPriority.value.key,
+                renderFriendsOnly = host.renderFriendsOnly.value,
             ).sanitized()
             return ParcelVenueBaseline(
                 graphicsSnapshot = graphics,
@@ -868,12 +965,20 @@ class ParcelVenueProfileController(
             host: ViewerHost,
             resolved: ParcelVenueResolvedApply,
         ) {
-            resolved.effectivePresetSnapshot?.let { presetSnap ->
-                host.applyGraphicsSnapshot(presetSnap, scope = GraphicsPresetApplyScope.WORLD_ONLY)
-            }
             val effective = resolved.effective
-            host.setDrawDistanceMeters(effective.drawDistanceMeters)
-            host.setMaxAvatarComplexity(effective.maxAvatarComplexity)
+            resolved.effectivePresetSnapshot?.let { presetSnap ->
+                host.applyGraphicsSnapshot(presetSnap, scope = resolved.applyScope)
+            }
+            if (resolved.effectivePresetSnapshot == null || resolved.applyScope == GraphicsPresetApplyScope.WORLD_ONLY) {
+                host.setDrawDistanceMeters(effective.drawDistanceMeters)
+                host.setMaxAvatarComplexity(effective.maxAvatarComplexity)
+            }
+            effective.governorDegradationPriorityKey?.let { key ->
+                host.setGovernorDegradationPriority(GovernorDegradationPriority.byKey(key))
+            }
+            effective.renderFriendsOnly?.let { friendsOnly ->
+                host.setRenderFriendsOnly(friendsOnly)
+            }
             host.setAudio { current ->
                 current.copy(
                     musicOn = effective.musicOn,
@@ -902,11 +1007,20 @@ class ParcelVenueProfileController(
             )
             host.applyGraphicsSnapshot(
                 resolved.effectiveGraphicsSnapshot,
-                scope = GraphicsPresetApplyScope.WORLD_ONLY,
+                scope = baseline.restoreScope,
             )
             val snap = resolved.effectiveVenueSnapshot
-            host.setDrawDistanceMeters(snap.drawDistanceMeters)
-            host.setMaxAvatarComplexity(snap.maxAvatarComplexity)
+            if (baseline.restoreScope == GraphicsPresetApplyScope.WORLD_ONLY) {
+                host.setDrawDistanceMeters(snap.drawDistanceMeters)
+                host.setMaxAvatarComplexity(snap.maxAvatarComplexity)
+            } else {
+                snap.governorDegradationPriorityKey?.let { key ->
+                    host.setGovernorDegradationPriority(GovernorDegradationPriority.byKey(key))
+                }
+                snap.renderFriendsOnly?.let { friendsOnly ->
+                    host.setRenderFriendsOnly(friendsOnly)
+                }
+            }
             host.setAudio { current ->
                 current.copy(
                     musicOn = if (caps.cellularDataSaverActive && !current.musicOn) false else snap.musicOn,

@@ -565,6 +565,7 @@ internal fun BodyShapeEditorState.onWearableSavedImpl(
         redoStack = if (clearHistory) emptyList() else redoStack,
         dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
         comparingBaseline = if (clearCompare) false else comparingBaseline,
+        morphBlend = if (clearHistory) BodyShapeMorphBlendState() else morphBlend,
         wearableLoadStates = nextLoadStates,
         savedWearables = nextSaved,
         draftWearables = nextDrafts,
@@ -614,6 +615,7 @@ internal fun BodyShapeEditorState.onWearableDiscardedImpl(slot: WearableType, it
         redoStack = if (clearHistory) emptyList() else redoStack,
         dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
         comparingBaseline = if (clearCompare) false else comparingBaseline,
+        morphBlend = if (clearHistory) BodyShapeMorphBlendState() else morphBlend,
         slotRevisions = slotRevisions.bumpRevision(slot, itemId),
     )
 }

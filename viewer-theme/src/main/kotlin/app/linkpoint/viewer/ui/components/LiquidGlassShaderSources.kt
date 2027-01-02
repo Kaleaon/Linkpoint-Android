@@ -964,17 +964,34 @@ fun resolveFrutigerAeroGlossBase(
 /**
  * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
  * at least [minRatio] contrast (defaulting to WCAG 2.2 AA non-text UI contrast `>= 3.0:1`)
- * against the opaque surface [base].
+ * against [ColorContrast.aeroGlossCompositeEnvelope] using [base]'s container alpha and specular
+ * [highlight] (or against the opaque unglossed [base] when [highlight] is `null` and
+ * `base.alpha >= 1f`, such as in high-contrast mode).
  */
 fun resolveFrutigerAeroOuterRimColor(
     base: Color,
     accent: Color,
     minRatio: Double = ColorContrast.WCAG_AA_CHROME,
-): Color = ColorContrast.ensureMinContrast(
-    fg = accent,
-    bg = base.copy(alpha = 1f),
-    minRatio = minRatio,
-)
+    highlight: Color? = ColorContrast.WHITE,
+): Color {
+    if (highlight == null && base.alpha >= 1f) {
+        return ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = base.copy(alpha = 1f),
+            minRatio = minRatio,
+        )
+    }
+    val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+        base = base,
+        highlight = highlight ?: ColorContrast.WHITE,
+        alpha = base.alpha,
+    )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = accent,
+        backgrounds = envelope,
+        minRatio = minRatio,
+    )
+}
 
 /**
  * Renders the iconic Frutiger Aero glossy "wet glass" horizon split (curved specular upper 48%
@@ -1002,6 +1019,7 @@ fun Modifier.frutigerAeroGloss(
         base = effectiveBase,
         accent = rimTint,
         minRatio = minRimRatio,
+        highlight = if (highContrast) null else highlight,
     )
     val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
     val topLeftRadiusPx = (cornerRadii?.topLeft(layoutDirection) ?: cornerRadius).toPx().coerceIn(0f, maxRadiusPx)
@@ -1194,12 +1212,14 @@ fun resolveFrutigerAeroGlossWeights(
     glassEnabled: Boolean,
     minRimRatio: Double = ColorContrast.WCAG_AA_CHROME,
     highContrast: Boolean = false,
+    highlight: Color = ColorContrast.WHITE,
 ): FrutigerAeroGlossWeights {
     val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled && !highContrast)
     val outerRimColor = resolveFrutigerAeroOuterRimColor(
         base = effectiveBase,
         accent = accent,
         minRatio = minRimRatio,
+        highlight = if (highContrast) null else highlight,
     )
     if (highContrast) {
         return FrutigerAeroGlossWeights(
@@ -1252,6 +1272,7 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         glassEnabled = glassEnabled,
         minRimRatio = minRimRatio,
         highContrast = highContrast,
+        highlight = highlight,
     )
     val effectiveBase = if (clampedScale < 1f) {
         weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
@@ -1648,6 +1669,7 @@ fun DrawScope.drawFrutigerAeroOrbGloss(
         glassEnabled = glassEnabled,
         minRimRatio = minRimRatio,
         highContrast = highContrast,
+        highlight = highlight,
     )
     val effectiveBase = if (clampedScale < 1f) {
         weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)

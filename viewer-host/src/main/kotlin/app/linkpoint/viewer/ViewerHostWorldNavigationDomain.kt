@@ -6,6 +6,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.HypergridPassportEntry
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
@@ -93,6 +94,8 @@ interface ViewerHostWorldNavigationDomain {
     val pendingTeleportPrompt: MutableStateFlow<SlurlDestination?>
     val pendingMapDestination: MutableStateFlow<SlurlDestination?>
     val parcelInspectorState: MutableStateFlow<UriParcelInspectorState?>
+    val aboutLandTargetParcel: MutableStateFlow<ParcelInfo?>
+    fun setAboutLandTargetParcel(parcel: ParcelInfo?)
     val classifiedInspectorState: MutableStateFlow<UriClassifiedInspectorState?>
     val eventInspectorState: MutableStateFlow<UriEventInspectorState?>
     val recentTeleportLocations: MutableStateFlow<List<TeleportHistoryEntry>>
@@ -635,6 +638,13 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     /** In-app parcel info inspector opened via a `secondlife:///app/parcel/<uuid>/about` URI. */
     override val parcelInspectorState = MutableStateFlow<UriParcelInspectorState?>(null)
+
+    /** Transient remote/minimap-inspected parcel target for About Land (`ParcelAdminScreen`) without mutating active `session.parcel`. */
+    override val aboutLandTargetParcel = MutableStateFlow<ParcelInfo?>(null)
+
+    override fun setAboutLandTargetParcel(parcel: ParcelInfo?) {
+        aboutLandTargetParcel.value = parcel
+    }
 
     /** In-app classified inspector opened via a `secondlife:///app/classified/<uuid>/about` URI. */
     override val classifiedInspectorState = MutableStateFlow<UriClassifiedInspectorState?>(null)

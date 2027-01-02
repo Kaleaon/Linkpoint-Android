@@ -1005,7 +1005,7 @@ internal fun GlesWorldRenderer.evaluateWeatherForFrame(
         resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
     val allowWeatherEffects = effectiveFilter.showSky &&
         !cinematicLook.studioBackdrop.overridesWorldSky &&
-        effectsBudget.allowWeather
+        isGlesWeatherPassAllowed(effectsBudget)
     val weatherActiveSetting = allowWeatherEffects &&
         wSettings.precipitationKind != PrecipitationKind.NONE &&
         wSettings.intensity > 0.01f

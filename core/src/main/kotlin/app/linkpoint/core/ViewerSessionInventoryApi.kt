@@ -415,6 +415,10 @@ interface ViewerSessionInventoryApi {
     fun receivedItemsOrObjectsFolderId(): UUID
     suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult
     suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult
+    suspend fun deleteInventoryFoldersResult(
+        folderIds: List<UUID>,
+        maxConcurrency: Int = app.linkpoint.core.inventory.InventoryRepository.DEFAULT_BATCH_CONCURRENCY,
+    ): BulkInventoryResult
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>>
     fun dropInventoryItemResult(itemId: UUID, attachmentPointName: String = ""): OutfitActionResult
     fun rezInventoryItemResult(
