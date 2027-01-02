@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.rememberChromeArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -1186,7 +1187,10 @@ private fun TouchCockpitHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
                                     vertical = LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,

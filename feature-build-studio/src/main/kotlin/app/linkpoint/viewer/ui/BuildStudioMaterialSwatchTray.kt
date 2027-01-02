@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -84,8 +85,7 @@ fun BuildStudioMaterialSwatchTray(
     val densityTokens = look.densityTokens
     val activeSwatch = swatches.firstOrNull { it.id == selectedSwatchId } ?: swatches.firstOrNull()
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
         modifier = modifier
@@ -95,8 +95,7 @@ fun BuildStudioMaterialSwatchTray(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // Card Header: Title + Pick Face + Save
