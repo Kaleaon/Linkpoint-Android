@@ -156,6 +156,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Il blocco rigido del limite di spesa è attivo al pagamento.</string>
     <string name="commerce_wishlist_buy_tour_started">Tour acquisti avviato con %1$d tappe</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Pulisci demo (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Pulisci demo</string>
     <string name="commerce_wishlist_close_cd">Chiudi lista acquisti</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Confronta demo</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Il blocco rigido del limite giornaliero è attivo al pagamento.</string>
@@ -171,6 +173,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Scollega demo</string>
     <string name="commerce_wishlist_empty_body">Fissa venditori dal mondo o da Ricerca area per confrontare demo, monitorare la spesa prevista e avviare un tour acquisti.</string>
     <string name="commerce_wishlist_empty_title">Nessun venditore fissato</string>
+    <string name="commerce_wishlist_expiring_soon_title">In scadenza</string>
     <string name="commerce_wishlist_launch_buy_tour">Avvia tour acquisti (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Collega demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Hai appena acquistato \"%1$s\". Segnarlo come Acquistato nella lista acquisti?</string>
@@ -183,6 +186,9 @@
     <string name="commerce_wishlist_planned_total">%1$s previsti</string>
     <string name="commerce_wishlist_price_less">%1$s in meno</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Ricorda</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Attiva le notifiche per programmare promemoria offerte.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Promemoria offerta impostato per %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Rimuovi %1$s dalla lista</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Autonomia stim. del saldo: %1$d giorno</item>
@@ -194,6 +200,9 @@
         <item quantity="many">Riduce l\'autonomia del saldo di %1$d giorni (%2$d rimasti)</item>
         <item quantity="other">Riduce l\'autonomia del saldo di %1$d giorni (%2$d rimasti)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Offerta terminata</string>
+    <string name="commerce_wishlist_sale_ends_in">Termina tra %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Scadenza offerta</string>
     <string name="commerce_wishlist_teleport_cd">Teletrasportati a %1$s</string>
     <string name="commerce_wishlist_title">Lista acquisti</string>
     <string name="commerce_wishlist_today_spent">Oggi: %1$s</string>
@@ -206,7 +215,7 @@
     <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">La visualizzazione o la modifica delle note è bloccata dalle restrizioni RLVa.</string>
     <string name="inventory_action_change_thumbnail">Cambia miniatura</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata nel cloud</string>
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
     <string name="inventory_action_copy">Copia</string>
@@ -750,7 +759,7 @@
     <string name="inventory_settings_apply_local">Applica solo a me</string>
     <string name="inventory_settings_apply_local_desc">Visualizza in anteprima questo ambiente localmente senza modificare il lotto</string>
     <string name="inventory_settings_apply_parcel">Applica al lotto</string>
-    <string name="inventory_settings_apply_parcel_desc">Invia questo ambiente al lotto corrente tramite ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Applica questo ambiente alla parcella corrente</string>
     <string name="inventory_settings_confirm_parcel_body">Applicare \"%1$s\" a %2$s? I visitatori in questo lotto vedranno questo ambiente.</string>
     <string name="inventory_settings_confirm_parcel_title">Applicare risorsa Impostazioni al lotto?</string>
     <string name="inventory_settings_open_eep">Apri nell\'editor EEP</string>
@@ -1101,6 +1110,8 @@
     <string name="outfits_worn_attachment_edit">Modifica in Build Studio</string>
     <string name="outfits_worn_attachment_edit_desc">Apri nella vista 3D del mondo per regolare posizione e scala</string>
     <string name="outfits_worn_attachment_find_original_desc">Mostra l\'elemento originale nell\'inventario</string>
+    <string name="outfits_worn_attachment_fit">Adatta accessorio</string>
+    <string name="outfits_worn_attachment_fit_desc">Apri lo studio tattile di adattamento e specchio simmetrico</string>
     <string name="outfits_worn_attachment_scene_unavailable">L\'accessorio non è ancora caricato nella scena corrente.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Indossato su %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Scollega dall\'avatar</string>
@@ -1337,7 +1348,7 @@
     <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
     <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione cloud delle miniature non disponibile su questa grid · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">Cattura e carica istantanea</string>
     <string name="thumbnail_sheet_clear_action">Rimuovi miniatura</string>
@@ -1348,8 +1359,8 @@
     <string name="thumbnail_sheet_save_local_title">Salva solo anteprima locale</string>
     <string name="thumbnail_sheet_synced_caption">Sincronizzata tra i viewer di Second Life</string>
     <string name="thumbnail_sheet_title">Cambia miniatura: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">La sincronizzazione miniature AISv3 non è disponibile su questa griglia. La cattura dell\'anteprima locale funziona ancora.</string>
-    <string name="thumbnail_status_cleared_local_only">Miniatura locale rimossa per %1$s (sincronizzazione AISv3 non disponibile su questa griglia).</string>
+    <string name="thumbnail_status_ais_unavailable">La sincronizzazione cloud delle miniature non è disponibile su questa grid. Puoi comunque salvare un’anteprima locale.</string>
+    <string name="thumbnail_status_cleared_local_only">Miniatura locale rimossa per %1$s (sincronizzazione cloud non disponibile su questa grid).</string>
     <string name="thumbnail_status_synced">Miniatura sincronizzata per %1$s.</string>
     <string name="thumbnail_upload_asset_description">Miniatura di %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s miniatura</string>

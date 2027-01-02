@@ -214,7 +214,7 @@ internal class BulkUploadController(
         activeIngestJobs.forEach { it.cancel() }
         activeIngestJobs.clear()
         queue.forEach { entry ->
-            entry.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+            val _ = SoundStudioChunkStager.deleteStagedFile(entry.stagedFilePath)
         }
         val prevDir = batchDirPath
         batchDirPath = null
@@ -289,7 +289,7 @@ internal class BulkUploadController(
 
     fun removeItem(itemId: Int) {
         val removed = queue.firstOrNull { it.id == itemId }
-        removed?.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+        val _ = SoundStudioChunkStager.deleteStagedFile(removed?.stagedFilePath)
         val _ = BulkUploadSpooler.deletePayloadFile(removed?.spooledPayloadPath)
         thumbnails[itemId]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
         thumbnails = thumbnails - itemId
@@ -334,9 +334,7 @@ internal class BulkUploadController(
                     status = BulkUploadItemStatus.PREPARING,
                 )
             } else {
-                if (!stagedPath.isNullOrBlank()) {
-                    val _ = runCatching { File(stagedPath).delete() }
-                }
+                val _ = SoundStudioChunkStager.deleteStagedFile(stagedPath)
                 BulkUploadItem(
                     id = itemId,
                     sourceUri = uri.toString(),
@@ -387,6 +385,7 @@ internal class BulkUploadController(
                         queue = queue.map { existing -> if (existing.id == itemId) outcome.item else existing }
                         outcome.thumbnail?.let { thumb -> thumbnails = thumbnails + (itemId to thumb) }
                     } else {
+                        val _ = SoundStudioChunkStager.deleteStagedFile(outcome.item.stagedFilePath)
                         val _ = BulkUploadSpooler.deletePayloadFile(outcome.item.spooledPayloadPath)
                         outcome.thumbnail?.let { thumb -> if (!thumb.isRecycled) thumb.recycle() }
                     }
@@ -412,6 +411,9 @@ internal class BulkUploadController(
         onBeforeEnqueue: () -> Unit = {},
     ) {
         if (chunks.isEmpty()) return
+        chunks.forEach { chunk ->
+            SoundStudioChunkStager.registerActivePath(chunk.filePath)
+        }
         enqueueUris(
             uris = chunks.map { Uri.fromFile(File(it.filePath)) },
             preferredKind = UploadAssetKind.SOUND,
@@ -632,7 +634,7 @@ internal class BulkUploadController(
                             )
                         },
                         onItemUploaded = { uploadedItem, result ->
-                            uploadedItem.stagedFilePath?.let { path -> val _ = runCatchingCancellable { File(path).delete() } }
+                            val _ = SoundStudioChunkStager.deleteStagedFile(uploadedItem.stagedFilePath)
                             val _ = BulkUploadSpooler.deletePayloadFile(uploadedItem.spooledPayloadPath)
                             thumbnails[uploadedItem.id]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
                             thumbnails = thumbnails - uploadedItem.id

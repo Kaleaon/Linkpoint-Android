@@ -231,6 +231,15 @@
             android:theme="@style/Theme.Linkpoint"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".CompanionPaneActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode|density|keyboard|navigation|fontScale|colorMode"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Linkpoint"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".ViewerService"
             android:exported="false"

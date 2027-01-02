@@ -12,6 +12,7 @@ import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.FileBackedPrefsBlobStore
 import app.linkpoint.viewer.data.GroupTitleAssignment
 import app.linkpoint.viewer.data.GroupTitleRegionRuleReducer
@@ -29,7 +30,11 @@ import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.host.AppViewerHostBridge
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.ui.TrackedRegionEntry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.StandardWatchEventKinds
 import java.util.Locale
@@ -77,6 +83,7 @@ class ViewerHostCacheWiringGovernanceTest {
         AppViewerHostBridge.installIfNeeded()
         SafPendingActionStore.updateMaxTotalBytes(SafPendingActionStore.DEFAULT_MAX_TOTAL_BYTES)
         val _ = SafPendingActionStore.stageDir(app.cacheDir).deleteRecursively()
+        val _ = SoundStudioChunkStager.stagingDir(app.cacheDir).deleteRecursively()
     }
 
     @After
@@ -92,6 +99,7 @@ class ViewerHostCacheWiringGovernanceTest {
         stagedSafTokens.clear()
         SafPendingActionStore.updateMaxTotalBytes(SafPendingActionStore.DEFAULT_MAX_TOTAL_BYTES)
         val _ = SafPendingActionStore.stageDir(app.cacheDir).deleteRecursively()
+        val _ = SoundStudioChunkStager.stagingDir(app.cacheDir).deleteRecursively()
         ViewerService.isRunning = false
         ViewerService.stopPending = false
     }
@@ -200,6 +208,22 @@ class ViewerHostCacheWiringGovernanceTest {
         assertTrue(
             "Vault staging contributor must provide a Reclaimable policy",
             vaultStagingContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
+        )
+
+        // Sound Studio chunk staging must be registered as CLEARED_ON_ALL_GRIDS_CLEAR + Reclaimable with negative purgePriority.
+        val soundStudioContributor = byId[AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS]
+        assertNotNull("Expected sound studio chunks contributor to be registered in ViewerHostCacheWiring", soundStudioContributor)
+        assertEquals(
+            ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            soundStudioContributor!!.clearLifecycle,
+        )
+        assertTrue(
+            "Sound Studio chunks contributor must have negative purgePriority so it reclaims before persistent stores",
+            soundStudioContributor.purgePriority < 0,
+        )
+        assertTrue(
+            "Sound Studio chunks contributor must provide a Reclaimable policy",
+            soundStudioContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
         )
     }
 
@@ -971,5 +995,94 @@ class ViewerHostCacheWiringGovernanceTest {
             0L,
             afterOverview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES] ?: 0L,
         )
+    }
+
+    @Test
+    fun soundStudioChunksAccountReclaimAndSweepAcrossCacheLifecycle() {
+        val sp = app.getSharedPreferences("cache_wiring_sound_chunks_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_sound")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+
+        val activeChunk = SoundStudioChunkStager.stageChunk(
+            cacheDir = app.cacheDir,
+            suggestedName = "active_part_01.wav",
+            wavBytes = ByteArray(2048) { 0x11 },
+        )
+        val _ = activeChunk.setLastModified(500L)
+        val stagingRoot = SoundStudioChunkStager.stagingDir(app.cacheDir)
+        val staleOld = File(stagingRoot, "orphan_old.wav").apply {
+            writeBytes(ByteArray(3072) { 0x22 })
+            val _ = setLastModified(1_000L)
+        }
+        val staleNewer = File(stagingRoot, "orphan_newer.wav").apply {
+            writeBytes(ByteArray(4096) { 0x33 })
+            val _ = setLastModified(2_000L)
+        }
+
+        try {
+            val overview = host.caches.overview()
+            assertEquals(
+                2048L + 3072L + 4096L,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS],
+            )
+            assertEquals(
+                0L,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL] ?: 0L,
+            )
+
+            // Low-disk reclamation reclaims stale WAVs oldest-first while preserving active staged chunks.
+            val reclaimed = host.caches.reclaimBytes(bytesToFree = 3072L)
+            assertTrue("Expected at least 3072 bytes reclaimed, got ${reclaimed.bytesFreed}", reclaimed.bytesFreed >= 3072L)
+            assertFalse("Oldest stale sound chunk must be reclaimed first", staleOld.exists())
+            assertTrue("Newer stale sound chunk remains after partial reclaim", staleNewer.isFile)
+            assertTrue("Active staged sound chunk must be preserved during reclamation", activeChunk.isFile)
+
+            // Startup sweep deletes remaining stale files while preserving active staged chunks.
+            val swept = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
+            assertEquals(1, swept)
+            assertFalse("Startup sweep must delete remaining stale WAV", staleNewer.exists())
+            assertTrue("Startup sweep must preserve active staged chunk", activeChunk.isFile)
+
+            // Active grid cache clear sweeps orphaned sound studio chunks.
+            val activeClearOrphan = File(stagingRoot, "orphan_active_clear.wav").apply {
+                writeBytes(ByteArray(1024) { 0x44 })
+            }
+            host.clearAllCaches()
+            val activeClearState = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
+            assertTrue("Active grid cache clear should succeed: $activeClearState", activeClearState is CacheOperationState.Succeeded)
+            assertFalse("Active grid cache clear must sweep orphaned sound chunk", activeClearOrphan.exists())
+            assertTrue("Active staged chunk stays protected while registered", activeChunk.isFile)
+
+            // Once unregistered, all-grids cache clear sweeps remaining WAV files and empty directory.
+            SoundStudioChunkStager.unregisterActivePath(activeChunk.absolutePath)
+            val allClearOrphan = File(stagingRoot, "orphan_all_clear.wav").apply {
+                writeBytes(ByteArray(1024) { 0x55 })
+            }
+            host.clearAllGridCaches()
+            val allClearState = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
+            assertTrue("All-grids cache clear should succeed: $allClearState", allClearState is CacheOperationState.Succeeded)
+            assertFalse("All-grids cache clear must delete unregistered sound chunk", activeChunk.exists())
+            assertFalse("All-grids cache clear must delete orphaned sound chunk", allClearOrphan.exists())
+            assertFalse("All-grids cache clear must prune empty sound_studio_chunks dir", stagingRoot.exists())
+            assertEquals(
+                0L,
+                host.caches.overview().sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS] ?: 0L,
+            )
+        } finally {
+            val _ = SoundStudioChunkStager.deleteStagedFile(activeChunk.absolutePath)
+            host.webViewStorage.backend = originalBackend
+        }
     }
 }

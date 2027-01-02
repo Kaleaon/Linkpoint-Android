@@ -129,7 +129,6 @@ fun EstateToolsSection(
             }
         }
     }
-
     LaunchedEffect(isConnected) {
         if (isConnected) {
             val _ = runConnectedSessionAction(host.session) {
@@ -138,7 +137,6 @@ fun EstateToolsSection(
             }
         }
     }
-
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "estate_reconnecting_banner")
@@ -179,6 +177,7 @@ fun EstateToolsSection(
                 onClick = { showBuyLandModal = true },
                 enabled = isConnected && buyAvailability is ParcelBuyAvailability.Available,
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
@@ -193,7 +192,6 @@ fun EstateToolsSection(
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_reclaim))
             }
         }
-
         val isForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L
         val canSetSale = canSetParcelSale(parcel, host.session.selfId, groups)
         val canRelease = canReleaseParcel(parcel, host.session.selfId, groups)
@@ -205,6 +203,7 @@ fun EstateToolsSection(
                 onClick = { showSellLandModal = true },
                 enabled = isConnected && canSetSale,
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.World.ForSale, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
@@ -222,6 +221,7 @@ fun EstateToolsSection(
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.error,
                 ),
+                playInteractionSound = false,
             ) {
                 Text(stringResource(ViewerResourceBridge.stringResByName("settings_estate_tools_abandon_land", "Abandon Land")))
             }

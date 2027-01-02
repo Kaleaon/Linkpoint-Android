@@ -16,6 +16,12 @@
     <string name="calendar_tab_events">이벤트</string>
     <string name="calendar_tab_land_watchdog">토지 감시</string>
     <string name="calendar_tab_land_watchdog_short">감시</string>
+    <string name="companion_window_close_cd">%1$s 창 닫기</string>
+    <string name="companion_window_disconnected">세션 연결이 끊어졌습니다.</string>
+    <string name="companion_window_dock_back_cd">%1$s 창을 기본 창에 다시 도킹</string>
+    <string name="companion_window_open_in_app">Linkpoint 열기</string>
+    <string name="companion_window_pop_out_cd">%1$s 창을 별도 창으로 분리</string>
+    <string name="companion_window_unavailable">이 보조 창을 사용하려면 Linkpoint에서 연결하세요.</string>
     <string name="custom_grid_accounts_intact_note">저장된 계정과 캐시는 그대로 유지됩니다.</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim 그리드는 로그인 및 기능 URL을 평문 http://로 제공하는 경우가 많습니다. 신뢰하는 그리드에서만 켜세요. Second Life는 항상 HTTPS를 유지합니다.</string>
     <string name="custom_grid_allow_cleartext_title">이 그리드에 평문 http:// 허용</string>
@@ -440,7 +446,7 @@
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_empty">이 계정에 예약된 작업이 없습니다. 노트카드를 작성하거나 채팅 로그에서 IM 답장을 예약하거나 다음 로그인 시 착용할 의상을 선택하세요.</string>
     <string name="offline_outbox_empty_content">저장하기 전에 내용을 입력하세요.</string>
-    <string name="offline_outbox_encryption_unavailable">이 기기에서는 안전한 Keystore 암호화를 사용할 수 없습니다. 오프라인 항목은 평문으로 저장할 수 없습니다.</string>
+    <string name="offline_outbox_encryption_unavailable">이 기기에서는 안전한 기기 암호화를 사용할 수 없습니다. 오프라인 항목은 암호화하지 않고 저장할 수 없습니다.</string>
     <string name="offline_outbox_im_queued_status">%1$s님에게 보낼 IM 답장이 예약되었습니다.</string>
     <string name="offline_outbox_item_build_any_region">현재 지역</string>
     <string name="offline_outbox_item_im_title">%1$s님에게 IM</string>
