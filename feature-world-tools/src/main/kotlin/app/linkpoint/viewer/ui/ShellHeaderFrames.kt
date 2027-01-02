@@ -107,7 +107,7 @@ data class GuestHandoffBiometricDispatcher(
 val LocalGuestHandoffBiometricDispatcher = compositionLocalOf { GuestHandoffBiometricDispatcher() }
 
 @Composable
-private fun rememberGuestHandoffUnlockAction(
+fun rememberGuestHandoffUnlockAction(
     host: ViewerHost,
     snackbarHostState: SnackbarHostState?,
 ): () -> Unit {

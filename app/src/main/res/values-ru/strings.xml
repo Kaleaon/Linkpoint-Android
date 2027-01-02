@@ -773,6 +773,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">Этот набор содержит некопируемые предметы, которые будут навсегда удалены из вашего инвентаря после отправки %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Подтвердите передачу без копии</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">Есть некопируемый предмет — максимум 1 получатель.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">Временная папка сохраняется в вашем инвентаре для защиты некопируемых объектов до завершения передачи.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Уберите лишних получателей или снимите выбор с некопируемых предметов.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Напишите короткое поздравление…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Записка к подарку</string>
@@ -786,12 +787,17 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Убрать %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Отправка отменена. Временная папка сохранена.</string>
     <string name="inventory_gift_bundle_result_failed">Не удалось отправить подарочный набор. Временная папка не удалена.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">Временная папка перемещена в корзину.</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="one">Отправлено %1$d из %2$d получателя. Временная папка сохранена для повтора.</item>
         <item quantity="few">Отправлено %1$d из %2$d получателей. Временная папка сохранена для повтора.</item>
         <item quantity="many">Отправлено %1$d из %2$d получателям. Временная папка сохранена для повтора.</item>
         <item quantity="other">Отправлено %1$d из %2$d получателям. Временная папка сохранена для повтора.</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">Временная папка сохранена в вашем инвентаре, так как её не удалось переместить в корзину.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">Папка с подарками сохранена в вашем инвентаре.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">В этой сети нет папки «Корзина», поэтому временная папка сохранена в вашем инвентаре.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">Временная папка сохранена в вашем инвентаре для защиты некопируемых объектов до завершения передачи.</string>
     <string name="inventory_gift_bundle_section_items">Предметы и права</string>
     <string name="inventory_gift_bundle_section_package">Подарочный набор</string>
     <string name="inventory_gift_bundle_section_recipients">Получатели (%1$d)</string>

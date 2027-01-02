@@ -62,7 +62,7 @@ fun QueuedChatBubble(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val isQuietCard = look.look.card == CardStyle.QUIET
+    val isFullWidthRuledRow = look.look.card == CardStyle.QUIET || look.look.card == CardStyle.RULE
     val isCommandPromptChrome = look.isCommandPromptChrome
     val dyslexiaReadingModeEnabled = LocalDyslexiaReadingModeEnabled.current
     val isFailed = queued.status == QueuedChatStatus.FAILED
@@ -273,7 +273,7 @@ fun QueuedChatBubble(
             useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
             modifier = Modifier
                 .then(
-                    if (isQuietCard) {
+                    if (isFullWidthRuledRow) {
                         Modifier.fillMaxWidth().clip(look.cardShape).chatTranscriptRowDecoration(rowSurfaceStyle)
                     } else {
                         Modifier.widthIn(max = 320.dp)
