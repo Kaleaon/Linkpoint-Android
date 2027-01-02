@@ -352,6 +352,7 @@ fun NotificationHubSummaryBanner(
         ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
+            suppressTopRule = showHubHeader,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("notices_summary_banner"),
