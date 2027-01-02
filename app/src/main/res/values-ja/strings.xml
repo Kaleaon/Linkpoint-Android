@@ -165,6 +165,8 @@
     <string name="desktop_camera_hud_close_cd">カメラ操作HUDを閉じる</string>
     <string name="desktop_camera_hud_mode_look">視点</string>
     <string name="desktop_camera_hud_mode_orb">軌道</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">マウスルックモード</string>
+    <string name="desktop_camera_hud_mode_state_orbit">オービットモード</string>
     <string name="desktop_camera_hud_mode_toggle_cd">オービットカメラとマウスルックを切り替える</string>
     <string name="desktop_camera_hud_orbit_down_cd">カメラを下に回転</string>
     <string name="desktop_camera_hud_orbit_left_cd">カメラを左に回転</string>

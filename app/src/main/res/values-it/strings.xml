@@ -181,6 +181,8 @@
     <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ORBITA</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Modalità soggettiva</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Modalità orbita</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Alterna tra modalità fotocamera orbita e soggettiva</string>
     <string name="desktop_camera_hud_orbit_down_cd">Ruota fotocamera verso il basso</string>
     <string name="desktop_camera_hud_orbit_left_cd">Ruota fotocamera a sinistra</string>

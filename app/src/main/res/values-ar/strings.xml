@@ -205,6 +205,8 @@
     <string name="desktop_camera_hud_close_cd">إغلاق لوحة تحكم الكاميرا</string>
     <string name="desktop_camera_hud_mode_look">نظر</string>
     <string name="desktop_camera_hud_mode_orb">مدار</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">وضع المنظور الأول</string>
+    <string name="desktop_camera_hud_mode_state_orbit">الوضع المداري</string>
     <string name="desktop_camera_hud_mode_toggle_cd">التبديل بين وضع الكاميرا المداري والمنظور الأول</string>
     <string name="desktop_camera_hud_orbit_down_cd">تدوير الكاميرا لأسفل</string>
     <string name="desktop_camera_hud_orbit_left_cd">تدوير الكاميرا لليسار</string>
