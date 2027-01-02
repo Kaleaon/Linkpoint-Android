@@ -679,6 +679,8 @@
     <string name="social_presence_non_friends_auto_reply_label">フレンド以外への自動応答</string>
     <string name="social_presence_non_friends_auto_response_summary">フレンドリストにいない住人からのIMに自動で返信します</string>
     <string name="social_presence_non_friends_auto_response_title">フレンド以外への自動応答</string>
+    <string name="social_presence_reset_confirm_message">%2$s 上の %1$s の離席・取り込み中の自動返信およびプレゼンス設定をデフォルトに戻しますか？</string>
+    <string name="social_presence_reset_confirm_title">プレゼンス設定をリセットしますか？</string>
     <string name="social_presence_standalone_auto_reply_label">単独の自動応答</string>
     <string name="social_presence_standalone_auto_response_summary">オンラインのまま受信IMに自動で返信します</string>
     <string name="social_presence_status_chip_action">プレゼンス状態: %1$s。タップして変更。</string>
@@ -966,6 +968,9 @@
     <string name="world_minimap_callout_walk">歩く</string>
     <string name="world_minimap_chat_rings">チャット距離リング</string>
     <string name="world_minimap_clear_all_marks">すべてのマークをクリア</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">%1$d 件のアバターマークを消去しました</item>
+    </plurals>
     <string name="world_minimap_close_cd">ミニマップを閉じる</string>
     <string name="world_minimap_masked_resident_name">住民</string>
     <string name="world_minimap_menu_cd">ミニマップオプション</string>

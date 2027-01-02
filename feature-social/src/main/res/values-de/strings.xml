@@ -710,6 +710,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Auto-Antwort für Nicht-Freunde</string>
     <string name="social_presence_non_friends_auto_response_summary">Antwortet automatisch auf Live-IMs von Bewohnern außerhalb deiner Freundesliste</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Antwort an Nicht-Freunde</string>
+    <string name="social_presence_reset_confirm_message">Automatische Antworten für Abwesend und Beschäftigt sowie Anwesenheitsregeln für %1$s auf %2$s auf Standardwerte zurücksetzen?</string>
+    <string name="social_presence_reset_confirm_title">Anwesenheitseinstellungen zurücksetzen?</string>
     <string name="social_presence_standalone_auto_reply_label">Eigenständige Auto-Antwort</string>
     <string name="social_presence_standalone_auto_response_summary">Antwortet automatisch auf Live-IMs, während du Online bleibst</string>
     <string name="social_presence_status_chip_action">Präsenzstatus %1$s. Zum Ändern tippen.</string>
@@ -1006,6 +1008,10 @@
     <string name="world_minimap_callout_walk">Gehen</string>
     <string name="world_minimap_chat_rings">Chat-Reichweitenringe</string>
     <string name="world_minimap_clear_all_marks">Alle Markierungen löschen</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d Avatar-Markierung gelöscht</item>
+        <item quantity="other">%1$d Avatar-Markierungen gelöscht</item>
+    </plurals>
     <string name="world_minimap_close_cd">Minikarte schließen</string>
     <string name="world_minimap_masked_resident_name">Ein Bewohner</string>
     <string name="world_minimap_menu_cd">Minikarten-Optionen</string>

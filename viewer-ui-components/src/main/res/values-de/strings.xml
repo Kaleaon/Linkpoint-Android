@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Steuerelement erfasst. Mit Pfeiltasten anpassen, mit Zurück beenden.</string>
     <string name="account_scope_grid_subtitle">%1$s · Änderungen gelten nur für dieses Konto</string>
     <string name="account_scope_reset_action">Für dieses Konto zurücksetzen</string>
+    <string name="account_scope_reset_confirm_action">Zurücksetzen</string>
+    <string name="account_scope_reset_confirm_message">Diese Einstellungen für %1$s auf %2$s auf Standardwerte zurücksetzen? Andere Konten auf diesem Gerät bleiben unverändert.</string>
+    <string name="account_scope_reset_confirm_title">Kontoeinstellungen zurücksetzen?</string>
     <string name="account_scope_saved_for">Gespeichert für %1$s</string>
     <string name="alpha_body_map_action_next_zone">Nächste Körperzone</string>
     <string name="alpha_body_map_action_previous_zone">Vorherige Körperzone</string>
@@ -3458,6 +3461,8 @@
     <string name="social_rlva_hub_title">RLVa-Sicherheitszentrale</string>
     <string name="social_rlva_last_blocked_preview">Zuletzt blockiert: %1$s von %2$s</string>
     <string name="social_rlva_log_clear">Protokoll leeren</string>
+    <string name="social_rlva_log_clear_confirm_message">Dadurch werden alle aufgezeichneten RLVa-Befehlsprotokolleinträge dieser Sitzung dauerhaft entfernt.</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa-Befehlsprotokoll leeren?</string>
     <string name="social_rlva_log_empty">In dieser Sitzung wurden noch keine RLVa-Befehle protokolliert.</string>
     <string name="social_rlva_log_owner_trusted">Besitzer vertraut</string>
     <string name="social_rlva_log_status_applied">Angewendet</string>

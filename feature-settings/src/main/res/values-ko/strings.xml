@@ -1048,6 +1048,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">경품, 추첨, 구독</string>
     <string name="settings_keyword_alerts_preview_body">안녕 Kalea, 광장에서 라이브 음악 이벤트가 5분 뒤에 시작해!</string>
     <string name="settings_keyword_alerts_preview_time">오후 7:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">%2$s의 %1$s 키워드 알림 목록을 지우고 기본 알림 설정으로 복원할까요?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">키워드 알림을 초기화할까요?</string>
     <string name="settings_keyword_alerts_subtitle">멘션을 강조하고 음소거된 채널을 우회합니다</string>
     <string name="settings_keyword_alerts_title">키워드 알림</string>
     <string name="settings_keyword_alerts_watch_channels_label">감시할 채널</string>
@@ -1252,6 +1254,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">내 오브젝트와 아래에 나열된 신뢰할 수 있는 주민의 RLVa @명령을 허용합니다.</string>
     <string name="settings_rlva_owner_verification_title">명령 소유권 검증</string>
     <string name="settings_rlva_remove_trusted_owner_cd">신뢰할 수있는 소유자 %1$s 제거</string>
+    <string name="settings_rlva_reset_confirm_message">%2$s의 %1$s에 대한 RLVa 규칙, 신뢰 정책 및 신뢰할 수 있는 소유자를 기본값으로 초기화할까요?</string>
+    <string name="settings_rlva_reset_confirm_title">RLVa 설정을 초기화할까요?</string>
     <string name="settings_rlva_trusted_owner_empty">아직 신뢰할 수 있는 소유자가 추가되지 않았습니다. 위에서 주민을 검색하거나 아바타 UUID를 붙여넣어 오브젝트를 허용하세요.</string>
     <string name="settings_rlva_trusted_owner_invalid">목록에서 주민을 선택하거나 유효한 0이 아닌 UUID를 입력하세요.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">RLVa 신뢰할 수 있는 소유자에서 %1$s 제거됨</string>
@@ -1398,6 +1402,9 @@
     <string name="shell_bug_report_crash_announcement">이전 세션의 충돌이 감지되었습니다: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">충돌 감지됨 — 버그 보고서 보내기</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">사용자 정의 .mat 쉐이더는 모바일 OpenGL ES .filamat binaries 및 캐시의 persist로 기본적으로 On-device를 컴파일합니다.</string>
+    <string name="shell_bug_report_delete_confirm_action">삭제</string>
+    <string name="shell_bug_report_delete_confirm_message">이 기기에서 \"%1$s\" 항목을 영구적으로 삭제할까요? 이 작업은 취소할 수 없습니다.</string>
+    <string name="shell_bug_report_delete_confirm_title">저장된 버그 리포트를 삭제할까요?</string>
     <string name="shell_bug_report_delete_report_cd">보고서 삭제</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 장면 보고서</string>
     <string name="shell_bug_report_detail_stack_trace">스택 추적</string>
@@ -1558,6 +1565,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">%1$s 고정</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">고정됨</string>
     <string name="shell_help_hypergrid_passport_remove_cd">%1$s 제거</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">하이퍼그리드 여권에서 %1$s 항목을 제거했습니다</string>
     <string name="shell_help_hypergrid_passport_reset">여권 초기화</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">초기화</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">이 계정에 기록된 모든 Hypergrid 여권 스탬프를 삭제할까요?</string>

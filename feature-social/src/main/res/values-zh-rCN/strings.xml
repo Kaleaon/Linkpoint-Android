@@ -679,6 +679,8 @@
     <string name="social_presence_non_friends_auto_reply_label">非好友自动回复</string>
     <string name="social_presence_non_friends_auto_response_summary">自动回复不在好友列表中的居民发来的实时私信</string>
     <string name="social_presence_non_friends_auto_response_title">对非好友自动回复</string>
+    <string name="social_presence_reset_confirm_message">将 %2$s 上 %1$s 的离开与忙碌自动回复以及在线状态规则重置为默认值？</string>
+    <string name="social_presence_reset_confirm_title">重置在线状态设置？</string>
     <string name="social_presence_standalone_auto_reply_label">独立自动回复</string>
     <string name="social_presence_standalone_auto_response_summary">保持在线状态的同时自动回复实时私信</string>
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
@@ -966,6 +968,9 @@
     <string name="world_minimap_callout_walk">行走</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
     <string name="world_minimap_clear_all_marks">清除所有标记</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">已清除 %1$d 个化身标记</item>
+    </plurals>
     <string name="world_minimap_close_cd">关闭小地图</string>
     <string name="world_minimap_masked_resident_name">一位居民</string>
     <string name="world_minimap_menu_cd">小地图选项</string>

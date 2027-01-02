@@ -679,6 +679,8 @@
     <string name="social_presence_non_friends_auto_reply_label">비친구 자동 응답</string>
     <string name="social_presence_non_friends_auto_response_summary">친구 목록에 없는 주민의 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_non_friends_auto_response_title">비친구에게 자동 응답</string>
+    <string name="social_presence_reset_confirm_message">%2$s의 %1$s 자리 비움 및 다른 용무 중 자동 응답과 상태 규칙을 기본값으로 초기화할까요?</string>
+    <string name="social_presence_reset_confirm_title">상태 설정을 초기화할까요?</string>
     <string name="social_presence_standalone_auto_reply_label">단독 자동 응답</string>
     <string name="social_presence_standalone_auto_response_summary">온라인 상태를 유지하면서 실시간 IM에 자동으로 답장합니다</string>
     <string name="social_presence_status_chip_action">접속 상태 %1$s. 탭하여 변경하세요.</string>
@@ -966,6 +968,9 @@
     <string name="world_minimap_callout_walk">걷기</string>
     <string name="world_minimap_chat_rings">채팅 거리 링</string>
     <string name="world_minimap_clear_all_marks">모든 표시 지우기</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">아바타 표시 %1$d개를 지웠습니다</item>
+    </plurals>
     <string name="world_minimap_close_cd">미니맵 닫기</string>
     <string name="world_minimap_masked_resident_name">거주자</string>
     <string name="world_minimap_menu_cd">미니맵 옵션</string>

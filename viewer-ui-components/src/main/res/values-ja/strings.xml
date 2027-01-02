@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
     <string name="account_scope_grid_subtitle">%1$s · 変更はこのアカウントにのみ適用されます</string>
     <string name="account_scope_reset_action">このアカウントをリセット</string>
+    <string name="account_scope_reset_confirm_action">リセット</string>
+    <string name="account_scope_reset_confirm_message">%2$s 上の %1$s の設定をデフォルトに戻しますか？この端末の他のアカウントには影響しません。</string>
+    <string name="account_scope_reset_confirm_title">アカウント設定をリセットしますか？</string>
     <string name="account_scope_saved_for">%1$s 用に保存</string>
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
@@ -3326,6 +3329,8 @@
     <string name="social_rlva_hub_title">RLVa セーフティハブ</string>
     <string name="social_rlva_last_blocked_preview">最近のブロック: %2$s からの %1$s</string>
     <string name="social_rlva_log_clear">ログをクリア</string>
+    <string name="social_rlva_log_clear_confirm_message">このセッションで記録されたすべての RLVa コマンド監査エントリが完全に削除されます。</string>
+    <string name="social_rlva_log_clear_confirm_title">RLVa コマンドログを消去しますか？</string>
     <string name="social_rlva_log_empty">このセッションで記録された RLVa コマンドはまだありません。</string>
     <string name="social_rlva_log_owner_trusted">信頼済み所有者</string>
     <string name="social_rlva_log_status_applied">適用済み</string>

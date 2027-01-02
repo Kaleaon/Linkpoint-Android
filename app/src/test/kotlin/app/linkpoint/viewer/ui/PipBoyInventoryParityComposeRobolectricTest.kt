@@ -78,10 +78,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PipBoyInventoryParityComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -328,37 +330,49 @@ class PipBoyInventoryParityComposeRobolectricTest {
             composeRule.waitForIdle()
 
             // ASSET_MATERIAL shows primary OPEN button and invokes onOpenItem.
-            val _ = composeRule.onNodeWithTag("inventory_pipboy_action_open")
+            val openBtn = composeRule.onNodeWithTag("inventory_pipboy_action_open")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
-                .performClick()
+            assertTrue(
+                "inventory_pipboy_action_open touch height must be >= 48.dp",
+                with(composeRule.density) { openBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val _ = openBtn.performClick()
             composeRule.waitForIdle()
             assertEquals(materialItem.id, openedItem?.id)
 
             // ASSET_GESTURE shows Edit Gesture and Play Gesture buttons.
             composeRule.runOnIdle { target = InventoryTarget.Item(gestureItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("inventory_pipboy_action_edit_gesture")
+            val editGestureBtn = composeRule.onNodeWithTag("inventory_pipboy_action_edit_gesture")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
-                .performClick()
-            val _ = composeRule.onNodeWithTag("inventory_pipboy_action_play_gesture")
+            assertTrue(
+                "inventory_pipboy_action_edit_gesture touch height must be >= 48.dp",
+                with(composeRule.density) { editGestureBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val _ = editGestureBtn.performClick()
+            val playGestureBtn = composeRule.onNodeWithTag("inventory_pipboy_action_play_gesture")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
+            assertTrue(
+                "inventory_pipboy_action_play_gesture touch height must be >= 48.dp",
+                with(composeRule.density) { playGestureBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
             composeRule.waitForIdle()
             assertEquals(gestureItem.id, editedGesture?.id)
 
             // ASSET_SETTINGS shows Apply Only to Myself enabled when RLVa does not lock environment.
             composeRule.runOnIdle { target = InventoryTarget.Item(settingsItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("inventory_pipboy_action_apply_settings")
+            val applySettingsBtn = composeRule.onNodeWithTag("inventory_pipboy_action_apply_settings")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
-                .performClick()
+            assertTrue(
+                "inventory_pipboy_action_apply_settings touch height must be >= 48.dp",
+                with(composeRule.density) { applySettingsBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val _ = applySettingsBtn.performClick()
             composeRule.waitForIdle()
             assertEquals(settingsItem.id, appliedSettings?.id)
 
