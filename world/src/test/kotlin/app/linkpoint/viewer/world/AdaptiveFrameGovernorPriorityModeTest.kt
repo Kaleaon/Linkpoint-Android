@@ -27,8 +27,13 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, protectAvatars.degradationPriority)
         assertEquals(1.0f, protectAvatars.avatarComplexityScale, 1e-6f)
         assertEquals(1.0f, protectAvatars.crowdCapScale, 1e-6f)
+        assertEquals(0.60f, protectAvatars.worldAnimeshCapScale, 1e-6f)
         assertEquals(1.0f, protectAvatars.avatarLodScaleMultiplier, 1e-6f)
         assertEquals(1.0f, protectAvatars.avatarDrawDistanceScale, 1e-6f)
+        assertTrue(
+            "PROTECT_AVATARS must reduce worldAnimeshCapScale more than BALANCED",
+            protectAvatars.worldAnimeshCapScale < balancedDefault.worldAnimeshCapScale,
+        )
         assertTrue(
             "PROTECT_AVATARS must keep avatarLodScaleMultiplier higher than BALANCED",
             protectAvatars.avatarLodScaleMultiplier > balancedDefault.avatarLodScaleMultiplier,
@@ -85,6 +90,12 @@ class AdaptiveFrameGovernorPriorityModeTest {
             "PROTECT_WORLD must reduce crowdCapScale more than BALANCED",
             protectWorld.crowdCapScale < balancedDefault.crowdCapScale,
         )
+        assertEquals(1.0f, protectWorld.worldAnimeshCapScale, 1e-6f)
+        assertEquals(0.75f, balancedDefault.worldAnimeshCapScale, 1e-6f)
+        assertTrue(
+            "PROTECT_WORLD must keep worldAnimeshCapScale higher than BALANCED",
+            protectWorld.worldAnimeshCapScale > balancedDefault.worldAnimeshCapScale,
+        )
         assertTrue(
             "PROTECT_WORLD must reduce avatarLodScaleMultiplier more than BALANCED",
             protectWorld.avatarLodScaleMultiplier < balancedDefault.avatarLodScaleMultiplier,
@@ -112,6 +123,11 @@ class AdaptiveFrameGovernorPriorityModeTest {
             assertEquals(1.0f, fullSnap.avatarLodScaleMultiplier, 1e-6f)
             assertEquals(1.0f, fullSnap.avatarComplexityScale, 1e-6f)
             assertEquals(1.0f, fullSnap.crowdCapScale, 1e-6f)
+            assertEquals(1.0f, fullSnap.worldAnimeshCapScale, 1e-6f)
+            assertEquals(
+                RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
+                fullSnap.maxActiveWorldAnimeshCeiling,
+            )
         }
     }
 
@@ -148,6 +164,11 @@ class AdaptiveFrameGovernorPriorityModeTest {
         assertTrue(protectWorldConserve.lodScaleMultiplier > balancedConserve.lodScaleMultiplier)
         assertTrue(protectWorldConserve.avatarComplexityScale < balancedConserve.avatarComplexityScale)
         assertTrue(protectWorldConserve.crowdCapScale < balancedConserve.crowdCapScale)
+        assertEquals(0.75f, protectWorldConserve.worldAnimeshCapScale, 1e-6f)
+        assertEquals(0.50f, balancedConserve.worldAnimeshCapScale, 1e-6f)
+        assertEquals(0.40f, protectAvatarsConserve.worldAnimeshCapScale, 1e-6f)
+        assertTrue(protectWorldConserve.worldAnimeshCapScale > balancedConserve.worldAnimeshCapScale)
+        assertTrue(balancedConserve.worldAnimeshCapScale > protectAvatarsConserve.worldAnimeshCapScale)
         assertTrue(protectWorldConserve.avatarLodScaleMultiplier < balancedConserve.avatarLodScaleMultiplier)
         assertTrue(protectWorldConserve.avatarDrawDistanceScale < balancedConserve.avatarDrawDistanceScale)
     }
@@ -381,6 +402,7 @@ class AdaptiveFrameGovernorPriorityModeTest {
                 assertFalse(snap.allowSecondaryMaterialMaps)
                 assertFalse(snap.allowAvatarSecondaryMaterialMaps)
                 assertEquals(RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS, snap.maxNonImpostorAvatarsCeiling)
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH, snap.maxActiveWorldAnimeshCeiling)
                 assertEquals(RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY, snap.exemptMaxAvatarComplexityCeiling)
                 assertEquals(RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS, snap.maxMorphedRemoteAvatarsCeiling)
                 assertEquals(
@@ -392,5 +414,88 @@ class AdaptiveFrameGovernorPriorityModeTest {
                 assertEquals(RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR, snap.maxAttachmentsPerAvatarCeiling)
             }
         }
+    }
+
+    @Test
+    fun `frame-time CONSERVE with PROTECT_WORLD raises maxActiveWorldAnimeshCeiling on STANDARD while CONSTRAINED and safety conserve enforce strict ceiling`() {
+        val protectWorldGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 4,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        var protectWorldSnap = protectWorldGov.currentSnapshot
+        repeat(20) {
+            protectWorldSnap = protectWorldGov.recordFrameTimeNanos(
+                frameDurationNanos = 45_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, protectWorldSnap.tier)
+        assertFalse(protectWorldSnap.safetyConserveActive)
+        assertEquals(0.75f, protectWorldSnap.worldAnimeshCapScale, 1e-6f)
+        assertEquals(
+            RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            protectWorldSnap.maxActiveWorldAnimeshCeiling,
+        )
+
+        val balancedSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectAvatarsSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH, balancedSnap.maxActiveWorldAnimeshCeiling)
+        assertEquals(RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH, protectAvatarsSnap.maxActiveWorldAnimeshCeiling)
+        assertTrue(protectWorldSnap.maxActiveWorldAnimeshCeiling > balancedSnap.maxActiveWorldAnimeshCeiling)
+
+        // DeviceTier.CONSTRAINED never relaxes CONSERVE maxActiveWorldAnimeshCeiling under PROTECT_WORLD.
+        val constrainedProtectWorldConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertFalse(constrainedProtectWorldConserve.safetyConserveActive)
+        assertEquals(0.75f, constrainedProtectWorldConserve.worldAnimeshCapScale, 1e-6f)
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            constrainedProtectWorldConserve.maxActiveWorldAnimeshCeiling,
+        )
+
+        // Battery Saver and ThermalPressure.THROTTLING enforce strict CONSERVE ceiling even after switching to PROTECT_WORLD.
+        val batteryGov = AdaptiveFrameGovernor(
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        batteryGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        val batteryProtectWorld = batteryGov.updateDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+        assertTrue(batteryProtectWorld.safetyConserveActive)
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            batteryProtectWorld.maxActiveWorldAnimeshCeiling,
+        )
+
+        val thermalProtectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertTrue(thermalProtectWorld.safetyConserveActive)
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            thermalProtectWorld.maxActiveWorldAnimeshCeiling,
+        )
     }
 }

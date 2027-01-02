@@ -530,6 +530,7 @@ data class RenderTierPolicy(
         const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
         const val PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 20
         const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
+        const val PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 14
         const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
         const val PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE: Float = 0.15f
 
