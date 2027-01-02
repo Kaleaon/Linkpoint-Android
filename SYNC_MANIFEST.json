@@ -11,6 +11,7 @@
     "tools/ci/macrobenchmark_baseline_physical.json",
     "tools/ci/opensim_live_latency_baseline.json",
     "tools/ci/opensim_workload_baseline.json",
+    "tools/ci/opensim_workload_latency_baseline.json",
     "tools/ci/pss_soak_baseline.json",
     "tools/ci/pss_soak_baseline_physical.json",
     "tools/ci/real_dispatcher_test_baseline.txt",
@@ -64,7 +65,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "1a26d3ada4c1b967be7233112c06bab1e5e1e837",
-  "tests_only_file_count": 9870,
-  "tests_only_total_files": 9871
+  "source_sha": "ac8db6b829a81ebe725e43ca7447a57d18041b8e",
+  "tests_only_file_count": 9909,
+  "tests_only_total_files": 9910
 }
