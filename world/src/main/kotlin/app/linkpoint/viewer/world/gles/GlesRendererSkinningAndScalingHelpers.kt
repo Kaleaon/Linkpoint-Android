@@ -219,6 +219,9 @@ internal fun updateGlesRiggedPoseInPlace(
                     cpuSkinScratch.normals,
                     rawFace.uvs,
                     cpuSkinScratch.boundsMinMax,
+                    rawFace.indices,
+                    cpuSkinScratch.tangents,
+                    cpuSkinScratch.bitangents,
                 )
             }
             return
