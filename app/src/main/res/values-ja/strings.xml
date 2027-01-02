@@ -1451,6 +1451,7 @@
     <string name="shortcut_teleport_landmark_long">%1$s へテレポート</string>
     <string name="shortcut_upload_texture_long">テクスチャをアップロード</string>
     <string name="shortcut_upload_texture_short">テクスチャをアップロード</string>
+    <string name="simulator_alert_dont_show_again">次回から表示しない</string>
     <string name="snapshot_custom_height_label">高さ</string>
     <string name="snapshot_custom_lock_aspect_cd">縦横比をロック</string>
     <string name="snapshot_custom_swap_orientation_cd">幅と高さを入れ替え</string>

@@ -1559,6 +1559,7 @@
     <string name="shortcut_teleport_landmark_long">Teletransportarse a %1$s</string>
     <string name="shortcut_upload_texture_long">Subir textura</string>
     <string name="shortcut_upload_texture_short">Subir textura</string>
+    <string name="simulator_alert_dont_show_again">No volver a mostrar esto</string>
     <string name="snapshot_custom_height_label">Alto</string>
     <string name="snapshot_custom_lock_aspect_cd">Bloquear relación de aspecto</string>
     <string name="snapshot_custom_swap_orientation_cd">Intercambiar ancho y alto</string>

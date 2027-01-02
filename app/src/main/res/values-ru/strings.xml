@@ -1613,6 +1613,7 @@
     <string name="shortcut_teleport_landmark_long">Телепорт в %1$s</string>
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
+    <string name="simulator_alert_dont_show_again">Больше не показывать</string>
     <string name="snapshot_custom_height_label">Высота</string>
     <string name="snapshot_custom_lock_aspect_cd">Зафиксировать пропорции</string>
     <string name="snapshot_custom_swap_orientation_cd">Поменять ширину и высоту</string>

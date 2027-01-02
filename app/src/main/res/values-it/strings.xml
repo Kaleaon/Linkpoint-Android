@@ -1559,6 +1559,7 @@
     <string name="shortcut_teleport_landmark_long">Teletrasporta a %1$s</string>
     <string name="shortcut_upload_texture_long">Carica texture</string>
     <string name="shortcut_upload_texture_short">Carica texture</string>
+    <string name="simulator_alert_dont_show_again">Non mostrare più questo avviso</string>
     <string name="snapshot_custom_height_label">Altezza</string>
     <string name="snapshot_custom_lock_aspect_cd">Blocca proporzioni</string>
     <string name="snapshot_custom_swap_orientation_cd">Scambia larghezza e altezza</string>

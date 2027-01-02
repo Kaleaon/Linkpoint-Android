@@ -1451,6 +1451,7 @@
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="simulator_alert_dont_show_again">不再显示此提示</string>
     <string name="snapshot_custom_height_label">高度</string>
     <string name="snapshot_custom_lock_aspect_cd">锁定宽高比</string>
     <string name="snapshot_custom_swap_orientation_cd">交换宽高</string>

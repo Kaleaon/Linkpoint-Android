@@ -1559,6 +1559,7 @@
     <string name="shortcut_teleport_landmark_long">Teleportar para %1$s</string>
     <string name="shortcut_upload_texture_long">Enviar textura</string>
     <string name="shortcut_upload_texture_short">Enviar textura</string>
+    <string name="simulator_alert_dont_show_again">Não mostrar isso novamente</string>
     <string name="snapshot_custom_height_label">Altura</string>
     <string name="snapshot_custom_lock_aspect_cd">Bloquear proporção</string>
     <string name="snapshot_custom_swap_orientation_cd">Trocar largura e altura</string>

@@ -1505,6 +1505,7 @@
     <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
+    <string name="simulator_alert_dont_show_again">Nicht mehr anzeigen</string>
     <string name="snapshot_custom_height_label">Höhe</string>
     <string name="snapshot_custom_lock_aspect_cd">Seitenverhältnis sperren</string>
     <string name="snapshot_custom_swap_orientation_cd">Breite und Höhe tauschen</string>

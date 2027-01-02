@@ -1507,6 +1507,7 @@
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="simulator_alert_dont_show_again">Don\'t show this again</string>
     <string name="snapshot_custom_height_label">Height</string>
     <string name="snapshot_custom_lock_aspect_cd">Lock aspect ratio</string>
     <string name="snapshot_custom_swap_orientation_cd">Swap orientation</string>

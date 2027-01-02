@@ -1037,6 +1037,25 @@
     <string name="settings_guest_handoff_unlock_failed">فشل التحقق. يظل وضع الضيف نشطاً.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">تحقق من هويتك لاستعادة الوصول الكامل للحساب</string>
     <string name="settings_guest_handoff_unlock_prompt_title">إلغاء قفل وضع الضيف</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="zero">لا توجد تنبيهات مكتومة (%1$d) بخيار عدم الإظهار مرة أخرى</item>
+        <item quantity="one">تنبيه واحد (%1$d) مكتوم بخيار عدم الإظهار مرة أخرى</item>
+        <item quantity="two">تنبيهان (%1$d) مكتومان بخيار عدم الإظهار مرة أخرى</item>
+        <item quantity="few">%1$d تنبيهات مكتومة بخيار عدم الإظهار مرة أخرى</item>
+        <item quantity="many">%1$d تنبيهًا مكتومًا بخيار عدم الإظهار مرة أخرى</item>
+        <item quantity="other">%1$d تنبيه مكتوم بخيار عدم الإظهار مرة أخرى</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">لا توجد تنبيهات مكتومة حاليًا بخيار عدم الإظهار مرة أخرى.</string>
+    <string name="settings_ignored_alerts_muted_relative">تم الكتم %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">تم الكتم اليوم</string>
+    <string name="settings_ignored_alerts_muted_yesterday">تم الكتم أمس</string>
+    <string name="settings_ignored_alerts_restore">استعادة</string>
+    <string name="settings_ignored_alerts_restore_all">استعادة الكل</string>
+    <string name="settings_ignored_alerts_restore_cd">استعادة %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">لا يمكن أبدًا كتم تحذيرات إعادة تشغيل المنطقة ومطالبات الأمان.</string>
+    <string name="settings_ignored_alerts_source_object">تنبيه الكائن</string>
+    <string name="settings_ignored_alerts_source_simulator">تنبيه المحاكي</string>
+    <string name="settings_ignored_alerts_title">التنبيهات المتجاهَلة</string>
     <string name="settings_keyword_alerts_enable_summary">التنبيه عند ظهور كلمات مخصصة في الدردشة</string>
     <string name="settings_keyword_alerts_enable_title">تفعيل تنبيهات الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_highlight_style_label">لون التمييز</string>

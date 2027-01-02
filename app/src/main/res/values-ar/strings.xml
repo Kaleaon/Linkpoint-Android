@@ -1721,6 +1721,7 @@
     <string name="shortcut_teleport_landmark_long">الانتقال إلى %1$s</string>
     <string name="shortcut_upload_texture_long">رفع نسيج</string>
     <string name="shortcut_upload_texture_short">رفع نسيج</string>
+    <string name="simulator_alert_dont_show_again">عدم إظهار هذا مرة أخرى</string>
     <string name="snapshot_custom_height_label">الارتفاع</string>
     <string name="snapshot_custom_lock_aspect_cd">قفل نسبة العرض إلى الارتفاع</string>
     <string name="snapshot_custom_swap_orientation_cd">تبديل العرض والارتفاع</string>

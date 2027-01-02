@@ -1028,6 +1028,22 @@
     <string name="settings_guest_handoff_unlock_failed">Falha na verificação. O Modo convidado permanece ativo.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Confirme sua identidade para restaurar o acesso completo à conta</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Desbloquear Modo convidado</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d alerta silenciado com Não mostrar novamente</item>
+        <item quantity="many">%1$d alertas silenciados com Não mostrar novamente</item>
+        <item quantity="other">%1$d alertas silenciados com Não mostrar novamente</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">Nenhum alerta está silenciado com Não mostrar novamente.</string>
+    <string name="settings_ignored_alerts_muted_relative">Silenciado %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Silenciado hoje</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Silenciado ontem</string>
+    <string name="settings_ignored_alerts_restore">Restaurar</string>
+    <string name="settings_ignored_alerts_restore_all">Restaurar tudo</string>
+    <string name="settings_ignored_alerts_restore_cd">Restaurar %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Avisos de reinicialização de região e confirmações de segurança nunca podem ser silenciados.</string>
+    <string name="settings_ignored_alerts_source_object">Alerta de objeto</string>
+    <string name="settings_ignored_alerts_source_simulator">Alerta do simulador</string>
+    <string name="settings_ignored_alerts_title">Alertas ignorados</string>
     <string name="settings_keyword_alerts_enable_summary">Alertar quando palavras personalizadas aparecerem no chat</string>
     <string name="settings_keyword_alerts_enable_title">Ativar alertas de palavras-chave</string>
     <string name="settings_keyword_alerts_highlight_style_label">Cor de destaque</string>

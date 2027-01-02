@@ -1559,6 +1559,7 @@
     <string name="shortcut_teleport_landmark_long">Téléporter vers %1$s</string>
     <string name="shortcut_upload_texture_long">Importer une texture</string>
     <string name="shortcut_upload_texture_short">Importer une texture</string>
+    <string name="simulator_alert_dont_show_again">Ne plus afficher ceci</string>
     <string name="snapshot_custom_height_label">Hauteur</string>
     <string name="snapshot_custom_lock_aspect_cd">Verrouiller les proportions</string>
     <string name="snapshot_custom_swap_orientation_cd">Inverser largeur et hauteur</string>

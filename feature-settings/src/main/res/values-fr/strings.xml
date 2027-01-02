@@ -1028,6 +1028,22 @@
     <string name="settings_guest_handoff_unlock_failed">Échec de vérification. Le Mode invité reste actif.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Confirmez votre identité pour restaurer l’accès complet au compte</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Déverrouiller le Mode invité</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d alerte masquée avec Ne plus afficher</item>
+        <item quantity="many">%1$d alertes masquées avec Ne plus afficher</item>
+        <item quantity="other">%1$d alertes masquées avec Ne plus afficher</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">Aucune alerte n\'est actuellement masquée avec Ne plus afficher.</string>
+    <string name="settings_ignored_alerts_muted_relative">Masquée %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Masquée aujourd\'hui</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Masquée hier</string>
+    <string name="settings_ignored_alerts_restore">Restaurer</string>
+    <string name="settings_ignored_alerts_restore_all">Tout restaurer</string>
+    <string name="settings_ignored_alerts_restore_cd">Restaurer %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Les avertissements de redémarrage de région et les demandes de sécurité ne peuvent jamais être masqués.</string>
+    <string name="settings_ignored_alerts_source_object">Alerte d\'objet</string>
+    <string name="settings_ignored_alerts_source_simulator">Alerte du simulateur</string>
+    <string name="settings_ignored_alerts_title">Alertes ignorées</string>
     <string name="settings_keyword_alerts_enable_summary">Alerter lorsque des mots personnalisés apparaissent dans le chat</string>
     <string name="settings_keyword_alerts_enable_title">Activer les alertes de mots-clés</string>
     <string name="settings_keyword_alerts_highlight_style_label">Couleur de surlignage</string>

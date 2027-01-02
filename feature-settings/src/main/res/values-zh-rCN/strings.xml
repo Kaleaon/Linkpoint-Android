@@ -1022,6 +1022,20 @@
     <string name="settings_guest_handoff_unlock_failed">验证失败，访客模式仍处于启用状态。</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">验证身份以恢复完整账号访问权限</string>
     <string name="settings_guest_handoff_unlock_prompt_title">解锁访客模式</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="other">已通过“不再显示”静音 %1$d 条警报</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">当前没有通过“不再显示”静音的警报。</string>
+    <string name="settings_ignored_alerts_muted_relative">%1$s已静音</string>
+    <string name="settings_ignored_alerts_muted_today">今天已静音</string>
+    <string name="settings_ignored_alerts_muted_yesterday">昨天已静音</string>
+    <string name="settings_ignored_alerts_restore">恢复</string>
+    <string name="settings_ignored_alerts_restore_all">全部恢复</string>
+    <string name="settings_ignored_alerts_restore_cd">恢复 %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">区域重启警告和安全提示永远不会被静音。</string>
+    <string name="settings_ignored_alerts_source_object">物体警报</string>
+    <string name="settings_ignored_alerts_source_simulator">模拟器警报</string>
+    <string name="settings_ignored_alerts_title">已忽略的警报</string>
     <string name="settings_keyword_alerts_enable_summary">当聊天中出现自定义词语时发出提醒</string>
     <string name="settings_keyword_alerts_enable_title">启用关键词提醒</string>
     <string name="settings_keyword_alerts_highlight_style_label">高亮色调</string>

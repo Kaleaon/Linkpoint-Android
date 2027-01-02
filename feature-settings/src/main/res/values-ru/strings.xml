@@ -1031,6 +1031,23 @@
     <string name="settings_guest_handoff_unlock_failed">Ошибка проверки. Гостевой режим остаётся активным.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Подтвердите личность, чтобы восстановить полный доступ</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Выйти из гостевого режима</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d оповещение скрыто параметром «Больше не показывать»</item>
+        <item quantity="few">%1$d оповещения скрыты параметром «Больше не показывать»</item>
+        <item quantity="many">%1$d оповещений скрыты параметром «Больше не показывать»</item>
+        <item quantity="other">%1$d оповещения скрыты параметром «Больше не показывать»</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">Сейчас нет оповещений, скрытых с помощью параметра «Больше не показывать».</string>
+    <string name="settings_ignored_alerts_muted_relative">Скрыто %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Скрыто сегодня</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Скрыто вчера</string>
+    <string name="settings_ignored_alerts_restore">Восстановить</string>
+    <string name="settings_ignored_alerts_restore_all">Восстановить все</string>
+    <string name="settings_ignored_alerts_restore_cd">Восстановить %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Предупреждения о перезапуске региона и запросы безопасности никогда не скрываются.</string>
+    <string name="settings_ignored_alerts_source_object">Оповещение объекта</string>
+    <string name="settings_ignored_alerts_source_simulator">Оповещение симулятора</string>
+    <string name="settings_ignored_alerts_title">Скрытые оповещения</string>
     <string name="settings_keyword_alerts_enable_summary">Уведомлять при появлении заданных слов в чате</string>
     <string name="settings_keyword_alerts_enable_title">Включить уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_highlight_style_label">Цвет выделения</string>

@@ -1028,6 +1028,22 @@
     <string name="settings_guest_handoff_unlock_failed">Verifica non riuscita. La Modalità ospite resta attiva.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Verifica la tua identità per ripristinare l’accesso completo</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Sblocca Modalità ospite</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d avviso silenziato con Non mostrare più</item>
+        <item quantity="many">%1$d di avvisi silenziati con Non mostrare più</item>
+        <item quantity="other">%1$d avvisi silenziati con Non mostrare più</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">Nessun avviso è attualmente silenziato con Non mostrare più.</string>
+    <string name="settings_ignored_alerts_muted_relative">Silenziato %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Silenziato oggi</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Silenziato ieri</string>
+    <string name="settings_ignored_alerts_restore">Ripristina</string>
+    <string name="settings_ignored_alerts_restore_all">Ripristina tutto</string>
+    <string name="settings_ignored_alerts_restore_cd">Ripristina %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Gli avvisi di riavvio della regione e le richieste di sicurezza non possono mai essere silenziati.</string>
+    <string name="settings_ignored_alerts_source_object">Avviso dell\'oggetto</string>
+    <string name="settings_ignored_alerts_source_simulator">Avviso del simulatore</string>
+    <string name="settings_ignored_alerts_title">Avvisi ignorati</string>
     <string name="settings_keyword_alerts_enable_summary">Avvisa quando compaiono parole personalizzate in chat</string>
     <string name="settings_keyword_alerts_enable_title">Attiva avvisi parole chiave</string>
     <string name="settings_keyword_alerts_highlight_style_label">Colore evidenziazione</string>
