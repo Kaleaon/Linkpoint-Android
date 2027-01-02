@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
@@ -230,32 +231,7 @@ fun OutfitsWornSubView(
     val isSearchActive = searchQuery.isNotBlank()
 
     val onTouchWornAttachment: (MergedWornAttachment, Long) -> Unit = { entry, localId ->
-        val touched = try {
-            host.session.touchObject(
-                localId = localId,
-                faceIndex = 0,
-                position = Vec3.ZERO,
-                uv = Vec3.ZERO,
-                st = Vec3.ZERO,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
-        onStatus(
-            OutfitStatusMessage(
-                text = ctx.getString(
-                    if (touched) {
-                        FeatureInventoryR.string.outfits_worn_attachment_touched
-                    } else {
-                        FeatureInventoryR.string.outfits_worn_attachment_touch_failed
-                    },
-                    entry.name,
-                ),
-                isError = !touched,
-            ),
-        )
+        touchWornAttachmentObject(host = host, ctx = ctx, entry = entry, localId = localId, onStatus = onStatus)
     }
     val onDetachWornAttachment: (MergedWornAttachment, String) -> Unit = { entry, resolvedPointName ->
         val detachId = entry.detachItemId
@@ -383,18 +359,23 @@ fun OutfitsWornSubView(
                     onToggleSortByArc = { sortWornByArc = !sortWornByArc },
                     canRemoveAllClothes = isConnected && hasRemovableClothes && !isOutfitMutationBusy,
                     onRemoveAllClothes = onRequestRemoveAllClothes,
+                    canCopyList = totalCurrentlyWorn > 0,
+                    onCopyList = {
+                        copyWornOutfitListToClipboard(
+                            ctx = ctx,
+                            wearables = wornWearablesList,
+                            attachments = wornAttachments,
+                            onStatus = onStatus,
+                        )
+                    },
                 )
             }
             if (filteredCurrentlyWornCount == 0 && !loading) {
                 item(key = "no_worn_items", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        when {
-                            cofId == null -> stringResource(FeatureInventoryR.string.settings_outfits_no_cof_yet)
-                            isSearchActive && totalCurrentlyWorn > 0 -> stringResource(FeatureInventoryR.string.outfits_no_matching_worn)
-                            else -> stringResource(FeatureInventoryR.string.settings_outfits_no_worn_items)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                    OutfitsWornEmptyStateText(
+                        cofId = cofId,
+                        isSearchActive = isSearchActive,
+                        totalCurrentlyWorn = totalCurrentlyWorn,
                     )
                 }
             }
@@ -753,22 +734,20 @@ fun OutfitsWornSubView(
         )
     }
 
-    pendingDropHudTarget?.let { (hudEntry, hudPointName) ->
-        val pendingHudLiveLocalId = remember(hudEntry, selfAttachmentRevision, meObj) {
-            resolveLiveWornAttachmentLocalId(hudEntry, host.session.scene, meObj?.localId)
-        }
-        DropHudConfirmDialog(
-            hudName = hudEntry.name,
-            confirmEnabled = isConnected && !isOutfitMutationBusy && rlvaAllowsRez && !hudEntry.isTemporary && pendingHudLiveLocalId != null,
-            confirmTestTag = "outfits_drop_hud_confirm",
-            cancelTestTag = "outfits_drop_hud_cancel",
-            onConfirm = {
-                pendingDropHudTarget = null
-                onDropWornAttachment(hudEntry, hudPointName)
-            },
-            onDismiss = { pendingDropHudTarget = null },
-        )
-    }
+    OutfitsDropHudConfirmHost(
+        host = host,
+        pendingDropHudTarget = pendingDropHudTarget,
+        selfAttachmentRevision = selfAttachmentRevision,
+        meObjLocalId = meObj?.localId,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        rlvaAllowsRez = rlvaAllowsRez,
+        onConfirmDrop = { hudEntry, hudPointName ->
+            pendingDropHudTarget = null
+            onDropWornAttachment(hudEntry, hudPointName)
+        },
+        onDismiss = { pendingDropHudTarget = null },
+    )
 
     OutfitsWornAttachPickerAndConflictHost(
         host = host,
@@ -791,6 +770,129 @@ fun OutfitsWornSubView(
         },
         onSetPendingAttachConflict = { pendingAttachConflict = it },
         onStatus = onStatus,
+    )
+}
+
+@Composable
+private fun OutfitsWornEmptyStateText(
+    cofId: UUID?,
+    isSearchActive: Boolean,
+    totalCurrentlyWorn: Int,
+) {
+    Text(
+        when {
+            cofId == null -> stringResource(FeatureInventoryR.string.settings_outfits_no_cof_yet)
+            isSearchActive && totalCurrentlyWorn > 0 -> stringResource(FeatureInventoryR.string.outfits_no_matching_worn)
+            else -> stringResource(FeatureInventoryR.string.settings_outfits_no_worn_items)
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun OutfitsDropHudConfirmHost(
+    host: ViewerHost,
+    pendingDropHudTarget: Pair<MergedWornAttachment, String>?,
+    selfAttachmentRevision: Long,
+    meObjLocalId: Long?,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    rlvaAllowsRez: Boolean,
+    onConfirmDrop: (MergedWornAttachment, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    pendingDropHudTarget?.let { (hudEntry, hudPointName) ->
+        val pendingHudLiveLocalId = remember(hudEntry, selfAttachmentRevision, meObjLocalId) {
+            resolveLiveWornAttachmentLocalId(hudEntry, host.session.scene, meObjLocalId)
+        }
+        DropHudConfirmDialog(
+            hudName = hudEntry.name,
+            confirmEnabled = isConnected && !isOutfitMutationBusy && rlvaAllowsRez && !hudEntry.isTemporary && pendingHudLiveLocalId != null,
+            confirmTestTag = "outfits_drop_hud_confirm",
+            cancelTestTag = "outfits_drop_hud_cancel",
+            onConfirm = { onConfirmDrop(hudEntry, hudPointName) },
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+private fun touchWornAttachmentObject(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    entry: MergedWornAttachment,
+    localId: Long,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    val touched = try {
+        host.session.touchObject(
+            localId = localId,
+            faceIndex = 0,
+            position = Vec3.ZERO,
+            uv = Vec3.ZERO,
+            st = Vec3.ZERO,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+    onStatus(
+        OutfitStatusMessage(
+            text = ctx.getString(
+                if (touched) {
+                    FeatureInventoryR.string.outfits_worn_attachment_touched
+                } else {
+                    FeatureInventoryR.string.outfits_worn_attachment_touch_failed
+                },
+                entry.name,
+            ),
+            isError = !touched,
+        ),
+    )
+}
+
+private fun copyWornOutfitListToClipboard(
+    ctx: android.content.Context,
+    wearables: List<WornWearable>,
+    attachments: List<MergedWornAttachment>,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    val formatted = formatWornOutfitClipboardList(
+        wearables = wearables,
+        attachments = attachments,
+        wearableFallbackLabel = { type -> ctx.getString(type.labelRes()) },
+    )
+    if (formatted.itemCount == 0) {
+        onStatus(
+            OutfitStatusMessage(
+                text = ctx.getString(FeatureInventoryR.string.outfits_copy_worn_list_empty),
+                isError = false,
+            ),
+        )
+        return
+    }
+    val copied = copyPlainTextToClipboard(
+        context = ctx,
+        label = ctx.getString(FeatureInventoryR.string.outfits_clipboard_label_worn),
+        text = formatted.text,
+    )
+    onStatus(
+        if (copied) {
+            OutfitStatusMessage(
+                text = ctx.resources.getQuantityString(
+                    FeatureInventoryR.plurals.outfits_copy_worn_list_status,
+                    formatted.itemCount,
+                    formatted.itemCount,
+                ),
+                isError = false,
+            )
+        } else {
+            OutfitStatusMessage(
+                text = ctx.getString(FeatureInventoryR.string.outfits_copy_list_failed),
+                isError = true,
+            )
+        },
     )
 }
 
@@ -897,6 +999,8 @@ private fun CurrentlyWornHeaderSection(
     onToggleSortByArc: () -> Unit,
     canRemoveAllClothes: Boolean,
     onRemoveAllClothes: () -> Unit,
+    canCopyList: Boolean,
+    onCopyList: () -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val wornTitle =
@@ -939,6 +1043,16 @@ private fun CurrentlyWornHeaderSection(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfits_remove_all_clothes_button"),
+            )
+            ThemedChip(
+                label = stringResource(FeatureInventoryR.string.outfits_action_copy_list),
+                icon = LinkpointIcons.Action.Copy,
+                enabled = canCopyList,
+                accessibilityLabel = stringResource(FeatureInventoryR.string.outfits_action_copy_list_cd),
+                onClick = onCopyList,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_copy_worn_list_button"),
             )
         }
     }

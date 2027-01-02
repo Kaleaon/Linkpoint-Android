@@ -93,6 +93,9 @@ fun OutfitsSavedLookbookCardItem(
     onEditWearableItem: (WornWearable) -> Unit,
     compactMode: Boolean,
     folderPathSubtitle: String? = null,
+    onCopyOutfitList: (() -> Unit)? = null,
+    onSaveToThisOutfit: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
 ) {
     val wornWearables = if (isExpanded) {
         host.session.wornWearables.collectAsStateWithLifecycle().value
@@ -140,6 +143,9 @@ fun OutfitsSavedLookbookCardItem(
         onEditWearableItem = onEditWearableItem,
         compactMode = compactMode,
         folderPathSubtitle = folderPathSubtitle,
+        onCopyOutfitList = onCopyOutfitList,
+        onSaveToThisOutfit = onSaveToThisOutfit,
+        onMoveToFolder = onMoveToFolder,
         modifier = modifier,
     )
 }
@@ -181,6 +187,9 @@ fun SavedOutfitLookbookCard(
     isFailedContents: Boolean = false,
     onRetryLoadContents: (() -> Unit)? = null,
     folderPathSubtitle: String? = null,
+    onCopyOutfitList: (() -> Unit)? = null,
+    onSaveToThisOutfit: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val loadedItems =
@@ -329,6 +338,9 @@ fun SavedOutfitLookbookCard(
                         onEditWearableItem = onEditWearableItem,
                     )
                 }
+                val copyOutfitListLabel = stringResource(FeatureInventoryR.string.outfits_action_copy_outfit_list)
+                val saveToThisOutfitLabel = stringResource(FeatureInventoryR.string.outfits_action_save_to_this_outfit)
+                val moveToFolderLabel = stringResource(FeatureInventoryR.string.outfits_action_move_to_folder)
                 val editTagsLabel = stringResource(ViewerResourceBridge.stringResByName("outfits_action_edit_tags", "Edit Tags"))
                 val refreshThumbLabel = stringResource(FeatureInventoryR.string.outfits_action_refresh_thumbnail)
                 val deleteLabel = stringResource(FeatureInventoryR.string.settings_outfits_appearance_delete_2)
@@ -351,6 +363,38 @@ fun SavedOutfitLookbookCard(
                     onAdd = onAdd,
                     onRemove = onRemove,
                     extraOverflowActions = buildList {
+                        if (onCopyOutfitList != null) {
+                            add(
+                                OutfitFolderOverflowAction(
+                                    label = copyOutfitListLabel,
+                                    icon = LinkpointIcons.Action.Copy,
+                                    testTag = "outfit_copy_list_${folder.id}",
+                                    onClick = onCopyOutfitList,
+                                ),
+                            )
+                        }
+                        if (onSaveToThisOutfit != null) {
+                            add(
+                                OutfitFolderOverflowAction(
+                                    label = saveToThisOutfitLabel,
+                                    icon = LinkpointIcons.Action.Save,
+                                    testTag = "outfit_save_to_this_${folder.id}",
+                                    enabled = isConnected && !isOutfitSwapBusy,
+                                    onClick = onSaveToThisOutfit,
+                                ),
+                            )
+                        }
+                        if (onMoveToFolder != null) {
+                            add(
+                                OutfitFolderOverflowAction(
+                                    label = moveToFolderLabel,
+                                    icon = LinkpointIcons.Inventory.FolderImport,
+                                    testTag = "outfit_move_folder_${folder.id}",
+                                    enabled = isConnected && !isOutfitSwapBusy,
+                                    onClick = onMoveToFolder,
+                                ),
+                            )
+                        }
                         if (onEditTags != null) {
                             add(
                                 OutfitFolderOverflowAction(

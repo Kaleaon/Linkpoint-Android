@@ -218,6 +218,9 @@ private fun OutfitsAndWornTab(
     var editTagsTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var saveToOutfitTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var moveFolderTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var expandedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var loadingOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var failedOutfitIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
@@ -466,6 +469,7 @@ private fun OutfitsAndWornTab(
             },
             onOpenLayerManager = onOpenLayerManager,
             onRebake = onRebakeAction,
+            onStatus = { status = it },
         )
     }
 
@@ -529,6 +533,9 @@ private fun OutfitsAndWornTab(
             onOpenStartersSubView = onOpenStartersSubView,
             onDismissStarterBanner = { starterBannerDismissed = true },
             heroHeader = heroHeader,
+            onCreateFolder = { showCreateFolderDialog = true },
+            onSaveToThisOutfit = { saveToOutfitTarget = it },
+            onMoveToFolder = { moveFolderTarget = it },
         )
 
         OutfitsSubViewMode.WORN -> OutfitsWornSubView(
@@ -574,6 +581,15 @@ private fun OutfitsAndWornTab(
         deleteTarget = deleteTarget,
         onDismissDelete = { deleteTarget = null },
         onStatus = { status = it },
+        outfitsSnapshot = outfitsSnapshot,
+        currentCategoryId = currentCategoryId,
+        breadcrumbTrail = breadcrumbTrail,
+        saveToOutfitTarget = saveToOutfitTarget,
+        onDismissSaveToOutfit = { saveToOutfitTarget = null },
+        showCreateFolderDialog = showCreateFolderDialog,
+        onDismissCreateFolder = { showCreateFolderDialog = false },
+        moveFolderTarget = moveFolderTarget,
+        onDismissMoveFolder = { moveFolderTarget = null },
     )
 
     val pendingStrip = confirmStripAction
@@ -676,6 +692,7 @@ private fun OutfitsHeroHeaderSection(
     onOpenDockedSwitcher: () -> Unit,
     onOpenLayerManager: () -> Unit,
     onRebake: () -> Unit,
+    onStatus: (OutfitStatusMessage) -> Unit = {},
 ) {
     LocalOutfitsRecompositionObserver.current?.onHeroHeaderComposed()
     val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
@@ -780,6 +797,45 @@ private fun OutfitsHeroHeaderSection(
         onOpenDockedSwitcher = onOpenDockedSwitcher,
         onOpenLayerManager = onOpenLayerManager,
         onRebake = onRebake,
+        canCopyList = totalCurrentlyWorn > 0,
+        onCopyList = {
+            val formatted = formatWornOutfitClipboardList(
+                wearables = wornWearablesList,
+                attachments = wornAttachments,
+                wearableFallbackLabel = { type -> ctx.getString(type.labelRes()) },
+            )
+            if (formatted.itemCount == 0) {
+                onStatus(
+                    OutfitStatusMessage(
+                        text = ctx.getString(FeatureInventoryR.string.outfits_copy_worn_list_empty),
+                        isError = false,
+                    ),
+                )
+            } else {
+                val copied = copyPlainTextToClipboard(
+                    context = ctx,
+                    label = ctx.getString(FeatureInventoryR.string.outfits_clipboard_label_worn),
+                    text = formatted.text,
+                )
+                onStatus(
+                    if (copied) {
+                        OutfitStatusMessage(
+                            text = ctx.resources.getQuantityString(
+                                FeatureInventoryR.plurals.outfits_copy_worn_list_status,
+                                formatted.itemCount,
+                                formatted.itemCount,
+                            ),
+                            isError = false,
+                        )
+                    } else {
+                        OutfitStatusMessage(
+                            text = ctx.getString(FeatureInventoryR.string.outfits_copy_list_failed),
+                            isError = true,
+                        )
+                    },
+                )
+            }
+        },
     )
 }
 

@@ -1,5 +1,5 @@
 {
-  "classCount": 1044,
+  "classCount": 1045,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -595,6 +595,7 @@
     "app/linkpoint/viewer/ui/OutfitLookbookScopingRegressionRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/OutfitLookbookSheetRobolectricTest": 6.2,
     "app/linkpoint/viewer/ui/OutfitMutationUiBusyGuardsRobolectricTest": 4.4,
+    "app/linkpoint/viewer/ui/OutfitsCopySaveFolderActionsRobolectricTest": 28.182,
     "app/linkpoint/viewer/ui/OutfitsLookbookElevationRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/OutfitsScopingRegressionRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/OverlayFormFactorMatrixComposeRobolectricTest": 404.7,
@@ -1048,5 +1049,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3447.125
+  "totalSeconds": 3475.307
 }
