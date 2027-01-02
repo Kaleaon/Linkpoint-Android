@@ -264,7 +264,7 @@ class ChatImInboxTriageComposeRobolectricTest {
 
     @Test
     fun inboxGroupHeadersRespectLayoutUppercaseHeaders() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestFeatureSocialApp>()
         val host = app.host
         val selfId = UUID.randomUUID()
         val peerPinned = UUID.randomUUID()
