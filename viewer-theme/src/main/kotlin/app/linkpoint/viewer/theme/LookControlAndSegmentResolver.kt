@@ -442,14 +442,19 @@ fun resolveControlAndSegmentTokens(
     )
 }
 
+private const val FOCUS_RING_PAIR_MIN_CONTRAST = 9.0
+
 /**
  * Resolves a WCAG 2.2 Technique G195 / C40 two-color focus indicator pair
  * (`focusRingColor`, `focusRingHaloColor`) such that:
- * 1. `focusRingColor` meets `>= 3.0:1` ([ColorContrast.WCAG_AA_CHROME]) against [cardSurface]
- *    (and against [panelSurface] and [headerBackground] whenever a single color can satisfy all three).
- * 2. `focusRingHaloColor` meets `>= 3.0:1` against `focusRingColor`.
+ * 1. `focusRingColor` meets `>= minRatio` (3.0:1 in standard mode, 4.5:1 in high-contrast mode)
+ *    against [cardSurface] (and against [panelSurface] and [headerBackground] whenever a single
+ *    color can satisfy all three).
+ * 2. `focusRingHaloColor` meets `>= 9.0:1` ([FOCUS_RING_PAIR_MIN_CONTRAST]) against
+ *    `focusRingColor` so `max(contrast(ring, bg), contrast(halo, bg)) >= sqrt(9.0) = 3.0:1`
+ *    holds against any opaque background color, including colored LCARS navigation rail blocks.
  * 3. For every surface in `[cardSurface, panelSurface, headerBackground]`, the two-color
- *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= 3.0:1`.
+ *    indicator guarantees `max(contrast(ring, bg), contrast(halo, bg)) >= minRatio`.
  */
 private fun resolveFocusRingPair(
     preferred: Color,
@@ -471,21 +476,28 @@ private fun resolveFocusRingPair(
     var halo = ColorContrast.ensureMinContrast(
         cardSurface,
         ring,
-        9.0,
+        FOCUS_RING_PAIR_MIN_CONTRAST,
     )
-    if (minRatio > ColorContrast.WCAG_AA_CHROME &&
-        (
-            ColorContrast.contrastRatio(halo, ring) < minRatio ||
-                surfaces.any {
-                    maxOf(
-                        ColorContrast.contrastRatio(ring, it),
-                        ColorContrast.contrastRatio(halo, it),
-                    ) < minRatio
-                }
-            )
-    ) {
+    val needsPairFallback = ColorContrast.contrastRatio(halo, ring) < FOCUS_RING_PAIR_MIN_CONTRAST ||
+        surfaces.any {
+            maxOf(
+                ColorContrast.contrastRatio(ring, it),
+                ColorContrast.contrastRatio(halo, it),
+            ) < minRatio
+        }
+    if (needsPairFallback) {
         ring = ColorContrast.ensureMinContrast(preferred, cardSurface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
-        halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
+        halo = if (
+            ColorContrast.contrastRatio(ColorContrast.BLACK, ring) >=
+            ColorContrast.contrastRatio(ColorContrast.WHITE, ring)
+        ) {
+            ColorContrast.BLACK
+        } else {
+            ColorContrast.WHITE
+        }
+        if (ColorContrast.contrastRatio(halo, ring) < FOCUS_RING_PAIR_MIN_CONTRAST) {
+            ring = ColorContrast.ensureMinContrast(ring, halo, FOCUS_RING_PAIR_MIN_CONTRAST)
+        }
     }
     return ring to halo
 }
