@@ -114,7 +114,7 @@
     <string name="combat_settings_hps_regen_label">Health Regen HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">Enter an invulnerability time between 0 and 300 seconds.</string>
     <string name="combat_settings_invuln_time_label">Invulnerability Time (0–300 s)</string>
-    <string name="combat_settings_legacy_fallback_banner">Combat 2.0 capability unavailable on this region. Only Enable Combat is applied via legacy region settings.</string>
+    <string name="combat_settings_legacy_fallback_banner">Combat 2.0 settings are not supported in this region. Only Enable Combat is available here.</string>
     <string name="combat_settings_on_death_home">Teleport Home</string>
     <string name="combat_settings_on_death_label">On Death</string>
     <string name="combat_settings_on_death_stay">Stay in Place</string>
@@ -431,14 +431,14 @@
     <string name="eep_admin_confirm_reset_region_title">Reset Region Environment?</string>
     <string name="eep_admin_default_name">Default Environment</string>
     <string name="eep_admin_disabled_disconnected">Connect to a region to manage shared EEP environments.</string>
-    <string name="eep_admin_disabled_no_capability">This simulator does not advertise the ExtEnvironment capability.</string>
+    <string name="eep_admin_disabled_no_capability">This region does not support shared environment settings. Try again in a region with shared environments enabled.</string>
     <string name="eep_admin_disabled_parcel_permission">You do not have permission to change this parcel\'s environment.</string>
     <string name="eep_admin_disabled_region_disallows_override">This region does not allow parcel owners to override the region environment.</string>
     <string name="eep_admin_disabled_rlva">Environment changes are restricted by RLVa.</string>
     <string name="eep_admin_error_apply_failed">Failed to apply environment asset.</string>
     <string name="eep_admin_error_override_failed">Failed to update parcel override setting.</string>
     <string name="eep_admin_error_reset_failed">Failed to reset shared environment.</string>
-    <string name="eep_admin_meta_day_length_ext">Day Length: %1$s · Source: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">Day Length: %1$s · Source: Shared Environment</string>
     <string name="eep_admin_meta_default_source">Source: Simulator Default</string>
     <string name="eep_admin_meta_local_override_note">Local personal sky override is currently active.</string>
     <string name="eep_admin_parcel_name_fallback">Custom Parcel Environment</string>
@@ -3060,6 +3060,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_saved">Saved %1$s</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">No browser app available to open LSL Help.</string>
+    <string name="world_lsl_script_editor_help_keyword">Keyword Help</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Keyword Help: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Script Library</string>
+    <string name="world_lsl_script_editor_help_menu">Help</string>
+    <string name="world_lsl_script_editor_help_portal">LSL Portal Help</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compiled</string>
     <string name="world_lsl_script_editor_history_badge_failed">Compile failed</string>
     <string name="world_lsl_script_editor_history_button">Revision history and diff</string>
@@ -3134,6 +3140,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_stopped">Stopped</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insert %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Compiler target: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Text size</string>
+    <string name="world_lsl_script_editor_text_size_badge" translatable="false">Aa</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Decrease text size</string>
+    <string name="world_lsl_script_editor_text_size_decrease_symbol" translatable="false">A-</string>
+    <string name="world_lsl_script_editor_text_size_increase">Increase text size</string>
+    <string name="world_lsl_script_editor_text_size_increase_symbol" translatable="false">A+</string>
+    <string name="world_lsl_script_editor_text_size_readout" translatable="false">%1$d sp</string>
+    <string name="world_lsl_script_editor_text_size_reset">Reset</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Reset text size to default</string>
     <string name="world_lsl_script_editor_unsaved_changes">Unsaved changes</string>
     <string name="world_lsl_script_editor_upload_anyway">Upload anyway</string>
     <string name="world_lsl_source_code_cd">LSL script source code</string>

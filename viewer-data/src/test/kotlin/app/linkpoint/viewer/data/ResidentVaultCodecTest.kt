@@ -16,7 +16,6 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.Random
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -25,6 +24,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
 
 class ResidentVaultCodecTest {
     @get:Rule
@@ -373,6 +373,8 @@ class ResidentVaultCodecTest {
         name: String,
         passphrase: CharArray,
         entries: Map<String, ByteArray>,
+        encodeSalt: (ByteArray) -> String = { Base64.Default.encode(it) },
+        encodeIv: (ByteArray) -> String = { Base64.Default.encode(it) },
     ): File {
         val zipBytes = ByteArrayOutputStream().use { baos ->
             ZipOutputStream(baos).use { zos ->
@@ -393,7 +395,7 @@ class ResidentVaultCodecTest {
         spec.clearPassword()
         val key = SecretKeySpec(rawKey, "AES")
 
-        val headerJson = """{"format":"linkpoint.resident_vault.v1","kdf":"PBKDF2WithHmacSHA256","iterations":$iterations,"saltB64":"${Base64.getEncoder().encodeToString(salt)}","ivB64":"${Base64.getEncoder().encodeToString(iv)}","exportedAtUtc":"2026-12-20T00:00:00Z","appVersion":"2.6.0","settingsCategories":[],"storeGroups":[]}"""
+        val headerJson = """{"format":"linkpoint.resident_vault.v1","kdf":"PBKDF2WithHmacSHA256","iterations":$iterations,"saltB64":"${encodeSalt(salt)}","ivB64":"${encodeIv(iv)}","exportedAtUtc":"2026-12-20T00:00:00Z","appVersion":"2.6.0","settingsCategories":[],"storeGroups":[]}"""
         val headerBytes = headerJson.toByteArray(Charsets.UTF_8)
         val prefix = ByteArrayOutputStream().use { baos ->
             DataOutputStream(baos).use { dos ->
@@ -522,5 +524,98 @@ class ResidentVaultCodecTest {
         assertFalse(activeExport.exists())
         assertFalse(activeRestoreDir.exists())
         assertEquals(0L, ResidentVaultCodec.stagedBytesUsed(stagingDir))
+    }
+
+    @Test
+    fun acceptsUnpaddedBase64SaltAndIvInVaultHeader() {
+        val stagingDir = tempFolder.newFolder("staging_unpadded")
+        val targetDir = tempFolder.newFolder("target_unpadded")
+        val passphrase = "unpadded-passphrase-2026".toCharArray()
+        val expectedBytes = """{"amount":42}""".toByteArray(Charsets.UTF_8)
+
+        val unpaddedVault = writeCraftedVault(
+            name = "unpadded_header.lpvault",
+            passphrase = passphrase,
+            entries = mapOf("stores/linden_ledger/tx.json" to expectedBytes),
+            encodeSalt = { salt ->
+                val encoded = Base64.Default.encode(salt)
+                assertTrue("16-byte Base64 salt should be padded before trimming", encoded.endsWith("=="))
+                encoded.trimEnd('=')
+            },
+            encodeIv = { iv -> Base64.Default.encode(iv).trimEnd('=') },
+        )
+
+        val inspectResult = ResidentVaultCodec.inspectVault(
+            vaultFile = unpaddedVault,
+            passphrase = passphrase,
+            stagingParentDir = stagingDir,
+        )
+        assertTrue("Expected inspectVault success for unpadded Base64 header, got $inspectResult", inspectResult is ResidentVaultInspectResult.Success)
+        val preview = (inspectResult as ResidentVaultInspectResult.Success).preview
+        assertEquals(1, preview.totalStoreFiles)
+
+        val restoreResult = ResidentVaultCodec.restoreVault(
+            vaultFile = unpaddedVault,
+            passphrase = passphrase,
+            filesDir = targetDir,
+            selectedGroups = setOf(ResidentStoreGroup.ECONOMY_MERCHANT),
+            stagingParentDir = stagingDir,
+        )
+        assertTrue("Expected restoreVault success for unpadded Base64 header, got $restoreResult", restoreResult is ResidentVaultRestoreResult.Success)
+        assertArrayEquals(expectedBytes, File(targetDir, "linden_ledger/tx.json").readBytes())
+    }
+
+    @Test
+    fun rejectsMalformedBase64SaltOrIvInVaultHeader() {
+        val stagingDir = tempFolder.newFolder("staging_malformed_b64")
+        val passphrase = "malformed-b64-passphrase".toCharArray()
+        val entries = mapOf("stores/linden_ledger/tx.json" to "{}".toByteArray(Charsets.UTF_8))
+
+        val cases = listOf(
+            writeCraftedVault(
+                name = "bad_salt_chars.lpvault",
+                passphrase = passphrase,
+                entries = entries,
+                encodeSalt = { "!!!not-valid-base64!!!" },
+            ),
+            writeCraftedVault(
+                name = "bad_salt_whitespace.lpvault",
+                passphrase = passphrase,
+                entries = entries,
+                encodeSalt = { salt ->
+                    val encoded = Base64.Default.encode(salt)
+                    encoded.substring(0, 4) + " " + encoded.substring(4)
+                },
+            ),
+            writeCraftedVault(
+                name = "bad_iv_chars.lpvault",
+                passphrase = passphrase,
+                entries = entries,
+                encodeIv = { "***invalid-iv***" },
+            ),
+            writeCraftedVault(
+                name = "bad_iv_whitespace.lpvault",
+                passphrase = passphrase,
+                entries = entries,
+                encodeIv = { iv ->
+                    val encoded = Base64.Default.encode(iv)
+                    encoded.substring(0, 4) + "\\n" + encoded.substring(4)
+                },
+            ),
+        )
+
+        for (vaultFile in cases) {
+            val result = ResidentVaultCodec.inspectVault(
+                vaultFile = vaultFile,
+                passphrase = passphrase,
+                stagingParentDir = stagingDir,
+            )
+            assertTrue("Expected Failure for ${vaultFile.name}, got $result", result is ResidentVaultInspectResult.Failure)
+            assertEquals(
+                "Expected MALFORMED_VAULT for ${vaultFile.name}",
+                ResidentVaultError.MALFORMED_VAULT,
+                (result as ResidentVaultInspectResult.Failure).error,
+            )
+        }
     }
 }

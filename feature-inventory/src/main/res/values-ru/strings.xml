@@ -213,7 +213,7 @@
     <string name="core_notice_rlva_share_restricted">Передача предметов инвентаря заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">Просмотр и редактирование заметок заблокированы ограничениями RLVa.</string>
     <string name="inventory_action_change_thumbnail">Изменить миниатюру</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Задать или очистить синхронизированную миниатюру AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Задать или очистить синхронизированную облачную миниатюру</string>
     <string name="inventory_action_cleanup_broken_links">Очистить битые ссылки…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Проверить и удалить висячие ссылки нарядов или инвентаря</string>
     <string name="inventory_action_copy">Копировать</string>
@@ -779,7 +779,7 @@
     <string name="inventory_settings_apply_local">Применить только для себя</string>
     <string name="inventory_settings_apply_local_desc">Локальный предпросмотр этого окружения без изменения настроек участка</string>
     <string name="inventory_settings_apply_parcel">Применить к участку</string>
-    <string name="inventory_settings_apply_parcel_desc">Применить это окружение к текущему участку через ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Применить это окружение к текущему участку</string>
     <string name="inventory_settings_confirm_parcel_body">Применить «%1$s» к %2$s? Посетители на этом участке увидят это окружение.</string>
     <string name="inventory_settings_confirm_parcel_title">Применить настройки к участку?</string>
     <string name="inventory_settings_open_eep">Открыть в редакторе EEP</string>
@@ -1389,7 +1389,7 @@
     <string name="thumbnail_clear_confirm_body">Удалить текущую миниатюру для %1$s? Это действие нельзя отменить.</string>
     <string name="thumbnail_clear_confirm_title">Очистить миниатюру?</string>
     <string name="thumbnail_picker_dialog_title">Выбрать текстуру миниатюры</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">Синхронизация миниатюр AISv3 недоступна в этой сети · Только локальный предпросмотр</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Облачная синхронизация миниатюр недоступна в этой сетке · Только локальный просмотр</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D-вид или фото с устройства · Комиссия загрузки L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">Снять и загрузить снимок</string>
     <string name="thumbnail_sheet_clear_action">Очистить миниатюру</string>
@@ -1400,8 +1400,8 @@
     <string name="thumbnail_sheet_save_local_title">Сохранить только локальный предпросмотр</string>
     <string name="thumbnail_sheet_synced_caption">Синхронизировано во всех клиентах Second Life</string>
     <string name="thumbnail_sheet_title">Изменить миниатюру: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">Синхронизация миниатюр AISv3 недоступна в этой сети. Локальный предпросмотр по-прежнему работает.</string>
-    <string name="thumbnail_status_cleared_local_only">Локальная миниатюра для %1$s очищена (синхронизация AISv3 недоступна в этой сети).</string>
+    <string name="thumbnail_status_ais_unavailable">Облачная синхронизация миниатюр недоступна в этой сетке. Вы по-прежнему можете сохранить локальную миниатюру.</string>
+    <string name="thumbnail_status_cleared_local_only">Локальная миниатюра для %1$s очищена (облачная синхронизация недоступна в этой сетке).</string>
     <string name="thumbnail_status_synced">Миниатюра для %1$s синхронизирована.</string>
     <string name="thumbnail_upload_asset_description">Миниатюра для %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s миниатюра</string>
