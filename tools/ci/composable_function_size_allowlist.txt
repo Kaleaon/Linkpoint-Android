@@ -51,7 +51,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIc
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 694
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::SnapshotPreviewFlickrSection 797
-app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt::SnapshotPreviewSheet 936
+app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt::SnapshotPreviewSheet 935
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt::SoundScreen 742
 app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt::TeleportScreen 543
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 620
@@ -127,7 +127,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSec
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 563
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 606
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 591
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt::ParcelObjectsSection 501
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScreen.kt::PerformanceDeckScreen 504
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960

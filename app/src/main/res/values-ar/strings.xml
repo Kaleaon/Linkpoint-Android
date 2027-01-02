@@ -1726,6 +1726,11 @@
     <string name="snapshot_custom_swap_orientation_cd">تبديل العرض والارتفاع</string>
     <string name="snapshot_custom_unlock_aspect_cd">إلغاء قفل نسبة العرض إلى الارتفاع</string>
     <string name="snapshot_custom_width_label">العرض</string>
+    <string name="snapshot_preview_360_back_cd">إغلاق البانوراما بملء الشاشة</string>
+    <string name="snapshot_preview_360_fullscreen_title">معاينة بانوراما 360°</string>
+    <string name="snapshot_preview_360_missing_subtitle">التقط بانوراما 360° جديدة لمعاينتها هنا.</string>
+    <string name="snapshot_preview_360_missing_title">البانوراما غير متوفرة</string>
+    <string name="snapshot_preview_360_view">عرض 360°</string>
     <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
     <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
     <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>
@@ -1753,6 +1758,7 @@
     <string name="snapshot_preview_destination_group_label">وجهة التصدير</string>
     <string name="snapshot_preview_dimensions_summary">&#x2066;%1$d × %2$d&#x2069; · JPEG2000 (عالم SL)  ·  &#x2066;%3$d × %4$d&#x2069; · %5$s</string>
     <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب تسعيرة الرسوم…</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">توسيع لملء الشاشة</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
     <string name="snapshot_preview_fee_paid">تم الدفع: &#x2066;L$%1$d&#x2069;</string>
     <string name="snapshot_preview_fee_pending">الرسوم: تُحسب عند الرفع</string>
@@ -1805,6 +1811,8 @@
     <string name="snapshot_preview_framing_group_label">تأطير الصورة</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
+    <string name="snapshot_preview_gyro_label">جيروسكوب</string>
+    <string name="snapshot_preview_gyro_off">إيقاف</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
     <string name="snapshot_preview_include_location_label">تضمين الموقع ورابط SLURL</string>
     <string name="snapshot_preview_include_location_summary">تضمين المنطقة والقطعة ورابط SLURL في بيانات الصورة ونص المشاركة</string>
@@ -1858,6 +1866,8 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">سجّل الدخول إلى منطقة Second Life للنشر في موجز ملفك الشخصي.</string>
     <string name="snapshot_preview_profile_unavailable_grid">النشر في موجز الملف الشخصي غير متاح على هذه الشبكة.</string>
     <string name="snapshot_preview_quoting">جارٍ طلب السعر…</string>
+    <string name="snapshot_preview_raw_2d">إطار ثنائي الأبعاد</string>
+    <string name="snapshot_preview_recenter_label">توسيط</string>
     <string name="snapshot_preview_resolution_group_label">دقة اللقطة</string>
     <string name="snapshot_preview_retake">إعادة الالتقاط</string>
     <string name="snapshot_preview_save_device">حفظ على الجهاز</string>

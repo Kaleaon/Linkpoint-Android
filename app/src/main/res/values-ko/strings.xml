@@ -1456,6 +1456,11 @@
     <string name="snapshot_custom_swap_orientation_cd">너비와 높이 바꾸기</string>
     <string name="snapshot_custom_unlock_aspect_cd">가로세로 비율 잠금 해제</string>
     <string name="snapshot_custom_width_label">너비</string>
+    <string name="snapshot_preview_360_back_cd">전체 화면 파노라마 닫기</string>
+    <string name="snapshot_preview_360_fullscreen_title">360° 파노라마 미리보기</string>
+    <string name="snapshot_preview_360_missing_subtitle">새 360° 파노라마를 촬영해 여기에서 확인하세요.</string>
+    <string name="snapshot_preview_360_missing_title">파노라마를 사용할 수 없음</string>
+    <string name="snapshot_preview_360_view">360° 보기</string>
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
@@ -1483,6 +1488,7 @@
     <string name="snapshot_preview_destination_group_label">내보내기 대상</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL 업로드)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">JPEG2000 및 요청 수수료 견적을 인코딩 …</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">전체 화면으로 확대</string>
     <string name="snapshot_preview_fee_free">요금: 무료</string>
     <string name="snapshot_preview_fee_paid">지불: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">요금: 견적</string>
@@ -1535,6 +1541,8 @@
     <string name="snapshot_preview_framing_group_label">이미지 프레이밍</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
     <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
+    <string name="snapshot_preview_gyro_label">자이로</string>
+    <string name="snapshot_preview_gyro_off">꺼짐</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
     <string name="snapshot_preview_include_location_label">위치 및 SLURL 포함</string>
     <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
@@ -1583,6 +1591,8 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">프로필 피드에 게시하려면 Second Life 지역에 로그인하세요.</string>
     <string name="snapshot_preview_profile_unavailable_grid">이 그리드에서는 프로필 피드 게시를 사용할 수 없습니다.</string>
     <string name="snapshot_preview_quoting">쿼터 …</string>
+    <string name="snapshot_preview_raw_2d">2D 프레임</string>
+    <string name="snapshot_preview_recenter_label">중앙</string>
     <string name="snapshot_preview_resolution_group_label">스냅샷 해상도</string>
     <string name="snapshot_preview_retake">관련 기사</string>
     <string name="snapshot_preview_save_device">관련 상품</string>

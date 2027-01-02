@@ -481,6 +481,7 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
         }
     }
     val _ = snapshotJournalStore.clearGrid(gridCacheKey)
+    val _ = virtualTourStore.clearGrid(gridCacheKey)
     val _ = spatialPinStore.clearGrid(gridCacheKey)
     val _ = explorationPassportStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
@@ -721,6 +722,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 cancelPendingLookbookWritesForAccount(accountScope)
                                 val _ = outfitLookbookStore.clearAccount(accountScope)
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
+                                val _ = virtualTourStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
                                 val _ = explorationPassportStore.clearAccount(accountScope)
                                 val _ = incidentEvidenceLockerStore.clearAccount(accountScope)

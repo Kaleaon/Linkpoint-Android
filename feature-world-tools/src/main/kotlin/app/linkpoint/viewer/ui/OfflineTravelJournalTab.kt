@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,8 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.VirtualTour
+import app.linkpoint.viewer.data.VirtualTourScene
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -93,6 +96,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -127,6 +131,8 @@ fun OfflineTravelJournalTab(
     var pendingRemoveEntry by remember(account.canonicalScope) { mutableStateOf<SnapshotJournalEntry?>(null) }
     var pendingDeletePin by remember(account.canonicalScope) { mutableStateOf<SpatialPin?>(null) }
     var editingPin by remember(account.canonicalScope) { mutableStateOf<SpatialPin?>(null) }
+    var inspecting360Entry by remember(account.canonicalScope) { mutableStateOf<SnapshotJournalEntry?>(null) }
+    var activeComposerTour by remember(account.canonicalScope) { mutableStateOf<VirtualTour?>(null) }
 
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
     val entries by produceState<List<SnapshotJournalEntry>?>(
@@ -150,6 +156,15 @@ fun OfflineTravelJournalTab(
     }
 
     val allEntries = entries.orEmpty()
+    val all360Entries = remember(allEntries) { allEntries.filter { it.is360Panorama } }
+    val defaultTourTitle = stringResource(FeatureWorldToolsR.string.virtual_tour_default_title)
+    val startNewTourFrom: (SnapshotJournalEntry?) -> Unit = { seedEntry ->
+        val tour = buildNewVirtualTour(seedEntry, all360Entries, defaultTourTitle)
+        scope.launch(Dispatchers.IO) {
+            val _ = host.virtualTourStore.upsertTour(account.canonicalScope, tour)
+        }
+        activeComposerTour = tour
+    }
     val filteredEntries = remember(allEntries, searchQuery) {
         OfflineCompanionHubLogic.filterJournalEntries(allEntries, searchQuery)
     }
@@ -342,6 +357,20 @@ fun OfflineTravelJournalTab(
     }
 
     val snapshotItems: LazyListScope.() -> Unit = {
+        item(key = "virtual_tours_section") {
+            OfflineVirtualToursCard(
+                host = host,
+                accountScope = account.canonicalScope,
+                canCreateTour = all360Entries.isNotEmpty(),
+                onCreateTour = { startNewTourFrom(null) },
+                onOpenTour = { activeComposerTour = it },
+                onDeleteTour = { tour ->
+                    scope.launch(Dispatchers.IO) {
+                        val _ = host.virtualTourStore.deleteTour(account.canonicalScope, tour.id)
+                    }
+                },
+            )
+        }
         for (group in groupedRegions) {
             val headerKey = group.regionName.orEmpty()
             item(key = "header_$headerKey") {
@@ -412,6 +441,16 @@ fun OfflineTravelJournalTab(
                     },
                     onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
                     onRemoveEntry = { pendingRemoveEntry = entry },
+                    onOpen360Viewer = if (entry.is360Panorama) {
+                        { inspecting360Entry = entry }
+                    } else {
+                        null
+                    },
+                    onCreateTourFromEntry = if (entry.is360Panorama) {
+                        { startNewTourFrom(entry) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -564,19 +603,11 @@ fun OfflineTravelJournalTab(
                         } else {
                             FeatureWorldToolsR.string.offline_hub_field_notes_empty_search
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag("offline_hub_field_notes_empty"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(emptyTextRes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        OfflineJournalEmptyPlaceholder(
+                            textRes = emptyTextRes,
+                            tag = "offline_hub_field_notes_empty",
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
                     }
 
                     else -> {
@@ -612,19 +643,11 @@ fun OfflineTravelJournalTab(
                         } else {
                             FeatureWorldToolsR.string.offline_hub_journal_empty_search
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag("offline_hub_journal_empty"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(emptyTextRes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        OfflineJournalEmptyPlaceholder(
+                            textRes = emptyTextRes,
+                            tag = "offline_hub_journal_empty",
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
                     }
 
                     else -> {
@@ -645,66 +668,51 @@ fun OfflineTravelJournalTab(
         }
     }
 
-    pendingRemoveEntry?.let { entryToRemove ->
-        val targetScope = account.canonicalScope
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove_confirm_title),
-            message = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove_confirm_body),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove),
-            onConfirm = {
-                pendingRemoveEntry = null
-                scope.launch {
-                    val _ = withContext(Dispatchers.IO) {
-                        host.snapshotJournalStore.removeEntry(targetScope, entryToRemove.id)
-                    }
-                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_entry_removed"))
-                    statusIsError = false
-                }
-            },
-            onDismiss = { pendingRemoveEntry = null },
-            confirmTestTag = "offline_hub_journal_remove_confirm",
-            dismissTestTag = "offline_hub_journal_remove_cancel",
-        )
-    }
+    OfflineTravelJournalDialogs(
+        host = host,
+        accountScope = account.canonicalScope,
+        all360Entries = all360Entries,
+        inspecting360Entry = inspecting360Entry,
+        activeComposerTour = activeComposerTour,
+        pendingRemoveEntry = pendingRemoveEntry,
+        pendingDeletePin = pendingDeletePin,
+        editingPin = editingPin,
+        slurlClipLabel = slurlClipLabel,
+        slurlCopiedMsg = slurlCopiedMsg,
+        shareChooserTitle = shareChooserTitle,
+        launchShareIntent = launchShareIntent,
+        onClearInspecting360 = { inspecting360Entry = null },
+        onCreateTourFrom = { entry ->
+            inspecting360Entry = null
+            startNewTourFrom(entry)
+        },
+        onClearComposerTour = { activeComposerTour = null },
+        onClearPendingRemove = { pendingRemoveEntry = null },
+        onClearPendingDeletePin = { pendingDeletePin = null },
+        onClearEditingPin = { editingPin = null },
+        onStatusMessage = { msg, err ->
+            statusMessage = msg
+            statusIsError = err
+        },
+        onConnectAndTeleport = onConnectAndTeleport,
+    )
+}
 
-    pendingDeletePin?.let { pinToDelete ->
-        val targetScope = account.canonicalScope
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_confirm_title),
-            message = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_confirm_body, pinToDelete.title),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_action),
-            onConfirm = {
-                pendingDeletePin = null
-                scope.launch {
-                    val _ = withContext(Dispatchers.IO) {
-                        host.spatialPinStore.deletePin(targetScope, pinToDelete.id)
-                    }
-                }
-            },
-            onDismiss = { pendingDeletePin = null },
-            confirmTestTag = "offline_hub_field_notes_delete_confirm",
-            dismissTestTag = "offline_hub_field_notes_delete_cancel",
-        )
-    }
-
-    editingPin?.let { pinToEdit ->
-        val targetScope = account.canonicalScope
-        SpatialPinEditorSheet(
-            existingPin = pinToEdit,
-            regionName = pinToEdit.regionName,
-            x = pinToEdit.x,
-            y = pinToEdit.y,
-            z = pinToEdit.z,
-            gridKey = pinToEdit.gridScope,
-            onSave = { updated ->
-                editingPin = null
-                scope.launch {
-                    val _ = withContext(Dispatchers.IO) {
-                        host.spatialPinStore.upsertPin(targetScope, updated)
-                    }
-                }
-            },
-            onDismiss = { editingPin = null },
+@Composable
+private fun OfflineJournalEmptyPlaceholder(
+    textRes: Int,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(textRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
         )
     }
 }
@@ -876,6 +884,8 @@ private fun OfflineJournalEntryCard(
     onShareSlurl: (String) -> Unit,
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
     onRemoveEntry: () -> Unit,
+    onOpen360Viewer: (() -> Unit)? = null,
+    onCreateTourFromEntry: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -939,7 +949,16 @@ private fun OfflineJournalEntryCard(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(contentCs.surfaceContainerHigh),
+                    .background(contentCs.surfaceContainerHigh)
+                    .then(
+                        if (entry.is360Panorama && onOpen360Viewer != null) {
+                            Modifier
+                                .clickable(onClick = onOpen360Viewer)
+                                .testTag("offline_hub_journal_360_preview_${entry.id}")
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (imageBitmap != null) {
@@ -1011,6 +1030,34 @@ private fun OfflineJournalEntryCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.error,
                         modifier = Modifier.testTag("offline_hub_journal_missing_${entry.id}"),
+                    )
+                }
+
+                if (entry.is360Panorama && onOpen360Viewer != null && onCreateTourFromEntry != null) {
+                    val actionPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                    val actionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = actionSpacing,
+                        verticalSpacing = actionSpacing,
+                        actions = listOf(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(FeatureWorldToolsR.string.virtual_tour_open_360_viewer),
+                                onClick = onOpen360Viewer,
+                                icon = LinkpointIcons.Media.Panorama360,
+                                variant = ThemedButtonVariant.TONAL,
+                                contentPadding = actionPadding,
+                                testTag = "offline_hub_journal_open_360_${entry.id}",
+                            ),
+                            AdaptiveCardButtonAction(
+                                label = stringResource(FeatureWorldToolsR.string.virtual_tour_create_button),
+                                onClick = onCreateTourFromEntry,
+                                icon = LinkpointIcons.Action.Add,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = actionPadding,
+                                testTag = "offline_hub_journal_create_tour_${entry.id}",
+                            ),
+                        ),
                     )
                 }
 
@@ -1089,4 +1136,405 @@ private fun OfflineJournalEntryCard(
             }
         }
     }
+}
+
+private fun buildNewVirtualTour(
+    seedEntry: SnapshotJournalEntry?,
+    all360Entries: List<SnapshotJournalEntry>,
+    defaultTourTitle: String,
+): VirtualTour {
+    val orderedSeeds = buildList {
+        if (seedEntry != null) add(seedEntry)
+        for (candidate in all360Entries) {
+            if (none { it.id == candidate.id }) {
+                add(candidate)
+            }
+            if (size >= 2) break
+        }
+    }
+    val scenes = orderedSeeds.map { entry ->
+        val sceneTitle = entry.parcelName?.takeIf { it.isNotBlank() }
+            ?: entry.regionName?.takeIf { it.isNotBlank() }
+            ?: entry.fileName
+        VirtualTourScene(
+            id = UUID.randomUUID().toString(),
+            journalEntryId = entry.id.toString(),
+            title = sceneTitle,
+        )
+    }
+    return VirtualTour(
+        id = UUID.randomUUID().toString(),
+        title = seedEntry?.regionName?.takeIf { it.isNotBlank() } ?: defaultTourTitle,
+        scenes = scenes,
+    ).sanitized()
+}
+
+@Composable
+private fun OfflineTravelJournalDialogs(
+    host: ViewerHost,
+    accountScope: String,
+    all360Entries: List<SnapshotJournalEntry>,
+    inspecting360Entry: SnapshotJournalEntry?,
+    activeComposerTour: VirtualTour?,
+    pendingRemoveEntry: SnapshotJournalEntry?,
+    pendingDeletePin: SpatialPin?,
+    editingPin: SpatialPin?,
+    slurlClipLabel: String,
+    slurlCopiedMsg: String,
+    shareChooserTitle: String,
+    launchShareIntent: ((Intent) -> Unit)?,
+    onClearInspecting360: () -> Unit,
+    onCreateTourFrom: (SnapshotJournalEntry) -> Unit,
+    onClearComposerTour: () -> Unit,
+    onClearPendingRemove: () -> Unit,
+    onClearPendingDeletePin: () -> Unit,
+    onClearEditingPin: () -> Unit,
+    onStatusMessage: (String, Boolean) -> Unit,
+    onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
+    inspecting360Entry?.let { entry ->
+        Offline360InspectorModal(
+            entry = entry,
+            onDismiss = onClearInspecting360,
+            onCreateTour = { onCreateTourFrom(entry) },
+            onCopySlurl = { slurl ->
+                scope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry())
+                    onStatusMessage(slurlCopiedMsg, false)
+                }
+            },
+            onShareSlurl = { slurl ->
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, slurl)
+                }
+                val chooser = Intent.createChooser(shareIntent, shareChooserTitle)
+                val _ = runCatching {
+                    if (launchShareIntent != null) launchShareIntent(chooser) else context.startActivity(chooser)
+                }
+            },
+            onConnectAndTeleport = { item ->
+                onClearInspecting360()
+                onConnectAndTeleport(item)
+            },
+        )
+    }
+
+    activeComposerTour?.let { tour ->
+        VirtualTourComposerModal(
+            host = host,
+            accountScope = accountScope,
+            initialTour = tour,
+            available360Entries = all360Entries,
+            onConnectAndTeleport = { item ->
+                onClearComposerTour()
+                onConnectAndTeleport(item)
+            },
+            launchShareIntent = launchShareIntent,
+            onDismiss = onClearComposerTour,
+        )
+    }
+
+    pendingRemoveEntry?.let { entryToRemove ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove_confirm_title),
+            message = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove_confirm_body),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove),
+            onConfirm = {
+                onClearPendingRemove()
+                scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        host.snapshotJournalStore.removeEntry(accountScope, entryToRemove.id)
+                    }
+                    onStatusMessage(
+                        context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_entry_removed")),
+                        false,
+                    )
+                }
+            },
+            onDismiss = onClearPendingRemove,
+            confirmTestTag = "offline_hub_journal_remove_confirm",
+            dismissTestTag = "offline_hub_journal_remove_cancel",
+        )
+    }
+
+    pendingDeletePin?.let { pinToDelete ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_confirm_title),
+            message = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_confirm_body, pinToDelete.title),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.spatial_pin_delete_action),
+            onConfirm = {
+                onClearPendingDeletePin()
+                scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        host.spatialPinStore.deletePin(accountScope, pinToDelete.id)
+                    }
+                }
+            },
+            onDismiss = onClearPendingDeletePin,
+            confirmTestTag = "offline_hub_field_notes_delete_confirm",
+            dismissTestTag = "offline_hub_field_notes_delete_cancel",
+        )
+    }
+
+    editingPin?.let { pinToEdit ->
+        SpatialPinEditorSheet(
+            existingPin = pinToEdit,
+            regionName = pinToEdit.regionName,
+            x = pinToEdit.x,
+            y = pinToEdit.y,
+            z = pinToEdit.z,
+            gridKey = pinToEdit.gridScope,
+            onSave = { updated ->
+                onClearEditingPin()
+                scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        host.spatialPinStore.upsertPin(accountScope, updated)
+                    }
+                }
+            },
+            onDismiss = onClearEditingPin,
+        )
+    }
+}
+
+@Composable
+private fun OfflineVirtualToursCard(
+    host: ViewerHost,
+    accountScope: String,
+    canCreateTour: Boolean,
+    onCreateTour: () -> Unit,
+    onOpenTour: (VirtualTour) -> Unit,
+    onDeleteTour: (VirtualTour) -> Unit,
+) {
+    val tourRevision by host.virtualTourStore.revision.collectAsStateWithLifecycle()
+    val savedTours by produceState<List<VirtualTour>>(
+        initialValue = emptyList(),
+        key1 = accountScope,
+        key2 = tourRevision,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            host.virtualTourStore.loadTours(accountScope)
+        }
+    }
+    if (!canCreateTour && savedTours.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_hub_virtual_tours_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = density.itemArrangement,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = density.listArrangement,
+            ) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.virtual_tour_saved_tours_header),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (canCreateTour) {
+                    ThemedButton(
+                        onClick = onCreateTour,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        contentPadding = density.buttonContentPadding,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .testTag("offline_hub_create_tour_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(density.microSpacing))
+                        Text(stringResource(FeatureWorldToolsR.string.virtual_tour_create_button))
+                    }
+                }
+            }
+            if (savedTours.isNotEmpty()) {
+                Column(verticalArrangement = density.itemArrangement) {
+                    for (tour in savedTours) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(look.tileShape)
+                                .background(cs.surfaceContainerHigh)
+                                .clickable { onOpenTour(tour) }
+                                .padding(horizontal = density.controlHorizontalPadding, vertical = density.rowVerticalPadding)
+                                .testTag("offline_hub_saved_tour_${tour.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = density.listArrangement,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tour.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        FeatureWorldToolsR.string.virtual_tour_scene_count_badge,
+                                        tour.scenes.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            ThemedIconButton(
+                                onClick = { onDeleteTour(tour) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = density.minTouchTarget, minHeight = density.minTouchTarget)
+                                    .testTag("offline_hub_delete_tour_${tour.id}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.DeleteOutline,
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.virtual_tour_delete_tour_cd),
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Offline360InspectorModal(
+    entry: SnapshotJournalEntry,
+    onDismiss: () -> Unit,
+    onCreateTour: () -> Unit,
+    onCopySlurl: (String) -> Unit,
+    onShareSlurl: (String) -> Unit,
+    onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalLinkpointDensity.current
+    val landmarkItem = remember(entry) {
+        OfflineCompanionHubLogic.journalEntryToOfflineLandmarkItem(entry)
+    }
+    val loadedPanorama by produceState<LoadedSphericalPanorama?>(
+        initialValue = null,
+        key1 = entry.contentUri,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            SphericalBitmapLoader.loadFromContentUri(context, entry.contentUri)
+        }
+    }
+    DisposableEffect(loadedPanorama) {
+        val current = loadedPanorama?.bitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    SphericalFullscreenViewerModal(
+        title = landmarkItem?.title ?: entry.fileName,
+        subtitle = landmarkItem?.coordinatesLabel,
+        bitmap = loadedPanorama?.bitmap,
+        initialYawDeg = loadedPanorama?.poseHeadingDegrees ?: 0f,
+        isMissingImage = loadedPanorama == null,
+        labels = SphericalViewerLabels(
+            paneTitle = stringResource(FeatureWorldToolsR.string.virtual_tour_open_360_viewer),
+            backCd = stringResource(FeatureWorldToolsR.string.virtual_tour_back_cd),
+            gyroLabel = stringResource(FeatureWorldToolsR.string.virtual_tour_gyro_label),
+            gyroOffLabel = stringResource(FeatureWorldToolsR.string.virtual_tour_gyro_off),
+            centerLabel = stringResource(FeatureWorldToolsR.string.virtual_tour_center_label),
+            missingImageTitle = stringResource(FeatureWorldToolsR.string.virtual_tour_missing_scene_title),
+            missingImageSubtitle = stringResource(FeatureWorldToolsR.string.virtual_tour_missing_scene_subtitle),
+        ),
+        onDismiss = onDismiss,
+        topTrailingContent = {
+            ThemedButton(
+                onClick = onCreateTour,
+                variant = ThemedButtonVariant.PRIMARY,
+                contentPadding = density.buttonContentPadding,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .testTag("spherical_fullscreen_create_tour"),
+            ) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.virtual_tour_create_button),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        },
+        bottomBarContent = if (landmarkItem != null) {
+            {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = density.listArrangement,
+                ) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ThemedButton(
+                            onClick = { onCopySlurl(landmarkItem.slurl) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("spherical_fullscreen_copy_slurl"),
+                        ) {
+                            Text(
+                                text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_copy_slurl")),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = { onShareSlurl(landmarkItem.slurl) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("spherical_fullscreen_share_slurl"),
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.offline_hub_journal_share_slurl),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    ThemedButton(
+                        onClick = { onConnectAndTeleport(landmarkItem) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = density.minTouchTarget)
+                            .testTag("spherical_fullscreen_connect_teleport"),
+                    ) {
+                        Text(
+                            text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport")),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
+            null
+        },
+    )
 }

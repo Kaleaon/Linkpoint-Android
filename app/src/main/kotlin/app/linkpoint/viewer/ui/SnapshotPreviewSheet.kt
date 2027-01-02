@@ -474,39 +474,38 @@ fun SnapshotPreviewSheet(
         val headerContent: @Composable () -> Unit = {}
 
         val previewImageContent: @Composable () -> Unit = {
-            // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
             val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
             val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
-            val previewFormatLabel = if (activeStickerWebp) {
-                stringResource(R.string.snapshot_preview_sticker_webp_format)
-            } else {
-                stringResource(effectiveLocalFormat.labelRes)
-            }
-            SnapshotPreviewImageCard(
-                displayBmp = framedPreviewBitmap ?: rawBitmap,
-                beforeBmp = if (splitCurtainEnabled) framedBeforeBitmap ?: beforeBitmap else beforeBitmap,
-                beforeBmpKey = beforeBitmap,
-                beforeLabel = beforeLabel,
-                splitCurtainEnabled = splitCurtainEnabled,
-                onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
+            val previewFormatLabel = stringResource(
+                if (activeStickerWebp) R.string.snapshot_preview_sticker_webp_format else effectiveLocalFormat.labelRes,
+            )
+            val activeBitmap = framedPreviewBitmap ?: rawBitmap
+            SnapshotPreview360Host(
+                is360Panorama = is360Panorama,
                 retaking = retaking,
-                framingMode = framingMode,
-                isUploadingOrQuoting = isBusySubmitting,
-                showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
-                isAnimatedLoop = activeAnimatedWebp,
-                showTransparencyCheckerboard = activeTransparentCutout,
-                j2kW = j2kW,
-                j2kH = j2kH,
+                activeBitmap = activeBitmap,
+                snapshotName = snapshotName,
                 localW = previewLocalW,
                 localH = previewLocalH,
                 formatLabel = previewFormatLabel,
-                onFramingModeChange = { mode ->
-                    if (framingMode != mode) {
-                        framingMode = mode
-                        invalidateQuote()
-                    }
-                },
-            )
+            ) {
+                SnapshotPreviewImageCard(
+                    displayBmp = activeBitmap,
+                    beforeBmp = if (splitCurtainEnabled) framedBeforeBitmap ?: beforeBitmap else beforeBitmap,
+                    beforeBmpKey = beforeBitmap, beforeLabel = beforeLabel,
+                    splitCurtainEnabled = splitCurtainEnabled, onSplitCurtainEnabledChange = { splitCurtainEnabled = it },
+                    retaking = retaking, framingMode = framingMode, isUploadingOrQuoting = isBusySubmitting,
+                    showMotionBadge = activeMotionPhoto || activeAnimatedWebp, isAnimatedLoop = activeAnimatedWebp,
+                    showTransparencyCheckerboard = activeTransparentCutout,
+                    j2kW = j2kW, j2kH = j2kH, localW = previewLocalW, localH = previewLocalH, formatLabel = previewFormatLabel,
+                    onFramingModeChange = { mode ->
+                        if (framingMode != mode) {
+                            framingMode = mode
+                            invalidateQuote()
+                        }
+                    },
+                )
+            }
         }
 
         val controlsContent: @Composable () -> Unit = {
