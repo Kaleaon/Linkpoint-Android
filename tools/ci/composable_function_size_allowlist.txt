@@ -130,4 +130,4 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBo
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 876
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 631
-wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 689
+wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 611
