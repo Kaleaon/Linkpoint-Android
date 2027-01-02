@@ -194,4 +194,94 @@ class StudioBuildOutboxGatewayMappingTest {
             mapStudioPlanRezOutcomeToGatewayResult(failed),
         )
     }
+
+    @Test
+    fun mapsStructuralLinksetPreflightBlockersAndPreservesApprovalPrecedence() {
+        val limitBlocked = StudioPlanRezOutcome.Blocked(
+            preflight = StudioPlanPreflightResult(
+                canCreateObjects = true,
+                remainingPrims = 500,
+                requiredPrims = 256,
+                parcelName = "Sandbox",
+                blockers = listOf(
+                    StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = 256, maxPrims = 255),
+                ),
+            ),
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_LIMIT_EXCEEDED,
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(limitBlocked),
+        )
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_LINKSET_LIMIT_EXCEEDED,
+            mapStudioPlanPreflightBlockersToFailureCode(limitBlocked.preflight.blockers),
+        )
+
+        val distanceBlocked = StudioPlanRezOutcome.Blocked(
+            preflight = StudioPlanPreflightResult(
+                canCreateObjects = true,
+                remainingPrims = 500,
+                requiredPrims = 2,
+                parcelName = "Sandbox",
+                blockers = listOf(
+                    StudioPlanPreflightBlocker.LinksetDistanceExceeded(maxDistanceMeters = 62.5f, maxAllowedMeters = 54f),
+                ),
+            ),
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_DISTANCE_EXCEEDED,
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(distanceBlocked),
+        )
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_LINKSET_DISTANCE_EXCEEDED,
+            mapStudioPlanPreflightBlockersToFailureCode(distanceBlocked.preflight.blockers),
+        )
+
+        val feeAndLimitBlocked = StudioPlanRezOutcome.Blocked(
+            preflight = StudioPlanPreflightResult(
+                canCreateObjects = true,
+                remainingPrims = 500,
+                requiredPrims = 256,
+                parcelName = "Sandbox",
+                blockers = listOf(
+                    StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = 256, maxPrims = 255),
+                    StudioPlanPreflightBlocker.UploadFeeApprovalRequired(
+                        quotedUploadFeeLinden = 40,
+                        approvedUploadFeeLinden = 10,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                quotedUploadFeeLinden = 40,
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(feeAndLimitBlocked),
+        )
+
+        val parcelBlocked = StudioPlanRezOutcome.Blocked(
+            preflight = StudioPlanPreflightResult(
+                canCreateObjects = false,
+                remainingPrims = 10,
+                requiredPrims = 2,
+                parcelName = "Sandbox",
+                blockers = listOf(StudioPlanPreflightBlocker.ParcelCreateDenied),
+            ),
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED,
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(parcelBlocked),
+        )
+        assertEquals(
+            OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED,
+            mapStudioPlanPreflightBlockersToFailureCode(parcelBlocked.preflight.blockers),
+        )
+    }
 }
