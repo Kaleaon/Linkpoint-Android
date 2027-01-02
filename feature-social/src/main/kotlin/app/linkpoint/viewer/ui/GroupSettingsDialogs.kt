@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -645,7 +646,13 @@ private fun GroupInsigniaEditCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = densityTokens.cardPadding,
+                        ),
+                        vertical = densityTokens.cardPadding,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -684,7 +691,13 @@ private fun GroupInsigniaEditCard(
                             onClick = onPick,
                             enabled = enabled,
                             variant = ThemedButtonVariant.TONAL,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                            contentPadding = PaddingValues(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                ),
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag(pickTag),
