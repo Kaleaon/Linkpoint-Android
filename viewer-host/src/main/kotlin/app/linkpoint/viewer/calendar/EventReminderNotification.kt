@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.calendar
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -14,16 +13,12 @@ import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LiveUpdateNotificationSupport
 import app.linkpoint.viewer.LocalizedContextProvider
-import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
-import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.data.notificationChannelRevision
-import app.linkpoint.viewer.data.notificationToneUri
-import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
-import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.notifications.EventReminderReceiver
+import app.linkpoint.viewer.notifications.ReminderDeliveryResult
+import app.linkpoint.viewer.notifications.ReminderNotificationPolicyCoordinator
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
@@ -98,160 +93,21 @@ object EventReminderNotification {
         )
     }
 
-    private fun createEventRemindersChannel(
-        nm: NotificationManager,
-        localized: Context,
-        channelId: String,
-        sourceChannel: NotificationChannel?,
-        preserveExistingSound: Boolean,
-        toneUri: String?,
-        resolveSound: (String?) -> Uri?,
-    ) {
-        val channel = NotificationChannel(
-            channelId,
-            localized.getString(BackgroundNotificationChannel.EVENT_REMINDERS.displayNameRes),
-            sourceChannel?.importance ?: BackgroundNotificationChannel.EVENT_REMINDERS.importance,
-        ).apply {
-            description = localized.getString(BackgroundNotificationChannel.EVENT_REMINDERS.descriptionRes)
-            if (sourceChannel != null) {
-                val shouldVibrate = sourceChannel.shouldVibrate()
-                enableVibration(shouldVibrate)
-                val pattern = sourceChannel.vibrationPattern
-                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
-                    vibrationPattern = pattern.copyOf()
-                }
-                lightColor = sourceChannel.lightColor
-                enableLights(sourceChannel.shouldShowLights())
-                lockscreenVisibility = sourceChannel.lockscreenVisibility
-                setShowBadge(sourceChannel.canShowBadge())
-                setAllowBubbles(sourceChannel.canBubble())
-            } else {
-                setShowBadge(BackgroundNotificationChannel.EVENT_REMINDERS.showBadge)
-            }
-            if (sourceChannel != null && preserveExistingSound) {
-                setSound(sourceChannel.sound, sourceChannel.audioAttributes)
-            } else {
-                AndroidBackgroundNotificationPoster.applyChannelSound(
-                    toneUri = toneUri,
-                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
-                    resolveSound = resolveSound,
-                    audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
-                )
-            }
-        }
-        nm.createNotificationChannel(channel)
-    }
-
     /**
      * Ensures the versioned [BackgroundNotificationChannel.EVENT_REMINDERS] channel is registered
-     * with [NotificationManager], including during cold-start alarm delivery, applying the user's
-     * stored tri-state tone preference (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
-     * or custom URI) via [AndroidBackgroundNotificationPoster.applyChannelSound] when creating a
-     * new channel while preserving existing Android OS channel customizations.
+     * with [NotificationManager], delegating cold-start tone application, restore-time rotation,
+     * and retired channel cleanup to [ReminderNotificationPolicyCoordinator.ensureChannel].
      */
     fun ensureChannel(
         context: Context,
         resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
         reconcileSoundMismatch: Boolean = false,
-    ): String {
-        val prefs = runCatching { Prefs(context) }
-            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
-            .getOrNull()
-        val revision = (
-            runCatching {
-                prefs?.notificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId)
-            }.onFailure { throwable ->
-                if (throwable is CancellationException) throw throwable
-            }.getOrNull() ?: 1
-            ).coerceAtLeast(1)
-        val storedToneUri = runCatching {
-            prefs?.notificationToneUri(BackgroundNotificationChannel.EVENT_REMINDERS.channelId)
-        }.onFailure { throwable ->
-            if (throwable is CancellationException) throw throwable
-        }.getOrNull()
-        val currentChannelId = BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(revision)
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return currentChannelId
-        val localized = LocalizedContextProvider.wrap(context)
-        val existing = runCatching { nm.getNotificationChannel(currentChannelId) }
-            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
-            .getOrNull()
-        val soundMismatched = reconcileSoundMismatch &&
-            existing != null &&
-            !AndroidBackgroundNotificationPoster.channelSoundMatches(
-                existingSound = existing.sound,
-                expectedToneUri = storedToneUri,
-                resolveSound = resolveSound,
-            )
-        if (soundMismatched) {
-            val host = ViewerHostBridge.hostOrNull(context)
-            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
-                context = context,
-                prefs = prefs,
-                channel = BackgroundNotificationChannel.EVENT_REMINDERS,
-                previousRevision = revision,
-                toneUri = storedToneUri,
-                rotateChannel = { ch, prevRev, nextRev, uri ->
-                    val oldId = ch.versionedChannelId(prevRev)
-                    val nextId = ch.versionedChannelId(nextRev)
-                    createEventRemindersChannel(
-                        nm = nm,
-                        localized = localized,
-                        channelId = nextId,
-                        sourceChannel = existing,
-                        preserveExistingSound = false,
-                        toneUri = uri,
-                        resolveSound = resolveSound,
-                    )
-                    RetiredNotificationChannelCleanupQueue.retireChannel(
-                        context = context,
-                        channelId = oldId,
-                        protectedChannelId = nextId,
-                        prefs = prefs,
-                    )
-                },
-                persistRevision = { nextRevision ->
-                    val _ = runCatching {
-                        prefs?.setNotificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId, nextRevision)
-                    }.onFailure { throwable ->
-                        if (throwable is CancellationException) throw throwable
-                    }
-                },
-                onDndOverrideLost = { lost ->
-                    if (prefs != null) {
-                        val _ = runCatching {
-                            val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
-                                prefs = prefs,
-                                newlyLostChannelIds = lost,
-                            )
-                        }.onFailure { throwable ->
-                            if (throwable is CancellationException) throw throwable
-                        }
-                    }
-                    host?.recordDndOverrideLostChannelIds(lost)
-                },
-            )
-            host?.syncNotificationChannelRevision(
-                BackgroundNotificationChannel.EVENT_REMINDERS,
-                result.newRevision,
-            )
-            return BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(result.newRevision)
-        }
-        createEventRemindersChannel(
-            nm = nm,
-            localized = localized,
-            channelId = currentChannelId,
-            sourceChannel = existing,
-            preserveExistingSound = true,
-            toneUri = storedToneUri,
-            resolveSound = resolveSound,
-        )
-        val _ = RetiredNotificationChannelCleanupQueue.drain(
-            context = context,
-            protectedChannelIds = setOf(currentChannelId),
-            prefs = prefs,
-        )
-        return currentChannelId
-    }
+    ): String = ReminderNotificationPolicyCoordinator.ensureChannel(
+        context = context,
+        channel = BackgroundNotificationChannel.EVENT_REMINDERS,
+        resolveSound = resolveSound,
+        reconcileSoundMismatch = reconcileSoundMismatch,
+    )
 
     /**
      * Builds the `ACTION_VIEW` SLURL [PendingIntent] targeting [MainActivity] so tapping
@@ -317,14 +173,7 @@ object EventReminderNotification {
         sdkInt: Int = Build.VERSION.SDK_INT,
         canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
     ): Notification {
-        val prefs = runCatching { Prefs(context) }
-            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
-            .getOrNull()
-        val reconcileSoundMismatch = runCatching {
-            prefs?.pendingNotificationChannelRestoreReconcile == true
-        }.onFailure { throwable ->
-            if (throwable is CancellationException) throw throwable
-        }.getOrDefault(false)
+        val reconcileSoundMismatch = ReminderNotificationPolicyCoordinator.shouldReconcileSoundMismatch(context)
         val channelId = ensureChannel(
             context = context,
             reconcileSoundMismatch = reconcileSoundMismatch,
@@ -450,33 +299,34 @@ object EventReminderNotification {
         playForegroundChime: () -> Unit = {},
         zoneId: ZoneId = ZoneId.systemDefault(),
         allowLiveUpdatePromotion: Boolean = true,
-    ): EventReminderDeliveryResult {
-        if (!isEnabled) return EventReminderDeliveryResult.SUPPRESSED_DISABLED
-        if (isBusy) return EventReminderDeliveryResult.SUPPRESSED_BUSY
-        if (isInForeground) {
-            playForegroundChime()
-            val _ = post(
-                context = context,
-                reminder = reminder,
-                zoneId = zoneId,
-                silent = true,
-                allowLiveUpdatePromotion = allowLiveUpdatePromotion,
-            )
-            return EventReminderDeliveryResult.FOREGROUND_CHIME
-        }
-        return if (
+    ): EventReminderDeliveryResult = ReminderNotificationPolicyCoordinator.deliver(
+        isEnabled = isEnabled,
+        isBusy = isBusy,
+        isInForeground = isInForeground,
+        playForegroundChime = playForegroundChime,
+        postNotification = { silent ->
             post(
                 context = context,
                 reminder = reminder,
                 zoneId = zoneId,
-                silent = false,
+                silent = silent,
                 allowLiveUpdatePromotion = allowLiveUpdatePromotion,
             )
-        ) {
-            EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
-        } else {
-            EventReminderDeliveryResult.PERMISSION_DENIED
-        }
+        },
+    ).toEventReminderDeliveryResult()
+
+    private fun ReminderDeliveryResult.toEventReminderDeliveryResult(): EventReminderDeliveryResult = when (this) {
+        ReminderDeliveryResult.SUPPRESSED_DISABLED,
+        ReminderDeliveryResult.SUPPRESSED_MUTED,
+        -> EventReminderDeliveryResult.SUPPRESSED_DISABLED
+
+        ReminderDeliveryResult.SUPPRESSED_BUSY -> EventReminderDeliveryResult.SUPPRESSED_BUSY
+
+        ReminderDeliveryResult.FOREGROUND_CHIME -> EventReminderDeliveryResult.FOREGROUND_CHIME
+
+        ReminderDeliveryResult.BACKGROUND_NOTIFICATION -> EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+
+        ReminderDeliveryResult.PERMISSION_DENIED -> EventReminderDeliveryResult.PERMISSION_DENIED
     }
 
     /** Cancels any active notification for [reminderId]. */

@@ -222,24 +222,16 @@ fun OfflineBuildStudioScreen(
             asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
         }
     }
-    val studioAssetResolver = remember(
-        controller,
-        host,
-        gridKey,
-        projectBaseMaterialProvider,
-        projectMeshBytesProvider,
-        projectSculptBytesProvider,
-    ) {
-        val effectiveGrid = GridCacheKey.sanitize(gridKey)
-        BuildStudioAsyncAssetResolver(
-            projectBaseMaterialProvider = projectBaseMaterialProvider,
-            projectMeshBytesProvider = projectMeshBytesProvider,
-            projectSculptBytesProvider = projectSculptBytesProvider,
-            assetCacheManager = host?.caches,
-            effectiveGridKeyProvider = { effectiveGrid },
-            deviceTierProvider = { currentDeviceTier },
-        )
-    }
+    val studioAssetResolver = rememberStudioAssetResolver(
+        controller = controller,
+        host = host,
+        gridKey = gridKey,
+        memoryBudgetProfile = memoryBudgetProfile,
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        projectMeshBytesProvider = projectMeshBytesProvider,
+        projectSculptBytesProvider = projectSculptBytesProvider,
+        deviceTierProvider = { currentDeviceTier },
+    )
 
     val exportMeshBytesProvider: (UUID) -> ByteArray? = remember(host, gridKey, projectMeshBytesProvider) {
         val cache = host?.caches
@@ -1726,4 +1718,35 @@ internal fun resolveOfflineBuildStudioPickAction(
     gizmoMode == GizmoMode.MEASURE -> if (hasHit) OfflineBuildStudioPickAction.PIN_MEASURE_POINT else OfflineBuildStudioPickAction.NONE
     !hasHit -> if (hasSelection) OfflineBuildStudioPickAction.CLEAR_SELECTION else OfflineBuildStudioPickAction.NONE
     else -> OfflineBuildStudioPickAction.SELECT_PRIM
+}
+
+@Composable
+private fun rememberStudioAssetResolver(
+    controller: OfflineBuildStudioController?,
+    host: ViewerHost?,
+    gridKey: String,
+    memoryBudgetProfile: MemoryBudgetProfile,
+    projectBaseMaterialProvider: (UUID) -> GltfMaterial?,
+    projectMeshBytesProvider: (UUID) -> ByteArray?,
+    projectSculptBytesProvider: (UUID) -> ByteArray?,
+    deviceTierProvider: () -> DeviceTier,
+): BuildStudioAsyncAssetResolver = remember(
+    controller,
+    host,
+    gridKey,
+    memoryBudgetProfile,
+    projectBaseMaterialProvider,
+    projectMeshBytesProvider,
+    projectSculptBytesProvider,
+) {
+    val effectiveGrid = GridCacheKey.sanitize(gridKey)
+    BuildStudioAsyncAssetResolver(
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        projectMeshBytesProvider = projectMeshBytesProvider,
+        projectSculptBytesProvider = projectSculptBytesProvider,
+        assetCacheManager = host?.caches,
+        effectiveGridKeyProvider = { effectiveGrid },
+        deviceTierProvider = deviceTierProvider,
+        memoryBudgetProfile = memoryBudgetProfile,
+    )
 }

@@ -31,6 +31,8 @@ internal fun ViewerSession.checkObjectMedia(killed: Set<UUID> = emptySet()) {
     if (killed.isNotEmpty()) {
         pruneKilledMediaImpls(killed)
     }
+    val nowMs = monotonicClock()
+    val _ = mediaFetchCooldownUntil.removeWhere { _, untilMs -> nowMs >= untilMs }
     val cap = _capabilities.value["ObjectMedia"] ?: return
     val dirty = scene.drainDirtyMediaObjects()
     if (dirty.isEmpty()) return
@@ -631,10 +633,14 @@ private fun ViewerSession.pruneMediaImpls() {
     }
 }
 
-/** Drop impls for specific killed objects in O(k) without scanning the scene. */
+/** Drop impls and per-object media cache entries for specific killed objects in O(k) without scanning the scene. */
 private fun ViewerSession.pruneKilledMediaImpls(killed: Set<UUID>) {
-    if (mediaImpls.isEmpty() || killed.isEmpty()) return
-    if (mediaImpls.keys.removeAll { (id, _) -> id in killed }) {
+    if (killed.isEmpty()) return
+    for (id in killed) {
+        val _ = lastFetchedMediaVersion.remove(id)
+        val _ = mediaFetchCooldownUntil.remove(id)
+    }
+    if (mediaImpls.isNotEmpty() && mediaImpls.keys.removeAll { (id, _) -> id in killed }) {
         bumpMediaImplRevision()
     }
 }

@@ -223,6 +223,11 @@ class UiSourceRootManifestTest {
             "ViewportOverlayRoleScanner violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+        val hudOverlayViolations = ViewportOverlayRoleScanner.scanDirectoriesForHudOverlaySurfaceViolations()
+        assertTrue(
+            "ViewportOverlayRoleScanner hudOverlaySurface violations:\n${hudOverlayViolations.joinToString("\n")}",
+            hudOverlayViolations.isEmpty(),
+        )
         val outerColorViolations = ViewportOverlayRoleScanner.scanDirectoriesForOuterColorCaptures()
         assertTrue(
             "ViewportOverlayRoleScanner outer color capture violations:\n${outerColorViolations.joinToString("\n")}",

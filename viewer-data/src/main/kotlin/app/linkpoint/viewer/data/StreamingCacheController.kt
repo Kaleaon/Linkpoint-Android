@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -22,6 +23,10 @@ import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.Call
 import okhttp3.ConnectionPool
@@ -640,8 +645,23 @@ class StreamingCacheController(
     fun trimMemory(tier: MemoryTrimTier) {
         val _ = tier
         clearMemoryCache()
-        val _ = runCatching { directOkHttpClient.connectionPool.evictAll() }
-        val _ = runCatching { imageConnectionPool.evictAll() }
+        evictConnectionPoolsOffMainThread(directOkHttpClient.connectionPool, imageConnectionPool)
+    }
+
+    private fun evictConnectionPoolsOffMainThread(vararg pools: ConnectionPool) {
+        val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+        val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+        if (mainLooper != null && currentLooper === mainLooper) {
+            val _ = trimPoolEvictionScope.launch(Dispatchers.IO) {
+                for (pool in pools) {
+                    val _ = runCatching { pool.evictAll() }
+                }
+            }
+        } else {
+            for (pool in pools) {
+                val _ = runCatching { pool.evictAll() }
+            }
+        }
     }
 
     fun buildImageLoaderForTesting(appCtx: Context): ImageLoader = lock.withLock {
@@ -1766,5 +1786,13 @@ class StreamingCacheController(
         private const val COIL_TRASH_PREFIX = ".downloads_coil_trash_"
         private const val LEGACY_COIL_CACHE_DIR = "image_cache"
         private const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
+        private val trimPoolEvictionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        suspend fun awaitPendingTrimPoolEvictionsForTesting() {
+            val job = trimPoolEvictionScope.coroutineContext[kotlinx.coroutines.Job] ?: return
+            for (child in job.children.toList()) {
+                child.join()
+            }
+        }
     }
 }
