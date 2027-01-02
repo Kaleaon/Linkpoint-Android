@@ -164,7 +164,7 @@ class LookTokenAndControlContractPart8Test : LookTokenAndControlContractTestBase
         for (highContrast in listOf(false, true)) {
             val mode = if (highContrast) "highContrast" else "standard"
             val chromeFloor = ColorContrast.chromeFloor(highContrast)
-            val lcarsSurfaceFloor = if (highContrast) 6.89 else chromeFloor
+            val lcarsSurfaceFloor = chromeFloor
             for (palette in Palettes.ALL) {
                 val tag = "${palette.key} [$mode]"
                 val scheme = buildLinkpointColorScheme(palette, lcarsPack, highContrast = highContrast)

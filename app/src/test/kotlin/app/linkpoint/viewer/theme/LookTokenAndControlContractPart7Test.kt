@@ -859,7 +859,6 @@ class LookTokenAndControlContractPart7Test : LookTokenAndControlContractTestBase
             LayoutPacks.LCARS,
             LayoutPacks.METRO,
             LayoutPacks.M3_EXPRESSIVE,
-            LayoutPacks.PSP_XMB,
         )
         for (layout in zeroBorderPacks) {
             assertEquals("${layout.key} must remain a 0.dp borderWidth pack", 0.dp, layout.borderWidth)

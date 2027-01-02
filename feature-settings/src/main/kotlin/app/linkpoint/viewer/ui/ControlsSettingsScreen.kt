@@ -234,7 +234,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE, // guardrail-allow-wide-single-column: VisualControllerDiagram and VisualGamepadButtonPickerGrid need full workspace width
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "controls_section_filter") {

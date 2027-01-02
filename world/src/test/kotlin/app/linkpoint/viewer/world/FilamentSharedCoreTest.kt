@@ -1845,15 +1845,15 @@ class FilamentSharedCoreTest {
         val invisibleHudCall = "materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true)"
         val invisibleHudCount = worldRendererSrc.split(invisibleHudCall).size - 1
         assertEquals("WorldRenderer must pass hud = true at both invisible HUD material calls", 2, invisibleHudCount)
-
-        val unlitBlendBlock = worldRendererSrc
+        val worldRendererMaterialsSrc = loadPackage("world", "app.linkpoint.viewer.world", symbolName = "instanceForWithLabelImpl")
+        val unlitBlendBlock = worldRendererMaterialsSrc
             .substringAfter("WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->")
             .substringBefore("WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->")
         assertTrue("UNLIT_BLEND must pass hud = hud to materials.face", unlitBlendBlock.contains("hud = hud"))
 
-        val unlitOpaqueBlock = worldRendererSrc
+        val unlitOpaqueBlock = worldRendererMaterialsSrc
             .substringAfter("WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->")
-            .substringBefore("private fun resolveLegacyMaterial(")
+            .substringBefore("internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(")
         assertTrue("UNLIT_OPAQUE must pass hud = hud to materials.face", unlitOpaqueBlock.contains("hud = hud"))
     }
 
