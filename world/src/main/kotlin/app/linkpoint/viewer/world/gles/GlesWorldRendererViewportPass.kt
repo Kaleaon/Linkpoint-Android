@@ -484,14 +484,12 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
-        arrayGhostOverlayRenderer.syncAndDraw(
+        renderBuildStudioGhostOverlaysPass(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
             whiteTextureId = tex.whiteTextureId,
-            preview = arrayGhostPreview,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
-            counters = frameCounters,
         )
         parcelHighlightOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
@@ -740,9 +738,37 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
     }
 }
 
+private fun GlesWorldRenderer.renderBuildStudioGhostOverlaysPass(
+    program: GlesProgram?,
+    viewProj: FloatArray,
+    whiteTextureId: Int,
+    isEs3: Boolean,
+    directToneMap: Boolean,
+) {
+    arrayGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = arrayGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
+    )
+    sitTargetGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = sitTargetGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
+    )
+}
+
 /**
  * Returns `true` when world-space overlays (parcel property lines/tints/ban lines, physics shapes,
- * array ghost preview, parcel highlight, and render metadata) should run in the current pass.
+ * array ghost preview, sit-target ghost preview, parcel highlight, and render metadata) should run
+ * in the current pass.
  *
  * 360-degree cubemap face captures provide a non-null [cubemapPoseOverride] and skip these passes
  * without clearing cached GPU overlay buffers.
