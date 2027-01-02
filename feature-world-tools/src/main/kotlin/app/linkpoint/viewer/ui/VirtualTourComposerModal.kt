@@ -77,7 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -667,7 +667,7 @@ private fun TourComposerTopBar(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .audioClickable(enabled = canRename, onClick = onRenameClick)
+                .themedAudioClickable(enabled = canRename, onClick = onRenameClick)
                 .testTag("virtual_tour_title_header"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -831,7 +831,7 @@ private fun TourComposerBottomTray(
                             .clip(look.tileShape)
                             .background(cs.hudOverlaySurface(look, cs.surfaceContainerLow))
                             .themedBorder(shape = look.tileShape)
-                            .audioClickable(onClick = onAddSceneClick)
+                            .themedAudioClickable(shape = look.tileShape, onClick = onAddSceneClick)
                             .testTag("virtual_tour_add_scene_card"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -981,7 +981,7 @@ private fun TourHotspotNode(
                     Modifier
                 },
             )
-            .audioClickable(onClick = onClick),
+            .themedAudioClickable(shape = look.badgeShape, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = density.microArrangement,
     ) {
@@ -1066,7 +1066,7 @@ private fun TourFilmstripSceneCard(
                 shape = look.tileShape,
                 color = if (selected) cs.primary else cs.outlineVariant,
             )
-            .audioClickable(onClick = onClick)
+            .themedAudioClickable(shape = look.tileShape, onClick = onClick)
             .testTag("virtual_tour_filmstrip_card_${resolved.scene.id}"),
     ) {
         if (imageBitmap != null && !resolved.isMissing) {

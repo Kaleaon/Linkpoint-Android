@@ -82,10 +82,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -953,7 +953,10 @@ private fun OfflineJournalEntryCard(
                     .then(
                         if (entry.is360Panorama && onOpen360Viewer != null) {
                             Modifier
-                                .audioClickable(onClick = onOpen360Viewer)
+                                .themedAudioClickable(
+                                    shape = LocalLinkpointLook.current.cardShape,
+                                    onClick = onOpen360Viewer,
+                                )
                                 .testTag("offline_hub_journal_360_preview_${entry.id}")
                         } else {
                             Modifier
@@ -1375,7 +1378,7 @@ private fun OfflineVirtualToursCard(
                                 .fillMaxWidth()
                                 .clip(look.tileShape)
                                 .background(cs.surfaceContainerHigh)
-                                .audioClickable { onOpenTour(tour) }
+                                .themedAudioClickable(shape = look.tileShape) { onOpenTour(tour) }
                                 .padding(horizontal = density.controlHorizontalPadding, vertical = density.rowVerticalPadding)
                                 .testTag("offline_hub_saved_tour_${tour.id}"),
                             verticalAlignment = Alignment.CenterVertically,
