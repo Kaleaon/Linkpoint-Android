@@ -99,6 +99,21 @@ sealed interface WorldDropAction {
         override val label: UiText,
     ) : WorldDropAction
 
+    data class UploadExternalTextureToPrim(
+        val targetLocalId: Long,
+        val targetName: UiText,
+        val faceIndex: Int,
+        override val label: UiText,
+    ) : WorldDropAction
+
+    data class UploadExternalTextureToInventory(
+        override val label: UiText,
+    ) : WorldDropAction
+
+    data class TeleportExternalSlurl(
+        override val label: UiText,
+    ) : WorldDropAction
+
     data class Rejected(
         val reason: UiText,
     ) : WorldDropAction {
@@ -106,7 +121,7 @@ sealed interface WorldDropAction {
     }
 }
 
-/** Resolved action when dragging or dropping an inventory item onto `ChatScreen` or the Chat tab. */
+/** Resolved action when dragging or dropping an inventory item or external clip onto `ChatScreen` or the Chat tab. */
 sealed interface ChatDropAction {
     val label: UiText
 
@@ -120,6 +135,14 @@ sealed interface ChatDropAction {
         val recipientId: UUID,
         val recipientName: String,
         val requiresNoCopyConfirm: Boolean,
+        override val label: UiText,
+    ) : ChatDropAction
+
+    data class InsertExternalText(
+        override val label: UiText,
+    ) : ChatDropAction
+
+    data class UploadExternalImage(
         override val label: UiText,
     ) : ChatDropAction
 
@@ -389,6 +412,131 @@ object CockpitDropRouter {
         )
     }
 
+    /**
+     * Resolves the hover preview banner for an external cross-app drag over the 3D viewport.
+     * Uses only MIME classification (never `ClipData` URIs) plus scene ray-pick and permission state.
+     */
+    fun resolveExternalWorldDropPreview(
+        kind: ExternalDragKind,
+        isConnected: Boolean,
+        hit: PickHit?,
+        hitTargetName: String?,
+        hitInspectInfo: ObjectPropertiesInfo?,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        rlvaEnabled: Boolean,
+        rlvaAllowsEdit: Boolean = true,
+    ): WorldDropAction {
+        if (!isConnected) {
+            return WorldDropAction.Rejected(UiText.StringResource(UiComponentsR.string.world_drop_err_reconnect_world))
+        }
+        return when (kind) {
+            ExternalDragKind.TEXT,
+            ExternalDragKind.URI_LIST,
+            -> WorldDropAction.TeleportExternalSlurl(
+                label = UiText.StringResource(UiComponentsR.string.world_drop_action_teleport_slurl),
+            )
+
+            ExternalDragKind.IMAGE -> {
+                val canModifyHitPrim = hit != null &&
+                    !hit.isAvatar &&
+                    (!rlvaEnabled || rlvaAllowsEdit) &&
+                    hitInspectInfo != null &&
+                    ObjectPermissionsLogic.canModifyObject(
+                        inspectInfo = hitInspectInfo,
+                        agentId = selfId,
+                        activeGroupId = activeGroupId,
+                    )
+                if (canModifyHitPrim) {
+                    val targetName: UiText = hitTargetName?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
+                        ?: UiText.StringResource(ViewerResourceBridge.stringResByName("world_object_fallback_name", "Object #%1\$d"), hit.obj.localId)
+                    val label = if (hit.faceIndex >= 0) {
+                        UiText.StringResource(
+                            UiComponentsR.string.world_drop_action_apply_external_texture_face,
+                            targetName,
+                            hit.faceIndex,
+                        )
+                    } else {
+                        UiText.StringResource(
+                            UiComponentsR.string.world_drop_action_apply_external_texture,
+                            targetName,
+                        )
+                    }
+                    WorldDropAction.UploadExternalTextureToPrim(
+                        targetLocalId = hit.obj.localId,
+                        targetName = targetName,
+                        faceIndex = hit.faceIndex,
+                        label = label,
+                    )
+                } else {
+                    WorldDropAction.UploadExternalTextureToInventory(
+                        label = UiText.StringResource(UiComponentsR.string.world_drop_action_upload_texture_inventory),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Resolves a human-readable channel label for the currently active chat target, used in
+     * external chat drag-and-drop hover banners and insertion feedback.
+     */
+    fun resolveActiveChatTargetLabel(
+        activeSubView: String,
+        openImRecipient: Pair<UUID, String>?,
+        openConferenceTitle: String?,
+        openGroupName: String?,
+    ): UiText = when (activeSubView) {
+        "im" -> when {
+            !openConferenceTitle.isNullOrBlank() -> UiText.DynamicString(openConferenceTitle.trim())
+
+            openImRecipient != null -> {
+                val peerName = openImRecipient.second.trim()
+                if (peerName.isNotEmpty()) {
+                    UiText.StringResource(UiComponentsR.string.chat_drop_channel_im_with, peerName)
+                } else {
+                    UiText.StringResource(
+                        UiComponentsR.string.chat_drop_channel_im_with,
+                        UiText.StringResource(ViewerResourceBridge.stringResByName("world_minimap_resident_fallback", "Resident")),
+                    )
+                }
+            }
+
+            else -> UiText.StringResource(UiComponentsR.string.chat_drop_channel_local)
+        }
+
+        "group" -> if (!openGroupName.isNullOrBlank()) {
+            UiText.DynamicString(openGroupName.trim())
+        } else {
+            UiText.StringResource(UiComponentsR.string.chat_drop_channel_local)
+        }
+
+        else -> UiText.StringResource(UiComponentsR.string.chat_drop_channel_local)
+    }
+
+    /**
+     * Resolves the hover preview banner for an external cross-app drag over `ChatScreen`.
+     */
+    fun resolveExternalChatDropPreview(
+        kind: ExternalDragKind,
+        targetChannelLabel: UiText,
+    ): ChatDropAction = when (kind) {
+        ExternalDragKind.URI_LIST -> ChatDropAction.InsertExternalText(
+            label = UiText.StringResource(UiComponentsR.string.chat_drop_action_insert_slurl_into, targetChannelLabel),
+        )
+
+        ExternalDragKind.TEXT -> ChatDropAction.InsertExternalText(
+            label = UiText.StringResource(UiComponentsR.string.chat_drop_action_insert_text_into, targetChannelLabel),
+        )
+
+        ExternalDragKind.IMAGE -> ChatDropAction.UploadExternalImage(
+            label = UiText.StringResource(UiComponentsR.string.chat_drop_action_upload_image),
+        )
+    }
+
+    /** Appends [text] to [existingDraft] with clean whitespace separation. */
+    fun appendTextToDraft(existingDraft: String, text: String): String = appendSlurlToDraft(existingDraft, text)
+
     /** Appends [slurl] to [existingDraft] with clean whitespace separation. */
     fun appendSlurlToDraft(existingDraft: String, slurl: String): String {
         val cleanSlurl = slurl.trim()
@@ -574,11 +722,16 @@ fun WorldDropAction.overlayIcon(): ImageVector = when (this) {
     is WorldDropAction.RezObject -> LinkpointIcons.World.Object3d
     is WorldDropAction.ApplyTexture -> LinkpointIcons.Inventory.Texture
     is WorldDropAction.WearItem -> LinkpointIcons.Avatar.Outfit
+    is WorldDropAction.UploadExternalTextureToPrim -> LinkpointIcons.Inventory.Texture
+    is WorldDropAction.UploadExternalTextureToInventory -> LinkpointIcons.Inventory.Texture
+    is WorldDropAction.TeleportExternalSlurl -> LinkpointIcons.World.LocationPlace
     is WorldDropAction.Rejected -> LinkpointIcons.Action.BlockBan
 }
 
 fun ChatDropAction.overlayIcon(): ImageVector = when (this) {
     is ChatDropAction.InsertLandmarkSlurl -> LinkpointIcons.World.LocationPlace
     is ChatDropAction.ShareItemWithImRecipient -> LinkpointIcons.Action.Share
+    is ChatDropAction.InsertExternalText -> LinkpointIcons.World.LocationPlace
+    is ChatDropAction.UploadExternalImage -> LinkpointIcons.Inventory.Texture
     is ChatDropAction.Rejected -> LinkpointIcons.Action.BlockBan
 }

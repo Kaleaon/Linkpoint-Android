@@ -67,31 +67,6 @@ object SnapshotJournalCodec {
     private const val HEADER_V1 = "v1"
     private const val HEADER_V2 = "v2"
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\")
-        .replace("|", "\\p")
-        .replace("\r", "")
-        .replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     private fun escCreditField(s: String): String = s.replace("\\", "\\\\")
         .replace("|", "\\p")
         .replace(";", "\\s")
@@ -187,19 +162,19 @@ object SnapshotJournalCodec {
         sb.append(HEADER_V2).append('\n')
         for (e in entries) {
             sb.append(e.id).append('|')
-                .append(esc(e.contentUri)).append('|')
-                .append(esc(e.fileName)).append('|')
-                .append(esc(e.format)).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.contentUri)).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.fileName)).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.format)).append('|')
                 .append(if (e.is360Panorama) "1" else "0").append('|')
                 .append(e.capturedAtEpochMs).append('|')
-                .append(esc(e.regionName.orEmpty())).append('|')
-                .append(esc(e.parcelName.orEmpty())).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.regionName.orEmpty())).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.parcelName.orEmpty())).append('|')
                 .append(e.x?.toString().orEmpty()).append('|')
                 .append(e.y?.toString().orEmpty()).append('|')
                 .append(e.z?.toString().orEmpty()).append('|')
                 .append(e.gridX?.toString().orEmpty()).append('|')
                 .append(e.gridY?.toString().orEmpty()).append('|')
-                .append(esc(e.slurl.orEmpty())).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(e.slurl.orEmpty())).append('|')
                 .append(encodeOutfitCredits(e.outfitCredits))
                 .append('\n')
         }
@@ -216,20 +191,20 @@ object SnapshotJournalCodec {
             if (parts.size < 14) continue
             val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
             if (!seen.add(id)) continue
-            val contentUri = unesc(parts[1]).trim()
-            val fileName = unesc(parts[2]).trim()
+            val contentUri = DelimitedTextCodec.unescapePipeSingleLine(parts[1]).trim()
+            val fileName = DelimitedTextCodec.unescapePipeSingleLine(parts[2]).trim()
             if (fileName.isEmpty()) continue
-            val format = unesc(parts[3]).trim().ifEmpty { SnapshotFormat.JPEG.name }
+            val format = DelimitedTextCodec.unescapePipeSingleLine(parts[3]).trim().ifEmpty { SnapshotFormat.JPEG.name }
             val is360 = parts[4].trim() == "1"
             val capturedAt = parts[5].trim().toLongOrNull() ?: 0L
-            val regionName = unesc(parts[6]).trim().takeIf { it.isNotEmpty() }
-            val parcelName = unesc(parts[7]).trim().takeIf { it.isNotEmpty() }
+            val regionName = DelimitedTextCodec.unescapePipeSingleLine(parts[6]).trim().takeIf { it.isNotEmpty() }
+            val parcelName = DelimitedTextCodec.unescapePipeSingleLine(parts[7]).trim().takeIf { it.isNotEmpty() }
             val x = parts[8].trim().toIntOrNull()
             val y = parts[9].trim().toIntOrNull()
             val z = parts[10].trim().toIntOrNull()
             val gridX = parts[11].trim().toIntOrNull()
             val gridY = parts[12].trim().toIntOrNull()
-            val slurl = unesc(parts[13]).trim().takeIf { it.isNotEmpty() }
+            val slurl = DelimitedTextCodec.unescapePipeSingleLine(parts[13]).trim().takeIf { it.isNotEmpty() }
             val outfitCredits = if (parts.size >= 15) decodeOutfitCredits(parts[14]) else emptyList()
             out += SnapshotJournalEntry(
                 id = id,

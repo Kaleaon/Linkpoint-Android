@@ -58,17 +58,47 @@ internal fun BuildStudioContentsCreateActionBar(
     rlvaAllowsViewNote: Boolean,
     rlvaAllowsViewScript: Boolean,
     readOnlyMsg: String,
+    isConnected: Boolean = backend.canMutate,
+    lockedReadOnlyMsg: String = readOnlyMsg,
+    disconnectedMsg: String = backend.disconnectedMessage,
     onShowAddItemDialog: () -> Unit,
+    onOpenInteractionComposer: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
+    val rlvaViewScriptRestrictedMsg = viewerStringResource(
+        "core_notice_rlva_viewscript_restricted",
+        "Viewing or editing scripts is blocked by RLVa restrictions.",
+    )
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
+        if (onOpenInteractionComposer != null) {
+            ThemedButton(
+                enabled = canMutateContents && (!backend.isLiveSession || rlvaAllowsViewScript),
+                onClick = {
+                    when {
+                        !isConnected -> onStatus(disconnectedMsg, true)
+                        backend.isLiveSession && !rlvaAllowsViewScript -> onStatus(rlvaViewScriptRestrictedMsg, true)
+                        !canModify -> onStatus(lockedReadOnlyMsg, true)
+                        else -> onOpenInteractionComposer()
+                    }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_add_interaction"),
+                variant = ThemedButtonVariant.PRIMARY,
+            ) {
+                Icon(
+                    LinkpointIcons.Action.AutoFix,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
+                )
+                Text(stringResource(BuildStudioR.string.world_build_studio_interaction_add_button))
+            }
+        }
         ThemedButton(
             enabled = canMutateContents,
             onClick = {
@@ -462,6 +492,8 @@ internal fun BuildStudioContentsItemRow(
     readOnlyTagLabel: String,
     fixItemLabel: String,
     onEditScript: (TaskInventoryItem) -> Unit,
+    isComposerScript: Boolean = false,
+    onEditInComposer: ((TaskInventoryItem) -> Unit)? = null,
     onViewNotecard: (TaskInventoryItem) -> Unit,
     onRequestNoCopyMove: (TaskInventoryItem) -> Unit,
     onLaunchTaskItemCopy: (TaskInventoryItem) -> Unit,
@@ -523,12 +555,26 @@ internal fun BuildStudioContentsItemRow(
                     tint = if (item.isScript) frostedCs.primary else frostedCs.onSurfaceVariant,
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (item.isScript && isComposerScript) {
+                            PreflightInlineTag(
+                                label = stringResource(BuildStudioR.string.world_build_studio_interaction_badge),
+                                containerColor = frostedCs.primaryContainer,
+                                contentColor = frostedCs.onPrimaryContainer,
+                                testTag = "contents_item_composer_badge_${item.itemId}",
+                            )
+                        }
+                    }
                     val runSuffix = when {
                         !item.isScript -> ""
                         !supportsLiveScripts -> " · $unknownLabel"
@@ -725,6 +771,25 @@ internal fun BuildStudioContentsItemRow(
                             contentDescription = resetScriptContentDesc,
                             tint = frostedCs.primary,
                         )
+                    }
+                    if (isComposerScript && onEditInComposer != null) {
+                        ThemedButton(
+                            enabled = if (!backend.isLiveSession) !isOfflineLocked else (rlvaAllowsViewScript && canModify),
+                            onClick = { onEditInComposer(item) },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(
+                                    minHeight = 48.dp,
+                                ).testTag("contents_edit_in_composer"),
+                            variant = ThemedButtonVariant.PRIMARY,
+                        ) {
+                            Icon(
+                                LinkpointIcons.Action.AutoFix,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
+                            )
+                            Text(stringResource(BuildStudioR.string.world_build_studio_interaction_edit_in_composer))
+                        }
                     }
                     ThemedButton(
                         enabled = if (!backend.isLiveSession) true else rlvaAllowsViewScript,

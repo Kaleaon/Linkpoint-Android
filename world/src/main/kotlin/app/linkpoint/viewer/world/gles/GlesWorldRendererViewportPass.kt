@@ -262,9 +262,16 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             }
         if (refractCaptured) {
             refractionCapturedThisFrame = true
-            if ((post?.waterRefractionDepthTexId ?: 0) != 0) {
-                waterDepthCapturedInPass = true
-            }
+        }
+        if (
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = refractCaptured,
+                waterRefractionDepthTexId = post?.waterRefractionDepthTexId ?: 0,
+                isMsaaActive = post?.isMsaaActive == true,
+                offscreenReflectionPassActive = offscreenReflectionPassActive,
+            )
+        ) {
+            waterDepthCapturedInPass = true
         }
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
         env.drawWater(
@@ -333,6 +340,16 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             }
         if (transmissiveRefractReady) {
             refractionCapturedThisFrame = true
+        }
+        if (
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = transmissiveRefractReady,
+                waterRefractionDepthTexId = post?.waterRefractionDepthTexId ?: 0,
+                isMsaaActive = post?.isMsaaActive == true,
+                offscreenReflectionPassActive = offscreenReflectionPassActive,
+            )
+        ) {
+            waterDepthCapturedInPass = true
         }
         val refractTexId =
             if (transmissiveRefractReady && !offscreenReflectionPassActive) {

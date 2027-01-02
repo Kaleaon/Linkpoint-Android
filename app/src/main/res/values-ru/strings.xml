@@ -990,6 +990,11 @@
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
     <string name="simulator_alert_dont_show_again">Больше не показывать</string>
+    <string name="snapshot_preview_360_back_cd">Закрыть полноэкранную панораму</string>
+    <string name="snapshot_preview_360_fullscreen_title">Предпросмотр панорамы 360°</string>
+    <string name="snapshot_preview_360_missing_subtitle">Сделайте новую панораму 360°, чтобы осмотреть её здесь.</string>
+    <string name="snapshot_preview_360_missing_title">Панорама недоступна</string>
+    <string name="snapshot_preview_360_view">Обзор 360°</string>
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
@@ -1016,6 +1021,7 @@
     <string name="snapshot_preview_destination_group_label">Место экспорта</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (загрузка SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Кодирование JPEG2000 и запрос стоимости…</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">Развернуть на весь экран</string>
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
@@ -1068,6 +1074,8 @@
     <string name="snapshot_preview_framing_group_label">Кадрирование изображения</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
+    <string name="snapshot_preview_gyro_label">Гироскоп</string>
+    <string name="snapshot_preview_gyro_off">Выкл.</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
@@ -1118,6 +1126,8 @@
     <string name="snapshot_preview_profile_posting">Публикация в ленте профиля…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">Войдите в регион Second Life, чтобы публиковать в ленте профиля.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Публикация в ленте профиля недоступна в этой сети.</string>
+    <string name="snapshot_preview_raw_2d">2D-кадр</string>
+    <string name="snapshot_preview_recenter_label">По центру</string>
     <string name="snapshot_preview_resolution_group_label">Разрешение снимка</string>
     <string name="snapshot_preview_retake">Переснять</string>
     <string name="snapshot_preview_save_device">Сохранить на устройство</string>
