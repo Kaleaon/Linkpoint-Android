@@ -32,10 +32,11 @@ fun SettingsHudOverlayLayoutPanel(
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
     var showToolbarButtonsSheet by remember { mutableStateOf(false) }
-    val previewOrientation = Hud2dLayoutOrientation.fromViewport(
+    val windowOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = rememberWindowWidthDp().value,
         viewportHeightDp = rememberWindowHeightDp().value,
     )
+    var previewOrientation by remember(windowOrientation) { mutableStateOf(windowOrientation) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current
@@ -87,6 +88,7 @@ fun SettingsHudOverlayLayoutPanel(
             toolbarLayout = hudToolbarLayout,
             thumbstickPlacement = thumbstickPlacement,
             previewOrientation = previewOrientation,
+            onPreviewOrientationChange = { previewOrientation = it },
             onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
             onMovementPadVisibleChange = host::setHudMovementPadVisible,
             onActionClusterVisibleChange = host::setHudActionClusterVisible,
