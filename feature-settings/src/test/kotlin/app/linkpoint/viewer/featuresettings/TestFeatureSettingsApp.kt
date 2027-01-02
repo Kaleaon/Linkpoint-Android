@@ -2,6 +2,7 @@ package app.linkpoint.viewer.featuresettings
 
 import android.app.Application
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import app.linkpoint.viewer.world.ViewerContractStringBridge
 import app.linkpoint.viewer.world.ViewerContractStringResourceProvider
 import app.linkpoint.viewer.world.WorldHostBridge
@@ -11,6 +12,9 @@ import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 class TestFeatureSettingsApp : Application() {
+    init {
+        CrystalLoaderDefaults.defaultBounded = true
+    }
     override fun onCreate() {
         super.onCreate()
         if (!ViewerResourceBridge.isInstalled) {
