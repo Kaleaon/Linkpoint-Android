@@ -573,6 +573,7 @@
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Durch Umrandung</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Max. Distanz</string>
     <string name="world_build_studio_filter_movable_chip">Beweglich</string>
     <string name="world_build_studio_filter_my_objects_chip">Meine Objekte</string>
@@ -953,6 +954,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
     <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
+    <string name="world_build_studio_select_by_surrounding_label">Durch Umrandung auswählen</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Nur Objekte auswählen, die vollständig im Auswahlrahmen liegen</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>

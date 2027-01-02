@@ -597,6 +597,7 @@
     <string name="world_build_studio_features_section_physics">الفيزياء</string>
     <string name="world_build_studio_features_section_projector">جهاز إسقاط الضوء</string>
     <string name="world_build_studio_features_section_reflection_probe">مسبار الانعكاس</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">بالإحاطة الكاملة</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">أقصى مسافة</string>
     <string name="world_build_studio_filter_movable_chip">قابل للتحريك</string>
     <string name="world_build_studio_filter_my_objects_chip">كائناتي</string>
@@ -977,6 +978,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">أسطوانة</string>
     <string name="world_build_studio_sculpt_stitching_plane">مستوى</string>
     <string name="world_build_studio_sculpt_stitching_sphere">كرة</string>
+    <string name="world_build_studio_select_by_surrounding_label">التحديد بالإحاطة الكاملة</string>
+    <string name="world_build_studio_select_by_surrounding_summary">تحديد الكائنات الواقعة بالكامل داخل مستطيل السحب فقط</string>
     <string name="world_build_studio_select_movable_only_label">تحديد الكائنات القابلة للتحريك فقط</string>
     <string name="world_build_studio_select_movable_only_summary">تخطي الكائنات المقفلة أو غير القابلة للتحريك</string>
     <string name="world_build_studio_select_owned_only_label">تحديد كائناتي فقط</string>

@@ -576,6 +576,7 @@
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">By Surrounding</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Max Distance</string>
     <string name="world_build_studio_filter_movable_chip">Movable</string>
     <string name="world_build_studio_filter_my_objects_chip">My Objects</string>
@@ -959,6 +960,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cylinder</string>
     <string name="world_build_studio_sculpt_stitching_plane">Plane</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Sphere</string>
+    <string name="world_build_studio_select_by_surrounding_label">Select By Surrounding</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Only box-select objects fully inside the drag rectangle</string>
     <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
     <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
     <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
