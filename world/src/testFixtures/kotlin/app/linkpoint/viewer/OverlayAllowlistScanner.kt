@@ -1,5 +1,7 @@
-package app.linkpoint.core
+package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinSourceMasking
+import app.linkpoint.core.UiSourceRootManifest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

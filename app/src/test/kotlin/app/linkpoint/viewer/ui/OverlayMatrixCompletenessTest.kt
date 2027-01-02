@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.EmbeddedOverlayScanner
-import app.linkpoint.core.OverlayAllowlistScanner
 import app.linkpoint.core.UiSourceRootManifest
+import app.linkpoint.viewer.OverlayAllowlistScanner
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
