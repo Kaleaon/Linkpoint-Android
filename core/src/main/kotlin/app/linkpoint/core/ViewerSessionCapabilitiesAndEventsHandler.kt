@@ -713,9 +713,19 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
             val fromGroup = imParams?.get("from_group") == true
             val isKnownConference = gid in _conferenceSessions.value
             val isFormalGroup = !isKnownConference && (fromGroup || _groups.value.any { it.id == gid } || gid in _activeGroupSessions.value)
+            val isSelf = senderId != null && senderId == agentIdBacking
+            val resolvedGroupName = if (isFormalGroup) RlvaImGate.resolveGroupName(this, gid, sessionName) else null
+            val rlvaImAllowed = isSelf || RlvaImGate.canReceiveGroupOrConferenceIm(
+                rlva = rlva,
+                sessionId = gid,
+                senderId = senderId,
+                senderName = senderName,
+                isGroup = isFormalGroup,
+                groupName = resolvedGroupName,
+            )
             if (isFormalGroup) {
                 sessionName?.let { applyGroupNames(mapOf(gid to it)) }
-                if (!senderMuted && !sessionMuted) {
+                if (!senderMuted && !sessionMuted && rlvaImAllowed) {
                     if (gid in _activeGroupSessions.value) {
                         val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
                         startedGroupSessions[gid] = if (capUrl != null) {
@@ -732,7 +742,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                         appendGroupChatEntry(gid, senderId, senderName, msgText, outgoing = senderId == agentId)
                     }
                 }
-            } else if (!senderMuted && !sessionMuted) {
+            } else if (!senderMuted && !sessionMuted && rlvaImAllowed) {
                 handleIncomingConferenceInvitation(
                     confSessionId = gid,
                     senderId = senderId,
@@ -761,20 +771,32 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
             val voiceGroupMuted = isMuted(gid, propertyFlag = MuteFlags.VOICE_CHAT)
             if (voiceFlagged && senderId != agentId && !voiceSenderMuted && !voiceGroupMuted) {
                 val isGroupCall = _groups.value.any { it.id == gid } || (imParams?.get("from_group") == true)
-                val callLabel = sessionName ?: resolveGroupNameOrNull(gid) ?: senderName
-                voice.onIncomingCallInvite(
-                    app.linkpoint.core.voice.IncomingVoiceCall(
-                        callId = gid.toString(),
+                val voiceGroupName = if (isGroupCall) RlvaImGate.resolveGroupName(this, gid, sessionName) else null
+                if (
+                    RlvaImGate.canReceiveVoiceCallInvite(
+                        rlva = rlva,
                         sessionId = gid,
                         callerId = senderId,
                         callerName = senderName,
-                        sessionName = callLabel,
-                        channelUri = channelUri,
-                        channelCredentials = channelCredentials,
                         isGroupCall = isGroupCall,
-                        receivedAtMs = clock(),
-                    ),
-                )
+                        groupName = voiceGroupName,
+                    )
+                ) {
+                    val callLabel = sessionName ?: resolveGroupNameOrNull(gid) ?: senderName
+                    voice.onIncomingCallInvite(
+                        app.linkpoint.core.voice.IncomingVoiceCall(
+                            callId = gid.toString(),
+                            sessionId = gid,
+                            callerId = senderId,
+                            callerName = senderName,
+                            sessionName = callLabel,
+                            channelUri = channelUri,
+                            channelCredentials = channelCredentials,
+                            isGroupCall = isGroupCall,
+                            receivedAtMs = clock(),
+                        ),
+                    )
+                }
             }
         }
 

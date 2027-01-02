@@ -234,6 +234,7 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.VOICE_ERROR_MISSING_VOICE_CAPABILITY -> R.string.voice_error_missing_voice_capability
     ViewerHostStringKey.VOICE_ERROR_NO_ACTIVE_CALL -> R.string.voice_error_no_active_call
     ViewerHostStringKey.VOICE_ERROR_NO_ACTIVE_SESSION -> R.string.voice_error_no_active_session
+    ViewerHostStringKey.VOICE_ERROR_RLVA_RESTRICTED -> R.string.voice_error_rlva_restricted
     ViewerHostStringKey.VOICE_ERROR_SIGNALING_HTTP -> R.string.voice_error_signaling_http
     ViewerHostStringKey.VOICE_ERROR_SIGNALING_NETWORK -> R.string.voice_error_signaling_network
     ViewerHostStringKey.VOICE_STATUS_CONNECTED -> ViewerHostR.string.voice_status_connected

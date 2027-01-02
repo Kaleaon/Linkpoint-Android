@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import android.view.Surface
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.Amblit
@@ -28,7 +27,7 @@ internal fun resolveFilamentAdaptiveExposureEnabled(
 )
 
 internal class WorldRendererEnvironmentDelegate(
-    private val host: WorldRenderer,
+    internal val host: WorldRenderer,
 ) {
     /**
      * Bind one reflections cubemap to both the region water and every
@@ -531,45 +530,6 @@ internal class WorldRendererEnvironmentDelegate(
         }
     }
 
-    /**
-     * Glow / bloom sync (design §6, E-5): Filament 1.81's built-in bloom
-     * (`View.setBloomOptions`, `Options.h:271–383` at v1.81.0), NOT a custom
-     * extract/blur/combine chain. The options come from the viewer
-     * `RenderGlow*` defaults ([resolveGlowBloom]): strength 0.325,
-     * resolution 512, 4 blur levels, ADD blend, threshold on — the 1.0
-     * threshold is the mechanism that selects glowing faces, because the
-     * trunk's unlit materials already add `uGlow` to the fragment colour
-     * (`prim.mat:54`), pushing glowing faces over 1.0. Runs on the ~1/s
-     * environment cadence, not per frame: the options only move when the
-     * glow flag flips, so the apply is gated on the last applied options.
-     * World materials bind `uOutputLinear = 1f` and emit linear HDR radiance,
-     * so the main 3D view keeps post-processing enabled under all tone mapper
-     * and quality combinations — Filament's `ColorGrading` stage always
-     * performs linear-to-sRGB encoding (even under `ToneMapperCurve.LINEAR`
-     * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
-     * temporal dithering disabled).
-     */
-    fun isArCoreAllowedOnRenderThread(): Boolean = with(host) {
-        CameraPassthroughPolicy.isArCoreAllowedForPerformanceBudget(
-            deviceTier = deviceTier,
-            isSevereAdaptiveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        )
-    }
-
-    fun desiredWindowSwapChainFlags(): Long {
-        with(host) {
-            val backend = when {
-                !cinematicLook.studioBackdrop.isTransparentPassthrough -> CameraPassthroughBackend.NONE
-                shouldUseArCoreBackdrop -> CameraPassthroughBackend.ARCORE_6DOF
-                else -> CameraPassthroughBackend.CAMERAX_2D
-            }
-            return CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
-                backend = backend,
-                translucentBlendSupported = postProcessingSupported,
-            )
-        }
-    }
-
     fun syncStudioBackdrop(mode: StudioBackdropMode) {
         with(host) {
             val arCoreBackdropActive = mode.isTransparentPassthrough && shouldUseArCoreBackdrop
@@ -660,459 +620,6 @@ internal class WorldRendererEnvironmentDelegate(
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * Step optional ARCore 6DoF session, Filament camera alignment, ground shadow-catcher plane,
-     * placement ring, and Environmental HDR light estimation on the Filament render thread.
-     */
-    fun syncArCorePassthroughFrame(
-        dt: Float,
-        avatarFootPos: Vec3,
-    ) {
-        with(host) {
-            val shouldRunArCore =
-                cinematicLook.studioBackdrop.isTransparentPassthrough &&
-                    shouldUseArCoreBackdrop
-
-            if (!shouldRunArCore) {
-                teardownArCorePassthroughResources()
-                return
-            }
-
-            val bridge = arCoreEglBridge ?: ArCoreEglFrameBridge(context).also { arCoreEglBridge = it }
-            if (!bridge.isReady) {
-                val startResult = bridge.ensureStartedBounded(
-                    initialWidth = viewportWidth,
-                    initialHeight = viewportHeight,
-                    lightEstimationEnabled = arCoreLiveLightMatchRequested,
-                )
-                if (startResult is ArCoreBridgeStepResult.Failed) {
-                    teardownArCorePassthroughResources()
-                    arCorePassthroughRequested = false
-                    onArCoreSessionError?.invoke(startResult.message)
-                    return
-                }
-                if (!bridge.isReady) {
-                    return
-                }
-            }
-
-            val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
-                context = context,
-                engine = engine,
-                scene = scene,
-                flatMaterialProvider = { materials.flat },
-            ).also { arCoreSceneLayer = it }
-
-            if (!layer.ensureInitialized(
-                    cameraTextureId = bridge.cameraTextureId,
-                    initialWidth = bridge.activeStreamWidth,
-                    initialHeight = bridge.activeStreamHeight,
-                )
-            ) {
-                teardownArCorePassthroughResources()
-                arCorePassthroughRequested = false
-                onArCoreSessionError?.invoke("ARCore Filament materials or camera texture unavailable")
-                return
-            }
-
-            if (!arCoreSessionActive) {
-                layer.setVisible(true)
-                arCoreSessionActive = true
-                arCoreConsecutiveTransferErrors = 0
-            }
-
-            val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
-            val resetRequested = arCoreResetAnchorRequested
-            if (resetRequested) {
-                arCoreResetAnchorRequested = false
-            }
-            val tapX = pendingArCoreTapX
-            val tapY = pendingArCoreTapY
-            if (tapX.isFinite() && tapY.isFinite()) {
-                pendingArCoreTapX = Float.NaN
-                pendingArCoreTapY = Float.NaN
-            }
-
-            val stepResult = bridge.stepFrameBounded(
-                displayRotation = displayRotation,
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                near = CAMERA_NEAR,
-                far = CAMERA_FAR,
-                dtSeconds = dt,
-                extractLightEstimate = arCoreLiveLightMatchRequested,
-                resetAnchor = resetRequested,
-                tapX = tapX,
-                tapY = tapY,
-            )
-
-            val payload = ArCorePassthroughSession.handleBridgeStepResult(
-                result = stepResult,
-                onTeardownAndDisable = {
-                    teardownArCorePassthroughResources()
-                    arCorePassthroughRequested = false
-                },
-                onSessionError = { message ->
-                    onArCoreSessionError?.invoke(message)
-                },
-            ) ?: return
-
-            payload.acquiredBuffer?.let { acquired ->
-                val submitted = layer.submitCameraHardwareBuffer(
-                    hardwareBuffer = acquired.hardwareBuffer,
-                    width = acquired.width,
-                    height = acquired.height,
-                    releaseExecutor = bridge.bufferReleaseExecutor,
-                    onReleased = Runnable { acquired.release() },
-                )
-                var transferFailedOver = false
-                arCoreConsecutiveTransferErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
-                    submitted = submitted,
-                    consecutiveErrors = arCoreConsecutiveTransferErrors,
-                    onFailover = { message ->
-                        teardownArCorePassthroughResources()
-                        arCorePassthroughRequested = false
-                        onArCoreSessionError?.invoke(message)
-                        transferFailedOver = true
-                    },
-                )
-                if (transferFailedOver) return
-            }
-
-            val snapshot = payload.snapshot
-            if (snapshot.trackingStatus != lastReportedArCoreTracking) {
-                lastReportedArCoreTracking = snapshot.trackingStatus
-                onArCoreTrackingStatusChanged?.invoke(snapshot.trackingStatus)
-            }
-
-            layer.updateCameraBackgroundUvs(snapshot.transformedUvCoords)
-            layer.updateGroundAnchorVisuals(
-                avatarFootPos = avatarFootPos,
-                avatarScale = snapshot.avatarScale,
-                isAnchored = snapshot.isAnchored,
-                hasDetectedPlane = snapshot.hasDetectedPlane,
-            )
-
-            val modelMatrix = ArCoreCoordinateBridge.computeFilamentCameraModelMatrix(
-                cameraMatrixAr = snapshot.cameraPoseMatrixAr,
-                anchorMatrixAr = snapshot.anchorMatrixAr,
-                avatarFootPos = avatarFootPos,
-                yawOffsetRad = snapshot.anchorYawOffsetRad,
-                avatarScale = snapshot.avatarScale,
-            )
-            val projMatrix = ArCoreCoordinateBridge.floatMatrixToDouble(snapshot.projectionMatrixAr)
-            arCoreCustomProjection = projMatrix
-            camera.setModelMatrix(modelMatrix)
-            camera.setCustomProjection(projMatrix, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble())
-            camPos[0] = modelMatrix[12].toFloat()
-            camPos[1] = modelMatrix[13].toFloat()
-            camPos[2] = modelMatrix[14].toFloat()
-
-            if (arCoreLiveLightMatchRequested) {
-                val estimate = snapshot.lightEstimate
-                if (estimate != null) {
-                    applyArCoreHdrLightEstimate(estimate, dt)
-                }
-            } else if (arCoreLightingOverrideActive) {
-                bridge.resetLightSmoother()
-                restoreLightingAfterArCore()
-            }
-        }
-    }
-
-    fun teardownArCorePassthroughResources() {
-        with(host) {
-            teardownArCorePassthroughLifecycle(
-                hasActiveSession = arCoreSessionActive ||
-                    arCoreEglBridge != null ||
-                    arCoreCustomProjection != null ||
-                    lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE,
-                hasSceneLayer = arCoreSceneLayer != null,
-                hasLightingOverride = arCoreLightingOverrideActive,
-                pauseAndCloseSession = {
-                    arCoreEglBridge?.release()
-                    arCoreEglBridge = null
-                    arCoreSessionActive = false
-                    arCoreConsecutiveTransferErrors = 0
-                    arCoreCustomProjection = null
-                    lastAppliedFov = -1.0
-                },
-                destroySceneLayer = {
-                    arCoreSceneLayer?.setVisible(false)
-                    val _ = arCoreSceneLayer?.destroy()
-                    arCoreSceneLayer = null
-                },
-                resetTrackingStatus = {
-                    if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
-                        lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
-                        onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
-                    }
-                },
-                restoreLighting = ::restoreLightingAfterArCore,
-            )
-        }
-    }
-
-    private fun applyArCoreHdrLightEstimate(
-        estimate: ArCoreHdrLightEstimate,
-        dtSeconds: Float,
-    ) {
-        with(host) {
-            val sunInst = lm.getInstance(sunEntity)
-            if (sunInst != 0) {
-                val nextShadowCaster = applyArCoreSunLightEstimate(
-                    estimate = estimate,
-                    shadowDetail = effectiveShadowDetail,
-                    gpuOverloaded = framePacing.isGpuOverloaded,
-                    batterySaver = effectiveBatterySaver,
-                    cascadeReduction = currentBudget.sunCascadeReduction,
-                    deviceTier = deviceTier,
-                    appliedSunShadowCaster = appliedSunShadowCaster,
-                    setDirection = { dx, dy, dz -> lm.setDirection(sunInst, dx, dy, dz) },
-                    setColor = { r, g, b -> lm.setColor(sunInst, r, g, b) },
-                    setIntensity = { lux -> lm.setIntensity(sunInst, lux) },
-                    setShadowCaster = { enabled -> lm.setShadowCaster(sunInst, enabled) },
-                )
-                appliedSunShadowCaster = nextShadowCaster
-                appliedSunIntensity = estimate.intensityLux
-            }
-            if (effectiveDynamicSkyIbl && currentPowerLoadPolicy().allowDynamicIblRebuilds) {
-                if (ibl.updateThrottledShOverride(
-                        engine = engine,
-                        scene = scene,
-                        reflections = activeLocalProbeTexture ?: reflections.reflections,
-                        shOverride = estimate.shCoefficients,
-                        dtSeconds = dtSeconds,
-                    )
-                ) {
-                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
-                }
-            }
-            arCoreLightingOverrideActive = true
-        }
-    }
-
-    private fun restoreLightingAfterArCore() {
-        with(host) {
-            arCoreLightingOverrideActive = false
-            val _ = ibl.updateReflections(
-                engine = engine,
-                scene = scene,
-                reflections = activeLocalProbeTexture ?: reflections.reflections,
-                shOverride = activeLocalProbeSh,
-                transitionSeconds = 0f,
-            )
-            lastEnv = 0L
-        }
-    }
-
-    /**
-     * Synchronize the client-only 3-point studio portrait lighting rig: up to three
-     * non-shadow-casting Filament point lights (Key, Fill, Rim) positioned in spherical
-     * coordinates around the subject focus, resolved by [StudioLight] with RGB gel
-     * mixing and thermal intensity capping. Entities are local render state only — never
-     * sent to the grid — and inactive or budget-trimmed slots are destroyed cleanly.
-     *
-     * Returns the remaining local-light budget (`maxFilamentLocalLights - activeStudioLightCount`,
-     * clamped to `>= 0`) for world prim local lights on this frame.
-     */
-    fun syncStudioLight(
-        state: StudioLightState,
-        pose: CameraPose,
-        maxFilamentLocalLights: Int,
-        powerPolicy: FilamentPowerLoadPolicy,
-    ): Int {
-        with(host) {
-            val maxAllowedLights = allowedFilamentStudioLightCount(
-                maxFilamentLocalLights = maxFilamentLocalLights,
-                powerPolicy = powerPolicy,
-                deviceTier = deviceTier,
-            )
-            val resolved = if (maxAllowedLights > 0) {
-                StudioLight.resolveAll(
-                    state = state,
-                    eye = pose.eye,
-                    target = pose.center,
-                    up = pose.up,
-                    thermalThrottling = powerPolicy.thermalThrottling,
-                )
-            } else {
-                emptyList()
-            }
-            val partition = partitionFilamentStudioLights(
-                resolvedStudioLights = resolved,
-                maxFilamentLocalLights = maxFilamentLocalLights,
-                powerPolicy = powerPolicy,
-                deviceTier = deviceTier,
-            )
-            _studioLightThermalCapActive.value = syncStudioLightPool(
-                pool = studioLightEntities,
-                resolvedLights = partition.keptStudioLights,
-                createLight = { light ->
-                    val entity = EntityManager.get().create()
-                    LightManager.Builder(LightManager.Type.POINT)
-                        .position(light.position.x, light.position.y, light.position.z)
-                        .color(light.colorR, light.colorG, light.colorB)
-                        .intensityCandela(light.intensityCandela)
-                        .falloff(light.falloffMeters)
-                        .castShadows(false)
-                        .build(engine, entity)
-                    scene.addEntity(entity)
-                    entity
-                },
-                updateLight = { entity, light ->
-                    val instance = lm.getInstance(entity)
-                    if (instance != 0) {
-                        lm.setPosition(instance, light.position.x, light.position.y, light.position.z)
-                        lm.setColor(instance, light.colorR, light.colorG, light.colorB)
-                        lm.setIntensityCandela(instance, light.intensityCandela)
-                        lm.setFalloff(instance, light.falloffMeters)
-                    }
-                },
-                destroyLight = { entity ->
-                    scene.remove(entity)
-                    lm.destroy(entity)
-                    engine.destroyEntity(entity)
-                    EntityManager.get().destroy(entity)
-                },
-            )
-            return partition.remainingWorldLocalLights
-        }
-    }
-
-    internal fun resolveEffectiveAdaptiveExposure(
-        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
-    ): Boolean = resolveFilamentAdaptiveExposureEnabled(
-        requestedEnabled = host.adaptiveExposureEnabled,
-        deviceTier = host.deviceTier,
-        powerPolicy = powerPolicy,
-    )
-
-    /**
-     * Advance [AdaptiveExposure] every frame from camera-enclosing local reflection probe SH
-     * irradiance, budgeted nearby local lights, and the global EEP sky baseline, then push
-     * `Camera.setExposure` only when the quantized exposure plan moves.
-     */
-    fun syncAdaptiveExposure(
-        dt: Float,
-        pose: CameraPose,
-        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
-    ) {
-        with(host) {
-            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
-            val luminanceProxy = if (effectiveAdaptiveExposure) {
-                val eye = pose.eye
-                val center = pose.center
-                val localLightLum = localLightsExposureLuminance(
-                    lights = lightSpecsScratch,
-                    camX = eye.x,
-                    camY = eye.y,
-                    camZ = eye.z,
-                    fwdX = center.x - eye.x,
-                    fwdY = center.y - eye.y,
-                    fwdZ = center.z - eye.z,
-                )
-                localExposureLuminanceProxy(
-                    ambient = lighting.ambient,
-                    lightColor = lighting.lightColor,
-                    probeSh = activeLocalProbeSh,
-                    localProbeAmbiance = localProbeAmbiance.currentAmbiance,
-                    localLightLuminance = localLightLum,
-                )
-            } else {
-                null
-            }
-            adaptiveExposureEv = updateAdaptiveExposureForSky(
-                adaptiveExposure = adaptiveExposure,
-                enabled = effectiveAdaptiveExposure,
-                lighting = lighting,
-                dtSeconds = dt,
-                sky = latestEnvSample.sky,
-                look = cinematicLook,
-                luminanceProxyOverride = luminanceProxy,
-            )
-            syncCameraExposure(powerPolicy)
-        }
-    }
-
-    /** Synchronize Filament camera exposure via [applyCameraExposureForSky]. */
-    fun syncCameraExposure(
-        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
-    ) {
-        with(host) {
-            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
-            if (!effectiveAdaptiveExposure) {
-                adaptiveExposure.reset()
-                adaptiveExposureEv = 0f
-            }
-            appliedCameraExposurePlan = applyCameraExposureForSky(
-                camera,
-                appliedCameraExposurePlan,
-                effectiveAdaptiveExposure,
-                adaptiveExposureEv,
-                appliedDofEnabled,
-                cinematicLook,
-                latestEnvSample.sky,
-            )
-        }
-    }
-
-    /**
-     * Push live Depth of Field focal distance updates directly to Filament's [Camera] when the
-     * distance changes beyond [CinematicLook.DOF_FOCUS_UPDATE_THRESHOLD_METERS], decoupled from
-     * [ColorGrading] LUT rebuild checks so continuous zoom/orbit stays interactive.
-     */
-    private fun syncLiveDofFocusDistance(targetFocusDistanceMeters: Float) {
-        with(host) {
-            if (!appliedDofEnabled) return
-            if (!CinematicLook.shouldUpdateLiveDofFocusDistance(appliedDofFocusDistanceMeters, targetFocusDistanceMeters)) {
-                return
-            }
-            appliedDofFocusDistanceMeters = targetFocusDistanceMeters
-            _liveDofFocusDistanceMeters.value = targetFocusDistanceMeters
-            camera.setFocusDistance(targetFocusDistanceMeters)
-        }
-    }
-
-    private fun buildColorGrading(
-        grade: ResolvedCinematicGrade,
-        requestedLutQuality: ColorGradingLutQuality,
-    ): ColorGrading {
-        with(host) {
-            val toneMapper: ToneMapper = when (grade.toneMapper) {
-                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
-                ToneMapperCurve.ACES -> ToneMapper.ACES()
-                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
-                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
-                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
-                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
-            }
-            val threeWay = CinematicLook.threeWayWeights(grade)
-            val lutQuality = when (requestedLutQuality) {
-                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
-                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
-                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
-            }
-            return ColorGrading.Builder()
-                .quality(lutQuality)
-                .gamutMapping(true)
-                .toneMapper(toneMapper)
-                .exposure(grade.exposureEv)
-                .contrast(grade.contrast)
-                .saturation(grade.saturation)
-                .whiteBalance(grade.temperature, grade.tint)
-                .shadowsMidtonesHighlights(
-                    threeWay.shadows,
-                    threeWay.midtones,
-                    threeWay.highlights,
-                    threeWay.ranges,
-                )
-                .build(engine)
         }
     }
 
@@ -1428,41 +935,6 @@ internal class WorldRendererEnvironmentDelegate(
     }
 
     /**
-     * Synchronize Filament texture-sampler hardware anisotropic filtering (`0f..8f`) from the
-     * active [GraphicsPreset], [deviceTier], Battery Saver toggle, conserve/GPU-overload load
-     * policy, and thermal headroom tier, rebinding terrain detail slots and water normal maps
-     * whenever the anisotropy level changes.
-     */
-    private fun syncAnisotropy() {
-        with(host) {
-            val powerPolicy = currentPowerLoadPolicy()
-            val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-                requestedAnisotropyLevel = anisotropyLevel,
-                batterySaverEnabled = powerPolicy.batterySaverEnabled,
-                thermalTier = appliedThermalTier,
-                thermalThrottling = powerPolicy.thermalThrottling,
-                deviceTier = deviceTier,
-                conserveMode = powerPolicy.conserveMode,
-                gpuOverloaded = powerPolicy.gpuOverloaded,
-            )
-            // Publish #651: anisotropic sampling is per-fragment software work
-            // on SwiftShader/llvmpipe; the preset's 4-8x taps over terrain/water
-            // at grazing angles are a frame-time multiplier there. Off where
-            // post-processing cannot run; real GPUs keep the preset level.
-            val effectiveAnisotropy = if (postProcessingSupported) {
-                targetAnisotropy
-            } else {
-                WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-            }
-            if (materials.setAnisotropy(effectiveAnisotropy)) {
-                terrainCoordinator.rebindDetailSamplers()
-                environmentRenderer.rebindWaterSamplers()
-                waterPrimRenderer.rebindWaterSamplers()
-            }
-        }
-    }
-
-    /**
      * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA`),
      * temporal dithering, shadow filtering (`PCF`/`PCSS` + `SoftShadowOptions`), Screen-Space
      * Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
@@ -1680,63 +1152,7 @@ internal class WorldRendererEnvironmentDelegate(
         }
     }
 
-    private fun applyTemporalAntiAliasingOptions(plan: FilamentTaaQualityPlan) {
-        with(host) {
-            val taa = View.TemporalAntiAliasingOptions()
-            taa.enabled = plan.enabled
-            taa.feedback = plan.feedback
-            // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
-            // (1.0f = off, > 1.0f = active TAA upscaling).
-            taa.upscaling = plan.upscaling
-            taa.preventFlickering = plan.preventFlickering
-            taa.boxType = plan.boxType.toFilamentBoxType()
-            taa.varianceGamma = plan.varianceGamma
-            taa.depthDisocclusion = plan.depthDisocclusion
-            taa.sharpness = plan.sharpness
-            view.temporalAntiAliasingOptions = taa
-        }
-    }
-
-    private fun applyAmbientOcclusionOptions(
-        resolvedSsao: ResolvedWorldViewSsaoOptions,
-        ssctLightDirection: FloatArray? = null,
-    ) {
-        with(host) {
-            val ao = View.AmbientOcclusionOptions()
-            ao.enabled = resolvedSsao.enabled
-            if (resolvedSsao.enabled) {
-                ao.resolution = resolvedSsao.resolution
-                ao.radius = resolvedSsao.radius
-                ao.intensity = resolvedSsao.intensity
-                ao.bilateralThreshold = resolvedSsao.bilateralThreshold
-                ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
-                ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
-                ao.bentNormals = resolvedSsao.bentNormals
-                ao.ssctEnabled = resolvedSsao.ssctEnabled
-                if (resolvedSsao.ssctEnabled) {
-                    val resolvedDirection = ssctLightDirection ?: resolveSsctLightDirection(lighting.lightDir)
-                    ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
-                    ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
-                    ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
-                    ao.ssctIntensity = resolvedSsao.ssctIntensity
-                    ao.ssctDepthBias = resolvedSsao.ssctDepthBias
-                    ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
-                    ao.ssctSampleCount = resolvedSsao.ssctSampleCount
-                    ao.ssctRayCount = resolvedSsao.ssctRayCount
-                    ao.ssctLightDirection = resolvedDirection
-                    appliedSsctLightDirection = resolvedDirection
-                } else {
-                    appliedSsctLightDirection = null
-                }
-            } else {
-                ao.upsampling = View.QualityLevel.LOW
-                ao.bentNormals = false
-                ao.ssctEnabled = false
-                appliedSsctLightDirection = null
-            }
-            view.ambientOcclusionOptions = ao
-        }
-    }
+    internal var appliedSplitWipeTemporalSuspended: Boolean = false
 
     fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         with(host) {
@@ -1775,56 +1191,63 @@ internal class WorldRendererEnvironmentDelegate(
         }
     }
 
-    private var appliedSplitWipeTemporalSuspended: Boolean = false
-
-    fun syncActiveSecondaryViews() {
+    private fun buildColorGrading(
+        grade: ResolvedCinematicGrade,
+        requestedLutQuality: ColorGradingLutQuality,
+    ): ColorGrading {
         with(host) {
-            secondaryViews.forEachActive { role, secondaryView ->
-                syncSecondaryViewFromPrimary(role, secondaryView)
+            val toneMapper: ToneMapper = when (grade.toneMapper) {
+                ToneMapperCurve.LINEAR -> ToneMapper.Linear()
+                ToneMapperCurve.ACES -> ToneMapper.ACES()
+                ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
+                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
             }
+            val threeWay = CinematicLook.threeWayWeights(grade)
+            val lutQuality = when (requestedLutQuality) {
+                ColorGradingLutQuality.MEDIUM -> ColorGrading.QualityLevel.MEDIUM
+                ColorGradingLutQuality.HIGH -> ColorGrading.QualityLevel.HIGH
+                ColorGradingLutQuality.ULTRA -> ColorGrading.QualityLevel.ULTRA
+            }
+            return ColorGrading.Builder()
+                .quality(lutQuality)
+                .gamutMapping(true)
+                .toneMapper(toneMapper)
+                .exposure(grade.exposureEv)
+                .contrast(grade.contrast)
+                .saturation(grade.saturation)
+                .whiteBalance(grade.temperature, grade.tint)
+                .shadowsMidtonesHighlights(
+                    threeWay.shadows,
+                    threeWay.midtones,
+                    threeWay.highlights,
+                    threeWay.ranges,
+                )
+                .build(engine)
         }
     }
 
-    fun syncSecondaryViewFromPrimary(
-        role: SecondaryViewRole,
-        target: View,
+    fun syncCameraExposure(
+        powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
     ) {
         with(host) {
-            target.scene = scene
-            target.camera = camera
-            target.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
-            target.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
-            target.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
-            target.setLayerEnabled(
-                WaterRenderLayers.SCREEN_OVERLAY_LAYER,
-                role != SecondaryViewRole.STEREO_RIGHT_EYE && screenOverlayLayerEnabled,
-            )
-            target.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
-            target.isPostProcessingEnabled = view.isPostProcessingEnabled
-            target.isShadowingEnabled = view.isShadowingEnabled
-            target.shadowType = view.shadowType
-            target.softShadowOptions = view.softShadowOptions
-            target.fogOptions = view.fogOptions
-            target.bloomOptions = view.bloomOptions
-            target.depthOfFieldOptions = view.depthOfFieldOptions
-            target.vignetteOptions = view.vignetteOptions
-            target.colorGrading = if (role == SecondaryViewRole.SPLIT_WIPE_LEFT) {
-                lookCompareDelegate.beforeColorGradingForSync(cinematicLookComparison)
-            } else {
-                view.colorGrading
+            val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
+            if (!effectiveAdaptiveExposure) {
+                adaptiveExposure.reset()
+                adaptiveExposureEv = 0f
             }
-            target.dithering = view.dithering
-            target.blendMode = view.blendMode
-            target.renderQuality = view.renderQuality
-            target.isScreenSpaceRefractionEnabled = view.isScreenSpaceRefractionEnabled
-            target.antiAliasing = view.antiAliasing
-            target.temporalAntiAliasingOptions = view.temporalAntiAliasingOptions
-            target.motionVectorsOptions = view.motionVectorsOptions
-            target.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions
-            target.ambientOcclusionOptions = view.ambientOcclusionOptions
-            target.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions
-            target.guardBandOptions = view.guardBandOptions
-            target.dynamicResolutionOptions = view.dynamicResolutionOptions
+            appliedCameraExposurePlan = applyCameraExposureForSky(
+                camera,
+                appliedCameraExposurePlan,
+                effectiveAdaptiveExposure,
+                adaptiveExposureEv,
+                appliedDofEnabled,
+                cinematicLook,
+                latestEnvSample.sky,
+            )
         }
     }
 }
