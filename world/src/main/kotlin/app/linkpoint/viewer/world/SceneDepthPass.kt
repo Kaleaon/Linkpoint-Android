@@ -573,10 +573,15 @@ internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
         Materials.MATERIAL_PRIM_LIT_INSTANCED,
         Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+        Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+        Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+        Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+        MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+        MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
         RenderTierPolicy.MATERIAL_PRIM_MIRROR,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
         Materials.MATERIAL_TERRAIN,
@@ -747,6 +752,121 @@ internal class SceneDepthMaterialSwapScope<M : Any>(initialCapacity: Int = 256) 
     }
 
     /**
+     * Swap all eligible opaque primitives on a single Filament [entity] using [faceIndices]
+     * mapped into [shaderPaths], safely skipping zero/destroyed entity IDs, out-of-bounds faces,
+     * alpha-masked/blended shaders, invalidated materials, and double-sided primitives.
+     */
+    inline fun swapRenderablePrimitives(
+        entity: Int,
+        faceIndices: IntArray,
+        shaderPaths: Array<String>,
+        getInstance: (entity: Int) -> Int,
+        getPrimitiveCount: (renderableInstance: Int) -> Int,
+        getMaterial: (renderableInstance: Int, primitiveIndex: Int) -> M?,
+        isMaterialLive: (material: M) -> Boolean,
+        isDoubleSided: (material: M) -> Boolean,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+    ) {
+        if (entity == 0 || faceIndices.isEmpty()) return
+        val ri = getInstance(entity)
+        if (ri == 0) return
+        val primCount = minOf(faceIndices.size, getPrimitiveCount(ri))
+        for (primIdx in 0 until primCount) {
+            val faceIdx = faceIndices[primIdx]
+            if (faceIdx !in shaderPaths.indices) continue
+            if (!isDepthOnlySwappableShaderPath(shaderPaths[faceIdx])) continue
+            val currentMi = getMaterial(ri, primIdx) ?: continue
+            if (!isMaterialLive(currentMi)) continue
+            trySwap(
+                renderableInstance = ri,
+                primitiveIndex = primIdx,
+                currentMaterial = currentMi,
+                isOpaqueSwappable = isDepthOnlySwappablePrimitive(
+                    materialName = shaderPaths[faceIdx],
+                    isDoubleSided = isDoubleSided(currentMi),
+                ),
+                setMaterial = setMaterial,
+            )
+        }
+    }
+
+    /**
+     * Swap eligible opaque primitives across both the primary [entity] and optional split classic
+     * avatar [headEntity] of a drawn world object, skipping hidden or foreign-scene entries.
+     */
+    inline fun swapDrawnObject(
+        isHiddenInScene: Boolean,
+        isInTargetScene: Boolean,
+        entity: Int,
+        primaryFaceIndices: IntArray,
+        headEntity: Int,
+        headFaceIndices: IntArray,
+        shaderPaths: Array<String>,
+        getInstance: (entity: Int) -> Int,
+        getPrimitiveCount: (renderableInstance: Int) -> Int,
+        getMaterial: (renderableInstance: Int, primitiveIndex: Int) -> M?,
+        isMaterialLive: (material: M) -> Boolean,
+        isDoubleSided: (material: M) -> Boolean,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+    ) {
+        if (isHiddenInScene || !isInTargetScene) return
+        swapRenderablePrimitives(
+            entity = entity,
+            faceIndices = primaryFaceIndices,
+            shaderPaths = shaderPaths,
+            getInstance = getInstance,
+            getPrimitiveCount = getPrimitiveCount,
+            getMaterial = getMaterial,
+            isMaterialLive = isMaterialLive,
+            isDoubleSided = isDoubleSided,
+            setMaterial = setMaterial,
+        )
+        swapRenderablePrimitives(
+            entity = headEntity,
+            faceIndices = headFaceIndices,
+            shaderPaths = shaderPaths,
+            getInstance = getInstance,
+            getPrimitiveCount = getPrimitiveCount,
+            getMaterial = getMaterial,
+            isMaterialLive = isMaterialLive,
+            isDoubleSided = isDoubleSided,
+            setMaterial = setMaterial,
+        )
+    }
+
+    /**
+     * Swap single-sided opaque materials on every active terrain chunk in [chunkEntities] whose
+     * corresponding [chunkInScene] flag is `true`.
+     */
+    inline fun swapTerrainChunks(
+        chunkEntities: IntArray,
+        chunkInScene: BooleanArray,
+        getInstance: (entity: Int) -> Int,
+        getMaterial: (renderableInstance: Int, primitiveIndex: Int) -> M?,
+        isMaterialLive: (material: M) -> Boolean,
+        isDoubleSided: (material: M) -> Boolean,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+    ) {
+        val count = minOf(chunkEntities.size, chunkInScene.size)
+        for (i in 0 until count) {
+            if (!chunkInScene[i]) continue
+            val entity = chunkEntities[i]
+            if (entity == 0) continue
+            val ri = getInstance(entity)
+            if (ri == 0) continue
+            val currentMi = getMaterial(ri, 0) ?: continue
+            if (!isMaterialLive(currentMi)) continue
+            trySwap(
+                renderableInstance = ri,
+                primitiveIndex = 0,
+                currentMaterial = currentMi,
+                isOpaqueSwappable = !isDoubleSided(currentMi),
+                setMaterial = setMaterial,
+            )
+        }
+    }
+
+    /**
      * Temporarily bind [depthOnlyMaterial] to eligible opaque primitives collected by
      * [swapPrimitives], run [render], restore all original materials in a `finally` block,
      * and return the value produced by [render].
@@ -774,7 +894,9 @@ internal class SceneDepthMaterialSwapScope<M : Any>(initialCapacity: Int = 256) 
 
 /**
  * Run [render] while temporarily overriding single-sided opaque layer-0 primitives across
- * [WorldRenderer.drawn], [WorldRenderer.terrain], and [WorldRenderer.staticInstancePool]
+ * [WorldRenderer.drawn] (including split classic avatar `headEntity` renderables),
+ * [WorldRenderer.neighborDrawn], [WorldRenderer.terrain], active neighbor terrains in
+ * [WorldRenderer.terrainCoordinator], and [WorldRenderer.staticInstancePool]
  * with the shared lazy-loaded `depth_only` material instance, restoring every swapped primitive
  * unconditionally in a `finally` block before returning.
  *
@@ -790,73 +912,71 @@ internal fun <T> WorldRenderer.withOpaqueDepthOnlyOverride(render: () -> T): T {
         setMaterial = { ri, primIdx, mi -> renderableManager.setMaterialInstanceAt(ri, primIdx, mi) },
         swapPrimitives = {
             for (d in drawn.values) {
-                if (d.isHiddenInScene || d.entity == 0 || d.owner !== scene) continue
-                val ri = renderableManager.getInstance(d.entity)
-                if (ri == 0) continue
-                val primaryIndices = d.primaryFaceIndices
-                val shaderPaths = d.appliedShaderPath
-                val primCount = minOf(primaryIndices.size, renderableManager.getPrimitiveCount(ri))
-                for (primIdx in 0 until primCount) {
-                    val faceIdx = primaryIndices[primIdx]
-                    if (faceIdx !in shaderPaths.indices) continue
-                    if (!isDepthOnlySwappableShaderPath(shaderPaths[faceIdx])) continue
-                    val currentMi = renderableManager.getMaterialInstanceAt(ri, primIdx)
-                    if (safeMaterialNativeObject(currentMi) == 0L) continue
-                    trySwap(
-                        renderableInstance = ri,
-                        primitiveIndex = primIdx,
-                        currentMaterial = currentMi,
-                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
-                            materialName = shaderPaths[faceIdx],
-                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
-                        ),
-                        setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
-                    )
-                }
+                swapDrawnObject(
+                    isHiddenInScene = d.isHiddenInScene,
+                    isInTargetScene = d.owner === scene,
+                    entity = d.entity,
+                    primaryFaceIndices = d.primaryFaceIndices,
+                    headEntity = d.headEntity,
+                    headFaceIndices = d.headFaceIndices,
+                    shaderPaths = d.appliedShaderPath,
+                    getInstance = { entity -> renderableManager.getInstance(entity) },
+                    getPrimitiveCount = { ri -> renderableManager.getPrimitiveCount(ri) },
+                    getMaterial = { ri, primIdx -> renderableManager.getMaterialInstanceAt(ri, primIdx) },
+                    isMaterialLive = { mi -> safeMaterialNativeObject(mi) != 0L },
+                    isDoubleSided = { mi -> safeMaterialIsDoubleSided(mi) },
+                    setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                )
             }
-            val chunkEntities = terrain.chunkEntities
-            val chunkInScene = terrain.chunkInScene
-            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
-                if (!chunkInScene[i]) continue
-                val entity = chunkEntities[i]
-                if (entity == 0) continue
-                val ri = renderableManager.getInstance(entity)
-                if (ri == 0) continue
-                val currentMi = renderableManager.getMaterialInstanceAt(ri, 0)
-                if (safeMaterialNativeObject(currentMi) == 0L) continue
-                trySwap(
-                    renderableInstance = ri,
-                    primitiveIndex = 0,
-                    currentMaterial = currentMi,
-                    isOpaqueSwappable = !safeMaterialIsDoubleSided(currentMi),
+            for (d in neighborDrawn.values) {
+                swapDrawnObject(
+                    isHiddenInScene = d.isHiddenInScene,
+                    isInTargetScene = d.owner === scene,
+                    entity = d.entity,
+                    primaryFaceIndices = d.primaryFaceIndices,
+                    headEntity = d.headEntity,
+                    headFaceIndices = d.headFaceIndices,
+                    shaderPaths = d.appliedShaderPath,
+                    getInstance = { entity -> renderableManager.getInstance(entity) },
+                    getPrimitiveCount = { ri -> renderableManager.getPrimitiveCount(ri) },
+                    getMaterial = { ri, primIdx -> renderableManager.getMaterialInstanceAt(ri, primIdx) },
+                    isMaterialLive = { mi -> safeMaterialNativeObject(mi) != 0L },
+                    isDoubleSided = { mi -> safeMaterialIsDoubleSided(mi) },
+                    setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                )
+            }
+            swapTerrainChunks(
+                chunkEntities = terrain.chunkEntities,
+                chunkInScene = terrain.chunkInScene,
+                getInstance = { entity -> renderableManager.getInstance(entity) },
+                getMaterial = { ri, primIdx -> renderableManager.getMaterialInstanceAt(ri, primIdx) },
+                isMaterialLive = { mi -> safeMaterialNativeObject(mi) != 0L },
+                isDoubleSided = { mi -> safeMaterialIsDoubleSided(mi) },
+                setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+            )
+            terrainCoordinator.forEachNeighbor { neighborTerrain ->
+                swapTerrainChunks(
+                    chunkEntities = neighborTerrain.chunkEntities,
+                    chunkInScene = neighborTerrain.chunkInScene,
+                    getInstance = { entity -> renderableManager.getInstance(entity) },
+                    getMaterial = { ri, primIdx -> renderableManager.getMaterialInstanceAt(ri, primIdx) },
+                    isMaterialLive = { mi -> safeMaterialNativeObject(mi) != 0L },
+                    isDoubleSided = { mi -> safeMaterialIsDoubleSided(mi) },
                     setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
                 )
             }
             staticInstancePool.stickyPool.forEachBatch { batch ->
-                val entity = batch.handle.entity
-                if (entity == 0) return@forEachBatch
-                val ri = renderableManager.getInstance(entity)
-                if (ri == 0) return@forEachBatch
-                val primaryIndices = batch.handle.primaryFaceIndices
-                val shaderPaths = batch.handle.shaderPaths
-                val primCount = minOf(primaryIndices.size, renderableManager.getPrimitiveCount(ri))
-                for (primIdx in 0 until primCount) {
-                    val faceIdx = primaryIndices[primIdx]
-                    if (faceIdx !in shaderPaths.indices) continue
-                    if (!isDepthOnlySwappableShaderPath(shaderPaths[faceIdx])) continue
-                    val currentMi = renderableManager.getMaterialInstanceAt(ri, primIdx)
-                    if (safeMaterialNativeObject(currentMi) == 0L) continue
-                    trySwap(
-                        renderableInstance = ri,
-                        primitiveIndex = primIdx,
-                        currentMaterial = currentMi,
-                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
-                            materialName = shaderPaths[faceIdx],
-                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
-                        ),
-                        setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
-                    )
-                }
+                swapRenderablePrimitives(
+                    entity = batch.handle.entity,
+                    faceIndices = batch.handle.primaryFaceIndices,
+                    shaderPaths = batch.handle.shaderPaths,
+                    getInstance = { entity -> renderableManager.getInstance(entity) },
+                    getPrimitiveCount = { ri -> renderableManager.getPrimitiveCount(ri) },
+                    getMaterial = { ri, primIdx -> renderableManager.getMaterialInstanceAt(ri, primIdx) },
+                    isMaterialLive = { mi -> safeMaterialNativeObject(mi) != 0L },
+                    isDoubleSided = { mi -> safeMaterialIsDoubleSided(mi) },
+                    setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
+                )
             }
         },
         render = render,
