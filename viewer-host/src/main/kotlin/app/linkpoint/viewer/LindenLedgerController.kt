@@ -38,6 +38,7 @@ class LindenLedgerController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
     private val onReceivedIncomingPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
+    private val onEconomyChanged: (String, List<PaymentNotice>, LindenSpendGuardrailConfig) -> Unit = { _, _, _ -> },
 ) {
     constructor(
         store: LindenLedgerStore,
@@ -46,6 +47,7 @@ class LindenLedgerController(
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
         onReceivedIncomingPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
+        onEconomyChanged: (String, List<PaymentNotice>, LindenSpendGuardrailConfig) -> Unit = { _, _, _ -> },
     ) : this(
         store = store,
         loadGuardrails = prefs::loadLindenSpendGuardrails,
@@ -54,6 +56,7 @@ class LindenLedgerController(
         ioDispatcher = ioDispatcher,
         onConfirmedOutgoingObjectPayment = onConfirmedOutgoingObjectPayment,
         onReceivedIncomingPayment = onReceivedIncomingPayment,
+        onEconomyChanged = onEconomyChanged,
     )
 
     private val lock = Any()
@@ -170,6 +173,7 @@ class LindenLedgerController(
                 hydrationJob = null
                 rebuildMergedStateLocked()
             }
+            notifyEconomyChanged(targetKey)
         }
     }
 
@@ -192,10 +196,14 @@ class LindenLedgerController(
     /** Reloads per-account spend guardrail preferences (e.g. after settings backup restore/reset). */
     fun reloadGuardrails(accountKey: String) {
         val normalizedKey = accountKey.trim()
+        val updatedGuardrails = loadGuardrails(normalizedKey)
         synchronized(lock) {
             if (activeAccountKey == normalizedKey || activeAccountKey.isEmpty()) {
-                _spendGuardrails.value = loadGuardrails(normalizedKey)
+                _spendGuardrails.value = updatedGuardrails
             }
+        }
+        if (normalizedKey.isNotEmpty()) {
+            notifyEconomyChanged(normalizedKey, overrideGuardrails = updatedGuardrails)
         }
     }
 
@@ -211,6 +219,9 @@ class LindenLedgerController(
             if (activeAccountKey == normalizedKey || activeAccountKey.isEmpty()) {
                 _spendGuardrails.value = clamped
             }
+        }
+        if (normalizedKey.isNotEmpty()) {
+            notifyEconomyChanged(normalizedKey, overrideGuardrails = clamped)
         }
     }
 
@@ -341,6 +352,7 @@ class LindenLedgerController(
             val _ = scope.launch(ioDispatcher) {
                 val _ = store.upsertAll(normalizedKey, toPersist)
             }
+            notifyEconomyChanged(normalizedKey)
         }
         for (payment in newlyConfirmedObjectPayments) {
             onConfirmedOutgoingObjectPayment(normalizedKey, payment)
@@ -364,6 +376,9 @@ class LindenLedgerController(
                 hydratedAccountKey = normalizedKey
                 resetInMemoryEntriesLocked()
             }
+        }
+        if (normalizedKey.isNotEmpty()) {
+            notifyEconomyChanged(normalizedKey)
         }
     }
 
@@ -502,5 +517,22 @@ class LindenLedgerController(
             compareByDescending<PaymentNotice> { it.timestampMs }.thenByDescending { it.id },
         )
         _ledgerEntries.value = merged
+    }
+
+    private fun notifyEconomyChanged(
+        accountKey: String,
+        overrideGuardrails: LindenSpendGuardrailConfig? = null,
+    ) {
+        val normalizedKey = accountKey.trim()
+        if (normalizedKey.isEmpty()) return
+        val (entriesSnapshot, guardrailsSnapshot) = synchronized(lock) {
+            val entries = if (activeAccountKey == normalizedKey) _ledgerEntries.value else emptyList()
+            val guardrails = overrideGuardrails
+                ?: if (activeAccountKey == normalizedKey) _spendGuardrails.value else loadGuardrails(normalizedKey)
+            entries to guardrails
+        }
+        val _ = runCatching {
+            onEconomyChanged(normalizedKey, entriesSnapshot, guardrailsSnapshot)
+        }
     }
 }
