@@ -17,7 +17,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class InventoryScreenActionRunners(
     private val host: ViewerHost,
@@ -29,7 +31,7 @@ internal class InventoryScreenActionRunners(
     private val selectedTargets: List<InventoryTarget>,
     private val isConnected: Boolean,
     private val inventoryLocked: Boolean,
-    private val undoExecutor: ViewerSessionInventoryUndoExecutor,
+    private val undoExecutor: InventoryUndoExecutor,
     private val undoActionLabel: String,
     private val undoTargetMissingMsg: String,
     private val redoTargetMissingMsg: String,
@@ -49,63 +51,85 @@ internal class InventoryScreenActionRunners(
 
     private fun runUndoOrRedo(isRedo: Boolean) {
         with(uiState) {
-            if (mutationBusy || !isConnected || inventoryLocked) return
-            uiScope.launch {
-                mutationBusy = true
-                bulkFailureDetails = emptyList()
-                error = null
-                canRetryInventoryLoad = false
-                lastFailedRefreshFolderId = null
-                val outcome = try {
-                    if (isRedo) {
-                        host.inventoryUndoCoordinator.redo(undoExecutor)
-                    } else {
-                        host.inventoryUndoCoordinator.undo(undoExecutor)
-                    }
-                } finally {
-                    mutationBusy = false
-                }
-                when (outcome) {
-                    is InventoryUndoOutcome.Applied -> {
-                        val failureDetails = outcome.failureDetails
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
-                            .distinct()
-                        if (failureDetails.isNotEmpty()) {
-                            bulkFailureDetails = failureDetails
-                        }
-                        val actionLabel = describeUndoCommandAction(outcome.command)
-                        val msg = formatUndoAppliedMessage(ctx, outcome, actionLabel)
-                        snack.currentSnackbarData?.dismiss()
-                        val _ = snack.showSnackbar(
-                            message = msg,
-                            duration = SnackbarDuration.Short,
-                        )
-                    }
-
-                    is InventoryUndoOutcome.StaleTarget -> {
-                        snack.currentSnackbarData?.dismiss()
-                        val _ = snack.showSnackbar(
-                            message = if (isRedo) redoTargetMissingMsg else undoTargetMissingMsg,
-                            duration = SnackbarDuration.Short,
-                        )
-                    }
-
-                    is InventoryUndoOutcome.Failed -> {
-                        val feedback = resolveUndoFailureFeedback(ctx, outcome)
-                        if (feedback.failureDetails.isNotEmpty()) {
-                            bulkFailureDetails = feedback.failureDetails
+            if (
+                mutationBusy ||
+                host.session.state.value != ConnectionState.CONNECTED ||
+                inventoryLocked ||
+                !uiScope.isActive
+            ) {
+                return
+            }
+            mutationBusy = true
+            bulkFailureDetails = emptyList()
+            error = null
+            canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
+            val entered = AtomicBoolean(false)
+            var launchedJob: Job? = null
+            try {
+                val job = uiScope.launch {
+                    entered.set(true)
+                    val outcome = try {
+                        if (isRedo) {
+                            host.inventoryUndoCoordinator.redo(undoExecutor)
                         } else {
-                            error = feedback.message
+                            host.inventoryUndoCoordinator.undo(undoExecutor)
                         }
-                        snack.currentSnackbarData?.dismiss()
-                        val _ = snack.showSnackbar(
-                            message = feedback.message,
-                            duration = SnackbarDuration.Short,
-                        )
+                    } finally {
+                        mutationBusy = false
                     }
+                    when (outcome) {
+                        is InventoryUndoOutcome.Applied -> {
+                            val failureDetails = outcome.failureDetails
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                            if (failureDetails.isNotEmpty()) {
+                                bulkFailureDetails = failureDetails
+                            }
+                            val actionLabel = describeUndoCommandAction(outcome.command)
+                            val msg = formatUndoAppliedMessage(ctx, outcome, actionLabel)
+                            snack.currentSnackbarData?.dismiss()
+                            val _ = snack.showSnackbar(
+                                message = msg,
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
 
-                    InventoryUndoOutcome.NothingToApply -> Unit
+                        is InventoryUndoOutcome.StaleTarget -> {
+                            snack.currentSnackbarData?.dismiss()
+                            val _ = snack.showSnackbar(
+                                message = if (isRedo) redoTargetMissingMsg else undoTargetMissingMsg,
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+
+                        is InventoryUndoOutcome.Failed -> {
+                            val feedback = resolveUndoFailureFeedback(ctx, outcome)
+                            if (feedback.failureDetails.isNotEmpty()) {
+                                bulkFailureDetails = feedback.failureDetails
+                            } else {
+                                error = feedback.message
+                            }
+                            snack.currentSnackbarData?.dismiss()
+                            val _ = snack.showSnackbar(
+                                message = feedback.message,
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+
+                        InventoryUndoOutcome.NothingToApply -> Unit
+                    }
+                }
+                launchedJob = job
+                val _ = job.invokeOnCompletion {
+                    if (!entered.get()) {
+                        mutationBusy = false
+                    }
+                }
+            } finally {
+                if (launchedJob == null) {
+                    mutationBusy = false
                 }
             }
         }

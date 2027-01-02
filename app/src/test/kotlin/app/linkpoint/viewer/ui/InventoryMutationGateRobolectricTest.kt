@@ -1779,4 +1779,190 @@ class InventoryMutationGateRobolectricTest {
         assertTrue(uiState.showBulkSharePicker)
         val _ = composeRule.onNodeWithTag("gift_bundle_delivery_cancelled").performScrollTo().assertIsDisplayed()
     }
+
+    private fun createActionRunners(
+        host: ViewerHost,
+        uiState: InventoryUiState,
+        uiScope: CoroutineScope,
+        inv: InventoryState,
+        undoExecutor: InventoryUndoExecutor,
+        isConnected: Boolean = true,
+        inventoryLocked: Boolean = false,
+    ): InventoryScreenActionRunners = InventoryScreenActionRunners(
+        host = host,
+        ctx = ApplicationProvider.getApplicationContext<Application>(),
+        uiState = uiState,
+        uiScope = uiScope,
+        snack = SnackbarHostState(),
+        inv = inv,
+        selectedTargets = emptyList(),
+        isConnected = isConnected,
+        inventoryLocked = inventoryLocked,
+        undoExecutor = undoExecutor,
+        undoActionLabel = "Undo",
+        undoTargetMissingMsg = "Undo target missing",
+        redoTargetMissingMsg = "Redo target missing",
+        bulkVerbMoving = "Moving",
+        bulkPastMoved = "Moved",
+        bulkVerbCopying = "Copying",
+        bulkPastCopied = "Copied",
+        bulkVerbLinking = "Linking",
+        bulkPastLinked = "Linked",
+    )
+
+    private class StubInventoryUndoExecutor(
+        private val inv: InventoryState,
+        private val fallbackRootId: UUID,
+        private val onRenameItem: suspend (UUID, String) -> Unit = { _, _ -> },
+        private val onRenameFolder: suspend (UUID, String) -> Unit = { _, _ -> },
+    ) : InventoryUndoExecutor {
+        override fun currentInventory(): InventoryState = inv
+        override suspend fun renameFolder(folderId: UUID, newName: String) = onRenameFolder(folderId, newName)
+        override suspend fun renameItem(itemId: UUID, newName: String) = onRenameItem(itemId, newName)
+        override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) = Unit
+        override suspend fun moveItem(itemId: UUID, destinationFolderId: UUID) = Unit
+        override suspend fun moveBulk(
+            folderIds: List<UUID>,
+            itemIds: List<UUID>,
+            destinationFolderId: UUID,
+        ): BulkInventoryResult = BulkInventoryResult(succeeded = 0, failed = 0)
+        override suspend fun trashFolder(folderId: UUID) = Unit
+        override suspend fun trashItem(itemId: UUID) = Unit
+        override suspend fun trashBulk(
+            folderIds: List<UUID>,
+            itemIds: List<UUID>,
+        ): BulkInventoryResult = BulkInventoryResult(succeeded = 0, failed = 0)
+        override suspend fun restoreFolderFromTrash(folderId: UUID): UUID = fallbackRootId
+        override suspend fun restoreFromTrash(itemId: UUID): UUID = fallbackRootId
+        override suspend fun restoreBulkFromTrash(
+            folderIds: List<UUID>,
+            itemIds: List<UUID>,
+        ): BulkInventoryResult = BulkInventoryResult(succeeded = 0, failed = 0)
+    }
+
+    @Test
+    fun runUndoOrRedoAcquiresMutationBusySynchronouslyAndBlocksRapidDoubleTap() = runTest {
+        val host = createHost("inventory_gate_undo_double_tap_test", ConnectionState.CONNECTED)
+        val inv = sampleInventory()
+        val uiState = createUiState()
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val undoGate = CompletableDeferred<Unit>()
+        val redoGate = CompletableDeferred<Unit>()
+        val renameCalls = mutableListOf<String>()
+        val executor = StubInventoryUndoExecutor(
+            inv = inv,
+            fallbackRootId = rootId,
+            onRenameItem = { itemId, newName ->
+                renameCalls += "$itemId:$newName"
+                if (newName == "Old Lamp") {
+                    undoGate.await()
+                } else if (newName == "Vintage Lamp") {
+                    redoGate.await()
+                }
+            },
+        )
+        val command = InventoryUndoCommand.Rename(
+            targetId = sampleItem.id,
+            isFolder = false,
+            previousName = "Old Lamp",
+            newName = "Vintage Lamp",
+        )
+        host.inventoryUndoCoordinator.record(command)
+        val runners = createActionRunners(
+            host = host,
+            uiState = uiState,
+            uiScope = scope,
+            inv = inv,
+            undoExecutor = executor,
+        )
+
+        // First undo sets mutationBusy synchronously before coroutine dispatch.
+        runners.performUndo()
+        assertTrue(uiState.mutationBusy)
+
+        // Rapid second undo and redo taps while queued/in-flight are rejected synchronously.
+        runners.performUndo()
+        runners.performRedo()
+        assertTrue(uiState.mutationBusy)
+
+        val _ = undoGate.complete(Unit)
+        scope.advanceUntilIdle()
+        assertFalse(uiState.mutationBusy)
+        assertEquals(listOf("${sampleItem.id}:Old Lamp"), renameCalls)
+        assertFalse(host.inventoryUndoCoordinator.state.value.canUndo)
+        assertEquals(listOf(command), host.inventoryUndoCoordinator.state.value.redoStack)
+
+        // First redo sets mutationBusy synchronously and blocks rapid double-tap.
+        runners.performRedo()
+        assertTrue(uiState.mutationBusy)
+        runners.performRedo()
+        runners.performUndo()
+        assertTrue(uiState.mutationBusy)
+
+        val _ = redoGate.complete(Unit)
+        scope.advanceUntilIdle()
+        assertFalse(uiState.mutationBusy)
+        assertEquals(
+            listOf("${sampleItem.id}:Old Lamp", "${sampleItem.id}:Vintage Lamp"),
+            renameCalls,
+        )
+        assertEquals(listOf(command), host.inventoryUndoCoordinator.state.value.undoStack)
+        assertFalse(host.inventoryUndoCoordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun runUndoOrRedoRejectsDisconnectedLockedAndCancelledScopesAndResetsBusyOnPreStartCancel() = runTest {
+        val host = createHost("inventory_gate_undo_cancelled_scope_test", ConnectionState.DISCONNECTED)
+        val inv = sampleInventory()
+        val uiState = createUiState()
+        val activeScope = TestScope(StandardTestDispatcher(testScheduler))
+        var executorCalls = 0
+        val executor = StubInventoryUndoExecutor(
+            inv = inv,
+            fallbackRootId = rootId,
+            onRenameItem = { _, _ -> executorCalls++ },
+            onRenameFolder = { _, _ -> executorCalls++ },
+        )
+        host.inventoryUndoCoordinator.record(
+            InventoryUndoCommand.Rename(
+                targetId = sampleItem.id,
+                isFolder = false,
+                previousName = "Old Lamp",
+                newName = "Vintage Lamp",
+            ),
+        )
+
+        // Live disconnected session rejects even if captured isConnected flag is stale true.
+        val disconnectedRunners = createActionRunners(host, uiState, activeScope, inv, executor, isConnected = true)
+        disconnectedRunners.performUndo()
+        assertFalse(uiState.mutationBusy)
+        activeScope.advanceUntilIdle()
+        assertEquals(0, executorCalls)
+
+        // Connected but inventoryLocked rejects synchronously.
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        val lockedRunners = createActionRunners(host, uiState, activeScope, inv, executor, inventoryLocked = true)
+        lockedRunners.performUndo()
+        assertFalse(uiState.mutationBusy)
+        activeScope.advanceUntilIdle()
+        assertEquals(0, executorCalls)
+
+        // Cancelled uiScope rejects synchronously and never leaves mutationBusy stuck true.
+        val cancelledScope = TestScope(StandardTestDispatcher(testScheduler))
+        cancelledScope.cancel()
+        val cancelledRunners = createActionRunners(host, uiState, cancelledScope, inv, executor)
+        cancelledRunners.performUndo()
+        assertFalse(uiState.mutationBusy)
+        assertEquals(0, executorCalls)
+
+        // Scope cancelled after launch but before coroutine body executes resets mutationBusy.
+        val preStartCancelScope = TestScope(StandardTestDispatcher(testScheduler))
+        val preStartCancelRunners = createActionRunners(host, uiState, preStartCancelScope, inv, executor)
+        preStartCancelRunners.performUndo()
+        assertTrue(uiState.mutationBusy)
+        preStartCancelScope.cancel()
+        preStartCancelScope.advanceUntilIdle()
+        assertFalse(uiState.mutationBusy)
+        assertEquals(0, executorCalls)
+    }
 }
