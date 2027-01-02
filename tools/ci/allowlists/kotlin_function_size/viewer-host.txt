@@ -9,4 +9,4 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 613
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 698

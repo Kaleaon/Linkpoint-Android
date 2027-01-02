@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SkinProgressStyleParityComposeRobolectricTest {
 
     @get:Rule
@@ -690,7 +691,6 @@ class SkinProgressStyleParityComposeRobolectricTest {
         assertTrue("Rotation should advance when decorative motion is allowed (was $allowedRotation)", allowedRotation > 0f)
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun indeterminateSkinProgressIndicatorsStayStaticAndKeepSemanticsWhenDecorativeMotionDisallowed() {
         val packsToVerify = listOf(

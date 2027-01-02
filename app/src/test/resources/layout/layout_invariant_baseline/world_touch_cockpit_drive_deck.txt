@@ -1,2 +1,0 @@
-world_touch_cockpit_drive_deck|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim L'
-world_touch_cockpit_drive_deck|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim R'

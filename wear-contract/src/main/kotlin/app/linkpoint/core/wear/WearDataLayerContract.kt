@@ -887,6 +887,21 @@ data class WearSavedOutfitItem(
 }
 
 /**
+ * Outfit switch lifecycle state synced over `/linkpoint/outfits/saved`.
+ */
+enum class WearOutfitSwitchState {
+    IDLE,
+    SWITCHING,
+    APPLIED,
+    FAILED,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): WearOutfitSwitchState = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: IDLE
+    }
+}
+
+/**
  * Bounded list of saved outfit folders and active outfit metadata synced from phone to watch.
  */
 data class WearOutfitsSnapshot(
@@ -895,6 +910,9 @@ data class WearOutfitsSnapshot(
     val activeOutfitTitle: String? = null,
     val outfits: List<WearSavedOutfitItem> = emptyList(),
     val updatedAtMs: Long = 0L,
+    val switchState: WearOutfitSwitchState = WearOutfitSwitchState.IDLE,
+    val pendingOutfitId: String? = null,
+    val statusMessage: String? = null,
 ) {
     fun normalized(): WearOutfitsSnapshot {
         if (!connected) {
@@ -906,12 +924,20 @@ data class WearOutfitsSnapshot(
             .distinctBy { it.folderId }
             .take(WearSyncBounds.MAX_SAVED_OUTFITS)
             .toList()
+        val isIdle = switchState == WearOutfitSwitchState.IDLE
         return copy(
             connected = true,
             activeOutfitId = activeOutfitId?.trim()?.takeIf { it.isNotEmpty() },
             activeOutfitTitle = activeOutfitTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(WearSyncBounds.MAX_OUTFIT_NAME_CHARS),
             outfits = cleanOutfits,
             updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+            switchState = switchState,
+            pendingOutfitId = if (isIdle) null else pendingOutfitId?.trim()?.takeIf { it.isNotEmpty() },
+            statusMessage = if (isIdle) {
+                null
+            } else {
+                statusMessage?.trim()?.takeIf { it.isNotEmpty() }?.take(WearSyncBounds.MAX_STATUS_MESSAGE_CHARS)
+            },
         )
     }
 
@@ -921,7 +947,10 @@ data class WearOutfitsSnapshot(
         return a.connected == b.connected &&
             a.activeOutfitId == b.activeOutfitId &&
             a.activeOutfitTitle == b.activeOutfitTitle &&
-            a.outfits == b.outfits
+            a.outfits == b.outfits &&
+            a.switchState == b.switchState &&
+            a.pendingOutfitId == b.pendingOutfitId &&
+            a.statusMessage == b.statusMessage
     }
 
     fun toJsonString(): String {
@@ -930,6 +959,9 @@ data class WearOutfitsSnapshot(
             put("connected", norm.connected)
             norm.activeOutfitId?.let { put("activeOutfitId", it) }
             norm.activeOutfitTitle?.let { put("activeOutfitTitle", it) }
+            put("switchState", norm.switchState.name)
+            norm.pendingOutfitId?.let { put("pendingOutfitId", it) }
+            norm.statusMessage?.let { put("statusMessage", it) }
             put("updatedAtMs", norm.updatedAtMs)
             put(
                 "outfits",
@@ -977,6 +1009,9 @@ data class WearOutfitsSnapshot(
                 activeOutfitTitle = obj.stringField("activeOutfitTitle"),
                 outfits = parsed,
                 updatedAtMs = updatedAtMs,
+                switchState = WearOutfitSwitchState.fromKey(obj.stringField("switchState")),
+                pendingOutfitId = obj.stringField("pendingOutfitId"),
+                statusMessage = obj.stringField("statusMessage"),
             ).normalized()
         }
 
