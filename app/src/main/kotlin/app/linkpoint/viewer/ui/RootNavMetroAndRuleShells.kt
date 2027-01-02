@@ -254,7 +254,7 @@ internal fun MetroPivotShell(
                         val pivotStrip: @Composable () -> Unit = {
                             AdaptiveCompactNavBar(
                                 items = pivotItems,
-                                selectedItem = state.selectedDestination.takeIf { it in pivotItems },
+                                selectedItem = state.navLayout.pivotSelectionFor(state.selectedDestination),
                                 modifier = if (bookLeadingPaneWidthDp != null) {
                                     Modifier.widthIn(max = bookLeadingPaneWidthDp)
                                 } else {
@@ -271,7 +271,7 @@ internal fun MetroPivotShell(
                             ) { dest, itemModifier, _ ->
                                 MetroCompactPivotTab(
                                     dest = dest,
-                                    active = state.isDestinationActive(dest),
+                                    active = state.isPivotDestinationActive(dest),
                                     badgeCount = state.badgeCount(dest),
                                     compactPhoneMode = compactPhoneMode,
                                     navShape = navShape,
