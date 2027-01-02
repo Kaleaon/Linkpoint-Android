@@ -338,7 +338,7 @@ internal fun BackgroundNotificationManager.observeLogoutForTrackedReplies() {
             when (state) {
                 ConnectionState.LOGGING_OUT -> {
                     clearTrackedDirectReplies()
-                    clearAllPendingGroupDigests()
+                    clearPrimaryPendingGroupDigests()
                 }
 
                 ConnectionState.CONNECTED -> {

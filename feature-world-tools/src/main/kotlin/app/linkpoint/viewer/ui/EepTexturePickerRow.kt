@@ -48,6 +48,7 @@ internal fun EepTexturePickerRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .testTag(tagPrefix),
+        enabled = enabled,
         containerColor = cs.surfaceContainerLow,
         boxedContentPadding = density.rowContentPadding,
     ) { contentPadding ->
@@ -60,6 +61,7 @@ internal fun EepTexturePickerRow(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     modifier = Modifier.size(36.dp),
+                    enabled = enabled,
                     containerColor = rowCs.surfaceContainerHighest,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
