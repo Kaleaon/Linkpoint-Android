@@ -1936,6 +1936,7 @@
     <string name="voice_error_missing_voice_capability">La voz no es compatible en esta región. Muévete a una región con voz habilitada e inténtalo de nuevo.</string>
     <string name="voice_error_no_active_call">No hay ninguna llamada de voz activa disponible. Inicia o acepta una llamada e inténtalo de nuevo.</string>
     <string name="voice_error_no_active_session">No hay ningún canal de voz activo conectado. Únete primero a un canal de voz e inténtalo de nuevo.</string>
+    <string name="voice_error_rlva_restricted">Las llamadas de voz están bloqueadas por una restricción activa de RLVa.</string>
     <string name="voice_error_signaling_http">Error en la señalización de voz (HTTP %1$d). Espera un momento e inténtalo de nuevo.</string>
     <string name="voice_error_signaling_network">Error en la señalización de voz. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="voice_incoming_call_title">Llamada de voz entrante</string>

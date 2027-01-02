@@ -40,6 +40,10 @@ internal fun ViewerSession.trimParticipantsMapToCap(
 internal suspend fun ViewerSession.acceptIncomingVoiceCallImpl(callId: String? = null): Boolean {
     val pending = voice.incomingCall.value ?: return false
     if (callId != null && pending.callId != callId) return false
+    if (!RlvaImGate.checkAcceptVoiceCallOrNotice(this, pending)) {
+        voice.clearIncomingCall()
+        return false
+    }
     val capUrl = _capabilities.value["ChatSessionRequest"]
     if (pending.channelUri.isNotBlank() && capUrl != null) {
         scope.launch { postChatSessionRequest(capUrl, "accept invitation", pending.sessionId) }

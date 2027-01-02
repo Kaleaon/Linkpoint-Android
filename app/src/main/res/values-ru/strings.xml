@@ -1997,6 +1997,7 @@
     <string name="voice_error_missing_voice_capability">Голос не поддерживается в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>
     <string name="voice_error_no_active_call">Нет активного голосового вызова. Начните или примите вызов и попробуйте снова.</string>
     <string name="voice_error_no_active_session">Нет подключённого голосового канала. Сначала присоединитесь к голосовому каналу и попробуйте снова.</string>
+    <string name="voice_error_rlva_restricted">Голосовые вызовы заблокированы активным ограничением RLVa.</string>
     <string name="voice_error_signaling_http">Ошибка сигнализации голоса (HTTP %1$d). Подождите немного и попробуйте снова.</string>
     <string name="voice_error_signaling_network">Ошибка сигнализации голоса. Проверьте подключение и попробуйте снова.</string>
     <string name="voice_incoming_call_title">Входящий голосовой вызов</string>
