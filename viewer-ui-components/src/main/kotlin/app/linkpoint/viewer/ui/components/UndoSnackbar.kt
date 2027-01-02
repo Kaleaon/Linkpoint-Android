@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -83,10 +85,67 @@ import androidx.compose.ui.platform.AccessibilityManager as ComposeAccessibility
 const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
 
 /**
- * Shell-level [SnackbarHostState] provided by `Root` so Undo snackbars survive
- * recompositions and empty-state transitions within child screens.
+ * Shell-level or modal-scoped [SnackbarHostState] provided by `Root` and shared modal primitives
+ * ([ThemedBottomSheet], [ThemedDialog], [ThemedModalDialog], [AccessibleModalOverlayHost]) so
+ * undo and retry snackbars render inside the active window and survive recompositions and
+ * empty-state transitions within child screens.
  */
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+/**
+ * Remembers a modal-scoped [SnackbarHostState] whose active snackbar is dismissed cleanly when the
+ * modal window leaves composition so stale undo/retry callbacks do not linger after dismissal.
+ */
+@Composable
+internal fun rememberModalSnackbarHostState(): SnackbarHostState {
+    val hostState = remember { SnackbarHostState() }
+    DisposableEffect(hostState) {
+        onDispose {
+            hostState.currentSnackbarData?.dismiss()
+        }
+    }
+    return hostState
+}
+
+/**
+ * Renders [content] with a bottom-aligned [LinkpointSnackbarHost] overlay scoped to [hostState].
+ */
+@Composable
+internal fun ModalSnackbarContainer(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier) {
+        content()
+        LinkpointSnackbarHost(
+            hostState = hostState,
+            windowInsets = windowInsets,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .testTag("modal_snackbar_host"),
+        )
+    }
+}
+
+/**
+ * Renders a bottom-aligned [LinkpointSnackbarHost] overlay inside an existing [BoxScope].
+ */
+@Composable
+internal fun BoxScope.ModalSnackbarOverlay(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+) {
+    LinkpointSnackbarHost(
+        hostState = hostState,
+        windowInsets = windowInsets,
+        modifier = modifier
+            .align(Alignment.BottomCenter)
+            .testTag("modal_snackbar_host"),
+    )
+}
 
 /**
  * Mutable bottom-clearance state reported by `WorldHudBottomControlsOverlay` whenever
@@ -127,9 +186,14 @@ fun resolveLinkpointSnackbarWorldBottomClearanceDp(
 }
 
 /**
- * True when composed inside a separate modal Android window (such as [ThemedDialog] or
- * [ThemedBottomSheet]) where the root Activity's [LocalSnackbarHostState] renders behind the modal
- * and callers must prefer an in-modal undo banner fallback.
+ * True when composed inside a separate modal Android window (such as [ThemedDialog],
+ * [ThemedModalDialog], [ThemedBottomSheet], or [AccessibleModalOverlayHost]).
+ *
+ * Shared modal primitives provide a modal-scoped [LocalSnackbarHostState] backed by an in-window
+ * [LinkpointSnackbarHost] overlay so undo and retry snackbars triggered inside an open modal
+ * render above the modal content rather than behind it in the root Activity window. Callers that
+ * still need to know whether they are hosted inside a modal window (for example to choose an
+ * inline status banner alongside or instead of a snackbar) can read this composition local.
  */
 val LocalInsideModalWindow = staticCompositionLocalOf { false }
 
