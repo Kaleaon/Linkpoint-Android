@@ -1640,6 +1640,7 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_login_handoff_banner_local">Passaggio pronto — l\'accesso chiederà prima all\'altro dispositivo su questa rete Wi-Fi di disconnettersi correttamente.</string>
     <string name="shell_login_handoff_banner_region">Continuazione del passaggio a %1$s (scheda %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Continuazione del passaggio (scheda %1$s).</string>
+    <string name="shell_login_hide_options">Nascondi opzioni di accesso</string>
     <string name="shell_login_hide_password_cd">Nascondi password</string>
     <string name="shell_login_idle_status_last_session">Ultimo: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Inserisci un URI di accesso http:// o https:// valido</string>
@@ -1659,6 +1660,7 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_login_mfa_required_label">Codice autenticatore (obbligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Attendi il prossimo codice a 6 cifre nella tua app di autenticazione e riprova.</string>
     <string name="shell_login_mode_grid">Accesso grid</string>
+    <string name="shell_login_more_options">Altre opzioni di accesso</string>
     <string name="shell_login_need_help_logging_in">Serve aiuto per accedere?</string>
     <string name="shell_login_offline_build_studio">Studio costruzione offline</string>
     <string name="shell_login_password_not_saved_disclosure">Le password vengono inviate solo al servizio di accesso della grid e non vengono salvate su questo dispositivo.</string>

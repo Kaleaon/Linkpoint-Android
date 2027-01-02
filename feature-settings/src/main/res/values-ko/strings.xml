@@ -1634,6 +1634,7 @@
     <string name="shell_login_handoff_banner_local">핸드오프 준비 완료 — 로그인하면 이 Wi-Fi 네트워크의 다른 기기에 먼저 안전한 로그아웃을 요청합니다.</string>
     <string name="shell_login_handoff_banner_region">%1$s(으)로 핸드오프를 계속합니다(%2$s 탭).</string>
     <string name="shell_login_handoff_banner_tab">핸드오프를 계속합니다(%1$s 탭).</string>
+    <string name="shell_login_hide_options">로그인 옵션 숨기기</string>
     <string name="shell_login_hide_password_cd">비밀번호 숨기기</string>
     <string name="shell_login_idle_status_last_session">최근: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">올바른 http:// 또는 https:// 로그인 URI를 입력하세요</string>
@@ -1653,6 +1654,7 @@
     <string name="shell_login_mfa_required_label">인증 코드(필수)</string>
     <string name="shell_login_mfa_wait_next_code">인증 앱에서 다음 6자리 코드가 생성될 때까지 기다린 후 다시 시도하세요.</string>
     <string name="shell_login_mode_grid">그리드 로그인</string>
+    <string name="shell_login_more_options">추가 로그인 옵션</string>
     <string name="shell_login_need_help_logging_in">로그인이 필요합니까?</string>
     <string name="shell_login_offline_build_studio">오프라인 빌드 스튜디오</string>
     <string name="shell_login_password_not_saved_disclosure">비밀번호는 그리드 로그인 서비스로만 전송되며 이 기기에 저장되지 않습니다.</string>

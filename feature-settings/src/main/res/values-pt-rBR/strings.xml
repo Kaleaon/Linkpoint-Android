@@ -1640,6 +1640,7 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_login_handoff_banner_local">Transferência pronta — ao entrar, será solicitado primeiro que o outro dispositivo nesta rede Wi-Fi saia com segurança.</string>
     <string name="shell_login_handoff_banner_region">Continuando transferência para %1$s (aba %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
+    <string name="shell_login_hide_options">Ocultar opções de login</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
@@ -1659,6 +1660,7 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_login_mfa_required_label">Código do autenticador (obrigatório)</string>
     <string name="shell_login_mfa_wait_next_code">Aguarde o próximo código de 6 dígitos no seu aplicativo autenticador e tente novamente.</string>
     <string name="shell_login_mode_grid">Login na grade</string>
+    <string name="shell_login_more_options">Mais opções de login</string>
     <string name="shell_login_need_help_logging_in">Precisa de ajuda para entrar?</string>
     <string name="shell_login_offline_build_studio">Estúdio de construção offline</string>
     <string name="shell_login_password_not_saved_disclosure">As senhas são enviadas apenas ao serviço de login da grade e não são salvas neste dispositivo.</string>

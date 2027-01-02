@@ -1647,6 +1647,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_handoff_banner_local">Handoff ready — signing in will ask your other device on this Wi-Fi network to log out cleanly first.</string>
     <string name="shell_login_handoff_banner_region">Continuing handoff to %1$s (%2$s tab).</string>
     <string name="shell_login_handoff_banner_tab">Continuing handoff (%1$s tab).</string>
+    <string name="shell_login_hide_options">Hide sign-in options</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
     <string name="shell_login_idle_status_last_session">Last: %1$s · %2$s · %3$s · %4$s</string>
@@ -1667,6 +1668,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_mfa_required_label">Authenticator code (required)</string>
     <string name="shell_login_mfa_wait_next_code">Wait for the next 6-digit code in your authenticator app and try again.</string>
     <string name="shell_login_mode_grid">Grid Login</string>
+    <string name="shell_login_more_options">More sign-in options</string>
     <string name="shell_login_need_help_logging_in">Need help logging in?</string>
     <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>

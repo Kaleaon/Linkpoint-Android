@@ -1634,6 +1634,7 @@
     <string name="shell_login_handoff_banner_local">ハンドオフ準備完了 — サインインすると、同じ Wi-Fi 上の別端末へ先に安全なログアウトを要求します。</string>
     <string name="shell_login_handoff_banner_region">%1$s へのハンドオフを続行します（%2$s タブ）。</string>
     <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
+    <string name="shell_login_hide_options">サインインオプションを隠す</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_idle_status_last_session">前回: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>
@@ -1653,6 +1654,7 @@
     <string name="shell_login_mfa_required_label">認証コード（必須）</string>
     <string name="shell_login_mfa_wait_next_code">認証アプリで次の6桁コードが表示されるのを待ってから再試行してください。</string>
     <string name="shell_login_mode_grid">グリッドログイン</string>
+    <string name="shell_login_more_options">その他のサインインオプション</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
     <string name="shell_login_password_not_saved_disclosure">パスワードはグリッドのログインサービスにのみ送信され、このデバイスには保存されません。</string>

@@ -1643,6 +1643,7 @@
     <string name="shell_login_handoff_banner_local">Передача готова — при входе другое устройство в этой сети Wi-Fi сначала получит запрос на корректный выход.</string>
     <string name="shell_login_handoff_banner_region">Продолжение передачи в %1$s (вкладка %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
+    <string name="shell_login_hide_options">Скрыть параметры входа</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
@@ -1662,6 +1663,7 @@
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
     <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_more_options">Дополнительные параметры входа</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_offline_build_studio">Офлайн-студия строительства</string>
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>
