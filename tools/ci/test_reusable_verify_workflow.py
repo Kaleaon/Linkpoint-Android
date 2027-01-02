@@ -3005,7 +3005,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("reusable-verify.yml", "app-lint-release", True),
             ("reusable-verify.yml", "app-roborazzi", True),
             ("reusable-verify.yml", "benchmarks", True),
-            ("roborazzi-record.yml", "record", False),
+            ("roborazzi-record.yml", "record", True),
             ("benchmark-baseline-refresh.yml", "refresh-baseline", True),
             ("benchmark-record.yml", "record-benchmark", False),
         )

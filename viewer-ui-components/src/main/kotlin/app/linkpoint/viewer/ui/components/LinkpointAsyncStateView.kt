@@ -3,7 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,17 +15,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
-import app.linkpoint.viewer.theme.themedBorderTint
 /**
  * Visual placeholder rendered by [LinkpointAsyncStateContainer] while [AsyncLoadState.Loading]
  * is active and no custom `loadingContent` lambda is supplied.
@@ -74,11 +75,33 @@ object LinkpointAsyncStateDefaults {
 }
 
 /**
+ * Resolves a WCAG-calibrated text color for [AsyncLoadState.Empty] against the effective host
+ * backdrop color and [minContrastRatio] (`look.textFloor`).
+ */
+fun resolveAsyncEmptyTextColor(
+    rawColor: Color,
+    hostBackdropColor: Color?,
+    fallbackSurface: Color,
+    minContrastRatio: Double,
+): Color {
+    val effectiveBackdrop = resolveEffectiveHostBackdropColor(
+        containerColor = null,
+        parentBackdropColor = hostBackdropColor,
+        fallbackSurface = fallbackSurface,
+    )
+    return ColorContrast.ensureMinContrast(
+        fg = rawColor,
+        bg = effectiveBackdrop,
+        minRatio = minContrastRatio,
+    )
+}
+
+/**
  * Reusable container for [AsyncLoadState] that defaults block loading states to structured
  * skeletons ([SkeletonCardList], [SkeletonDetail], [SkeletonTree]), retains [LinkpointLoadingState]
- * for inline layouts or explicit [LinkpointLoadingPlaceholder.Spinner], announces status updates
- * politely to TalkBack via [linkpointPoliteStatus], and enforces a 48.dp minimum touch target on
- * recovery actions.
+ * for inline layouts or explicit [LinkpointLoadingPlaceholder.Spinner], announces empty states
+ * politely via [linkpointPoliteStatus] and failure/timeout states assertively via
+ * [ThemedInlineStatusBanner], and enforces a 48.dp minimum touch target on recovery actions.
  */
 @Composable
 fun <T> LinkpointAsyncStateContainer(
@@ -169,10 +192,17 @@ fun <T> LinkpointAsyncStateContainer(
         }
 
         is AsyncLoadState.Empty -> {
+            val look = LocalLinkpointLook.current
             val resolvedMessage = LinkpointAsyncStateDefaults.resolveMessage(
                 primary = state.message,
                 override = emptyMessage,
                 fallback = defaultEmpty,
+            )
+            val emptyTextColor = resolveAsyncEmptyTextColor(
+                rawColor = cs.onSurfaceVariant,
+                hostBackdropColor = LocalThemedSurfaceBackdropColor.current,
+                fallbackSurface = cs.surface,
+                minContrastRatio = look.textFloor,
             )
             Column(
                 modifier = modifier
@@ -185,12 +215,12 @@ fun <T> LinkpointAsyncStateContainer(
                             Modifier
                         },
                     ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Text(
                     text = resolvedMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = emptyTextColor,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
                 emptyAction?.invoke()
@@ -243,28 +273,17 @@ private fun AsyncFailureCard(
     retryTag: String?,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val borderStroke = if (look.cardBorder != null) {
-        LocalLinkpointLook.current.borderStroke(color = cs.error)
-    } else {
-        null
-    }
-    ThemedCard(
-        containerColor = cs.errorContainer,
-        contentColor = cs.onErrorContainer,
-        border = borderStroke,
-        useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
-        accentBarColor = cs.error,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
-    ) {
-        val stackRetryBelow = onRetry != null && currentEffectiveFontScale() >= 1.5f
-        val retryButton: @Composable () -> Unit = {
-            if (onRetry != null) {
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
+        liveRegionMode = null,
+        messageModifier = Modifier.linkpointAssertiveAlert(),
+        modifier = modifier.then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
+        adaptiveActions = onRetry?.let { retryAction ->
+            {
                 ThemedButton(
-                    onClick = onRetry,
+                    onClick = retryAction,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(
@@ -276,72 +295,17 @@ private fun AsyncFailureCard(
                     Text(retryLabel)
                 }
             }
-        }
-        if (stackRetryBelow) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointPoliteStatus(),
-                    )
-                }
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    retryButton()
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Status.ErrorOutline,
-                    contentDescription = null,
-                    tint = cs.onErrorContainer,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointPoliteStatus(),
-                )
-                retryButton()
-            }
-        }
-    }
+        },
+    )
 }
 
 /**
  * Reusable inline status banner for [AsyncActionFeedback].
  *
- * Announces [AsyncActionFeedback.Error] updates assertively to TalkBack via
- * [linkpointAssertiveAlert] and [AsyncActionFeedback.Success] updates politely via
- * [linkpointPoliteStatus], and enforces 48.dp minimum touch targets on optional Retry and
- * Dismiss actions.
+ * Delegates rendering to [ThemedInlineStatusBanner] (or [ThemedAccordionBodyContainer] using the
+ * same canonical banner resolvers when [embeddedInAccordion] is `true`), announces
+ * [AsyncActionFeedback.Error] updates assertively and [AsyncActionFeedback.Success] updates
+ * politely, and enforces 48.dp minimum touch targets on optional Retry and Dismiss actions.
  */
 @Composable
 fun LinkpointInlineStatusBanner(
@@ -354,7 +318,6 @@ fun LinkpointInlineStatusBanner(
     testTag: String? = null,
     embeddedInAccordion: Boolean = false,
 ) {
-    val cs = MaterialTheme.colorScheme
     when (feedback) {
         is AsyncActionFeedback.Idle -> Unit
 
@@ -377,106 +340,116 @@ fun LinkpointInlineStatusBanner(
                 is AsyncActionFeedback.Error -> feedback.message
                 is AsyncActionFeedback.Success -> feedback.message
             }
-            val look = LocalLinkpointLook.current
-            val containerColor = if (isError) cs.errorContainer else cs.primaryContainer
-            val contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer
-            val accentColor = if (isError) cs.error else cs.primary
-            val feedbackChrome = resolveFeedbackCardChrome(
-                look = look,
-                colorScheme = cs,
-                accentColor = accentColor,
-                isActive = true,
-                containerColor = containerColor,
-                nonBrutalistBorderColor = accentColor.copy(alpha = 0.45f),
-            )
-            val borderStroke = feedbackChrome.border
+            val tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY
+            val icon = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle
             val resolvedRetry = retryLabel ?: viewerStringResource("action_retry", "Retry")
             val resolvedDismiss = dismissLabel ?: viewerStringResource("social_info_dismiss", "Dismiss")
-
-            val bannerModifier = modifier
-                .fillMaxWidth()
-                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            val bannerRow: @Composable (PaddingValues, androidx.compose.ui.graphics.Color) -> Unit = { contentPadding, resolvedContentColor ->
-                AdaptiveContentActionRow(
-                    modifier = Modifier.fillMaxWidth().padding(contentPadding),
-                    content = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            val bannerModifier = modifier.then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            val hasActions = (isError && onRetry != null) || onDismiss != null
+            val adaptiveActions: (@Composable FlowRowScope.() -> Unit)? = if (hasActions) {
+                {
+                    if (isError && onRetry != null) {
+                        ThemedButton(
+                            onClick = onRetry,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            ),
                         ) {
-                            Icon(
-                                imageVector = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
-                                contentDescription = null,
-                                tint = resolvedContentColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = resolvedContentColor,
-                                modifier = Modifier
-                                    .then(
+                            Text(resolvedRetry)
+                        }
+                    }
+                    if (onDismiss != null) {
+                        ThemedButton(
+                            onClick = onDismiss,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            ),
+                        ) {
+                            Text(resolvedDismiss)
+                        }
+                    }
+                }
+            } else {
+                null
+            }
+
+            if (embeddedInAccordion) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
+                val surfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+                    tone = tone,
+                    look = look,
+                    colorScheme = cs,
+                    linkpointColors = lp,
+                )
+                val foreground = resolveThemedInlineStatusBannerForegroundColors(
+                    tone = tone,
+                    look = look,
+                    colorScheme = cs,
+                    linkpointColors = lp,
+                    inFrostedHost = LocalFrostedBackdropHost.current,
+                    containerColor = if (usesFlatThemedAccordionBody(look)) Color.Unspecified else surfaceStyle.containerColor,
+                    hostBackdropColor = hostBackdropColor,
+                    inAeroGlossHost = LocalAeroGlossHost.current,
+                )
+                ThemedAccordionBodyContainer(
+                    containerColor = surfaceStyle.containerColor,
+                    contentColor = foreground.contentColor,
+                    borderColor = surfaceStyle.borderColor,
+                    modifier = bannerModifier.fillMaxWidth(),
+                ) { contentPadding ->
+                    AdaptiveContentActionRow(
+                        modifier = Modifier.fillMaxWidth().padding(contentPadding),
+                        content = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = foreground.iconTint,
+                                    modifier = Modifier.size(ThemedInlineStatusBannerDefaults.ICON_SIZE),
+                                )
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = foreground.contentColor,
+                                    modifier = Modifier.then(
                                         if (isError) {
                                             Modifier.linkpointAssertiveAlert()
                                         } else {
                                             Modifier.linkpointPoliteStatus()
                                         },
                                     ),
-                            )
-                        }
-                    },
-                    actions = {
-                        if (isError && onRetry != null) {
-                            ThemedButton(
-                                onClick = onRetry,
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier.defaultMinSize(
-                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                ),
-                            ) {
-                                Text(resolvedRetry)
+                                )
                             }
-                        }
-                        if (onDismiss != null) {
-                            ThemedButton(
-                                onClick = onDismiss,
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier.defaultMinSize(
-                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                ),
-                            ) {
-                                Text(resolvedDismiss)
-                            }
-                        }
-                    },
-                )
-            }
-            if (embeddedInAccordion) {
-                val effectiveContentColor = if (usesFlatThemedAccordionBody(look)) {
-                    if (isError) cs.error else cs.primary
-                } else {
-                    contentColor
-                }
-                ThemedAccordionBodyContainer(
-                    containerColor = containerColor,
-                    borderColor = cs.themedBorderTint(accentColor, alpha = 0.45f),
-                    modifier = bannerModifier,
-                ) { contentPadding ->
-                    bannerRow(contentPadding, effectiveContentColor)
+                        },
+                        actions = {
+                            adaptiveActions?.invoke(this)
+                        },
+                    )
                 }
             } else {
-                ThemedCard(
-                    containerColor = containerColor,
-                    contentColor = contentColor,
-                    border = borderStroke,
-                    useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
-                    accentBarColor = accentColor,
+                ThemedInlineStatusBanner(
+                    message = message,
+                    tone = tone,
+                    icon = icon,
+                    liveRegionMode = null,
+                    messageModifier = if (isError) {
+                        Modifier.linkpointAssertiveAlert()
+                    } else {
+                        Modifier.linkpointPoliteStatus()
+                    },
                     modifier = bannerModifier,
-                ) {
-                    bannerRow(PaddingValues(0.dp), contentColor)
-                }
+                    adaptiveActions = adaptiveActions,
+                )
             }
         }
     }

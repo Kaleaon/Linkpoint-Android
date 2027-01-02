@@ -66,9 +66,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w480dp-h1400dp")
 class LoginModeAndGridTilesComposeTest {
     @get:Rule
@@ -107,6 +109,8 @@ class LoginModeAndGridTilesComposeTest {
             val _ = composeRule.onNodeWithTag("login_preset_grid_${preset.key}").assertExists()
         }
         composeRule.onNodeWithTag("login_preset_grid_${Grid.MY_WORLD.key}").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_add_custom_grid").assertExists()
 
         // Pick OSgrid directly from the wrap-grid tiles.
@@ -123,6 +127,7 @@ class LoginModeAndGridTilesComposeTest {
         composeRule.onNodeWithTag("login_tos_checkbox").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_display_name_input").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_enter_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("login_offline_build_studio_button").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("login_browse_offline_button").fetchSemanticsNodes().isNotEmpty()
         }
@@ -165,6 +170,8 @@ class LoginModeAndGridTilesComposeTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("login_secondary_options_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("login_add_custom_grid").performScrollTo().performClick()
         composeRule.waitForIdle()
 
