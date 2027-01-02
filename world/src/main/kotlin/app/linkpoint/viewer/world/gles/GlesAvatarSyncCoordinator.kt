@@ -309,6 +309,9 @@ internal object GlesAvatarSyncCoordinator {
                                         cpuSkinScratch.normals,
                                         face.uvs,
                                         cpuSkinScratch.boundsMinMax,
+                                        face.indices,
+                                        cpuSkinScratch.tangents,
+                                        cpuSkinScratch.bitangents,
                                     )
                                 }
                             }
@@ -463,6 +466,9 @@ internal object GlesAvatarSyncCoordinator {
                                     flexiScratch.normals,
                                     baseFace.uvs,
                                     flexiScratch.boundsMinMax,
+                                    baseFace.indices,
+                                    flexiScratch.tangents,
+                                    flexiScratch.bitangents,
                                 )
                             }
                         } else {

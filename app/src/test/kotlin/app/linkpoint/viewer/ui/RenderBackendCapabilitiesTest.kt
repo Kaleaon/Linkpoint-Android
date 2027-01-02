@@ -1216,6 +1216,77 @@ class RenderBackendCapabilitiesTest {
         assertFalse(allThree.stereoPreviewEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, allThree.stereoPreviewBadgeKey)
         assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, allThree.stereoPreviewSummaryKey(true))
+
+        // Governor CONSERVE on STANDARD and HIGH_END across Filament and GLES3:
+        // disabled, unchecked, GOVERNOR_CONSERVE badge and summary regardless of raw preference.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (status in listOf(filamentStatus, gles3Status)) {
+                val conserve = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                    governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                )
+                assertFalse(conserve.stereoPreviewEnabled)
+                assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserve.stereoPreviewBadgeKey)
+                assertFalse(conserve.effectiveStereoPreviewChecked(true))
+                assertFalse(conserve.effectiveStereoPreviewChecked(false))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(true))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(false))
+            }
+        }
+
+        // Governor BALANCED and FULL passthrough: stereo preview restores from stored preference.
+        for (budgetTier in listOf(AdaptiveFrameGovernor.BudgetTier.BALANCED, AdaptiveFrameGovernor.BudgetTier.FULL)) {
+            val passthrough = resolveGraphicsControlCapabilities(
+                status = filamentStatus,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                governorBudgetTier = budgetTier,
+            )
+            assertTrue(passthrough.stereoPreviewEnabled)
+            assertNull(passthrough.stereoPreviewBadgeKey)
+            assertTrue(passthrough.effectiveStereoPreviewChecked(true))
+            assertFalse(passthrough.effectiveStereoPreviewChecked(false))
+            assertEquals(StereoPreviewSummaryKey.ENABLED, passthrough.stereoPreviewSummaryKey(true))
+            assertEquals(StereoPreviewSummaryKey.DISABLED, passthrough.stereoPreviewSummaryKey(false))
+        }
+
+        // Precedence with CONSERVE: BATTERY_SAVER > THERMAL_THROTTLING > CONSTRAINED_TIER > GOVERNOR_CONSERVE.
+        val constrainedConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(constrainedConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewSummaryKey(true))
+
+        val thermalConserve = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(thermalConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewSummaryKey(true))
+
+        val batteryConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(batteryConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, batteryConserve.stereoPreviewSummaryKey(true))
     }
 
     @Test
@@ -1533,5 +1604,72 @@ class RenderBackendCapabilitiesTest {
         assertEquals(2048, unavailableViewport.maxShadowMapSize)
         assertNull(unavailableViewport.effectiveShadowMapSize)
         assertFalse(unavailableViewport.isCapped)
+    }
+
+    @Test
+    fun openGlEs3DepthPostFxFallbackDisablesMsaaAndMapsDedicatedSummaryResource() {
+        val gles3Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val filamentCap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val gles2Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        // SSAO, SSR (with dynamicSkyIbl), and DoF activate the ES 3.0 fallback; SSR without IBL does not.
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.MEDIUM, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = false))
+        assertFalse(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = true))
+
+        assertFalse(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertTrue(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK,
+            gles3Cap.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+        assertEquals(
+            app.linkpoint.viewer.uicomponents.R.string.settings_graphics_aa_summary_gles3_depth_fallback,
+            antiAliasingSummaryRes(AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK),
+        )
+
+        // Filament and ES 2.0 remain unaffected.
+        assertFalse(filamentCap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            filamentCap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.AVAILABLE, filamentCap.antiAliasingSummaryKey(depthPostFxActive = true))
+
+        assertFalse(gles2Cap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles2Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.GLES, gles2Cap.antiAliasingSummaryKey(depthPostFxActive = true))
     }
 }

@@ -7,6 +7,7 @@ import app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -126,6 +127,12 @@ internal fun ViewerHost.cancelGridRemindersForDeletion(
         for (gridScope in scopes) {
             cancelScheduledGroupNoticesForGrid(gridScope)
         }
+        val _ = ImSnoozeReminderScheduler.cancelForGrid(
+            context = app,
+            gridScope = removedCacheKey,
+            additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+            store = imInboxTriageStore,
+        )
     } else {
         val aliasScopes = buildSet {
             if (cleanKey != removedCacheKey) add(cleanKey)
@@ -142,6 +149,12 @@ internal fun ViewerHost.cancelGridRemindersForDeletion(
             for (gridScope in aliasScopes) {
                 cancelScheduledGroupNoticesForGrid(gridScope)
             }
+            val _ = ImSnoozeReminderScheduler.cancelForGrid(
+                context = app,
+                gridScope = aliasScopes.first(),
+                additionalScopes = aliasScopes.drop(1).toSet(),
+                store = imInboxTriageStore,
+            )
         }
     }
 }

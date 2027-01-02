@@ -535,6 +535,82 @@ class SharedAvatarPoseCoordinatorBenchmarkTest {
                 sink = sink xor localSink
             }
 
+            // Measure steady-state per-frame heap allocations during active-physics crowd posing.
+            BenchmarkReporter.recordAllocations(
+                suite = "SharedAvatarPoseCoordinatorBenchmarkTest",
+                metric = "update_poses_16_avatars_active_physics_alloc_bytes",
+                sampleCount = sampleCount,
+                warmupPasses = 6,
+                maxAllowedBytes = 64_000L,
+            ) { pass ->
+                nowNanos += stepNanos
+                val frameObjects = motionFrames[(frameIdx + pass) % motionFrameCount]
+                coordinator.updatePoses(
+                    all = frameObjects,
+                    scene = scene,
+                    dt = 0.05f,
+                    nowNanos = nowNanos,
+                    ownAvatarId = selfAvatarId,
+                    cameraPos = cameraPos,
+                    frustumCuller = culler,
+                )
+                sink = sink xor (coordinator.stateFor(avatarIds[pass % avatarCount])?.poseRevision ?: 0L)
+            }
+
+            // Benchmark governor-degraded avatarPhysicsDetail levels alongside 1.0f:
+            // BALANCED tier (0.5f base detail) and CONSERVE tier (self-only physics, crowd capped).
+            val degradedCoordinator = SharedAvatarPoseCoordinator(animFetcher = animFetcher)
+            degradedCoordinator.avatarPhysicsDetail = 0.5f
+            val degradedTiers = arrayOf(
+                AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            )
+            repeat(warmupIterations) { w ->
+                nowNanos += stepNanos
+                val frameObjects = motionFrames[frameIdx % motionFrameCount]
+                frameIdx++
+                degradedCoordinator.updatePoses(
+                    all = frameObjects,
+                    scene = scene,
+                    dt = 0.05f,
+                    nowNanos = nowNanos,
+                    ownAvatarId = selfAvatarId,
+                    cameraPos = cameraPos,
+                    frustumCuller = culler,
+                    governorTier = degradedTiers[w and 1],
+                )
+                sink += degradedCoordinator.stateFor(avatarIds[0])?.poseRevision ?: 0L
+            }
+            assertTrue(
+                "Expected self avatar to retain active physics offsets under degraded detail",
+                degradedCoordinator.stateFor(avatarIds[0])!!.poseWorkspace.hasPhysicsOffsets,
+            )
+
+            val degradedPhysicsSamples = LongArray(sampleCount)
+            for (s in 0 until sampleCount) {
+                val start = System.nanoTime()
+                var localSink = 0L
+                for (b in 0 until updateBatch) {
+                    nowNanos += stepNanos
+                    val frameObjects = motionFrames[frameIdx % motionFrameCount]
+                    frameIdx++
+                    degradedCoordinator.updatePoses(
+                        all = frameObjects,
+                        scene = scene,
+                        dt = 0.05f,
+                        nowNanos = nowNanos,
+                        ownAvatarId = selfAvatarId,
+                        cameraPos = cameraPos,
+                        frustumCuller = culler,
+                        governorTier = degradedTiers[(s + b) and 1],
+                    )
+                    val st = degradedCoordinator.stateFor(avatarIds[b % avatarCount])
+                    localSink += st?.poseRevision ?: 0L
+                }
+                degradedPhysicsSamples[s] = (System.nanoTime() - start) / updateBatch
+                sink = sink xor localSink
+            }
+
             val blackhole = BenchmarkBlackhole()
             blackhole.consume(sink)
             val _ = blackhole.flush()
@@ -548,6 +624,12 @@ class SharedAvatarPoseCoordinatorBenchmarkTest {
                 suite = "SharedAvatarPoseCoordinatorBenchmarkTest",
                 metric = "update_poses_16_avatars_active_physics",
                 samplesNanos = physicsUpdateSamples,
+                unit = "ms",
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "SharedAvatarPoseCoordinatorBenchmarkTest",
+                metric = "update_poses_16_avatars_degraded_physics",
+                samplesNanos = degradedPhysicsSamples,
                 unit = "ms",
             )
         } finally {

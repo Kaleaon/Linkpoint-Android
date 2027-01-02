@@ -275,6 +275,9 @@ interface WorldRenderEngine :
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}
+    var buildSelectBySurrounding: Boolean
+        get() = false
+        set(_) {}
     var onBuildPickFilteredOut: ((PickHit) -> Unit)?
         get() = null
         set(_) {}

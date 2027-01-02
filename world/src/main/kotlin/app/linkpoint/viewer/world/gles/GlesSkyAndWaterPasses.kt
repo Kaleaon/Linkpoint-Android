@@ -3,9 +3,13 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.RegionWaterMeshConfig
+import app.linkpoint.core.env.RegionWaterMeshPolicy
+import app.linkpoint.core.env.SkyState
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
@@ -34,6 +38,9 @@ import kotlin.math.sqrt
  *   via [Env.toneMapSky] (clamping negative sun channels to `0.0` before gamma encoding).
  * - The sun disc/halo color uses `st.sunDiffuse` rather than `st.lightDiffuse` so night-time
  *   moonlight never tints the sun disc.
+ * - The directional `sceneLightColor` scales `st.lightDiffuse` by `st.horizonLightIntensityFactor`
+ *   (clamped to `[0f, 1f]` with a `1f` fallback for non-finite values) so directional lighting and
+ *   shadows fade smoothly to zero at `sunDirection[2] == 0.0` during sun/moon handoff.
  */
 internal object GlesSkyColorPolicy {
     private val HORIZON_DIR = doubleArrayOf(1.0, 0.0, 0.05)
@@ -54,6 +61,16 @@ internal object GlesSkyColorPolicy {
         ),
     )
 
+    fun resolveSceneLightColor(st: SkyState): FloatArray {
+        val rawFactor = st.horizonLightIntensityFactor.toFloat()
+        val factor = if (rawFactor.isFinite()) rawFactor.coerceIn(0f, 1f) else 1f
+        return floatArrayOf(
+            st.lightDiffuse[0].toFloat() * factor,
+            st.lightDiffuse[1].toFloat() * factor,
+            st.lightDiffuse[2].toFloat() * factor,
+        )
+    }
+
     fun resolve(
         sample: EnvSample,
         directToneMap: Boolean,
@@ -68,8 +85,7 @@ internal object GlesSkyColorPolicy {
             horizon = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat()),
             zenith = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat()),
             sunColor = floatArrayOf(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat()),
-            sceneLightColor =
-            floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat()),
+            sceneLightColor = resolveSceneLightColor(st),
         )
     }
 
@@ -129,16 +145,37 @@ internal object GlesWaterUniformPolicy {
 
     fun resolveRegionVertexWaves(
         usesLodGrid: Boolean,
-        deviceTier: DeviceTier,
+        config: RegionWaterMeshConfig,
     ): VertexWaveUniformState {
-        if (!usesLodGrid) return FLAT_VERTEX_WAVES
-        val scale = WaterMaterialDriver.waveDisplacementScaleForTier(deviceTier)
+        if (!usesLodGrid || !config.usesLodGrid) return FLAT_VERTEX_WAVES
+        val scale = if (config.waveDisplacementScale.isFinite()) config.waveDisplacementScale.coerceAtLeast(0f) else 0f
+        if (scale <= 0f) return FLAT_VERTEX_WAVES
         return VertexWaveUniformState(
             cameraFollow = 1f,
             displacementScale = scale,
-            dynamicWaves = if (scale > 0f) 1f else 0f,
+            dynamicWaves = 1f,
         )
     }
+
+    fun resolveRegionVertexWaves(
+        usesLodGrid: Boolean,
+        deviceTier: DeviceTier,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
+    ): VertexWaveUniformState = resolveRegionVertexWaves(
+        usesLodGrid = usesLodGrid,
+        config = RegionWaterMeshPolicy.resolve(
+            deviceTier = deviceTier,
+            effectsBudgetTier = effectsBudgetTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            conserveMode = conserveMode,
+            gpuOverloaded = gpuOverloaded,
+        ),
+    )
 
     fun resolvePrimVertexWaves(): VertexWaveUniformState = FLAT_VERTEX_WAVES
 
@@ -506,13 +543,18 @@ internal object DefaultGlesWaterMeshGlOps : GlesWaterMeshGlOps {
 internal class GlesWaterMeshTierController(
     initialTier: DeviceTier = DeviceTier.STANDARD,
     private val glOps: GlesWaterMeshGlOps = DefaultGlesWaterMeshGlOps,
+    private val upgradeHysteresisFrames: Int = RegionWaterMeshTierState.DEFAULT_UPGRADE_HYSTERESIS_FRAMES,
 ) {
     private class UploadFailedException : RuntimeException()
 
-    private var tierState = RegionWaterMeshTierState<GlesWaterPlaneBuffers>(initialTier = initialTier)
+    private var tierState = RegionWaterMeshTierState<GlesWaterPlaneBuffers>(
+        initialTier = initialTier,
+        upgradeHysteresisFrames = upgradeHysteresisFrames,
+    )
     private var allocatedBuffers: GlesWaterPlaneBuffers? = null
 
     val currentDeviceTier: DeviceTier get() = tierState.currentDeviceTier
+    val activeConfig: RegionWaterMeshConfig get() = tierState.activeConfig
     val usesLodGrid: Boolean get() = tierState.usesLodGrid
     val waterCameraFollow: Boolean get() = tierState.waterCameraFollow
     val waveDisplacementScale: Float get() = tierState.waveDisplacementScale
@@ -563,15 +605,43 @@ internal class GlesWaterMeshTierController(
         false
     }
 
+    fun updatePolicy(
+        config: RegionWaterMeshConfig,
+        hasCurrentGlContext: Boolean = true,
+    ): Boolean = try {
+        tierState.updatePolicy(
+            config = config,
+            canSwapGeometry = hasCurrentGlContext && hasAllocatedBuffers,
+            upload = { mesh -> glOps.upload(mesh) ?: throw UploadFailedException() },
+            bindGeometry = { next, _ ->
+                if (next.vbo == 0 || next.ibo == 0) {
+                    throw UploadFailedException()
+                }
+                allocatedBuffers = next
+            },
+            destroy = { old -> glOps.delete(old) },
+        )
+    } catch (_: UploadFailedException) {
+        false
+    }
+
     fun handleContextLost() {
         allocatedBuffers = null
-        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
+        tierState = RegionWaterMeshTierState(
+            initialTier = tierState.currentDeviceTier,
+            initialConfig = tierState.activeConfig,
+            upgradeHysteresisFrames = upgradeHysteresisFrames,
+        )
     }
 
     fun destroy() {
         allocatedBuffers?.let(glOps::delete)
         allocatedBuffers = null
-        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
+        tierState = RegionWaterMeshTierState(
+            initialTier = tierState.currentDeviceTier,
+            initialConfig = tierState.activeConfig,
+            upgradeHysteresisFrames = upgradeHysteresisFrames,
+        )
     }
 }
 
@@ -599,8 +669,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
         floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat())
     sunColor =
         floatArrayOf(mappedSun[0].toFloat(), mappedSun[1].toFloat(), mappedSun[2].toFloat())
-    sceneLightColor =
-        floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
+    sceneLightColor = GlesSkyColorPolicy.resolveSceneLightColor(st)
     moonDir =
         floatArrayOf(st.moonDirection[0].toFloat(), st.moonDirection[1].toFloat(), st.moonDirection[2].toFloat())
     val cloudCov = sky.cloudPosDensity1[2].toFloat().coerceIn(0f, 1f)
@@ -1251,7 +1320,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     }
     val regionVertexWaves = GlesWaterUniformPolicy.resolveRegionVertexWaves(
         usesLodGrid = waterMeshController.usesLodGrid,
-        deviceTier = waterMeshController.currentDeviceTier,
+        config = waterMeshController.activeConfig,
     )
     uploadVertexWaves(regionVertexWaves)
 

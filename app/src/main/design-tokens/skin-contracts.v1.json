@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
-  "contentHash": "sha256:da37e4d1bfae1c455fede80e55fadf6617d9d8e95a2d8f13c6c0cb0ef5843f5a",
-  "sourceContentHash": "sha256:da37e4d1bfae1c455fede80e55fadf6617d9d8e95a2d8f13c6c0cb0ef5843f5a",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
+  "contentHash": "sha256:e864f31bf7af69d7370a8a3bc1ec5031a15dad9ae307dfa8a1279ff7b6e2ce4a",
+  "sourceContentHash": "sha256:e864f31bf7af69d7370a8a3bc1ec5031a15dad9ae307dfa8a1279ff7b6e2ce4a",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -423,7 +423,7 @@
       "name": "WINAMP_CLASSIC",
       "surfaceTreatment": "BEVEL",
       "webCardLook": "bevel",
-      "sliderTrackStyle": "TACTILE_GROOVE",
+      "sliderTrackStyle": "SHARP",
       "loginHeaderStyle": "WINAMP_DECK",
       "previewCardChrome": "BEVEL_3D",
       "requiresExplicitControlBranch": true,
@@ -1069,6 +1069,10 @@
       {
         "name": "STARGATE_TACTICAL_RULE",
         "description": "Tactical chevron-flanked rule divider for Stargate Command headers."
+      },
+      {
+        "name": "PIP_BOY_TELEMETRY_RULE",
+        "description": "Segmented phosphor telemetry rule divider for Pip-Boy headers and panels."
       }
     ]
   },

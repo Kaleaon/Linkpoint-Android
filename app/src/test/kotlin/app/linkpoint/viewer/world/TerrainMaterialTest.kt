@@ -347,8 +347,10 @@ class TerrainMaterialTest {
             prop?.let { File(it) },
             File("build/generated/assets/materials"),
             File("app/build/generated/assets/materials"),
+            File("../app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
+            File("../app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("generated assets/materials dir not found")
 
@@ -466,6 +468,18 @@ class TerrainMaterialTest {
             val source = mat(fileName)
             assertTrue("$fileName must use ordered smoothstep edges", "smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))" in source)
             assertFalse("$fileName must not use reversed smoothstep edges", "smoothstep(1.0, 0.85, linearF)" in source)
+            assertTrue(
+                "$fileName must decode terrain normals from .rg for EAC_RG11",
+                "textureGrad(materialParams_uNormalArray, vec3(nuv, layer), nddx, nddy).rg * 2.0 - 1.0" in source,
+            )
+            assertTrue(
+                "$fileName must reconstruct normal Z via sqrt(max(1.0 - dot(xy, xy), 0.0))",
+                "vec3 n = vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));" in source,
+            )
+            assertFalse(
+                "$fileName must not read .rgb from uNormalArray",
+                "textureGrad(materialParams_uNormalArray, vec3(nuv, layer), nddx, nddy).rgb" in source,
+            )
         }
         val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
         val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
