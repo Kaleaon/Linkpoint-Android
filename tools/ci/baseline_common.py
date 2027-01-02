@@ -31,6 +31,7 @@ SCHEMA_VERSION = 1
 DEFAULT_DEVICE_PROFILE = "pixel6Api34Atd"
 DEFAULT_GPU_MODE = "swiftshader_indirect"
 DEFAULT_MIN_DELTA_REL_CAP = 0.08
+DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS = 14.0
 MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0
 HARDWARE_SOAK_CLASSIFICATION = "hardware_soak"
 EMULATOR_FUNCTIONAL_CLASSIFICATION = "emulator_functional"
@@ -114,6 +115,165 @@ def _require_sha256_hex(value: Any, context: str) -> str:
     if not isinstance(value, str) or not _SHA256_HEX_RE.match(value):
         raise ValueError(f"{context} must be a 64-character lowercase SHA-256 hex digest (got {value!r})")
     return value
+
+
+def _is_valid_sha256_hex(value: Any) -> bool:
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.match(value))
+
+
+def parse_utc_timestamp(raw: Any) -> datetime | None:
+    """Parse an ISO-8601 UTC timestamp ('Z' or '+00:00') into a timezone-aware UTC datetime."""
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text or not (text.endswith("Z") or text.endswith("+00:00")):
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def get_pending_uncalibrated_tiers(baseline: dict[str, Any] | None) -> set[str]:
+    """Return canonical tier IDs listed in pendingCalibration.targetTierFingerprints and absent from tierFingerprints."""
+    if not isinstance(baseline, dict):
+        return set()
+    contract = baseline.get("workloadContract")
+    if not isinstance(contract, dict):
+        return set()
+    calibrated_tiers = (
+        {str(tier_id).strip() for tier_id in contract["tierFingerprints"].keys() if str(tier_id).strip()}
+        if isinstance(contract.get("tierFingerprints"), dict)
+        else set()
+    )
+    pending = contract.get("pendingCalibration")
+    if not isinstance(pending, dict):
+        return set()
+    target_tiers = pending.get("targetTierFingerprints")
+    if not isinstance(target_tiers, dict):
+        return set()
+    return {
+        str(tier_id).strip()
+        for tier_id in target_tiers.keys()
+        if str(tier_id).strip() and str(tier_id).strip() not in calibrated_tiers
+    }
+
+
+def evaluate_pending_calibration_strict(
+    baseline: dict[str, Any],
+    tier_id: str,
+    *,
+    max_age_days: float = DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
+) -> str | None:
+    """Return a failure reason if workloadContract.pendingCalibration is stale or lacks an active promotion target.
+
+    Mirrors ``_evaluate_pending_calibration_strict`` in ``tools/ci/report_benchmarks.py``.
+    """
+    contract = baseline.get("workloadContract")
+    pending = contract.get("pendingCalibration") if isinstance(contract, dict) else None
+    if not isinstance(pending, dict):
+        return "workloadContract.pendingCalibration is missing or not an object"
+
+    reason = str(pending.get("reason") or "").strip()
+    if not reason:
+        return "workloadContract.pendingCalibration lacks a non-empty 'reason'"
+
+    target_manifest_sha = pending.get("targetManifestSha256")
+    if not _is_valid_sha256_hex(target_manifest_sha):
+        return (
+            "workloadContract.pendingCalibration lacks a valid 'targetManifestSha256' "
+            "promotion target"
+        )
+
+    target_tiers = pending.get("targetTierFingerprints")
+    if not isinstance(target_tiers, dict) or not target_tiers:
+        return (
+            "workloadContract.pendingCalibration lacks a non-empty 'targetTierFingerprints' "
+            "promotion target"
+        )
+
+    target_tier_sha = target_tiers.get(tier_id)
+    if not _is_valid_sha256_hex(target_tier_sha):
+        return (
+            f"workloadContract.pendingCalibration.targetTierFingerprints[{tier_id!r}] "
+            "lacks a valid SHA-256 promotion target"
+        )
+
+    try:
+        canonical = load_canonical_workload_contract(manifest_path)
+    except (OSError, ValueError) as exc:
+        return f"unable to verify active promotion target against canonical_workloads.json: {exc}"
+
+    expected_manifest_sha = canonical["manifestSha256"]
+    if target_manifest_sha != expected_manifest_sha:
+        return (
+            f"workloadContract.pendingCalibration.targetManifestSha256 ({target_manifest_sha[:12]}...) "
+            f"does not match active canonical_workloads.json ({expected_manifest_sha[:12]}...)"
+        )
+
+    expected_tier_sha = canonical["tierFingerprints"].get(tier_id)
+    if expected_tier_sha is None:
+        return (
+            f"tier {tier_id!r} is not an active canonical workload tier in "
+            "tools/ci/canonical_workloads.json"
+        )
+    if target_tier_sha != expected_tier_sha:
+        return (
+            f"workloadContract.pendingCalibration.targetTierFingerprints[{tier_id!r}] "
+            f"({target_tier_sha[:12]}...) does not match active canonical tier fingerprint "
+            f"({expected_tier_sha[:12]}...)"
+        )
+
+    current_time = (
+        datetime.now(timezone.utc)
+        if now_utc is None
+        else (now_utc.astimezone(timezone.utc) if now_utc.tzinfo else now_utc.replace(tzinfo=timezone.utc))
+    )
+
+    expires_raw = pending.get("expiresAtUtc")
+    if expires_raw is not None:
+        expires_ts = parse_utc_timestamp(expires_raw)
+        if expires_ts is None:
+            return (
+                f"workloadContract.pendingCalibration.expiresAtUtc ({expires_raw!r}) "
+                "is not a valid ISO-8601 UTC timestamp"
+            )
+        if current_time > expires_ts:
+            return (
+                f"workloadContract.pendingCalibration expired at {expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+            )
+
+    provenance_info = baseline.get("provenance") if isinstance(baseline.get("provenance"), dict) else {}
+    commit_info = baseline.get("commit") if isinstance(baseline.get("commit"), dict) else {}
+    marker_raw = (
+        pending.get("createdAtUtc")
+        or pending.get("markedAtUtc")
+        or provenance_info.get("timestampUtc")
+        or commit_info.get("timestampUtc")
+    )
+    marker_ts = parse_utc_timestamp(marker_raw)
+    if marker_ts is None:
+        return (
+            "workloadContract.pendingCalibration has no valid UTC timestamp "
+            "(pendingCalibration.createdAtUtc / markedAtUtc or provenance.timestampUtc) "
+            "to bound calibration staleness"
+        )
+
+    age_days = (current_time - marker_ts).total_seconds() / 86400.0
+    if age_days > max_age_days:
+        return (
+            f"workloadContract.pendingCalibration is stale ({age_days:.1f} days old since "
+            f"{marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, exceeds {max_age_days:.1f}-day limit)"
+        )
+
+    return None
 
 
 def validate_baseline_workload_contract(

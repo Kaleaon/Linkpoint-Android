@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Lightweight, embeddable floating chat bubble activity for Android 11+ (API 30+).
@@ -183,7 +184,7 @@ class BubbleChatActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 ThemedButton(onClick = { openInMainApp(deepLink) }) {
-                                    Text(stringResource(R.string.bubble_chat_open_in_app))
+                                    Text(stringResource(FeatureSocialR.string.bubble_chat_open_in_app))
                                 }
                             }
                         }
