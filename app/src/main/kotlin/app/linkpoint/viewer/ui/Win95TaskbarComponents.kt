@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -76,6 +80,8 @@ private const val WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP: Float = 600f
 private val WIN95_START_MENU_SIDEBAR_WIDTH: Dp = 28.dp
 private val WIN95_START_MENU_MIN_WIDTH: Dp = 224.dp
 private val WIN95_START_MENU_MAX_WIDTH: Dp = 300.dp
+private val WIN95_START_MENU_HORIZONTAL_MARGIN: Dp = 16.dp
+private val WIN95_START_MENU_TABLETOP_CLEARANCE_MARGIN: Dp = 16.dp
 
 /**
  * Returns `true` when [Win95ClassicShell] has enough horizontal budget on a wide viewport to mount
@@ -201,11 +207,57 @@ private fun Win95StartMenuPopup(
 ) {
     val cs = MaterialTheme.colorScheme
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val posture = LocalWindowPosture.current
+    val compactAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
     val viewportWidthDp = state.viewportWidthDp ?: configuration.screenWidthDp.dp
     val viewportHeightDp = configuration.screenHeightDp.dp
-    val popupMaxWidth = (viewportWidthDp - 16.dp).coerceIn(200.dp, WIN95_START_MENU_MAX_WIDTH)
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+        viewportWidthDp = viewportWidthDp,
+        posture = posture,
+        layoutDirection = layoutDirection,
+    )
+    val activeHorizontalBudgetDp = when {
+        posture.isBook -> listOfNotNull(bookLeadingPaneWidthDp, compactAvailableWidthDp).minOrNull() ?: viewportWidthDp
+        compactAvailableWidthDp != null -> minOf(viewportWidthDp, compactAvailableWidthDp)
+        else -> viewportWidthDp
+    }
+    val rawMaxWidth = (activeHorizontalBudgetDp - WIN95_START_MENU_HORIZONTAL_MARGIN).coerceAtLeast(48.dp)
+    val popupMaxWidth = if (posture.isBook) {
+        rawMaxWidth.coerceAtMost(WIN95_START_MENU_MAX_WIDTH)
+    } else {
+        rawMaxWidth.coerceIn(200.dp, WIN95_START_MENU_MAX_WIDTH)
+    }
     val popupMinWidth = minOf(WIN95_START_MENU_MIN_WIDTH, popupMaxWidth)
-    val popupMaxHeight = (viewportHeightDp * 0.72f).coerceAtLeast(180.dp)
+    val defaultPopupMaxHeight = (viewportHeightDp * 0.72f).coerceAtLeast(180.dp)
+    val tabletopLowerPaneHeightDp = if (posture.isTabletop) {
+        val safePanePx = resolveHingeSafeOverlayPane(
+            posture = posture,
+            containerWidthPx = with(density) { viewportWidthDp.toPx() },
+            containerHeightPx = with(density) { viewportHeightDp.toPx() },
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            layoutDirection = layoutDirection,
+            density = density.density,
+        )
+        if (safePanePx.isConstrained && safePanePx.postureKind == DevicePostureKind.TABLETOP) {
+            with(density) { safePanePx.heightPx.toDp() }
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    val popupMaxHeight = if (tabletopLowerPaneHeightDp != null) {
+        val anchorHeightDp = with(density) { anchorHeightPx.toDp() }.coerceAtLeast(48.dp)
+        val bottomNavInsetDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+        val tabletopBudgetDp =
+            (tabletopLowerPaneHeightDp - anchorHeightDp - bottomNavInsetDp - WIN95_START_MENU_TABLETOP_CLEARANCE_MARGIN)
+                .coerceAtLeast(48.dp)
+        minOf(defaultPopupMaxHeight, tabletopBudgetDp)
+    } else {
+        defaultPopupMaxHeight
+    }
     val titlebarColors = resolveWin95TitlebarGradientColors(
         colorScheme = cs,
         highContrast = state.look.highContrast,
