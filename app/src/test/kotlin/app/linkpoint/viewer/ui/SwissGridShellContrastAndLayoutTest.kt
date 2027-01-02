@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
@@ -274,6 +275,60 @@ class SwissGridShellContrastAndLayoutTest {
         assertEquals(1.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = false))
         assertEquals(3.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = true))
         assertEquals(2.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = true))
+        assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = false, shaded = true))
+        assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = false, shaded = true))
+        assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = true, shaded = true))
+        assertEquals(0.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = true, shaded = true))
+    }
+
+    @Test
+    fun highContrastTaskbarControlBorderWidthStepsActiveControlsTo3dpWhilePreservingPackContracts() {
+        val palette = Palettes.byKey("bauhaus")
+
+        fun resolveLook(pack: app.linkpoint.viewer.theme.LayoutPack, highContrast: Boolean) = LookResolver.resolve(
+            layout = pack,
+            colorScheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast),
+            extra = buildLinkpointExtraColors(
+                palette,
+                pack,
+                buildLinkpointColorScheme(palette, pack, highContrast = highContrast),
+                highContrast = highContrast,
+            ),
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = highContrast,
+        )
+
+        // Swiss Grid: 1.dp hairline in standard mode, 3.dp active vs 2.dp inactive in High Contrast
+        val swissStd = resolveLook(LayoutPacks.SWISS, highContrast = false)
+        val swissHc = resolveLook(LayoutPacks.SWISS, highContrast = true)
+        assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(swissStd, isActive = true))
+        assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(swissStd, isActive = false))
+        assertEquals(3.dp, resolveDesktopTaskbarControlBorderWidth(swissHc, isActive = true))
+        assertEquals(2.dp, resolveDesktopTaskbarControlBorderWidth(swissHc, isActive = false))
+
+        // Brutalist (CardStyle.BOX + SHARP) and Metro (CardStyle.FLAT + SHARP) stay at controlBorderWidth
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.METRO)) {
+            val std = resolveLook(pack, highContrast = false)
+            val hc = resolveLook(pack, highContrast = true)
+            assertEquals(std.controlBorderWidth, resolveDesktopTaskbarControlBorderWidth(std, isActive = true))
+            assertEquals(std.controlBorderWidth, resolveDesktopTaskbarControlBorderWidth(std, isActive = false))
+            assertEquals(hc.controlBorderWidth, resolveDesktopTaskbarControlBorderWidth(hc, isActive = true))
+            assertEquals(hc.controlBorderWidth, resolveDesktopTaskbarControlBorderWidth(hc, isActive = false))
+        }
+
+        // Polished: 2.dp active / 1.dp inactive in standard; 3.dp active / 2.dp inactive in High Contrast
+        val polishedStd = resolveLook(LayoutPacks.POLISHED, highContrast = false)
+        val polishedHc = resolveLook(LayoutPacks.POLISHED, highContrast = true)
+        assertEquals(2.dp, resolveDesktopTaskbarControlBorderWidth(polishedStd, isActive = true))
+        assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(polishedStd, isActive = false))
+        assertEquals(3.dp, resolveDesktopTaskbarControlBorderWidth(polishedHc, isActive = true))
+        assertEquals(2.dp, resolveDesktopTaskbarControlBorderWidth(polishedHc, isActive = false))
+
+        // M3_EXPRESSIVE (CardStyle.TONAL with null panelBorder) stays 0.dp borderless in standard mode
+        val m3Std = resolveLook(LayoutPacks.M3_EXPRESSIVE, highContrast = false)
+        assertEquals(0.dp, resolveDesktopTaskbarControlBorderWidth(m3Std, isActive = true))
+        assertEquals(0.dp, resolveDesktopTaskbarControlBorderWidth(m3Std, isActive = false))
     }
 
     @Test

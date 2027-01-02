@@ -702,7 +702,7 @@ fun resolveLayoutPackPickerContainerColor(
     activeLayout: LayoutPack,
     colorScheme: ColorScheme,
 ): Color = if (
-    activeLayout.navChrome == NavChrome.BRUTALIST ||
+    LookResolver.chromeProfileFor(activeLayout).usesWireframeChromePolicy ||
     activeLayout.navChrome == NavChrome.SKEUOMORPH
 ) {
     colorScheme.surfaceContainer
@@ -723,9 +723,9 @@ fun resolveLayoutPackPickerContainerBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     containerColor: Color = resolveLayoutPackPickerContainerColor(activeLayout, colorScheme),
-): BorderStroke? = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+): BorderStroke? = if (LookResolver.chromeProfileFor(activeLayout).usesWireframeChromePolicy) {
     look.borderStroke(
-        color = colorScheme.outlineVariant,
+        color = look.wireframeInactiveBorderColor(colorScheme),
         width = activeLayout.borderWidth,
         containerColor = containerColor,
     )
@@ -839,6 +839,7 @@ private fun LayoutPackTile(
                 indication = LocalIndication.current,
                 onClick = onClick,
                 role = Role.RadioButton,
+                // ui-audio-quiet: layout pack selection dispatches pack-switch audio centrally
                 sound = null,
             )
             .testTag("layout_pack_${pack.key}"),

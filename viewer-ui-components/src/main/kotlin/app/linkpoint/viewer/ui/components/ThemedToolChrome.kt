@@ -158,6 +158,7 @@ fun ToolPanelCloseButton(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
                 .then(tagModifier),
+            // ui-audio-quiet: handleClose emits panel close transition audio
             playInteractionSound = false,
         ) {
             Icon(
@@ -191,6 +192,7 @@ fun ToolPanelCloseButton(
                         indication = ripple(bounded = false),
                         enabled = closeEnabled,
                         role = Role.Button,
+                        // ui-audio-quiet: handleClose emits panel close transition audio
                         sound = null,
                         onClick = handleClose,
                     )
@@ -598,7 +600,10 @@ fun ThemedToolPanel(
                     .padding(bodyPaddingOverride ?: style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
-                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                CompositionLocalProvider(
+                    LocalPanelHeaderFocusRequester provides null,
+                    LocalPanelSpineHeaderHeightReporter provides null,
+                ) {
                     ReaderTypographyScopedBody(
                         enabled = enableReaderTypographyToggle,
                         largeText = readerLargeText,
@@ -625,24 +630,12 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    val footerDivider = resolveToolPanelFooterDivider(style.divider, pack.navChrome)
-                    when (footerDivider) {
-                        ToolChromeFooterDivider.None -> Unit
-
-                        ToolChromeFooterDivider.ArtDecoRule -> {
-                            val dividerInputs = resolveArtDecoPanelDividerInputs(style = style, colorScheme = cs)
-                            ArtDecoRuleHeaderDivider(
-                                modifier = Modifier.testTag("tool_panel_footer_divider"),
-                                metallic = lp.metallic,
-                                fallbackAccent = dividerInputs.fallbackAccent,
-                                showSteppedTicks = true,
-                                surfaceBackground = dividerInputs.surfaceBackground,
-                            )
-                        }
-
-                        is ToolChromeFooterDivider.Horizontal ->
-                            ThemedHorizontalDivider(modifier = Modifier.testTag("tool_panel_footer_divider"), style = footerDivider.style)
-                    }
+                    ThemedToolPanelFooterDivider(
+                        divider = style.divider,
+                        navChrome = pack.navChrome,
+                        style = style,
+                        colorScheme = cs,
+                    )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -661,6 +654,7 @@ fun ThemedToolPanel(
                         ) {
                             CompositionLocalProvider(
                                 LocalPanelHeaderFocusRequester provides null,
+                                LocalPanelSpineHeaderHeightReporter provides null,
                                 LocalShellOverlayInsets provides innerOverlayInsets,
                             ) {
                                 footerContent()
@@ -938,6 +932,31 @@ fun ThemedToolPanel(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ThemedToolPanelFooterDivider(
+    divider: PanelDividerStyle,
+    navChrome: NavChrome,
+    style: PanelChromeStyle,
+    colorScheme: androidx.compose.material3.ColorScheme,
+) {
+    when (val footerDivider = resolveToolPanelFooterDivider(divider, navChrome)) {
+        ToolChromeFooterDivider.None -> Unit
+
+        ToolChromeFooterDivider.ArtDecoRule -> {
+            val dividerInputs = resolveArtDecoPanelDividerInputs(style = style, colorScheme = colorScheme)
+            ArtDecoRuleHeaderDivider(
+                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                fallbackAccent = dividerInputs.fallbackAccent,
+                showSteppedTicks = true,
+                surfaceBackground = dividerInputs.surfaceBackground,
+            )
+        }
+
+        is ToolChromeFooterDivider.Horizontal ->
+            ThemedHorizontalDivider(modifier = Modifier.testTag("tool_panel_footer_divider"), style = footerDivider.style)
     }
 }
 

@@ -341,6 +341,7 @@ fun TerrainSculptTopStatusPill(
                             indication = LocalIndication.current,
                             role = Role.Button,
                             // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                            // ui-audio-quiet: closing terrain sculpt studio emits tool panel close audio
                             sound = null,
                             onClick = onClose,
                         )

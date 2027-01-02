@@ -127,19 +127,37 @@ internal class StreamPlayer(
 
     val activePlayer: ExoPlayer?
         get() = player
+
+    @Volatile
     private var requestedUrl: String? = null
     private var candidates: List<String> = emptyList()
     private var candidateIndex = 0
     private var isHlsStream = false
+
+    @Volatile
     private var wantPlaying = false
     private var wantLoop = false
     private var currentVolume = 0.6f
 
+    @Volatile
+    private var permanentFailure = false
+
     val canReconnect: Boolean
-        get() = requestedUrl != null && wantPlaying
+        get() = requestedUrl != null && wantPlaying && !permanentFailure
+
+    /**
+     * True when the stream is actively playing/preparing or sitting in a recoverable transient
+     * [StreamStatus.ERROR] state after retry exhaustion, so network/Doze recovery coordinators
+     * may attempt an automatic reconnect.
+     */
+    val isRecoverable: Boolean
+        get() = canReconnect &&
+            (status == StreamStatus.PLAYING || status == StreamStatus.PREPARING || status == StreamStatus.ERROR)
 
     internal val volume: Float
         get() = currentVolume
+
+    @Volatile
     private var status = StreamStatus.IDLE
     private var meta = StreamMeta()
 
@@ -269,6 +287,7 @@ internal class StreamPlayer(
         reconnectJob?.cancel()
         reconnectJob = null
         reconnectAttempt = 0
+        permanentFailure = false
         pendingSeekMs = null
         lastMessageSpec = null
         val previousPlayer = player
@@ -289,23 +308,28 @@ internal class StreamPlayer(
     }
 
     private fun startResolution(rawUrl: String) {
+        permanentFailure = false
         if (!StreamUrlResolver.isPlayableHttpUrl(rawUrl)) {
+            permanentFailure = true
             emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_UNSUPPORTED_URL, m = StreamMeta())
             return
         }
         when (domainFilterEvaluator?.invoke(rawUrl)) {
             MediaDomainEvaluation.INVALID_HOST -> {
+                permanentFailure = true
                 emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC, m = StreamMeta())
                 return
             }
 
             MediaDomainEvaluation.BLOCKED -> {
+                permanentFailure = true
                 val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
                 emitLocalized(StreamStatus.IDLE, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, host, m = StreamMeta())
                 return
             }
 
             MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                permanentFailure = true
                 val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
                 onDomainPromptRequired?.invoke(rawUrl)
                 emitLocalized(StreamStatus.IDLE, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, host, m = StreamMeta())
@@ -338,6 +362,7 @@ internal class StreamPlayer(
                     }
 
                     is ProbeOutcome.DomainBlocked -> {
+                        permanentFailure = true
                         candidates = emptyList()
                         candidateIndex = 0
                         emitLocalized(
@@ -349,6 +374,7 @@ internal class StreamPlayer(
                     }
 
                     is ProbeOutcome.DomainPromptRequired -> {
+                        permanentFailure = true
                         candidates = emptyList()
                         candidateIndex = 0
                         emitLocalized(
@@ -360,6 +386,7 @@ internal class StreamPlayer(
                     }
 
                     is ProbeOutcome.Failed -> {
+                        permanentFailure = probe.isPermanent
                         candidates = emptyList()
                         candidateIndex = 0
                         val failedMeta = StreamMeta(resolvedUrl = rawUrl)
@@ -389,6 +416,7 @@ internal class StreamPlayer(
         data class Failed(
             val message: String,
             val messageSpec: LocalizedStreamMessage? = null,
+            val isPermanent: Boolean = false,
         ) : ProbeOutcome()
     }
 
@@ -577,20 +605,21 @@ internal class StreamPlayer(
             return ProbeOutcome.DomainBlocked(domainBlockedHost)
         }
 
-        val errSpec = when (val code = lastHttpFailure) {
-            404, 410 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, listOf(code))
+        val (errSpec, isPermanent) = when (val code = lastHttpFailure) {
+            404, 410 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, listOf(code)) to true
 
-            401, 403 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP, listOf(code))
+            401, 403 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP, listOf(code)) to true
 
             null -> when {
-                sawBlockedTarget -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC)
-                sawCleartextBlocked -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY)
-                else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL)
+                sawBlockedTarget -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC) to true
+                sawCleartextBlocked -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY) to true
+                else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL) to true
             }
 
-            else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_UNAVAILABLE_HTTP, listOf(code))
+            else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_UNAVAILABLE_HTTP, listOf(code)) to
+                StreamUrlResolver.isPermanentHttpFailure(code)
         }
-        return ProbeOutcome.Failed(errSpec.resolve(context), errSpec)
+        return ProbeOutcome.Failed(errSpec.resolve(context), errSpec, isPermanent = isPermanent)
     }
 
     private fun resolvePlaylistIfNeeded(rawUrl: String): ResolvedStream {
@@ -638,6 +667,7 @@ internal class StreamPlayer(
 
     private fun openCurrentCandidate() {
         val url = candidates.getOrNull(candidateIndex) ?: run {
+            permanentFailure = true
             emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL, m = meta)
             return
         }
@@ -678,6 +708,7 @@ internal class StreamPlayer(
 
                     Player.STATE_READY -> {
                         reconnectAttempt = 0
+                        permanentFailure = false
                         pendingSeekMs?.let { pos ->
                             pendingSeekMs = null
                             exo.seekTo(pos)
@@ -706,6 +737,7 @@ internal class StreamPlayer(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     reconnectAttempt = 0
+                    permanentFailure = false
                     emit(StreamStatus.PLAYING, null, meta)
                 } else if (exo.playbackState == Player.STATE_READY) {
                     emit(StreamStatus.PAUSED, null, meta)
@@ -748,46 +780,7 @@ internal class StreamPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                val httpCode = findHttpResponseCode(error)
-                Log.w(TAG, "Media3 stream error (${error.errorCodeName}, http=$httpCode) for $url: ${error.message}")
-                // 1. Try next fallback URL (e.g. SHOUTcast `/;` or backup playlist mirror).
-                if (candidateIndex + 1 < candidates.size) {
-                    candidateIndex++
-                    openCurrentCandidate()
-                    return
-                }
-                // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
-                if (isCleartextBlocked(error)) {
-                    emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY, m = meta)
-                    return
-                }
-                if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
-                    emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, httpCode, m = meta)
-                    return
-                }
-                // 3. Retry transient network drops with exponential backoff.
-                if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
-                    reconnectAttempt++
-                    val backoffMs = 1_500L * reconnectAttempt
-                    emitLocalized(
-                        StreamStatus.PREPARING,
-                        MediaAudioStringKey.WORLD_SOUND_STREAM_RECONNECTING,
-                        reconnectAttempt,
-                        MAX_RECONNECT_ATTEMPTS,
-                        m = meta,
-                    )
-                    reconnectJob?.cancel()
-                    reconnectJob = scope.launch(mainDispatcher) {
-                        delay(backoffMs)
-                        if (wantPlaying && requestedUrl != null) {
-                            candidateIndex = 0
-                            openCurrentCandidate()
-                        }
-                    }
-                    return
-                }
-                val detail = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
-                emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_ERROR_DETAIL, detail, m = meta)
+                handlePlayerError(url, error)
             }
         })
 
@@ -802,6 +795,52 @@ internal class StreamPlayer(
         exo.prepare()
         player = exo
         onPlayerChanged(exo)
+    }
+
+    internal fun handlePlayerError(url: String, error: PlaybackException) {
+        val httpCode = findHttpResponseCode(error)
+        Log.w(TAG, "Media3 stream error (${error.errorCodeName}, http=$httpCode) for $url: ${error.message}")
+        // 1. Try next fallback URL (e.g. SHOUTcast `/;` or backup playlist mirror).
+        if (candidateIndex + 1 < candidates.size) {
+            candidateIndex++
+            openCurrentCandidate()
+            return
+        }
+        // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
+        if (isCleartextBlocked(error)) {
+            permanentFailure = true
+            emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY, m = meta)
+            return
+        }
+        if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
+            permanentFailure = true
+            emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, httpCode, m = meta)
+            return
+        }
+        // 3. Retry transient network drops with exponential backoff.
+        if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+            reconnectAttempt++
+            val backoffMs = 1_500L * reconnectAttempt
+            emitLocalized(
+                StreamStatus.PREPARING,
+                MediaAudioStringKey.WORLD_SOUND_STREAM_RECONNECTING,
+                reconnectAttempt,
+                MAX_RECONNECT_ATTEMPTS,
+                m = meta,
+            )
+            reconnectJob?.cancel()
+            reconnectJob = scope.launch(mainDispatcher) {
+                delay(backoffMs)
+                if (wantPlaying && requestedUrl != null) {
+                    candidateIndex = 0
+                    openCurrentCandidate()
+                }
+            }
+            return
+        }
+        permanentFailure = false
+        val detail = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
+        emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_ERROR_DETAIL, detail, m = meta)
     }
 
     private fun findHttpResponseCode(error: Throwable?): Int? {
