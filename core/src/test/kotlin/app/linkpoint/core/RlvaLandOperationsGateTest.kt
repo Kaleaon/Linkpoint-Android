@@ -212,6 +212,12 @@ class RlvaLandOperationsGateTest {
                     val noticesBefore = notices.value.size
 
                     assertFalse(session.terraformLand(TerraformAction.RAISE))
+                    assertFalse(
+                        session.terraformLandSelection(
+                            action = TerraformAction.FLATTEN,
+                            bounds = ParcelSelectionBounds(16f, 16f, 48f, 48f),
+                        ),
+                    )
                     session.undoTerraform()
                     assertFalse(session.returnParcelObjects(returnType = 8L))
                     assertFalse(session.returnLandStatTask(taskId = remoteTaskId, parcelLocalId = 21))
@@ -229,7 +235,7 @@ class RlvaLandOperationsGateTest {
                     val emittedReasons = notices.value.drop(noticesBefore)
                         .filterIsInstance<ViewerNotice.Error>()
                         .mapNotNull { it.typedReason }
-                    assertEquals("All 5 blocked land edit operations must emit $expectedReason", 5, emittedReasons.size)
+                    assertEquals("All 6 blocked land edit operations must emit $expectedReason", 6, emittedReasons.size)
                     assertTrue(emittedReasons.all { it == expectedReason })
                 }
 
@@ -275,6 +281,12 @@ class RlvaLandOperationsGateTest {
 
                 val packetsBeforeClear = grid.packetsReceived.size
                 assertTrue(session.terraformLand(TerraformAction.RAISE))
+                assertTrue(
+                    session.terraformLandSelection(
+                        action = TerraformAction.FLATTEN,
+                        bounds = ParcelSelectionBounds(16f, 16f, 48f, 48f),
+                    ),
+                )
                 session.undoTerraform()
                 assertTrue(session.returnParcelObjects(returnType = 8L))
                 assertTrue(session.returnLandStatTask(taskId = remoteTaskId, parcelLocalId = 21))
