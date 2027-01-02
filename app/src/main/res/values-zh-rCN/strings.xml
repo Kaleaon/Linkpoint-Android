@@ -1137,7 +1137,6 @@
     <string name="evidence_locker_captured_label">拍摄时间</string>
     <string name="evidence_locker_captured_targets_header">已捕获目标 (%1$d)</string>
     <string name="evidence_locker_clip_action">剪辑证据</string>
-    <string name="evidence_locker_clip_to_locker_action">剪辑到证据保险箱</string>
     <string name="evidence_locker_clipped_chat_header">已剪辑聊天 (%1$d)</string>
     <string name="evidence_locker_delete_cd">删除证据</string>
     <string name="evidence_locker_delete_dossier">删除档案</string>
@@ -1466,16 +1465,12 @@
     <string name="im_merchant_send_item_action">发送商品</string>
     <string name="im_merchant_send_item_cd">为 %1$s 发送商品</string>
     <string name="im_merchant_template_body_hint">回复内容</string>
-    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">删除</string>
     <string name="im_merchant_template_delete_confirm_message">删除“%1$s”？此已保存的商家回复模板无法恢复。</string>
     <string name="im_merchant_template_delete_confirm_title">删除回复模板？</string>
-    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
     <string name="im_merchant_template_insert_cd">插入模板 %1$s</string>
     <string name="im_merchant_template_item_fallback">您的商品</string>
     <string name="im_merchant_template_label_hint">模板名称</string>
-    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
-    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
     <string name="im_merchant_template_placeholders_hint">点击插入占位符：{buyer}、{item}、{amount}</string>
     <string name="im_merchant_templates_add_action">添加模板</string>
     <string name="im_merchant_templates_close_cd">关闭回复模板</string>
@@ -1595,12 +1590,6 @@
     <string name="inventory_bulk_protected_hint">系统文件夹无法移动或删除 。</string>
     <string name="inventory_bulk_restore">恢复</string>
     <string name="inventory_bulk_share">分享</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="other">%1$d 所选项目</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="other">共享 %1$d 项</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">正在复制</string>
     <string name="inventory_bulk_verb_deleting">移动到回收站</string>
     <string name="inventory_bulk_verb_detaching">调试</string>
@@ -1761,7 +1750,9 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">移除 %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">已取消发送。临时文件夹已保留。</string>
     <string name="inventory_gift_bundle_result_failed">礼物组合包发送失败。未删除临时文件夹。</string>
-    <string name="inventory_gift_bundle_result_partial">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="other">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">物品与权限</string>
     <string name="inventory_gift_bundle_section_package">礼物包装</string>
     <string name="inventory_gift_bundle_section_recipients">接收者 (%1$d)</string>
@@ -2926,7 +2917,6 @@
     <string name="phototools_timelapse_interval_label">拍摄间隔</string>
     <string name="phototools_timelapse_muted_note">延时摄影 · 静音 · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d 帧 · 预计 %2$s 片段</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d 帧 · 预计 %3$s 片段</string>
     <string name="phototools_turnaround_action_cancel">取消样片</string>
     <string name="phototools_turnaround_action_capture">拍摄样片</string>
     <string name="phototools_turnaround_backdrop_title">影棚背景</string>
@@ -3722,7 +3712,9 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">温控保护已生效 — 设备降温前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">省电模式已开启 — 关闭省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">当前处于受限设备档位 — 天气控制仍可使用，但降水上限限制为 %1$d 滴以保障帧率。</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">当前处于受限设备档位 — 天气控制仍可使用，但降水上限限制为 %1$d 滴以保障帧率。</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">游戏模式（省电）已开启 — 退出省电游戏模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">帧率调控器处于节能模式 — 降水、风力、闪电和遮蔽控制已暂停以保护帧节奏。</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">系统省电模式已开启 — 关闭系统省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
@@ -5239,7 +5231,6 @@
     <string name="social_contacts_add_dialog_title">添加联系人</string>
     <string name="social_contacts_add_error_empty_name">请输入居民名称。</string>
     <string name="social_contacts_add_error_invalid_uuid">请输入有效的居民 UUID。</string>
-    <string name="social_contacts_add_manual_section">或输入居民信息</string>
     <string name="social_contacts_add_name_label">居民名称</string>
     <string name="social_contacts_add_note_label">备注（可选）</string>
     <string name="social_contacts_add_pick_section">好友与最近居民</string>
@@ -6154,7 +6145,6 @@
     <string name="transactions_buy_portal_launched">正在打开 %1$s 货币门户。</string>
     <string name="transactions_category_events_tips">活动与打赏</string>
     <string name="transactions_category_filter_active">分类：%1$s</string>
-    <string name="transactions_category_filter_clear">清除</string>
     <string name="transactions_category_gifts_transfers">礼物与转账</string>
     <string name="transactions_category_other">其他</string>
     <string name="transactions_category_rent_land">租金与土地</string>
@@ -6451,7 +6441,9 @@
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">已将 %1$d 个音频分段加入分项费用报价队列。</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">已关联 %1$d / %2$d 个分段 UUID。请先上传分段，或使用分段名称直接保存脚本。</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="other">已关联 %1$d / %2$d 个分段 UUID。请先上传分段，或使用分段名称直接保存脚本。</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">配套 LSL 播放器 · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">已将 LSL 脚本 %1$s 复制到剪贴板。</string>
     <string name="upload_sound_studio_lsl_save_failed">无法将 LSL 脚本保存到库存。</string>
@@ -6612,7 +6604,6 @@
     <string name="world_action_arc_triage_jellydoll_active">果冻人</string>
     <string name="world_action_arc_triage_near_limit">接近上限</string>
     <string name="world_action_arc_triage_over_limit">超出上限</string>
-    <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
@@ -6657,7 +6648,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa 已阻止站起</string>
     <string name="world_action_standing_up">正在起身</string>
     <string name="world_action_status_beacon_set">已设置 3D 信标</string>
-    <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
@@ -7776,14 +7766,18 @@
     <string name="world_map_passport_button">护照</string>
     <string name="world_map_passport_continent_bellisseria">贝利塞里亚</string>
     <string name="world_map_passport_continent_mainland">主大陆</string>
-    <string name="world_map_passport_continent_progress">%1$s：%2$d / %3$d 个区域</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s：%2$d / %3$d 个区域</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">大陆探索进度</string>
     <string name="world_map_passport_open_cd">打开探索护照</string>
     <string name="world_map_passport_recent_trail_empty">尚未记录已访问区域。探索更多区域来丰富你的护照。</string>
     <string name="world_map_passport_recent_trail_heading">最近足迹</string>
     <string name="world_map_passport_title">探索护照</string>
     <string name="world_map_passport_total_visits_label">总访问次数</string>
-    <string name="world_map_passport_trail_item_cd">%1$s，网格 %2$d，%3$d，已访问 %4$d 次</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s，网格 %2$d，%3$d，已访问 %4$d 次</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">已访问区域</string>
     <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
@@ -8434,7 +8428,9 @@
     <string name="world_poser_mode_fk">FK 模式</string>
     <string name="world_poser_mode_ik">IK 模式</string>
     <string name="world_poser_mode_section_title">控制模式与肢体 IK</string>
-    <string name="world_poser_modified_badge_legend">已修改 %1$d 项</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="other">已修改 %1$d 项</item>
+    </plurals>
     <string name="world_poser_override_joints_summary">覆盖化身关节用于摄影摆姿</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="other">%1$d 根骨骼生效中 · 本地预览</item>
@@ -8509,8 +8505,12 @@
     <string name="world_poser_silhouette_action_next_joint">下一个关节</string>
     <string name="world_poser_silhouette_action_prev_joint">上一个关节</string>
     <string name="world_poser_silhouette_back_to_body">身体图示</string>
-    <string name="world_poser_silhouette_body_cd">交互式 2D 化身身体轮廓。已选关节：%1$s。已修改 %2$d 项。</string>
-    <string name="world_poser_silhouette_hand_cd">交互式 2D %1$s Bento 手部图示。已选关节：%2$s。已修改 %3$d 项。</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="other">交互式 2D 化身身体轮廓。已选关节：%1$s。已修改 %2$d 项。</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="other">交互式 2D %1$s Bento 手部图示。已选关节：%2$s。已修改 %3$d 项。</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">身体与手部选择器</string>
     <string name="world_poser_silhouette_zoom_left_hand">左手</string>
     <string name="world_poser_silhouette_zoom_right_hand">右手</string>

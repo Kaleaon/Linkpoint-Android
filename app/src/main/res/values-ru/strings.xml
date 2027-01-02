@@ -1257,7 +1257,6 @@
     <string name="evidence_locker_captured_label">Снято</string>
     <string name="evidence_locker_captured_targets_header">Зафиксированные цели (%1$d)</string>
     <string name="evidence_locker_clip_action">Сохранить улику</string>
-    <string name="evidence_locker_clip_to_locker_action">Сохранить в хранилище улик</string>
     <string name="evidence_locker_clipped_chat_header">Сохранённый чат (%1$d)</string>
     <string name="evidence_locker_delete_cd">Удалить улику</string>
     <string name="evidence_locker_delete_dossier">Удалить досье</string>
@@ -1625,16 +1624,12 @@
     <string name="im_merchant_send_item_action">Отправить товар</string>
     <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
-    <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Удалить</string>
     <string name="im_merchant_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон ответа продавца невозможно восстановить.</string>
     <string name="im_merchant_template_delete_confirm_title">Удалить шаблон ответа?</string>
-    <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
     <string name="im_merchant_template_insert_cd">Вставить шаблон %1$s</string>
     <string name="im_merchant_template_item_fallback">ваш товар</string>
     <string name="im_merchant_template_label_hint">Название шаблона</string>
-    <string name="im_merchant_template_move_down_cd">Переместить шаблон %1$s вниз</string>
-    <string name="im_merchant_template_move_up_cd">Переместить шаблон %1$s вверх</string>
     <string name="im_merchant_template_placeholders_hint">Нажмите для вставки: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Добавить шаблон</string>
     <string name="im_merchant_templates_close_cd">Закрыть шаблоны ответов</string>
@@ -1787,18 +1782,6 @@
     <string name="inventory_bulk_protected_hint">Системные папки нельзя перемещать или удалять.</string>
     <string name="inventory_bulk_restore">Восстановить</string>
     <string name="inventory_bulk_share">Поделиться</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d выбранный предмет</item>
-        <item quantity="few">%1$d выбранных предмета</item>
-        <item quantity="many">%1$d выбранных предметов</item>
-        <item quantity="other">%1$d выбранного предмета</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Поделиться %1$d предметом</item>
-        <item quantity="few">Поделиться %1$d предметами</item>
-        <item quantity="many">Поделиться %1$d предметами</item>
-        <item quantity="other">Поделиться %1$d предметами</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Копирование</string>
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
@@ -1992,7 +1975,12 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Убрать %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Отправка отменена. Временная папка сохранена.</string>
     <string name="inventory_gift_bundle_result_failed">Не удалось отправить подарочный набор. Временная папка не удалена.</string>
-    <string name="inventory_gift_bundle_result_partial">Отправлено %1$d из %2$d получателям. Временная папка сохранена для повтора.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Отправлено %1$d из %2$d получателя. Временная папка сохранена для повтора.</item>
+        <item quantity="few">Отправлено %1$d из %2$d получателей. Временная папка сохранена для повтора.</item>
+        <item quantity="many">Отправлено %1$d из %2$d получателям. Временная папка сохранена для повтора.</item>
+        <item quantity="other">Отправлено %1$d из %2$d получателям. Временная папка сохранена для повтора.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Предметы и права</string>
     <string name="inventory_gift_bundle_section_package">Подарочный набор</string>
     <string name="inventory_gift_bundle_section_recipients">Получатели (%1$d)</string>
@@ -3283,7 +3271,6 @@
     <string name="phototools_timelapse_interval_label">Интервал съёмки</string>
     <string name="phototools_timelapse_muted_note">Таймлапс · Без звука · %1$d кадр/с H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d кадров · Оцен. клип %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d кадров · Оцен. клип %3$s</string>
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>
     <string name="phototools_turnaround_action_capture">Снять лист</string>
     <string name="phototools_turnaround_backdrop_title">Студийный фон</string>
@@ -4205,7 +4192,12 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Включена экономия заряда — управление осадками, ветром, молниями и укрытием приостановлено до её отключения.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Активен ограниченный уровень устройства — настройки погоды доступны, но число осадков ограничено до %1$d капли для защиты FPS.</item>
+        <item quantity="few">Активен ограниченный уровень устройства — настройки погоды доступны, но число осадков ограничено до %1$d капель для защиты FPS.</item>
+        <item quantity="many">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</item>
+        <item quantity="other">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Активен игровой режим (экономия заряда) — управление осадками, ветром, молниями и укрытием приостановлено до смены режима.</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">Регулятор кадров в экономном режиме — управление осадками, ветром, молниями и укрытиями приостановлено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Включено системное энергосбережение — управление осадками, ветром, молниями и укрытием приостановлено до его отключения.</string>
@@ -5893,7 +5885,6 @@
     <string name="social_contacts_add_dialog_title">Добавить контакт</string>
     <string name="social_contacts_add_error_empty_name">Введите имя жителя.</string>
     <string name="social_contacts_add_error_invalid_uuid">Введите корректный UUID жителя.</string>
-    <string name="social_contacts_add_manual_section">Или введите данные жителя</string>
     <string name="social_contacts_add_name_label">Имя жителя</string>
     <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
     <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
@@ -6880,7 +6871,6 @@
     <string name="transactions_buy_portal_launched">Открытие валютного портала %1$s.</string>
     <string name="transactions_category_events_tips">События и чаевые</string>
     <string name="transactions_category_filter_active">Категория: %1$s</string>
-    <string name="transactions_category_filter_clear">Сбросить</string>
     <string name="transactions_category_gifts_transfers">Подарки и переводы</string>
     <string name="transactions_category_other">Другое</string>
     <string name="transactions_category_rent_land">Аренда и земля</string>
@@ -7246,7 +7236,12 @@
         <item quantity="many">В очередь оценки комиссии добавлено %1$d звуковых фрагментов.</item>
         <item quantity="other">В очередь оценки комиссии добавлено %1$d звукового фрагмента.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">Связан %1$d из %2$d UUID фрагмента. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="few">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="many">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="other">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Сопроводительный LSL-плеер · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL-скрипт %1$s скопирован в буфер обмена.</string>
     <string name="upload_sound_studio_lsl_save_failed">Не удалось сохранить LSL-скрипт в инвентарь.</string>
@@ -7413,7 +7408,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Около лимита</string>
     <string name="world_action_arc_triage_over_limit">Выше лимита</string>
-    <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Экспорт объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
@@ -7458,7 +7452,6 @@
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
     <string name="world_action_standing_up">Встаём</string>
     <string name="world_action_status_beacon_set">3D-маяк установлен</string>
-    <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
@@ -8943,14 +8936,24 @@
     <string name="world_map_passport_button">Паспорт</string>
     <string name="world_map_passport_continent_bellisseria">Беллиссерия</string>
     <string name="world_map_passport_continent_mainland">Материк</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d регионов</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d регион</item>
+        <item quantity="few">%1$s: %2$d / %3$d региона</item>
+        <item quantity="many">%1$s: %2$d / %3$d регионов</item>
+        <item quantity="other">%1$s: %2$d / %3$d регионов</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Прогресс по континентам</string>
     <string name="world_map_passport_open_cd">Открыть паспорт исследователя</string>
     <string name="world_map_passport_recent_trail_empty">Посещённые регионы ещё не записаны. Исследуйте мир, чтобы заполнить паспорт.</string>
     <string name="world_map_passport_recent_trail_heading">Недавний маршрут</string>
     <string name="world_map_passport_title">Паспорт исследователя</string>
     <string name="world_map_passport_total_visits_label">Всего посещений</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, сетка %2$d, %3$d, посещений: %4$d</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, сетка %2$d, %3$d, посещена %4$d раз</item>
+        <item quantity="few">%1$s, сетка %2$d, %3$d, посещена %4$d раза</item>
+        <item quantity="many">%1$s, сетка %2$d, %3$d, посещений: %4$d</item>
+        <item quantity="other">%1$s, сетка %2$d, %3$d, посещений: %4$d</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Уникальные регионы</string>
     <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
@@ -9745,7 +9748,12 @@
     <string name="world_poser_mode_fk">Режим FK</string>
     <string name="world_poser_mode_ik">Режим IK</string>
     <string name="world_poser_mode_section_title">Режим управления и IK конечностей</string>
-    <string name="world_poser_modified_badge_legend">Изменено: %1$d</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">Изменён: %1$d</item>
+        <item quantity="few">Изменено: %1$d</item>
+        <item quantity="many">Изменено: %1$d</item>
+        <item quantity="other">Изменено: %1$d</item>
+    </plurals>
     <string name="world_poser_override_joints_summary">Переопределяет суставы аватара для фотосъёмки</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="one">Активна кость: %1$d · Локальный предпросмотр</item>
@@ -9829,8 +9837,18 @@
     <string name="world_poser_silhouette_action_next_joint">Следующий сустав</string>
     <string name="world_poser_silhouette_action_prev_joint">Предыдущий сустав</string>
     <string name="world_poser_silhouette_back_to_body">Силуэт тела</string>
-    <string name="world_poser_silhouette_body_cd">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</string>
-    <string name="world_poser_silhouette_hand_cd">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменён: %2$d.</item>
+        <item quantity="few">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+        <item quantity="many">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+        <item quantity="other">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменён: %3$d.</item>
+        <item quantity="few">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+        <item quantity="many">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+        <item quantity="other">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Выбор тела и кистей</string>
     <string name="world_poser_silhouette_zoom_left_hand">Левая кисть</string>
     <string name="world_poser_silhouette_zoom_right_hand">Правая кисть</string>

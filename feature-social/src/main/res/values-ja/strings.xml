@@ -869,13 +869,17 @@
     <string name="uri_group_inspector_title">グループ情報</string>
     <string name="venue_profile_auto_revert_summary">退出時に以前の設定へ戻します</string>
     <string name="venue_profile_auto_revert_title">区画を離れるときに自動で元に戻す</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">装着%1$d</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="other">装着%1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">装着無制限</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">CPUスキン</string>
     <string name="venue_profile_avatar_budgets_default">自動・ワールド準拠</string>
     <string name="venue_profile_avatar_budgets_draw">距離 %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">詳細度 %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">最大%1$d人</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="other">最大%1$d人</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">アバター無制限</string>
     <string name="venue_profile_avatar_budgets_pbr">質感PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">物理 %1$d%%</string>

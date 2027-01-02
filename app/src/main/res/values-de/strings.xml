@@ -1177,7 +1177,6 @@
     <string name="evidence_locker_captured_label">Aufgenommen</string>
     <string name="evidence_locker_captured_targets_header">Erfasste Ziele (%1$d)</string>
     <string name="evidence_locker_clip_action">Beweis sichern</string>
-    <string name="evidence_locker_clip_to_locker_action">In Beweisarchiv sichern</string>
     <string name="evidence_locker_clipped_chat_header">Gesicherter Chat (%1$d)</string>
     <string name="evidence_locker_delete_cd">Beweis löschen</string>
     <string name="evidence_locker_delete_dossier">Akte löschen</string>
@@ -1519,16 +1518,12 @@
     <string name="im_merchant_send_item_action">Artikel senden</string>
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
-    <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
     <string name="im_merchant_template_delete_confirm_action">Löschen</string>
     <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
     <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
-    <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>
     <string name="im_merchant_template_label_hint">Vorlagenname</string>
-    <string name="im_merchant_template_move_down_cd">Vorlage %1$s nach unten verschieben</string>
-    <string name="im_merchant_template_move_up_cd">Vorlage %1$s nach oben verschieben</string>
     <string name="im_merchant_template_placeholders_hint">Platzhalter zum Einfügen tippen: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Vorlage hinzufügen</string>
     <string name="im_merchant_templates_close_cd">Antwortvorlagen schließen</string>
@@ -1659,14 +1654,6 @@
     <string name="inventory_bulk_protected_hint">Systemordner können nicht verschoben oder gelöscht werden.</string>
     <string name="inventory_bulk_restore">Wiederherstellen</string>
     <string name="inventory_bulk_share">Teilen</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d ausgewähltes Element</item>
-        <item quantity="other">%1$d ausgewählte Artikel</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Anteil %1$d-Position</item>
-        <item quantity="other">Aktien %1$d-Positionen</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
@@ -1838,7 +1825,10 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s entfernen</string>
     <string name="inventory_gift_bundle_result_cancelled">Versand abgebrochen. Der temporäre Ordner wurde behalten.</string>
     <string name="inventory_gift_bundle_result_failed">Versand des Geschenkpakets fehlgeschlagen. Kein temporärer Ordner wurde gelöscht.</string>
-    <string name="inventory_gift_bundle_result_partial">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">An %1$d von %2$d Empfänger gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+        <item quantity="other">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Objekte &amp; Berechtigungen</string>
     <string name="inventory_gift_bundle_section_package">Geschenkpaket</string>
     <string name="inventory_gift_bundle_section_recipients">Empfänger (%1$d)</string>
@@ -3045,7 +3035,6 @@
     <string name="phototools_timelapse_interval_label">Aufnahmeintervall</string>
     <string name="phototools_timelapse_muted_note">Zeitraffer · Stummgeschaltet · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d Bilder · ca. %2$s Clip</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d Bilder · ca. %3$s Clip</string>
     <string name="phototools_turnaround_action_cancel">Bogen abbrechen</string>
     <string name="phototools_turnaround_action_capture">Bogen aufnehmen</string>
     <string name="phototools_turnaround_backdrop_title">Studio-Hintergrund</string>
@@ -3883,7 +3872,10 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">Überhitzungsschutz aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis das Gerät abgekühlt ist.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d Tropfen begrenzt.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d einzelnen Tropfen begrenzt.</item>
+        <item quantity="other">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d Tropfen begrenzt.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Spielmodus (Akku) aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Spielmodus den Akkumodus verlässt.</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">Sparsamer Bildraten-Modus aktiv — Niederschlag, Wind, Blitze und Wetterschutz sind zum Schutz der Bildstabilität pausiert.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">System-Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der System-Energiesparmodus deaktiviert wird.</string>
@@ -5457,7 +5449,6 @@
     <string name="social_contacts_add_dialog_title">Kontakt hinzufügen</string>
     <string name="social_contacts_add_error_empty_name">Gib einen Bewohnernamen ein.</string>
     <string name="social_contacts_add_error_invalid_uuid">Gib eine gültige Bewohner-UUID ein.</string>
-    <string name="social_contacts_add_manual_section">Oder Bewohnerdetails eingeben</string>
     <string name="social_contacts_add_name_label">Bewohnername</string>
     <string name="social_contacts_add_note_label">Notiz (optional)</string>
     <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>
@@ -6396,7 +6387,6 @@
     <string name="transactions_buy_portal_launched">Währungsportal für %1$s wird geöffnet.</string>
     <string name="transactions_category_events_tips">Events &amp; Trinkgelder</string>
     <string name="transactions_category_filter_active">Kategorie: %1$s</string>
-    <string name="transactions_category_filter_clear">Löschen</string>
     <string name="transactions_category_gifts_transfers">Geschenke &amp; Transfers</string>
     <string name="transactions_category_other">Sonstiges</string>
     <string name="transactions_category_rent_land">Miete &amp; Land</string>
@@ -6716,7 +6706,10 @@
         <item quantity="one">%1$d Sound-Teil für die Einzelgebühren-Abfrage eingereiht.</item>
         <item quantity="other">%1$d Sound-Teile für die Einzelgebühren-Abfrage eingereiht.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d von %2$d Teil-UUIDs verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d von %2$d Teil-UUID verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</item>
+        <item quantity="other">%1$d von %2$d Teil-UUIDs verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Begleit-LSL-Player · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL-Skript %1$s in die Zwischenablage kopiert.</string>
     <string name="upload_sound_studio_lsl_save_failed">LSL-Skript konnte nicht im Inventar gespeichert werden.</string>
@@ -6879,7 +6872,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Nahe Limit</string>
     <string name="world_action_arc_triage_over_limit">Über Limit</string>
-    <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_backup_object_chip">Objekt exportieren</string>
     <string name="world_action_block_particle_owner">Partikelbesitzer blockieren</string>
@@ -6924,7 +6916,6 @@
     <string name="world_action_stand_blocked_rlva">Aufstehen durch RLVa blockiert</string>
     <string name="world_action_standing_up">Stehe auf</string>
     <string name="world_action_status_beacon_set">3D-Leuchtfeuer gesetzt</string>
-    <string name="world_action_status_detach_blocked_rlva">Abnehmen durch RLVa blockiert</string>
     <string name="world_action_status_friend_request_sent">Freundschaftsanfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>
@@ -8165,14 +8156,20 @@
     <string name="world_map_passport_button">Reisepass</string>
     <string name="world_map_passport_continent_bellisseria">Kontinent Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Festland</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d Regionen</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d Region</item>
+        <item quantity="other">%1$s: %2$d / %3$d Regionen</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Kontinent-Fortschritt</string>
     <string name="world_map_passport_open_cd">Entdeckerpass öffnen</string>
     <string name="world_map_passport_recent_trail_empty">Noch keine besuchten Regionen aufgezeichnet. Erkunde Regionen, um deinen Pass zu füllen.</string>
     <string name="world_map_passport_recent_trail_heading">Letzte Spur</string>
     <string name="world_map_passport_title">Entdeckerpass</string>
     <string name="world_map_passport_total_visits_label">Besuche gesamt</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, Raster %2$d, %3$d, %4$d Mal besucht</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, Raster %2$d, %3$d, %4$d-mal besucht</item>
+        <item quantity="other">%1$s, Raster %2$d, %3$d, %4$d Mal besucht</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Einzigartige Regionen</string>
     <string name="world_map_photo_memory_captured_at">Aufgenommen am %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL kopieren</string>
@@ -8871,7 +8868,10 @@
     <string name="world_poser_mode_fk">FK-Modus</string>
     <string name="world_poser_mode_ik">IK-Modus</string>
     <string name="world_poser_mode_section_title">Steuerungsmodus &amp; Gliedmaßen-IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d geändert</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d Änderung</item>
+        <item quantity="other">%1$d Änderungen</item>
+    </plurals>
     <string name="world_poser_override_joints_summary">Überschreibt Avatar-Gelenke für Fotografie</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="one">%1$d Knochen aktiv · Lokale Vorschau</item>
@@ -8949,8 +8949,14 @@
     <string name="world_poser_silhouette_action_next_joint">Nächstes Gelenk</string>
     <string name="world_poser_silhouette_action_prev_joint">Vorheriges Gelenk</string>
     <string name="world_poser_silhouette_back_to_body">Körperkarte</string>
-    <string name="world_poser_silhouette_body_cd">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</string>
-    <string name="world_poser_silhouette_hand_cd">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d Änderung.</item>
+        <item quantity="other">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d Änderungen.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d Änderung.</item>
+        <item quantity="other">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d Änderungen.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Körper- &amp; Hand-Auswahl</string>
     <string name="world_poser_silhouette_zoom_left_hand">Linke Hand</string>
     <string name="world_poser_silhouette_zoom_right_hand">Rechte Hand</string>

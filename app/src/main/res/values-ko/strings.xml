@@ -1137,7 +1137,6 @@
     <string name="evidence_locker_captured_label">캡처 시각</string>
     <string name="evidence_locker_captured_targets_header">캡처된 대상 (%1$d)</string>
     <string name="evidence_locker_clip_action">증거 클립</string>
-    <string name="evidence_locker_clip_to_locker_action">증거 보관함에 클립</string>
     <string name="evidence_locker_clipped_chat_header">클립된 채팅 (%1$d)</string>
     <string name="evidence_locker_delete_cd">증거 삭제</string>
     <string name="evidence_locker_delete_dossier">사건 파일 삭제</string>
@@ -1466,16 +1465,12 @@
     <string name="im_merchant_send_item_action">항목 보내기</string>
     <string name="im_merchant_send_item_cd">%1$s 항목 보내기</string>
     <string name="im_merchant_template_body_hint">답장 메시지</string>
-    <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
     <string name="im_merchant_template_delete_confirm_action">삭제</string>
     <string name="im_merchant_template_delete_confirm_message">\"%1$s\"을(를) 삭제할까요? 저장된 판매자 답장 템플릿은 복구할 수 없습니다.</string>
     <string name="im_merchant_template_delete_confirm_title">답장 템플릿을 삭제할까요?</string>
-    <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
     <string name="im_merchant_template_insert_cd">템플릿 %1$s 삽입</string>
     <string name="im_merchant_template_item_fallback">구매 항목</string>
     <string name="im_merchant_template_label_hint">템플릿 이름</string>
-    <string name="im_merchant_template_move_down_cd">템플릿 %1$s 아래로 이동</string>
-    <string name="im_merchant_template_move_up_cd">템플릿 %1$s 위로 이동</string>
     <string name="im_merchant_template_placeholders_hint">탭하여 삽입: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">템플릿 추가</string>
     <string name="im_merchant_templates_close_cd">답장 템플릿 닫기</string>
@@ -1595,12 +1590,6 @@
     <string name="inventory_bulk_protected_hint">시스템 폴더는 이동하거나 삭제할 수 없습니다.</string>
     <string name="inventory_bulk_restore">복원</string>
     <string name="inventory_bulk_share">공유</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="other">%1$d 선택 항목</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="other">%1$d 항목 공유</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">복사 중</string>
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
@@ -1761,7 +1750,9 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s 제거</string>
     <string name="inventory_gift_bundle_result_cancelled">전송이 취소되었습니다. 임시 폴더가 유지되었습니다.</string>
     <string name="inventory_gift_bundle_result_failed">선물 번들 전송에 실패했습니다. 임시 폴더가 삭제되지 않았습니다.</string>
-    <string name="inventory_gift_bundle_result_partial">%2$d명 중 %1$d명에게 전송했습니다. 재시도할 수 있도록 임시 폴더를 유지했습니다.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="other">%2$d명 중 %1$d명에게 전송했습니다. 재시도할 수 있도록 임시 폴더를 유지했습니다.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">항목 및 권한</string>
     <string name="inventory_gift_bundle_section_package">선물 패키지</string>
     <string name="inventory_gift_bundle_section_recipients">수신자 (%1$d)</string>
@@ -2926,7 +2917,6 @@
     <string name="phototools_timelapse_interval_label">촬영 간격</string>
     <string name="phototools_timelapse_muted_note">타임랩스 · 오디오 음소거 · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d프레임 · 예상 %2$s 클립</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d프레임 · 예상 %3$s 클립</string>
     <string name="phototools_turnaround_action_cancel">시트 취소</string>
     <string name="phototools_turnaround_action_capture">시트 촬영</string>
     <string name="phototools_turnaround_backdrop_title">스튜디오 배경</string>
@@ -3722,7 +3712,9 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">프레임 거버너 절약 모드 — 프레임 페이싱을 보호하기 위해 강수, 바람, 번개 및 피난처 컨트롤이 일시 중지되었습니다.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
@@ -5239,7 +5231,6 @@
     <string name="social_contacts_add_dialog_title">연락처 추가</string>
     <string name="social_contacts_add_error_empty_name">주민 이름을 입력하세요.</string>
     <string name="social_contacts_add_error_invalid_uuid">유효한 주민 UUID를 입력하세요.</string>
-    <string name="social_contacts_add_manual_section">또는 주민 정보 입력</string>
     <string name="social_contacts_add_name_label">주민 이름</string>
     <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
     <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>
@@ -6154,7 +6145,6 @@
     <string name="transactions_buy_portal_launched">%1$s 통화 포털을 여는 중입니다.</string>
     <string name="transactions_category_events_tips">이벤트 및 팁</string>
     <string name="transactions_category_filter_active">카테고리: %1$s</string>
-    <string name="transactions_category_filter_clear">지우기</string>
     <string name="transactions_category_gifts_transfers">선물 및 송금</string>
     <string name="transactions_category_other">기타</string>
     <string name="transactions_category_rent_land">임대 및 토지</string>
@@ -6451,7 +6441,9 @@
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">항목별 수수료 견적을 위해 사운드 청크 %1$d개를 대기열에 추가했습니다.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="other">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">동반 LSL 플레이어 · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL 스크립트 %1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="upload_sound_studio_lsl_save_failed">LSL 스크립트를 인벤토리에 저장하지 못했습니다.</string>
@@ -6612,7 +6604,6 @@
     <string name="world_action_arc_triage_jellydoll_active">젤리돌</string>
     <string name="world_action_arc_triage_near_limit">한도 근접</string>
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
-    <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
@@ -6657,7 +6648,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
     <string name="world_action_standing_up">일어서는 중</string>
     <string name="world_action_status_beacon_set">3D 비콘 설정됨</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVa에 의해 분리가 차단됨</string>
     <string name="world_action_status_friend_request_sent">친구 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>
@@ -7776,14 +7766,18 @@
     <string name="world_map_passport_button">여권</string>
     <string name="world_map_passport_continent_bellisseria">벨리세리아</string>
     <string name="world_map_passport_continent_mainland">메인랜드</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d 지역</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s: %2$d / %3$d 지역</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">대륙 진행률</string>
     <string name="world_map_passport_open_cd">탐험 여권 열기</string>
     <string name="world_map_passport_recent_trail_empty">아직 기록된 방문 지역이 없습니다. 여러 지역을 탐험해 여권을 채워 보세요.</string>
     <string name="world_map_passport_recent_trail_heading">최근 이동 기록</string>
     <string name="world_map_passport_title">탐험 여권</string>
     <string name="world_map_passport_total_visits_label">총 방문 횟수</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, 그리드 %2$d, %3$d, %4$d회 방문</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s, 그리드 %2$d, %3$d, %4$d회 방문</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">고유 방문 지역</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
@@ -8434,7 +8428,9 @@
     <string name="world_poser_mode_fk">FK 모드</string>
     <string name="world_poser_mode_ik">IK 모드</string>
     <string name="world_poser_mode_section_title">제어 모드 및 사지 IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d개 수정됨</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="other">%1$d개 수정됨</item>
+    </plurals>
     <string name="world_poser_override_joints_summary">사진 촬영을 위해 아바타 관절을 덮어씁니다</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="other">활성 본 %1$d개 · 로컬 미리보기</item>
@@ -8509,8 +8505,12 @@
     <string name="world_poser_silhouette_action_next_joint">다음 관절</string>
     <string name="world_poser_silhouette_action_prev_joint">이전 관절</string>
     <string name="world_poser_silhouette_back_to_body">신체 맵</string>
-    <string name="world_poser_silhouette_body_cd">대화형 2D 아바타 신체 실루엣. 선택한 관절: %1$s. %2$d개 수정됨.</string>
-    <string name="world_poser_silhouette_hand_cd">대화형 2D %1$s Bento 손 다이어그램. 선택한 관절: %2$s. %3$d개 수정됨.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="other">대화형 2D 아바타 신체 실루엣. 선택한 관절: %1$s. %2$d개 수정됨.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="other">대화형 2D %1$s Bento 손 다이어그램. 선택한 관절: %2$s. %3$d개 수정됨.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">신체 및 손 선택기</string>
     <string name="world_poser_silhouette_zoom_left_hand">왼손</string>
     <string name="world_poser_silhouette_zoom_right_hand">오른손</string>

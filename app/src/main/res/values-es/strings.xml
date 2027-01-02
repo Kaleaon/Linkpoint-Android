@@ -1217,7 +1217,6 @@
     <string name="evidence_locker_captured_label">Capturado</string>
     <string name="evidence_locker_captured_targets_header">Objetivos capturados (%1$d)</string>
     <string name="evidence_locker_clip_action">Guardar prueba</string>
-    <string name="evidence_locker_clip_to_locker_action">Guardar en archivo de pruebas</string>
     <string name="evidence_locker_clipped_chat_header">Chat guardado (%1$d)</string>
     <string name="evidence_locker_delete_cd">Eliminar prueba</string>
     <string name="evidence_locker_delete_dossier">Eliminar expediente</string>
@@ -1572,16 +1571,12 @@
     <string name="im_merchant_send_item_action">Enviar artículo</string>
     <string name="im_merchant_send_item_cd">Enviar artículo para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
-    <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Eliminar</string>
     <string name="im_merchant_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de respuesta de vendedor guardada no se puede recuperar.</string>
     <string name="im_merchant_template_delete_confirm_title">¿Eliminar plantilla de respuesta?</string>
-    <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
     <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
     <string name="im_merchant_template_item_fallback">tu artículo</string>
     <string name="im_merchant_template_label_hint">Nombre de la plantilla</string>
-    <string name="im_merchant_template_move_down_cd">Mover plantilla %1$s hacia abajo</string>
-    <string name="im_merchant_template_move_up_cd">Mover plantilla %1$s hacia arriba</string>
     <string name="im_merchant_template_placeholders_hint">Toca un marcador para insertar: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Añadir plantilla</string>
     <string name="im_merchant_templates_close_cd">Cerrar plantillas de respuesta</string>
@@ -1723,16 +1718,6 @@
     <string name="inventory_bulk_protected_hint">Las carpetas del sistema no se pueden mover o eliminar.</string>
     <string name="inventory_bulk_restore">Restaurar</string>
     <string name="inventory_bulk_share">Compartir</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d elemento seleccionado</item>
-        <item quantity="many">%1$d elementos seleccionados</item>
-        <item quantity="other">%1$d elementos seleccionados</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Comparte el artículo %1$d</item>
-        <item quantity="many">Compartir artículos %1$d</item>
-        <item quantity="other">Compartir artículos %1$d</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudanzas a Trash</string>
     <string name="inventory_bulk_verb_detaching">Desmontaje</string>
@@ -1915,7 +1900,11 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Quitar a %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Envío cancelado. Se conservó la carpeta temporal.</string>
     <string name="inventory_gift_bundle_result_failed">Error al enviar el paquete de regalo. No se eliminó ninguna carpeta temporal.</string>
-    <string name="inventory_gift_bundle_result_partial">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Enviado a %1$d de %2$d destinatario. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="many">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="other">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Elementos y permisos</string>
     <string name="inventory_gift_bundle_section_package">Paquete de regalo</string>
     <string name="inventory_gift_bundle_section_recipients">Destinatarios (%1$d)</string>
@@ -3164,7 +3153,6 @@
     <string name="phototools_timelapse_interval_label">Intervalo de captura</string>
     <string name="phototools_timelapse_muted_note">Time-lapse · Audio silenciado · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d fotogramas · Clip est. %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d fotogramas · Clip est. %3$s</string>
     <string name="phototools_turnaround_action_cancel">Cancelar hoja</string>
     <string name="phototools_turnaround_action_capture">Capturar hoja</string>
     <string name="phototools_turnaround_backdrop_title">Fondo de estudio</string>
@@ -4044,7 +4032,11 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protección térmica activa — los controles de rayos solares, aurora y bloom están en pausa hasta que el dispositivo se enfríe.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nivel de dispositivo limitado activo — TAA, 4x MSAA, SSAO y SSR están desactivados; Ninguno y FXAA siguen disponibles en Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Ahorro de batería activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta desactivarlo.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gota para proteger los FPS.</item>
+        <item quantity="many">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</item>
+        <item quantity="other">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modo de juego (Batería) activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta salir del modo Batería.</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">Regulador de fotogramas en modo Ahorro — los controles de precipitación, viento, relámpagos y refugio están en pausa para proteger el ritmo de fotogramas.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Ahorro de energía del sistema activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta desactivarlo.</string>
@@ -5675,7 +5667,6 @@
     <string name="social_contacts_add_dialog_title">Añadir contacto</string>
     <string name="social_contacts_add_error_empty_name">Introduce un nombre de residente.</string>
     <string name="social_contacts_add_error_invalid_uuid">Introduce un UUID de residente válido.</string>
-    <string name="social_contacts_add_manual_section">O introduce los datos del residente</string>
     <string name="social_contacts_add_name_label">Nombre del residente</string>
     <string name="social_contacts_add_note_label">Nota (opcional)</string>
     <string name="social_contacts_add_pick_section">Amigos y residentes recientes</string>
@@ -6638,7 +6629,6 @@
     <string name="transactions_buy_portal_launched">Abriendo el portal de divisa de %1$s.</string>
     <string name="transactions_category_events_tips">Eventos y propinas</string>
     <string name="transactions_category_filter_active">Categoría: %1$s</string>
-    <string name="transactions_category_filter_clear">Limpiar</string>
     <string name="transactions_category_gifts_transfers">Regalos y transferencias</string>
     <string name="transactions_category_other">Otros</string>
     <string name="transactions_category_rent_land">Alquiler y terreno</string>
@@ -6981,7 +6971,11 @@
         <item quantity="many">Se agregaron %1$d segmentos de sonido a la cola de cotización detallada.</item>
         <item quantity="other">Se agregaron %1$d segmentos de sonido a la cola de cotización detallada.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d de %2$d UUID de segmento vinculado. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+        <item quantity="many">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+        <item quantity="other">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Reproductor LSL complementario · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiado al portapapeles.</string>
     <string name="upload_sound_studio_lsl_save_failed">No se pudo guardar el script LSL en el inventario.</string>
@@ -7146,7 +7140,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Cerca del límite</string>
     <string name="world_action_arc_triage_over_limit">Sobre el límite</string>
-    <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
     <string name="world_action_backup_object_chip">Exportar objeto</string>
     <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
@@ -7191,7 +7184,6 @@
     <string name="world_action_stand_blocked_rlva">Levantarse bloqueado por RLVa</string>
     <string name="world_action_standing_up">Levantándose</string>
     <string name="world_action_status_beacon_set">Baliza 3D establecida</string>
-    <string name="world_action_status_detach_blocked_rlva">Desacoplar bloqueado por RLVa</string>
     <string name="world_action_status_friend_request_sent">Solicitud de amistad enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitud de tomar copia enviada</string>
     <string name="world_action_status_take_sent">Solicitud de tomar enviada</string>
@@ -8554,14 +8546,22 @@
     <string name="world_map_passport_button">Pasaporte</string>
     <string name="world_map_passport_continent_bellisseria">Continente Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Continente principal</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d regiones</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d región</item>
+        <item quantity="many">%1$s: %2$d / %3$d regiones</item>
+        <item quantity="other">%1$s: %2$d / %3$d regiones</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Progreso por continente</string>
     <string name="world_map_passport_open_cd">Abrir pasaporte de exploración</string>
     <string name="world_map_passport_recent_trail_empty">Aún no hay regiones visitadas registradas. Explora regiones para completar tu pasaporte.</string>
     <string name="world_map_passport_recent_trail_heading">Recorrido reciente</string>
     <string name="world_map_passport_title">Pasaporte de exploración</string>
     <string name="world_map_passport_total_visits_label">Visitas totales</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, cuadrícula %2$d, %3$d, visitada %4$d vez</item>
+        <item quantity="many">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+        <item quantity="other">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Regiones únicas</string>
     <string name="world_map_photo_memory_captured_at">Capturada el %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
@@ -9308,7 +9308,11 @@
     <string name="world_poser_mode_fk">Modo FK</string>
     <string name="world_poser_mode_ik">Modo IK</string>
     <string name="world_poser_mode_section_title">Modo de control e IK de extremidades</string>
-    <string name="world_poser_modified_badge_legend">%1$d modificadas</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modificada</item>
+        <item quantity="many">%1$d modificadas</item>
+        <item quantity="other">%1$d modificadas</item>
+    </plurals>
     <string name="world_poser_override_joints_summary">Anula las articulaciones del avatar para fotografía</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="one">%1$d hueso activo · Vista previa local</item>
@@ -9389,8 +9393,16 @@
     <string name="world_poser_silhouette_action_next_joint">Siguiente articulación</string>
     <string name="world_poser_silhouette_action_prev_joint">Articulación anterior</string>
     <string name="world_poser_silhouette_back_to_body">Mapa corporal</string>
-    <string name="world_poser_silhouette_body_cd">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</string>
-    <string name="world_poser_silhouette_hand_cd">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificada.</item>
+        <item quantity="many">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</item>
+        <item quantity="other">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificada.</item>
+        <item quantity="many">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</item>
+        <item quantity="other">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Selector de cuerpo y manos</string>
     <string name="world_poser_silhouette_zoom_left_hand">Mano izquierda</string>
     <string name="world_poser_silhouette_zoom_right_hand">Mano derecha</string>
