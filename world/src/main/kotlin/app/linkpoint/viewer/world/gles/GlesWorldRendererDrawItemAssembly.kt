@@ -107,7 +107,7 @@ internal fun GlesWorldRenderer.assembleFaceDrawItem(
     val diffuseTransmissionColorId = state.diffuseTransmissionColorId
     val specularMode = state.specularMode
 
-    val liveSplitSpecEntry = state.splitSpecKey?.let { splitSpecularGpuCache.peek(it) } ?: state.splitSpecEntry
+    val liveSplitSpecEntry = resolveLiveSplitSpecularEntry(state, splitSpecularGpuCache)
     val effectiveSpecSel = resolveProgressiveSpecular(
         mode = specularMode,
         specularTexture = specularTex?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
@@ -118,7 +118,7 @@ internal fun GlesWorldRenderer.assembleFaceDrawItem(
         packedTransform = liveSplitSpecEntry?.outputTransform,
     )
     val liveSplitTransThickEntry =
-        state.splitTransThickKey?.let { splitTransmissionThicknessGpuCache.peek(it) } ?: state.splitTransThickEntry
+        resolveLiveSplitTransmissionThicknessEntry(state, splitTransmissionThicknessGpuCache)
     val effectiveTransSel = resolveProgressiveTransmissionThickness(
         transmissionTextureId = transmissionId,
         transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
@@ -129,7 +129,7 @@ internal fun GlesWorldRenderer.assembleFaceDrawItem(
         packedTexture = liveSplitTransThickEntry?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
         packedTransform = liveSplitTransThickEntry?.outputTransform,
     )
-    val liveSplitClearcoatEntry = state.splitClearcoatKey?.let { splitClearcoatGpuCache.peek(it) } ?: state.splitClearcoatEntry
+    val liveSplitClearcoatEntry = resolveLiveSplitClearcoatEntry(state, splitClearcoatGpuCache)
     val effectiveClearcoatSel = resolveProgressiveClearcoat(
         clearcoatTextureId = clearcoatId,
         clearcoatTransform = pbr?.transforms?.get(TextureSlot.CLEARCOAT) ?: TextureTransform(),
@@ -140,7 +140,7 @@ internal fun GlesWorldRenderer.assembleFaceDrawItem(
         packedTexture = liveSplitClearcoatEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, false) },
         packedTransform = liveSplitClearcoatEntry?.outputTransform,
     )
-    val liveSplitSheenEntry = state.splitSheenKey?.let { splitSheenGpuCache.peek(it) } ?: state.splitSheenEntry
+    val liveSplitSheenEntry = resolveLiveSplitSheenEntry(state, splitSheenGpuCache)
     val effectiveSheenSel = resolveProgressiveSheen(
         sheenColorTextureId = sheenColorId,
         sheenColorTransform = pbr?.transforms?.get(TextureSlot.SHEEN_COLOR) ?: TextureTransform(),
@@ -152,7 +152,7 @@ internal fun GlesWorldRenderer.assembleFaceDrawItem(
         packedTransform = liveSplitSheenEntry?.outputTransform,
     )
     val liveDiffuseTransmissionEntry =
-        state.diffuseTransmissionPackKey?.let { diffuseTransmissionGpuCache.peek(it) } ?: state.diffuseTransmissionPackEntry
+        resolveLiveDiffuseTransmissionEntry(state, diffuseTransmissionGpuCache)
     val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
     val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null
     val effectiveNormalFlipY = normalTex?.isTopDown ?: fallbackBumpEntry?.isTopDown ?: false
@@ -778,3 +778,28 @@ internal fun buildHighlightFaceDrawItem(
     castShadows = isRootRegion,
     regionHandle = regionHandle,
 )
+
+internal fun resolveLiveSplitSpecularEntry(
+    state: GlesFaceTextureScratch,
+    cache: GlesSplitSpecularCache,
+): GlesSplitSpecularCache.Entry? = state.splitSpecKey?.let { cache.peek(it) }
+
+internal fun resolveLiveSplitTransmissionThicknessEntry(
+    state: GlesFaceTextureScratch,
+    cache: GlesSplitTransmissionThicknessCache,
+): GlesSplitTransmissionThicknessCache.Entry? = state.splitTransThickKey?.let { cache.peek(it) }
+
+internal fun resolveLiveSplitClearcoatEntry(
+    state: GlesFaceTextureScratch,
+    cache: GlesSplitClearcoatCache,
+): GlesSplitClearcoatCache.Entry? = state.splitClearcoatKey?.let { cache.peek(it) }
+
+internal fun resolveLiveSplitSheenEntry(
+    state: GlesFaceTextureScratch,
+    cache: GlesSplitSheenCache,
+): GlesSplitSheenCache.Entry? = state.splitSheenKey?.let { cache.peek(it) }
+
+internal fun resolveLiveDiffuseTransmissionEntry(
+    state: GlesFaceTextureScratch,
+    cache: GlesDiffuseTransmissionCache,
+): GlesDiffuseTransmissionCache.Entry? = state.diffuseTransmissionPackKey?.let { cache.peek(it) }
