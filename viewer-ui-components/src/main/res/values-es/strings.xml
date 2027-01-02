@@ -2641,6 +2641,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Desactivado — mantiene la exposición de la cámara fija al entorno actual</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapta suavemente la exposición de la cámara entre exteriores luminosos e interiores en sombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir el ancho de banda de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Desactivado en dispositivos limitados para mantenerse dentro del ancho de banda de memoria de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Conservación para proteger el ritmo de fotogramas.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Limitado a 4x durante la reducción térmica para mantener estable la temperatura de la GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Igualar mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distancia de avatares remotos y sus adjuntos sin reducir la distancia de dibujo del mundo. Tu propio avatar siempre permanece visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distancia de dibujado del mundo, el regulador de fotogramas o RLVa limitan actualmente la distancia activa de avatares remotos.</string>
@@ -2677,6 +2682,7 @@
     <string name="settings_graphics_badge_high_end_tier">Nivel de gama alta</string>
     <string name="settings_graphics_badge_low_battery">Batería baja</string>
     <string name="settings_graphics_badge_thermal_limit">Límite térmico</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Reducción térmica</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestionado por el modo de juego de Android (Batería)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestionado por el ahorro de energía del sistema</string>
     <string name="settings_graphics_bloom_strength_summary_on">Ajusta la intensidad del resplandor en OpenGL ES y Filament</string>
@@ -2685,6 +2691,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desactivado — siempre renderiza a la resolución nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automáticamente la escala de renderizado de GPU en escenas pesadas para mantener FPS estables</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Activado automáticamente durante la reducción térmica (limitado al %1$d%% de escala) para mantener temperaturas estables</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
         <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
