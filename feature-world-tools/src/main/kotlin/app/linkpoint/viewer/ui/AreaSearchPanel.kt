@@ -45,9 +45,9 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.pinVendorToWishlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -421,6 +421,16 @@ fun AreaSearchPanel(
         host = host,
         resolvedActions = resolvedActions,
     )
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val huntBannerState = rememberAreaSearchHuntBannerState(
+        host = host,
+        armedHuntSearch = hopItineraryState.armedHuntSearch,
+        currentQueryText = { state.queryText },
+        currentFilterDraft = { state.filterDraft },
+        onSetQueryText = { state.queryText = it },
+        onSetFilterDraft = { state.filterDraft = it },
+        onResetStructuredFilters = state::resetStructuredFilters,
+    )
     val debouncedKnownNames by rememberCoalescedState(session.knownNames, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedKnownGroupNames by rememberCoalescedState(session.knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
     val debouncedObjectProperties by rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)
@@ -517,7 +527,7 @@ fun AreaSearchPanel(
         onClose = onClose,
         embeddedInFloater = embeddedInFloater,
         fillHeight = true,
-        widthPolicy = PanelContentWidthPolicy.READING,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (snapshot.showInlineInspect) {
@@ -528,6 +538,8 @@ fun AreaSearchPanel(
         } else {
             AreaSearchResultsBody(
                 snapshot = snapshot,
+                hopItineraryState = hopItineraryState,
+                huntBannerState = huntBannerState,
                 onClose = onClose,
                 onFocusTarget = onFocusTarget,
                 onEditObjects = onEditObjects,
@@ -564,7 +576,10 @@ fun AreaSearchPanel(
             state.filterDraft = next
             state.showFilterSheet = false
         },
-        onResetAllFilters = state::resetSheetFilters,
+        onResetAllFilters = {
+            state.resetSheetFilters()
+            huntBannerState.clearPreset()
+        },
         onDismissFilterSheet = { state.showFilterSheet = false },
         onClearPendingBulkAction = { state.pendingBulkAction = null },
         onPruneSelectedIds = { completedIds -> state.selectedLocalIds = state.selectedLocalIds - completedIds },
@@ -659,6 +674,8 @@ private fun AreaSearchInlineInspectHost(
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.AreaSearchResultsBody(
     snapshot: AreaSearchPanelSnapshot,
+    hopItineraryState: HopItineraryUiState,
+    huntBannerState: AreaSearchHuntBannerState,
     onClose: (() -> Unit)?,
     onFocusTarget: (CameraFocusTarget) -> Unit,
     onEditObjects: ((List<Long>) -> Unit)?,
@@ -756,6 +773,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.AreaSearchResultsBody
                     }
                 },
             )
+        }
+
+        huntBannerState.preset?.let { huntBannerPreset ->
+            item(key = "area_search_hunt_banner") {
+                AreaSearchHuntArmedBanner(
+                    preset = huntBannerPreset,
+                    isApplied = huntBannerState.isApplied,
+                    onApply = huntBannerState.onApply,
+                    onReset = huntBannerState.onReset,
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                )
+            }
         }
 
         if (state.selectMode) {
@@ -914,7 +943,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.AreaSearchResultsBody
                 AreaSearchEmptyState(
                     isConnected = snapshot.isConnected,
                     hasActiveSearchOrFilters = hasActiveSearchOrFilters,
-                    onResetFilters = state::resetAllSearchFilters,
+                    onResetFilters = {
+                        state.resetAllSearchFilters()
+                        huntBannerState.clearPreset()
+                    },
                     onRefresh = { state.sceneVersionTick++ },
                 )
             }
@@ -1013,15 +1045,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AreaSearchResultsBody
                     buyDisabledState = snapshot.commerceRlva.buyBlockedMessage,
                     onPinWishlist = if (isSelectableObject && item.isForSale) {
                         {
-                            val _ = host.pinVendorToWishlist(
-                                title = displayName,
-                                creatorName = item.creatorName ?: item.ownerName.orEmpty(),
-                                priceLinden = item.salePrice,
-                                worldX = item.worldPos.x,
-                                worldY = item.worldPos.y,
-                                worldZ = item.worldPos.z,
-                                vendorObjectId = item.fullId?.toString(),
-                            )
+                            pinAreaSearchObjectToWishlist(host, hopItineraryState, displayName, item)
                             state.sitStandStatus = context.getString(
                                 FeatureWorldToolsR.string.commerce_wishlist_pinned_feedback,
                                 displayName,

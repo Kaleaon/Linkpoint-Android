@@ -71,7 +71,9 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
 import app.linkpoint.viewer.ui.ImInboxFilter
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -474,6 +476,14 @@ fun InlineTranscriptSearchBar(
             totalMatches,
         )
     }
+
+    BackHandlerWithSoftKey(
+        enabled = visible,
+        softKeyRightLabel = viewerStringResource("shell_soft_key_close", "Close"),
+        softKeyRightSound = UiInteractionSound.DRAWER_CLOSE,
+        priority = if (LocalInsideModalWindow.current) SoftKeyPriority.MODAL else SoftKeyPriority.SCREEN,
+        onBack = onClose,
+    )
 
     LaunchedEffect(visible) {
         if (visible) {
