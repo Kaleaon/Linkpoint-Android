@@ -1,6 +1,7 @@
 package app.linkpoint.core.chat
 
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Pure-Kotlin representation of a chat turn used for on-device summarization and smart replies.
@@ -13,6 +14,7 @@ data class ChatDigestMessage(
     val timestampMs: Long,
     val isOutgoing: Boolean = false,
     val isSystem: Boolean = false,
+    val senderId: UUID? = null,
 )
 
 /**
