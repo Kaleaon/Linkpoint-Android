@@ -70,10 +70,15 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+private val revisionTimestampFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.SHORT)
 
 /** Target against which a selected revision is compared in [LslScriptRevisionHistoryDialog]. */
 enum class ScriptDiffCompareMode {
@@ -770,10 +775,11 @@ private fun RevisionRowItem(
 private val DIFF_DPAD_VERTICAL_STEP_DP = 48.dp
 private val DIFF_DPAD_HORIZONTAL_STEP_DP = 48.dp
 
-private fun formatRevisionTimestamp(timestampMs: Long): String {
+internal fun formatRevisionTimestamp(timestampMs: Long): String {
     if (timestampMs <= 0L) return "—"
     return runCatching {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.getDefault())
-            .format(Date(timestampMs))
+        Instant.ofEpochMilli(timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .format(revisionTimestampFormatter.withLocale(Locale.getDefault()))
     }.getOrDefault("—")
 }

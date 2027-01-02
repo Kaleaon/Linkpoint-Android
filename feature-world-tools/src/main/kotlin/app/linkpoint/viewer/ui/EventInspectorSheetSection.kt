@@ -42,6 +42,7 @@ fun GridSearchScreenState.EventInspectorSheetSection(
         var landmarkFeedbackIsError by remember(info.eventId) { mutableStateOf(false) }
         val landmarkSavedMsg = stringResource(FeatureWorldToolsR.string.commerce_grid_search_landmark_saved)
         val landmarkFailedMsg = stringResource(FeatureWorldToolsR.string.commerce_grid_search_landmark_failed)
+        val context = androidx.compose.ui.platform.LocalContext.current
         val eventDraft = remember(info, activeGridScope, ctx) {
             EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
         }
@@ -97,7 +98,7 @@ fun GridSearchScreenState.EventInspectorSheetSection(
                         statusMessage = landmarkFailedMsg
                     }
                 } catch (e: IllegalArgumentException) {
-                    val errorMsg = e.message?.takeIf { it.isNotBlank() } ?: landmarkFailedMsg
+                    val errorMsg = e.toUserFacingError(context, landmarkFailedMsg)
                     landmarkFeedbackIsError = true
                     landmarkFeedback = errorMsg
                     statusIsError = true

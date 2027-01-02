@@ -189,6 +189,8 @@
     <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
     <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
     <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Режим вида от первого лица</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Режим орбиты</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Переключить режим камеры между орбитой и видом от первого лица</string>
     <string name="desktop_camera_hud_orbit_down_cd">Повернуть камеру вниз</string>
     <string name="desktop_camera_hud_orbit_left_cd">Повернуть камеру влево</string>

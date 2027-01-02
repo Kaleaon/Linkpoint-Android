@@ -194,11 +194,17 @@ internal fun resolveOrbitalRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): OrbitalRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + ORBITAL_RAIL_BEACON_HEIGHT
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        val mergedHeaderHeight = compactHeaderHeight + ORBITAL_RAIL_BEACON_HEIGHT
         OrbitalRailChromeBudget(
             baseHeaderHeight = mergedHeaderHeight,
             minHeaderHeight = mergedHeaderHeight,
@@ -211,6 +217,30 @@ internal fun resolveOrbitalRailChromeBudget(
             extraFixedHeight = 0.dp,
         )
     }
+}
+
+@Composable
+private fun rememberOrbitalRailChromeBudget(
+    state: ShellChromeState,
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): OrbitalRailChromeBudget {
+    val activeSafetyPillCount = if (mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
+    return resolveOrbitalRailChromeBudget(
+        baseGap = baseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dividerThickness = dividerThickness,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
+    )
 }
 
 private const val POST_RAIL_GEOMETRY_WIDTH_TOLERANCE_DP = 0.5f
@@ -472,11 +502,7 @@ internal fun OrbitalHudShell(
     }
 
     val railBaseGap = panelGap.coerceIn(4.dp, 10.dp)
-    val railBudget = resolveOrbitalRailChromeBudget(
-        baseGap = railBaseGap,
-        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-        dividerThickness = chromeRuleWidth,
-    )
+    val railBudget = rememberOrbitalRailChromeBudget(state, railBaseGap, compactPolicy.mergeHeaderIntoRail, chromeRuleWidth)
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         Box(
             modifier = railModifier

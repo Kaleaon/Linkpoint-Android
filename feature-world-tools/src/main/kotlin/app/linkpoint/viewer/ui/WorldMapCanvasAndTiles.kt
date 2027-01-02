@@ -63,6 +63,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -75,8 +76,6 @@ import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -616,10 +615,8 @@ private fun BoxScope.WorldMapCanvasHudOverlay(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (mapBlocksLoading) {
-                        CrystalLoader(
-                            size = 18.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            bounded = false,
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
