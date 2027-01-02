@@ -1,16 +1,12 @@
 package app.linkpoint.wear.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -19,8 +15,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
@@ -38,30 +32,6 @@ import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
-
-/**
- * Monochrome 18dp leading icon for Wear OS primary chips and binary action buttons.
- *
- * Inherits [androidx.wear.compose.material3.LocalContentColor] from its parent button to preserve
- * OLED-safe contrast across all canonical palettes while keeping `contentDescription = null` so
- * TalkBack reads the button's label cleanly.
- */
-@Composable
-internal fun WearChipLeadingIcon(
-    @DrawableRes drawableRes: Int,
-    tagKey: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier.padding(end = WearSpacingTokens.LeadingIconEndPadding)) {
-        Icon(
-            painter = painterResource(drawableRes),
-            contentDescription = null,
-            modifier = Modifier
-                .size(WearSpacingTokens.LeadingIconSize)
-                .testTag("${WearCompanionTestTags.CHIP_ICON_PREFIX}$tagKey"),
-        )
-    }
-}
 
 @Composable
 internal fun WearOverviewScreen(
@@ -237,20 +207,15 @@ internal fun WearOverviewScreen(
 
         if (norm.connected) {
             item(key = WearCompanionTestTags.SECTION_PRESENCE_VOICE) {
-                ListHeader(
+                WearSectionHeader(
+                    title = stringResource(R.string.wear_section_presence_voice),
+                    dividerTagKey = "presence_voice",
                     modifier = Modifier
                         .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE),
                     transformation = SurfaceTransformation(transformationSpec),
-                ) {
-                    Text(
-                        text = stringResource(R.string.wear_section_presence_voice),
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
 
             item {
@@ -419,23 +384,18 @@ internal fun WearOverviewScreen(
             }
 
             item(key = WearCompanionTestTags.SECTION_COMPANION) {
-                ListHeader(
+                WearSectionHeader(
+                    title = stringResource(R.string.wear_section_companion),
+                    dividerTagKey = "companion",
                     modifier = Modifier
                         .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.SECTION_COMPANION),
                     transformation = SurfaceTransformation(transformationSpec),
-                ) {
-                    Text(
-                        text = stringResource(R.string.wear_section_companion),
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
 
-            item {
+            item(key = WearCompanionTestTags.NAV_IM_CHIP) {
                 val unreadCount = unreadThreads.sumOf { it.unreadCount }.coerceAtLeast(norm.unreadImCount)
                 val imSummary = if (unreadCount > 0) {
                     pluralStringResource(R.plurals.wear_nav_im_unread_summary, unreadCount, unreadCount)
@@ -666,7 +626,7 @@ internal fun WearOverviewScreen(
                 )
             }
 
-            item {
+            item(key = WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP) {
                 val localChatCount = normLocalChat.messages.size
                 val localChatSummary = if (localChatCount > 0) {
                     pluralStringResource(
@@ -680,7 +640,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.LOCAL_CHAT) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_chat, "nav_local_chat") },
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_local_chat, "nav_local_chat") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -779,20 +739,15 @@ private fun TransformingLazyColumnScope.wearSafetyAndWatchSection(
     onToggleOffWristAway: (Boolean) -> Unit,
 ) {
     item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
-        ListHeader(
+        WearSectionHeader(
+            title = stringResource(R.string.wear_section_safety_watch),
+            dividerTagKey = "safety_watch",
             modifier = Modifier
                 .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                 .transformedHeight(this, transformationSpec)
                 .testTag(WearCompanionTestTags.SECTION_SAFETY_WATCH),
             transformation = SurfaceTransformation(transformationSpec),
-        ) {
-            Text(
-                text = stringResource(R.string.wear_section_safety_watch),
-                color = palette.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
     }
 
     if (norm.connected) {

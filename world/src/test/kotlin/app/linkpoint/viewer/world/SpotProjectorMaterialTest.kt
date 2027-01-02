@@ -73,7 +73,7 @@ class SpotProjectorMaterialTest {
     @Test fun projectorParametersDeclaredInAllStaticLitMaterials() {
         for ((name, src) in allStaticLit) {
             assertTrue("$name: use flag", src.contains("{ type : float,  name : uUseProjector }"))
-            assertTrue("$name: origin", src.contains("{ type : float3, name : uProjOrigin }"))
+            assertTrue("$name: origin", src.contains("{ type : float3, name : uProjOrigin, precision : high }"))
             assertTrue("$name: axis", src.contains("{ type : float3, name : uProjAxis }"))
             assertTrue("$name: right", src.contains("{ type : float3, name : uProjRight }"))
             assertTrue("$name: up", src.contains("{ type : float3, name : uProjUp }"))
@@ -87,7 +87,7 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: colour", src.contains("{ type : float3, name : uProjColor }"))
             assertTrue("$name: falloff", src.contains("{ type : float,  name : uProjFalloff }"))
             assertTrue("$name: size", src.contains("{ type : float,  name : uProjSize }"))
-            assertTrue("$name: center", src.contains("{ type : float3, name : uProjCenter }"))
+            assertTrue("$name: center", src.contains("{ type : float3, name : uProjCenter, precision : high }"))
             assertTrue("$name: shadow", src.contains("{ type : float,  name : uProjShadow }"))
             assertTrue("$name: use shadow map", src.contains("{ type : float,  name : uUseProjShadowMap }"))
             assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix, precision : high }"))
@@ -96,6 +96,8 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap, precision : high }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
             assertTrue("$name: slot 1 use flag", src.contains("{ type : float,  name : uUseProjector1 }"))
+            assertTrue("$name: slot 1 origin", src.contains("{ type : float3, name : uProjOrigin1, precision : high }"))
+            assertTrue("$name: slot 1 center", src.contains("{ type : float3, name : uProjCenter1, precision : high }"))
         }
     }
 

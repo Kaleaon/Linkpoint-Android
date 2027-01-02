@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_backup_size_unit_bytes">%1$s بايت</string>
+    <string name="settings_backup_size_unit_kb">%1$s ك.ب</string>
+    <string name="settings_backup_size_unit_mb">%1$s م.ب</string>
     <string name="settings_backup_store_chat_social_summary">سجلات المحادثة والرسائل الخاصة ومسودات المجموعات</string>
     <string name="settings_backup_store_chat_social_title">سجلات المحادثة والاجتماعيات</string>
     <string name="settings_backup_store_economy_summary">دفتر ⁦L$⁩ وعقود الإيجار والمستأجرين</string>
@@ -457,16 +460,37 @@
     <string name="settings_backup_vault_error_wrong_passphrase">تعذر فتح الخزنة: عبارة مرور غير صحيحة أو أرشيف معدل.</string>
     <string name="settings_backup_vault_export_desc">احمِ إعدادات العارض وبيانات المقيم المحلية بعبارة مرور قبل الحفظ.</string>
     <string name="settings_backup_vault_export_title">تصدير خزنة مشفرة</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d ملفات · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="zero">%1$d ملف · %2$s</item>
+        <item quantity="one">ملف واحد (%1$d) · %2$s</item>
+        <item quantity="two">ملفان (%1$d) · %2$s</item>
+        <item quantity="few">%1$d ملفات · %2$s</item>
+        <item quantity="many">%1$d ملفًا · %2$s</item>
+        <item quantity="other">%1$d ملف · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">الحد الأدنى 8 أحرف. لا يتم تصدير كلمات المرور المحفوظة أو مفاتيح الجهاز أبدًا.</string>
     <string name="settings_backup_vault_passphrase_label">عبارة مرور الخزنة</string>
     <string name="settings_backup_vault_passphrase_mismatch">عبارات المرور غير متطابقة.</string>
     <string name="settings_backup_vault_restore_desc">راجع متاجر المقيم وإعدادات العارض المكتشفة ثم اختر ما تريد تطبيقه.</string>
     <string name="settings_backup_vault_restore_stores_only_success">تمت استعادة نسخة متاجر المقيم الاحتياطية بنجاح.</string>
-    <string name="settings_backup_vault_restore_success">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="zero">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="one">تمت استعادة إعداد واحد (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="two">تمت استعادة إعدادين (%1$d) و%2$d ملف من متاجر المقيم.</item>
+        <item quantity="few">تمت استعادة %1$d إعدادات و%2$d ملفات من متاجر المقيم.</item>
+        <item quantity="many">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</item>
+        <item quantity="other">تمت استعادة %1$d إعداد و%2$d ملف من متاجر المقيم.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">استعادة خزنة مشفرة</string>
     <string name="settings_backup_vault_save_button">حفظ الخزنة (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="zero">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="one">إعدادات العارض (%1$d من فئة واحدة %2$d محددة · %3$d إدخالات)</item>
+        <item quantity="two">إعدادات العارض (%1$d من فئتين %2$d محددتين · %3$d إدخالات)</item>
+        <item quantity="few">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</item>
+        <item quantity="many">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+        <item quantity="other">إعدادات العارض (%1$d من %2$d فئة محددة · %3$d إدخالات)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">متاجر بيانات المقيم</string>
     <string name="settings_backup_vault_unlock_button">فتح الخزنة</string>
     <string name="settings_backup_vault_unlock_desc">أدخل عبارة مرور الخزنة لفحص محتوياتها واستعادتها انتقائيًا.</string>
@@ -911,6 +935,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (&#x2066;32–128&#x2069; بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_preserve_avatar_summary_off">يطبّق شريط الإعداد المسبق والشرائح جميع إعدادات العالم والأفاتار معاً.</string>
@@ -919,6 +944,13 @@
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
     <string name="settings_graphics_preset_low_mid">منخفض-متوسط</string>
     <string name="settings_graphics_preset_mid_high">متوسط-عالٍ</string>
+    <string name="settings_graphics_preset_scope_all">الكل</string>
+    <string name="settings_graphics_preset_scope_avatar_only">الأفاتار فقط</string>
+    <string name="settings_graphics_preset_scope_summary_all">يطبق شريط التمرير وشرائح الإعدادات المسبقة جميع إعدادات العالم وأولوية الحمل والأفاتار معًا.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة إعدادات الأفاتار فقط، مع إبقاء جودة العالم وأولوية الحمل دون تغيير.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة جودة العالم وأولوية الحمل فقط، مع الاحتفاظ بإعدادات الأفاتار المخصصة.</string>
+    <string name="settings_graphics_preset_scope_title">نطاق تطبيق الإعداد المسبق</string>
+    <string name="settings_graphics_preset_scope_world_only">العالم فقط</string>
     <string name="settings_graphics_preset_texture_cap_notice">تبقى الأنسجة محدودة عند %1$d بكسل على هذا الجهاز.</string>
     <string name="settings_graphics_preset_ultra">فائق</string>
     <string name="settings_graphics_progressive_avatar_summary">يبث أفاتارك والمقيمين القريبين والمرفقات المرتداة قبل مشاهد العالم</string>
@@ -951,6 +983,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">الشمس / القمر + الكشافات</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">ظلال الكشافات معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">تتوقف ظلال المصابيح الكاشفة مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadow_scale_cap_badge">حد %1$d بكسل</string>
     <string name="settings_graphics_shadow_scale_label">مقياس دقة خريطة الظلال</string>
@@ -964,6 +997,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">ظلال الشمس والقمر في OpenGL ES معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">تُقيد ظلال الشمس والقمر بسلسلة واحدة على الأجهزة المحدودة لحماية معدل الإطارات</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">تتوقف ظلال الشمس والقمر مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_shadows_title">الظلال</string>
     <string name="settings_graphics_sky_aurora">الشفق القطبي الليلي والشفقي</string>
@@ -985,6 +1019,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">تفصيل بيانات القياس عن بُعد</string>
     <string name="settings_graphics_vram_budget_label">ذاكرة أنسجة GPU (حد VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">يحدد ذاكرة الأنسجة المفكوكة باستخدام إخلاء LRU لضمان سلاسة الأداء على الهاتف</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">تختلف إعدادات العالم عن الإعداد المسبق %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">تختلف إعدادات العالم عن المستوى %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">يبقي Linkpoint مقفلاً في وضع الضيف دون تشغيل تثبيت شاشة Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">يبدأ تثبيت شاشة Android عند تفعيل وضع الضيف ويحرره عند إلغاء القفل الموثّق.</string>
     <string name="settings_guest_handoff_screen_pinning_title">تثبيت التطبيق على الشاشة أثناء وضع الضيف</string>
@@ -1241,7 +1277,6 @@
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة الأفاتار التعقيد البدائل الإعداد المسبق الحراري avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
     <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>

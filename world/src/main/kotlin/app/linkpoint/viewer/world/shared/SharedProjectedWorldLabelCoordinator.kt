@@ -55,6 +55,8 @@ class SharedProjectedWorldLabelCoordinator {
 
     @Volatile private var lastFriendAvatarIds: Set<UUID> = emptySet()
 
+    @Volatile var renderMetadataStringsProvider: (() -> RenderMetadataOverlayStrings)? = null
+
     @Volatile var showWorldHoverTextLabels: Boolean = true
         set(value) {
             if (field != value) {
@@ -416,6 +418,7 @@ class SharedProjectedWorldLabelCoordinator {
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        renderMetadataStrings: RenderMetadataOverlayStrings? = null,
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -474,6 +477,7 @@ class SharedProjectedWorldLabelCoordinator {
             isolatedLocalId = isolatedLocalId,
             avatarVisibilityFilter = avatarVisibilityFilter,
             voiceParticipants = activeVoiceParticipants,
+            renderMetadataStrings = renderMetadataStrings,
         )
     }
 
@@ -523,6 +527,7 @@ class SharedProjectedWorldLabelCoordinator {
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
         voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
+        renderMetadataStrings: RenderMetadataOverlayStrings? = null,
     ) {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
@@ -689,6 +694,12 @@ class SharedProjectedWorldLabelCoordinator {
                 briefRevealTimestampsMs = briefRevealSnapshot,
                 renderMetadataMask = activeRenderMetadataMask,
                 renderMetadataRangeMeters = activeRenderMetadataRange,
+                renderMetadataStrings = renderMetadataStrings
+                    ?: if (includeRenderMetadata) {
+                        renderMetadataStringsProvider?.invoke() ?: RenderMetadataOverlayStrings.DEFAULT
+                    } else {
+                        RenderMetadataOverlayStrings.DEFAULT
+                    },
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
                 isolatedLocalId = effectiveIsolatedLocalId,
                 avatarVisibilityFilter = effectiveVisibilityFilter,

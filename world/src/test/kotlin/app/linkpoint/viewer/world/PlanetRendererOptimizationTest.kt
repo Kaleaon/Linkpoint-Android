@@ -327,6 +327,64 @@ class PlanetRendererOptimizationTest {
     }
 
     @Test
+    fun `PlanetRendererConfig resolveMsaaCustomResolve enables custom resolve only on unthrottled HIGH_END HDR MSAA views`() {
+        assertTrue(
+            "Unthrottled HIGH_END HDR MSAA view must enable customResolve",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "STANDARD tier must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.STANDARD,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "CONSTRAINED tier must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "Throttled HIGH_END view must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = true,
+            ),
+        )
+        assertFalse(
+            "LDR / post-processing-disabled view must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = false,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "Non-MSAA view (sampleCount <= 1) must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 1,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+    }
+
+    @Test
     fun `PlanetMeshReloadCoordinator swaps terrain and sea handles on tier, battery saver, and preset changes while preserving avatar`() {
         data class FakeMeshHandle(
             val kind: String,
@@ -533,5 +591,43 @@ class PlanetRendererOptimizationTest {
             computeExecutor.shutdownNow()
             uploadExecutor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `PlanetRenderer propagates spatialUpscalingActive and suppresses FXAA and temporal dithering`() {
+        val standardProfile = PlanetRendererConfig.resolveRenderProfile(DeviceTier.STANDARD)
+        assertTrue(standardProfile.resolutionProfile.spatialUpscalingActive)
+        assertFalse(
+            "PlanetRenderProfile must disable temporal dithering when spatial upscaling is active",
+            standardProfile.temporalDitheringEnabled,
+        )
+
+        val midSettings = PlanetRenderSettings.fromPreset(GraphicsPreset.MID)
+        val resProfile = PlanetRendererConfig.resolveDynamicResolutionProfile(
+            settings = midSettings,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(resProfile.spatialUpscalingActive)
+        val qualityPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = midSettings,
+            dynamicResolutionActive = resProfile.enabled,
+            fsrUpscalingActive = resProfile.spatialUpscalingActive,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse("PlanetRenderer must suppress FXAA when spatial upscaling is active", qualityPost.fxaaEnabled)
+
+        val source = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/PlanetRenderer.kt")
+        assertTrue(
+            "PlanetRenderer must propagate resProfile.spatialUpscalingActive",
+            source.contains("val spatialUpscalingActive = resProfile.spatialUpscalingActive"),
+        )
+        assertFalse(
+            "PlanetRenderer must not hardcode fsrUpscalingActive = false in syncViewQuality",
+            source.contains("fsrUpscalingActive = false,"),
+        )
+        assertTrue(
+            "PlanetRenderer must apply shared upscalingQuality",
+            source.contains("dynResOptions.quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()"),
+        )
     }
 }

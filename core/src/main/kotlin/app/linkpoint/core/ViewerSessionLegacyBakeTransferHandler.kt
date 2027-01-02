@@ -538,6 +538,15 @@ private suspend fun ViewerSession.awaitPopulatedSelfAppearanceForLegacyBake(
  */
 fun ViewerSession.resolveLocalBakedTextureData(assetId: UUID): TextureData? = legacyBakeCache.resolveLocalBakedTextureData(assetId)
 
+/**
+ * Register a listener invoked off-lock whenever a locally composited baked texture asset ID is
+ * replaced or invalidated in [legacyBakeCache], allowing [app.linkpoint.core.image.TextureFetcher]
+ * to evict stale compressed or pre-mipped entries from its local prepared cache.
+ */
+fun ViewerSession.setLocalBakedTextureEvictionListener(listener: ((UUID) -> Unit)?) {
+    legacyBakeCache.onLocalBakedEvicted = listener
+}
+
 internal fun ViewerSession.localBakedRgbaCacheSizeForTest(): Int = legacyBakeCache.localBakedRgbaCount()
 
 internal suspend fun ViewerSession.performLegacyBake(

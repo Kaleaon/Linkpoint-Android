@@ -582,9 +582,14 @@ class MemoryBudgetProfileTest {
                 "Unknown-RAM low-RAM device must scale maxLitMaterials below legacy default",
                 profile.maxLitMaterials < Materials.DEFAULT_MAX_LIT_INSTANCES,
             )
+            assertEquals(
+                "Unknown-RAM low-RAM device must align gpuTextureBudgetBytes with effectiveVramBudgetMb",
+                expectedEffVramMb * MIB,
+                profile.gpuTextureBudgetBytes,
+            )
             assertTrue(
-                "Unknown-RAM low-RAM device must clamp gpuTextureBudgetBytes via deviceRamRatio",
-                profile.gpuTextureBudgetBytes <= (expectedEffVramMb * MIB) / 2L,
+                "Unknown-RAM low-RAM device must cap gpuTextureBudgetBytes at 128 MiB via RenderMemoryBudget",
+                profile.gpuTextureBudgetBytes <= 128L * MIB,
             )
         }
     }
@@ -983,7 +988,7 @@ class MemoryBudgetProfileTest {
     @Test
     fun `deviceTier CONSTRAINED caps high VRAM requests on 6 GiB and 8 GiB RAM while preserving STANDARD and HIGH_END`() {
         val largeHeapBytes = 512L * MIB
-        val maxConstrainedGpuTextureBytes = 192L * MIB
+        val maxConstrainedGpuTextureBytes = RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB.toLong() * MIB
 
         for (ramBytes in listOf(6L * GIB, 8L * GIB)) {
             for (requestedMb in listOf(512, 768, 1024)) {
@@ -993,25 +998,19 @@ class MemoryBudgetProfileTest {
                     vramBudgetMb = requestedMb,
                     deviceTier = DeviceTier.CONSTRAINED,
                 )
-                assertTrue(
-                    "CONSTRAINED ${ramBytes / GIB} GiB requesting $requestedMb MiB must cap gpuTextureBudgetBytes <= 192 MiB " +
-                        "(was ${constrained.gpuTextureBudgetBytes / MIB} MiB)",
-                    constrained.gpuTextureBudgetBytes <= maxConstrainedGpuTextureBytes,
-                )
                 assertEquals(maxConstrainedGpuTextureBytes, constrained.gpuTextureBudgetBytes)
+                assertEquals(constrained.effectiveVramBudgetMb.toLong() * MIB, constrained.gpuTextureBudgetBytes)
             }
 
-            // Minimum 64 MiB request on CONSTRAINED must still stay >= 32 MiB floor.
+            // Minimum 64 MiB request on CONSTRAINED must apply 1:1 with effectiveVramBudgetMb.
             val constrainedMin = MemoryBudgetProfile.forDevice(
                 maxHeapBytes = largeHeapBytes,
                 totalDeviceRamBytes = ramBytes,
                 vramBudgetMb = 64,
                 deviceTier = DeviceTier.CONSTRAINED,
             )
-            assertTrue(
-                "CONSTRAINED ${ramBytes / GIB} GiB at 64 MiB VRAM must keep gpuTextureBudgetBytes >= 32 MiB",
-                constrainedMin.gpuTextureBudgetBytes >= 32L * MIB,
-            )
+            assertEquals(64L * MIB, constrainedMin.gpuTextureBudgetBytes)
+            assertEquals(constrainedMin.effectiveVramBudgetMb.toLong() * MIB, constrainedMin.gpuTextureBudgetBytes)
         }
 
         val standard6Gb = MemoryBudgetProfile.forDevice(
@@ -1191,6 +1190,44 @@ class MemoryBudgetProfileTest {
                 profile.jvmHeapCacheBreakdownBytes.values.sum(),
                 profile.totalJvmHeapCacheBytes,
             )
+        }
+    }
+
+    @Test
+    fun `gpuTextureBudgetBytes equals effectiveVramBudgetMb in bytes across all device tiers RAM classes heaps and slider values`() {
+        val ramClasses = listOf(0L, 2L * GIB, 3L * GIB, 4L * GIB, 6L * GIB, 8L * GIB)
+        val heapSizes = listOf(128L * MIB, 192L * MIB, 256L * MIB, 512L * MIB, 1024L * MIB)
+        val sliderValues = listOf(64, 96, 128, 192, 256, 384, 512, 768, 1024)
+
+        for (tier in DeviceTier.entries) {
+            for (ramBytes in ramClasses) {
+                for (isLowRam in listOf(false, true)) {
+                    for (heapBytes in heapSizes) {
+                        for (requestedMb in sliderValues) {
+                            val profile = MemoryBudgetProfile.forDevice(
+                                maxHeapBytes = heapBytes,
+                                totalDeviceRamBytes = ramBytes,
+                                vramBudgetMb = requestedMb,
+                                isLowRamDevice = isLowRam,
+                                deviceTier = tier,
+                            )
+                            val expectedBytes = profile.effectiveVramBudgetMb.toLong() * MIB
+                            assertEquals(
+                                "gpuTextureBudgetBytes must equal effectiveVramBudgetMb * MIB for " +
+                                    "tier=$tier ram=${ramBytes / GIB}GiB lowRam=$isLowRam " +
+                                    "heap=${heapBytes / MIB}MiB req=${requestedMb}MiB",
+                                expectedBytes,
+                                profile.gpuTextureBudgetBytes,
+                            )
+                            assertTrue(
+                                "effectiveVramBudgetMb (${profile.effectiveVramBudgetMb}) must stay within " +
+                                    "[${RenderMemoryBudget.MIN_VRAM_BUDGET_MB}, ${profile.maxAllowedVramBudgetMb}]",
+                                profile.effectiveVramBudgetMb in RenderMemoryBudget.MIN_VRAM_BUDGET_MB..profile.maxAllowedVramBudgetMb,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

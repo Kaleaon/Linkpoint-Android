@@ -6,7 +6,6 @@ import android.view.Window
 import android.webkit.WebView
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
@@ -18,7 +17,7 @@ import java.util.UUID
 
 /**
  * Host bridge supplying `:app`-owned sheets, dialogs, and platform helpers to `:feature-settings`
- * (such as QR scanner/pairing sheets, update status rows, Firebase account panel, developer
+ * (such as QR scanner/pairing sheets, update status rows, developer
  * consoles, and audio/window wrappers).
  *
  * Installed automatically by `:app`'s `AppViewerHostBridge.installIfNeeded()`. Defaults to safe
@@ -181,16 +180,6 @@ object FeatureSettingsHostBridge {
             onSetMoveLockAutoRelease: (Boolean) -> Unit,
             onReconnect: () -> Unit,
             modifier: Modifier = Modifier,
-        ) {
-        }
-
-        @Composable
-        fun FirebaseAccountSettingsPanel(
-            accentColor: Color,
-            collapsible: Boolean,
-            expanded: Boolean,
-            onToggleExpanded: (() -> Unit)?,
-            collapseToggleTestTag: String?,
         ) {
         }
     }

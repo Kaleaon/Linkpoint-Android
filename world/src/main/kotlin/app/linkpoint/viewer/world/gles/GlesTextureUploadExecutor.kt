@@ -366,6 +366,7 @@ internal fun GlesTextureCache.uploadTexture(
                 h = uploadH,
                 flipSourceVertically = false,
                 packRgb565 = rawPlan.useRgb565,
+                preserveAlphaCoverage = d.usage.preservesAlphaCoverage,
             )
             if (mips.isEmpty()) {
                 return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)

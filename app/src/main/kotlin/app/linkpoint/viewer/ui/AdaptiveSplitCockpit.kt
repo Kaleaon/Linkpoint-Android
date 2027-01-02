@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -71,6 +74,19 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
+
+internal fun resolveSplitCockpitToolsTriggerBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (shouldSuppressTonalSurfaceBorder(look = look, useDefaultBorder = true, border = null)) {
+    null
+} else {
+    look.borderStroke(
+        color = borderColor,
+        width = look.controlBorderWidth,
+    )
+}
 
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
@@ -461,9 +477,9 @@ fun AdaptiveSplitCockpitPane(
                     shape = look.chipShape,
                     containerColor = cs.themedSurfaceTint(headerContentTint, alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = look.borderStroke(
-                        color = cs.themedBorderTint(headerContentTint, alpha = 0.45f),
-                        width = look.controlBorderWidth,
+                    border = resolveSplitCockpitToolsTriggerBorder(
+                        look = look,
+                        borderColor = cs.themedBorderTint(headerContentTint, alpha = 0.45f),
                     ),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
