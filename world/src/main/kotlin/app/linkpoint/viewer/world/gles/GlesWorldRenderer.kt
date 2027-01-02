@@ -399,11 +399,17 @@ class GlesWorldRenderer(
 
     @Volatile internal var es2WindowMsaaReconcileDirty: Boolean = false
 
+    @Volatile internal var es2WindowMsaaCooldownBypassRequested: Boolean = false
+    internal val es2WindowMsaaRecoveryCooldown = Es2WindowMsaaRecoveryCooldown()
+    internal var lastObservedEs2MsaaThermalThrottling: Boolean = false
+    internal var lastObservedEs2MsaaConserveBudget: Boolean = false
+
     @Volatile override var antiAliasingMode: app.linkpoint.viewer.world.AntiAliasingMode =
         app.linkpoint.viewer.world.AntiAliasingMode.DEFAULT
         set(value) {
             if (field != value) {
                 field = value
+                es2WindowMsaaCooldownBypassRequested = true
                 es2WindowMsaaReconcileDirty = true
             }
         }
@@ -1351,6 +1357,8 @@ class GlesWorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             telemetry = displayPowerMonitor.telemetry.value,
         ),
+        thermalThrottling = effectiveThermalThrottling,
+        conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
     )
 
     override fun surfaceCreated(holder: SurfaceHolder) {
