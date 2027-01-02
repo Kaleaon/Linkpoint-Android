@@ -94,7 +94,6 @@ fun DeveloperSettingsScreen(
     val paletteKey by host.palette.collectAsStateWithLifecycle()
     val group = Palettes.byKey(paletteKey).family()
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
-
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
     val keypadMode = LocalKeypadMode.current
@@ -109,7 +108,6 @@ fun DeveloperSettingsScreen(
         host.bugReporter.ensureReportsHydratedAsync()
     }
     val lastExport by host.bugReporter.lastDownloadsExport.collectAsStateWithLifecycle()
-
     val preloadStats by host.predictivePreloadTelemetry.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
@@ -510,6 +508,7 @@ fun DeveloperSettingsScreen(
                             .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.texture_console_open_cd) }
                             .testTag("dev_open_texture_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.Inventory.Texture, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
@@ -652,6 +651,7 @@ fun DeveloperSettingsScreen(
                             .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.region_debug_console_open_cd) }
                             .testTag("dev_open_region_debug_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.System.DebugConsole, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))

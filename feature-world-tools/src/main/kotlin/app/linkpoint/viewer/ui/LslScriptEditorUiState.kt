@@ -119,6 +119,7 @@ internal class LslScriptEditorUiState(
     val pendingRecoveredRevision: ScriptRevision?,
     val onDismissRecoveredDraft: () -> Unit,
     val preprocConfig: LslPreprocessorConfig,
+    val editorFontSizeSp: Int,
     val isLslTarget: Boolean,
     val activeTab: LslEditorTab,
     val onSelectTab: (LslEditorTab) -> Unit,
@@ -168,6 +169,7 @@ private class LslScriptEditorCoreState(
     val runState: ScriptRunStatus?,
     val supportsSlua: Boolean,
     val preprocConfig: LslPreprocessorConfig,
+    val editorFontSizeSp: Int,
     val editHistory: ScriptEditHistory,
     val vScroll: ScrollState,
     val hScroll: ScrollState,
@@ -304,6 +306,7 @@ private fun rememberLslScriptEditorCoreState(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val scriptEditorTrimEvent by host.scriptEditorTrimEvent.collectAsStateWithLifecycle()
     val preprocConfig by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
+    val editorFontSizeSp by host.scriptEditorFontSizeSp.collectAsStateWithLifecycle()
 
     var savedInlineSource by rememberSaveable(itemId) { mutableStateOf("") }
     var savedDraftToken by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
@@ -431,6 +434,7 @@ private fun rememberLslScriptEditorCoreState(
         runState = runState,
         supportsSlua = supportsSlua,
         preprocConfig = preprocConfig,
+        editorFontSizeSp = editorFontSizeSp,
         editHistory = editHistory,
         vScroll = vScroll,
         hScroll = hScroll,
@@ -558,7 +562,7 @@ internal fun rememberLslScriptEditorUiState(
     val dictationBindings = rememberLslScriptDictationBindings(
         host = host,
         itemId = itemId,
-        readOnly = readOnly,
+        readOnly = core.effectiveReadOnly,
         scriptTarget = scriptTarget,
         editorValueProvider = core.getEditorValue,
         onEditorValueChange = core.setEditorValue,
@@ -585,9 +589,9 @@ internal fun rememberLslScriptEditorUiState(
         activeCursorOffset,
         scriptTarget.language,
         canShowEditorTools,
-        readOnly,
+        core.effectiveReadOnly,
     ) {
-        if (!canShowEditorTools || readOnly) {
+        if (!canShowEditorTools || core.effectiveReadOnly) {
             emptyList()
         } else {
             ScriptAssistantEngine.suggestCompletions(
@@ -602,9 +606,9 @@ internal fun rememberLslScriptEditorUiState(
         activeCursorOffset,
         scriptTarget.language,
         canShowEditorTools,
-        readOnly,
+        core.effectiveReadOnly,
     ) {
-        if (!canShowEditorTools || readOnly) {
+        if (!canShowEditorTools || core.effectiveReadOnly) {
             null
         } else {
             ScriptAssistantEngine.activeSignatureHint(
@@ -616,7 +620,7 @@ internal fun rememberLslScriptEditorUiState(
     }
 
     val applyEditorEdit: (TextFieldValue, Boolean) -> Unit = { next, coalesce ->
-        if (!readOnly) {
+        if (!core.effectiveReadOnly) {
             val currentEditorValue = core.getEditorValue()
             val textChangedFromCurrent = next.text != currentEditorValue.text
             val hadDictation = dictationBindings.hasActiveDictation()
@@ -642,7 +646,7 @@ internal fun rememberLslScriptEditorUiState(
     }
 
     val performUndo: () -> Unit = {
-        if (!readOnly) {
+        if (!core.effectiveReadOnly) {
             dictationBindings.cancelActiveDictation()
             core.editHistory.undo(core.getEditorValue())?.let { restored ->
                 core.setEditorValue(restored)
@@ -653,7 +657,7 @@ internal fun rememberLslScriptEditorUiState(
     }
 
     val performRedo: () -> Unit = {
-        if (!readOnly) {
+        if (!core.effectiveReadOnly) {
             dictationBindings.cancelActiveDictation()
             core.editHistory.redo(core.getEditorValue())?.let { restored ->
                 core.setEditorValue(restored)
@@ -722,7 +726,7 @@ internal fun rememberLslScriptEditorUiState(
         rlvaAllowsViewScript &&
         revisionAccountKey.isNotBlank()
     val effectiveHasLoadedSource = core.getHasLoadedSource() && !core.getMissingRestoredDraft()
-    val isDirty = !readOnly && (
+    val isDirty = !core.effectiveReadOnly && (
         LslScriptEditorLogic.isDirty(
             hasLoadedSource = effectiveHasLoadedSource,
             loadError = core.getLoadError(),
@@ -859,7 +863,7 @@ internal fun rememberLslScriptEditorUiState(
         ScriptTarget.SLUA -> stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_lang_slua)
     }
     val selectScriptTarget: (ScriptTarget) -> Unit = { nextTarget ->
-        if (nextTarget != ScriptTarget.SLUA || core.supportsSlua) {
+        if (!core.effectiveReadOnly && (nextTarget != ScriptTarget.SLUA || core.supportsSlua)) {
             val previousLanguage = scriptTarget.language
             core.setScriptTarget(nextTarget)
             if (previousLanguage != nextTarget.language &&
@@ -886,7 +890,7 @@ internal fun rememberLslScriptEditorUiState(
         sourceProvider = core.getSource,
         isDirty = isDirty,
         canShowEditorTools = canShowEditorTools,
-        readOnly = readOnly,
+        readOnly = core.effectiveReadOnly,
         canCopy = canCopy,
         activeTab = activeTab,
         isLslTarget = isLslTarget,
@@ -1133,6 +1137,7 @@ private fun assembleLslScriptEditorUiState(
     pendingRecoveredRevision = core.getPendingRecoveredRevision(),
     onDismissRecoveredDraft = { core.setPendingRecoveredRevision(null) },
     preprocConfig = core.preprocConfig,
+    editorFontSizeSp = core.editorFontSizeSp,
     isLslTarget = isLslTarget,
     activeTab = activeTab,
     onSelectTab = core.setActiveTab,

@@ -201,6 +201,10 @@ fun SystemDialogSheetHost(
     val favoriteLandmarks by session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by session.allLandmarks.collectAsStateWithLifecycle()
     val inventory by session.inventory.collectAsStateWithLifecycle()
+    val ignoredSimulatorAlerts by host.ignoredSimulatorAlerts.collectAsStateWithLifecycle()
+    val suppressedAlertKeys = remember(ignoredSimulatorAlerts) {
+        ignoredSimulatorAlerts.mapTo(HashSet()) { it.alertKey }
+    }
 
     val queue = remember(
         scriptPermissions,
@@ -211,6 +215,7 @@ fun SystemDialogSheetHost(
         dialogs,
         doNotDisturb,
         isZen,
+        suppressedAlertKeys,
     ) {
         SystemDialogQueueBuilder.buildQueue(
             scriptPermissions = scriptPermissions,
@@ -221,6 +226,7 @@ fun SystemDialogSheetHost(
             doNotDisturb = doNotDisturb,
             isZen = isZen,
             experiencePermissions = experiencePermissions,
+            suppressedAlertKeys = suppressedAlertKeys,
         )
     }
 
@@ -413,6 +419,13 @@ fun SystemDialogSheetHost(
                 record = active.record,
                 queueSize = queueSize,
                 onDismiss = { session.dismissNotification(active.record.id) },
+                onDismissAndIgnore = { displayLabel ->
+                    val _ = host.ignoreSimulatorAlert(
+                        record = active.record,
+                        displayLabel = displayLabel,
+                    )
+                    session.dismissNotification(active.record.id)
+                },
                 modifier = modifier,
             )
         }

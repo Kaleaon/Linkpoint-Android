@@ -49,10 +49,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -189,7 +191,7 @@ private fun LslScriptEditorDialogContent(
                 context = ui.context,
                 objectId = objectId,
                 itemId = itemId,
-                readOnly = readOnly,
+                readOnly = ui.effectiveReadOnly,
                 isDirty = ui.isDirty,
                 running = ui.running,
                 onRunningChange = ui.onRunningChange,
@@ -210,7 +212,7 @@ private fun LslScriptEditorDialogContent(
             host = host,
             objectId = objectId,
             itemId = itemId,
-            readOnly = readOnly,
+            readOnly = ui.effectiveReadOnly,
             adaptiveDialogTwoColumn = adaptiveSheetSpec.twoColumn,
             ui = ui,
         )
@@ -293,6 +295,7 @@ private fun LslScriptEditorSheetBody(
                 preprocResult = ui.preprocResult,
                 preprocRunning = ui.preprocRunning,
                 lslTransformation = ui.lslTransformation,
+                editorFontSizeSp = ui.editorFontSizeSp,
                 lineCount = ui.lineCount,
                 vScroll = ui.vScroll,
                 hScroll = ui.hScroll,
@@ -375,6 +378,8 @@ private fun LslScriptEditorSheetBody(
                 performGoToLine = ui.performGoToLine,
                 showHistoryControl = ui.canUseRevisions,
                 onOpenHistory = { ui.openHistoryDialog(null) },
+                editorFontSizeSp = ui.editorFontSizeSp,
+                onStatusChange = ui.updateStatus,
                 recoveredDraftTimestampMs = if (ui.canUseRevisions) ui.pendingRecoveredRevision?.timestampMs else null,
                 onRestoreRecoveredDraft = {
                     ui.pendingRecoveredRevision?.let(ui.performRevisionRollback)
@@ -616,6 +621,7 @@ private fun LslScriptEditorCodePane(
     preprocResult: LslPreprocessorResult?,
     preprocRunning: Boolean,
     lslTransformation: LslSyntaxTransformation,
+    editorFontSizeSp: Int,
     lineCount: Int,
     vScroll: androidx.compose.foundation.ScrollState,
     hScroll: androidx.compose.foundation.ScrollState,
@@ -753,14 +759,19 @@ private fun LslScriptEditorCodePane(
                         result = preprocResult,
                         isRunning = preprocRunning,
                         lslTransformation = lslTransformation,
+                        editorFontSizeSp = editorFontSizeSp,
                     )
                 } else {
                     val lineNumbersText = remember(lineCount) {
                         (1..lineCount).joinToString("\n")
                     }
+                    val clampedFontSizeSp = ScriptEditorTypography.clampFontSizeSp(editorFontSizeSp)
                     val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        fontSize = clampedFontSizeSp.sp,
+                        lineHeight = ScriptEditorTypography.lineHeightSpFor(clampedFontSizeSp).sp,
                     )
+                    val gutterWidth = ScriptEditorTypography.lineNumberGutterWidthDp(clampedFontSizeSp).dp
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -774,7 +785,7 @@ private fun LslScriptEditorCodePane(
                                 color = lp.mutedOnSurface,
                             ),
                             modifier = Modifier
-                                .width(44.dp)
+                                .width(gutterWidth)
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                         ThemedVerticalDivider(

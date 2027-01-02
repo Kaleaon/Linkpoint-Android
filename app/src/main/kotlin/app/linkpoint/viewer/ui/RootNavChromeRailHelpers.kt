@@ -58,6 +58,8 @@ internal fun resolveRuleAndRailBaseHeaderHeight(
     mergeHeaderIntoRail: Boolean,
     fontScale: Float = 1f,
     labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Dp {
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val safeLabelLineHeight = sanitizeRailItemBudgetDp(labelLineHeight)
@@ -66,7 +68,11 @@ internal fun resolveRuleAndRailBaseHeaderHeight(
     // + 6dp spacer + 2dp accent bar + 6dp spacer.
     val uncompressedWordmarkBlockHeight = maxOf(56.dp, 16.dp + safeLabelLineHeight * 2f * safeFontScale)
     return if (mergeHeaderIntoRail) {
-        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + uncompressedWordmarkBlockHeight
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        compactHeaderHeight + uncompressedWordmarkBlockHeight
     } else {
         uncompressedWordmarkBlockHeight
     }
@@ -76,6 +82,8 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     mergeHeaderIntoRail: Boolean,
     fontScale: Float = 1f,
     labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Dp {
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val safeLabelLineHeight = sanitizeRailItemBudgetDp(labelLineHeight)
@@ -84,7 +92,11 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     // + 2dp spacer + 2dp accent bar + 2dp spacer.
     val compressedWordmarkBlockHeight = 8.dp + safeLabelLineHeight * 2f * safeFontScale
     return if (mergeHeaderIntoRail) {
-        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + compressedWordmarkBlockHeight
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        compactHeaderHeight + compressedWordmarkBlockHeight
     } else {
         compressedWordmarkBlockHeight
     }
