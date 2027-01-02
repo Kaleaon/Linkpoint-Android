@@ -1704,26 +1704,34 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                     },
                 }) + "\n")
 
-            rc_pass = report_junit.main([
-                "--results-dir", junit_dir,
-                "--latency-dir", lat_dir,
-                "--latency-baseline", baseline_path,
-                "--test-name", "sparse-baseline",
-                "--min-latency-samples", "2",
-                "--fail-on-latency-regression",
-                "--fail-on-new",
-            ])
+            pass_out = io.StringIO()
+            pass_err = io.StringIO()
+            with mock.patch.object(sys, "stdout", pass_out), mock.patch.object(sys, "stderr", pass_err):
+                rc_pass = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "2",
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                ])
             self.assertEqual(rc_pass, 0)
 
-            rc_fail = report_junit.main([
-                "--results-dir", junit_dir,
-                "--latency-dir", lat_dir,
-                "--latency-baseline", baseline_path,
-                "--test-name", "sparse-baseline",
-                "--min-latency-samples", "3",
-                "--fail-on-latency-regression",
-            ])
+            fail_out = io.StringIO()
+            fail_err = io.StringIO()
+            with mock.patch.object(sys, "stdout", fail_out), mock.patch.object(sys, "stderr", fail_err):
+                rc_fail = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "3",
+                    "--fail-on-latency-regression",
+                ])
             self.assertEqual(rc_fail, 1)
+            self.assertIn("Insufficient Live Latency Samples", fail_out.getvalue())
+            self.assertIn("below required minimum of 3", fail_err.getvalue())
 
 
 if __name__ == "__main__":
