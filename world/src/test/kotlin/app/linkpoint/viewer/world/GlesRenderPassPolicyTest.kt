@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.buildGlesGodRaysShader
 import app.linkpoint.viewer.world.gles.glesLocalLightsExposureLuminance
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.isGlesWeatherPassAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesAdaptiveExposureEnabled
 import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
 import app.linkpoint.viewer.world.gles.resolveGlesGodRaysSampleCount
@@ -36,6 +38,7 @@ import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
 import app.linkpoint.viewer.world.gles.updateGlesAdaptiveExposure
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
+import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -946,5 +949,199 @@ class GlesRenderPassPolicyTest {
             )
         }
         assertTrue("Filament probe SH metering should adapt smoothly above EEP offset, got $lastFilamentEv", lastFilamentEv > 1.5f)
+    }
+
+    @Test
+    fun `isGlesWeatherPassAllowed allows capped weather on CONSTRAINED while keeping optional post disabled`() {
+        for (tier in DeviceTier.entries) {
+            val governor = AdaptiveFrameGovernor(deviceTier = tier)
+            val recordedBudget = governor.recordFrameTimeNanos(
+                frameDurationNanos = 10_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            val fullBudget = recordedBudget.copy(
+                tier = BudgetTier.FULL,
+                weatherDropScale = 1.0f,
+                allowOptionalPostFx = true,
+            )
+            val effectsBudget = SharedEffectsBudgetResolver.resolve(
+                preset = GraphicsPreset.HIGH,
+                deviceTier = tier,
+                drawDistanceMeters = 128f,
+                governorBudget = fullBudget,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            val hwCaps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = false,
+                maxTextureSize = 4096,
+                deviceTier = tier,
+            )
+            assertTrue(
+                "Shared effects budget must allow weather on $tier when unthrottled",
+                effectsBudget.allowWeather,
+            )
+            assertTrue(
+                "isGlesWeatherPassAllowed must allow weather on $tier when unthrottled on hardware GPU",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = effectsBudget.allowWeather,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    gpuOverloaded = false,
+                    allowOffscreenPostProcessing = hwCaps.allowOffscreenPostProcessing,
+                ),
+            )
+            if (tier == DeviceTier.CONSTRAINED) {
+                assertEquals(
+                    "CONSTRAINED weather drops must preserve the 256-drop ceiling at FULL budget",
+                    256,
+                    effectsBudget.maxWeatherDrops,
+                )
+                assertEquals(
+                    DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).maxWeatherDrops,
+                    effectsBudget.maxWeatherDrops,
+                )
+                val balancedEffects = SharedEffectsBudgetResolver.resolve(
+                    preset = GraphicsPreset.HIGH,
+                    deviceTier = tier,
+                    drawDistanceMeters = 128f,
+                    governorBudget = recordedBudget.copy(tier = BudgetTier.BALANCED, weatherDropScale = 0.5f),
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                )
+                assertEquals(
+                    "CONSTRAINED weather drops must preserve adaptive scaling at BALANCED budget",
+                    128,
+                    balancedEffects.maxWeatherDrops,
+                )
+                assertTrue(
+                    "isGlesWeatherPassAllowed must remain enabled on CONSTRAINED at BALANCED budget",
+                    isGlesWeatherPassAllowed(
+                        allowWeatherBudget = balancedEffects.allowWeather,
+                        batterySaverEnabled = false,
+                        thermalThrottling = false,
+                        gpuOverloaded = false,
+                        allowOffscreenPostProcessing = hwCaps.allowOffscreenPostProcessing,
+                    ),
+                )
+                assertFalse(
+                    "isGlesOptionalPostAllowed must remain disabled on CONSTRAINED",
+                    isGlesOptionalPostAllowed(
+                        batterySaverEnabled = false,
+                        deviceTier = tier,
+                        allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                        gpuOverloaded = false,
+                        thermalThrottling = false,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `isGlesWeatherPassAllowed sheds under disabled budget, battery saver, thermal throttling, GPU overload, and software renderer`() {
+        for (tier in DeviceTier.entries) {
+            val governor = AdaptiveFrameGovernor(deviceTier = tier)
+            val fullBudget = governor.recordFrameTimeNanos(
+                frameDurationNanos = 10_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            val effectsBudget = SharedEffectsBudgetResolver.resolve(
+                preset = GraphicsPreset.HIGH,
+                deviceTier = tier,
+                drawDistanceMeters = 128f,
+                governorBudget = fullBudget,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            val swCaps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = true,
+                maxTextureSize = 4096,
+                deviceTier = tier,
+            )
+
+            assertFalse(
+                "Weather gate must shed on $tier when allowWeatherBudget is false",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = false,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    gpuOverloaded = false,
+                    allowOffscreenPostProcessing = true,
+                ),
+            )
+            assertFalse(
+                "Weather gate must shed on $tier under Battery Saver",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = effectsBudget.allowWeather,
+                    batterySaverEnabled = true,
+                    thermalThrottling = false,
+                    gpuOverloaded = false,
+                    allowOffscreenPostProcessing = true,
+                ),
+            )
+            for (thermalTier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
+                assertFalse(
+                    "Weather gate must shed on $tier under $thermalTier",
+                    isGlesWeatherPassAllowed(
+                        allowWeatherBudget = effectsBudget.allowWeather,
+                        batterySaverEnabled = false,
+                        thermalThrottling = thermalTier != ThermalHeadroomTier.NORMAL,
+                        gpuOverloaded = false,
+                        allowOffscreenPostProcessing = true,
+                    ),
+                )
+            }
+            assertFalse(
+                "Weather gate must shed on $tier under GPU overload",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = effectsBudget.allowWeather,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    gpuOverloaded = true,
+                    allowOffscreenPostProcessing = true,
+                ),
+            )
+            assertFalse(
+                "Weather gate must shed on $tier on software renderer",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = effectsBudget.allowWeather,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    gpuOverloaded = false,
+                    allowOffscreenPostProcessing = swCaps.allowOffscreenPostProcessing,
+                ),
+            )
+
+            // CONSERVE governor budget disables effectsBudget.allowWeather, which also closes the gate.
+            val conserveBudget = fullBudget.copy(
+                tier = BudgetTier.CONSERVE,
+                weatherDropScale = 0f,
+                allowOptionalPostFx = false,
+            )
+            val conserveEffects = SharedEffectsBudgetResolver.resolve(
+                preset = GraphicsPreset.HIGH,
+                deviceTier = tier,
+                drawDistanceMeters = 128f,
+                governorBudget = conserveBudget,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertFalse("CONSERVE budget must disable effectsBudget.allowWeather on $tier", conserveEffects.allowWeather)
+            assertFalse(
+                "Weather gate must shed on $tier under CONSERVE budget",
+                isGlesWeatherPassAllowed(
+                    allowWeatherBudget = conserveEffects.allowWeather,
+                    batterySaverEnabled = false,
+                    thermalThrottling = false,
+                    gpuOverloaded = false,
+                    allowOffscreenPostProcessing = true,
+                ),
+            )
+        }
     }
 }

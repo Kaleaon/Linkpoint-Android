@@ -83,6 +83,7 @@ import java.io.File
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
 class WearTileAndComplicationTest {
@@ -913,7 +914,7 @@ class WearTileAndComplicationTest {
         assertEquals(48, wearableDefaults.getInt("minTouchTargetDp"))
 
         val drawablesArray = registry.getJSONArray("androidSystemDrawables")
-        assertEquals(16, drawablesArray.length())
+        assertEquals(42, drawablesArray.length())
 
         val expectedWearDrawables = setOf(
             "ic_wear_complication_presence",
@@ -938,6 +939,125 @@ class WearTileAndComplicationTest {
             val resId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
             assertTrue("Expected compiled Android drawable resource for $resourceName", resId != 0)
         }
+    }
+
+    @Test
+    fun `all wear and non-launcher app vector drawables are registered and mirror in RTL when required`() {
+        val repoRoot = resolveRepoRoot()
+        val registryFile = File(repoRoot, "app/src/main/design-tokens/icon-registry.v1.json")
+        assertTrue("Missing icon-registry.v1.json at ${registryFile.absolutePath}", registryFile.isFile)
+
+        val registry = JSONObject(registryFile.readText(Charsets.UTF_8))
+        val iconsArray = registry.getJSONArray("icons")
+        val mirrorInRtlByKey = mutableMapOf<String, Boolean>()
+        for (i in 0 until iconsArray.length()) {
+            val icon = iconsArray.getJSONObject(i)
+            val mirrorInRtl = icon.optJSONObject("strokeGuidance")?.optBoolean("mirrorInRtl", false) ?: false
+            mirrorInRtlByKey[icon.getString("key")] = mirrorInRtl
+        }
+
+        val drawablesArray = registry.getJSONArray("androidSystemDrawables")
+        val registryByResource = mutableMapOf<String, JSONObject>()
+        for (i in 0 until drawablesArray.length()) {
+            val entry = drawablesArray.getJSONObject(i)
+            registryByResource[entry.getString("resourceName")] = entry
+        }
+
+        val wearDrawableDir = File(repoRoot, "wear/src/main/res/drawable")
+        val appDrawableDir = File(repoRoot, "app/src/main/res/drawable")
+        val wearXmlFiles = wearDrawableDir
+            .listFiles { file -> file.isFile && file.name.startsWith("ic_wear_") && file.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        val appXmlFiles = appDrawableDir
+            .listFiles { file ->
+                file.isFile &&
+                    file.name.startsWith("ic_") &&
+                    !file.name.startsWith("ic_launcher") &&
+                    file.name.endsWith(".xml")
+            }
+            ?.sortedBy { it.name }
+            .orEmpty()
+
+        assertTrue("Expected Wear ic_wear_*.xml drawables in ${wearDrawableDir.absolutePath}", wearXmlFiles.isNotEmpty())
+        assertTrue("Expected non-launcher app ic_*.xml drawables in ${appDrawableDir.absolutePath}", appXmlFiles.isNotEmpty())
+
+        // Wear drawables added after upstream linkpoint-design#378 (PR #8827); remove each entry once registered upstream.
+        val pendingUpstreamWearDrawables = setOf(
+            "ic_wear_local_chat",
+            "ic_wear_reply",
+            "ic_wear_stop",
+            "ic_wear_timer",
+        )
+        val wearResourceNames = wearXmlFiles.map { it.nameWithoutExtension }.toSet()
+        for (pending in pendingUpstreamWearDrawables) {
+            assertTrue(
+                "Pending upstream drawable $pending no longer exists on disk; remove from pendingUpstreamWearDrawables",
+                pending in wearResourceNames,
+            )
+            assertFalse(
+                "Pending upstream drawable $pending is now registered in icon-registry.v1.json; remove from pendingUpstreamWearDrawables",
+                pending in registryByResource,
+            )
+        }
+
+        val scannedFiles = wearXmlFiles + appXmlFiles
+        val unregistered = mutableListOf<String>()
+        val missingAutoMirrored = mutableListOf<String>()
+        val verifiedRtlMirrored = mutableSetOf<String>()
+        val documentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }
+        val androidNs = "http://schemas.android.com/apk/res/android"
+
+        for (file in scannedFiles) {
+            val resourceName = file.nameWithoutExtension
+            val entry = registryByResource[resourceName]
+            if (entry == null) {
+                if (resourceName !in pendingUpstreamWearDrawables) {
+                    unregistered += resourceName
+                }
+                continue
+            }
+
+            assertEquals(
+                "Registry fileName mismatch for $resourceName",
+                file.name,
+                entry.getString("fileName"),
+            )
+
+            val specRef = entry.optString("specReference", "")
+            val iconKey = specRef.substringAfter("icon-registry.v1.json#", missingDelimiterValue = "")
+            if (iconKey.isNotEmpty() && mirrorInRtlByKey[iconKey] == true) {
+                val document = documentBuilderFactory.newDocumentBuilder().parse(file)
+                val root = document.documentElement
+                val autoMirrored = root.getAttributeNS(androidNs, "autoMirrored")
+                if (root.tagName != "vector" || autoMirrored != "true") {
+                    missingAutoMirrored += "$resourceName ($iconKey)"
+                } else {
+                    verifiedRtlMirrored += resourceName
+                }
+            }
+        }
+
+        assertTrue(
+            "Unregistered Wear/app XML drawables missing from icon-registry.v1.json androidSystemDrawables: $unregistered",
+            unregistered.isEmpty(),
+        )
+        assertTrue(
+            "XML drawables mapped to mirrorInRtl=true icons missing android:autoMirrored=\"true\": $missingAutoMirrored",
+            missingAutoMirrored.isEmpty(),
+        )
+        val requiredWearRtlDrawables = setOf(
+            "ic_wear_volume_on",
+            "ic_wear_volume_off",
+            "ic_wear_chat",
+            "ic_wear_complication_im",
+        )
+        assertTrue(
+            "Expected directional Wear drawables $requiredWearRtlDrawables to be verified as RTL-mirrored, verified=$verifiedRtlMirrored",
+            verifiedRtlMirrored.containsAll(requiredWearRtlDrawables),
+        )
     }
 
     private fun collectImageResourceIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
