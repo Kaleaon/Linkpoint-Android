@@ -689,12 +689,14 @@ object LookResolver {
         isChamfer: Boolean = false,
         flatOverlayChrome: Boolean = false,
         chamferMode: ChamferMode? = null,
+        layout: LayoutPack? = null,
     ): ResolvedDesktopMenuBarChrome = resolveDesktopMenuBarChromeInternal(
         desktopAdaptation = desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = isChamfer,
         flatOverlayChrome = flatOverlayChrome,
         chamferMode = chamferMode,
+        layout = layout,
     )
 
     /**
