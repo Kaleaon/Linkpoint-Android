@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -274,6 +275,7 @@ fun PlanMeetupSheet(
         onDismissRequest = onDismiss,
         title = sheetTitle,
         subtitle = friendsSubtitle,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         titleTestTag = "plan_meetup_sheet_title",
         subtitleTestTag = "plan_meetup_sheet_subtitle",
         closeTestTag = "plan_meetup_sheet_close",

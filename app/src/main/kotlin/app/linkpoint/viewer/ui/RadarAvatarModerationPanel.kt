@@ -7,15 +7,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.SafetyWatchlistTier
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.clipRadarAvatarToEvidenceLocker
+import app.linkpoint.viewer.removeSafetyWatchlistEntry
+import app.linkpoint.viewer.safetyWatchlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.upsertSafetyWatchlistEntry
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun RadarAvatarModerationPanel(
@@ -44,7 +51,7 @@ internal fun RadarAvatarModerationPanel(
                 modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
             ) {
                 val muteLabel = stringResource(
-                    if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
+                    if (blocked) UiComponentsR.string.chat_action_unblock else R.string.voice_action_mute,
                 )
                 ThemedChip(
                     label = muteLabel,
@@ -88,7 +95,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.testTag("radar_action_derender"),
                 )
-                val freezeLabel = stringResource(R.string.radar_action_freeze)
+                val freezeLabel = stringResource(FeatureWorldToolsR.string.radar_action_freeze)
                 ThemedChip(
                     label = freezeLabel,
                     icon = LinkpointIcons.Action.ScrollFreeze,
@@ -104,7 +111,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
-                val ejectLabel = stringResource(R.string.group_action_eject)
+                val ejectLabel = stringResource(FeatureWorldToolsR.string.group_action_eject)
                 ThemedChip(
                     label = ejectLabel,
                     icon = LinkpointIcons.System.Logout,
@@ -120,7 +127,7 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
-                val banLabel = stringResource(R.string.group_action_ban)
+                val banLabel = stringResource(FeatureWorldToolsR.string.group_action_ban)
                 ThemedChip(
                     label = banLabel,
                     icon = LinkpointIcons.Action.BlockBan,
@@ -176,7 +183,39 @@ internal fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.testTag("radar_action_clip_evidence"),
                 )
-                val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                if (a.id != host.session.selfId) {
+                    val watchlistSnapshot by host.safetyWatchlist.collectAsStateWithLifecycle()
+                    val isWatchlisted = watchlistSnapshot.entries.any { it.avatarId == a.id && !it.isExpired() }
+                    val watchlistLabel = stringResource(
+                        if (isWatchlisted) R.string.radar_action_watchlist_remove else R.string.radar_action_watchlist_add,
+                    )
+                    ThemedChip(
+                        label = watchlistLabel,
+                        icon = LinkpointIcons.System.Security,
+                        accent = if (isWatchlisted) cs.primary else cs.error,
+                        checked = isWatchlisted,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            watchlistLabel,
+                            residentDisplayName,
+                            stringResource(R.string.social_people_resident_fallback),
+                        ),
+                        onClick = {
+                            if (isWatchlisted) {
+                                val _ = host.removeSafetyWatchlistEntry(a.id)
+                            } else {
+                                val _ = host.upsertSafetyWatchlistEntry(
+                                    avatarId = a.id,
+                                    displayName = a.name?.takeIf { it.isNotBlank() } ?: residentDisplayName,
+                                    tier = SafetyWatchlistTier.WATCH,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("radar_action_watchlist"),
+                    )
+                }
+                val reportRadarLabel = stringResource(UiComponentsR.string.report_abuse_title)
                 ThemedChip(
                     label = reportRadarLabel,
                     icon = LinkpointIcons.Status.ReportAbuse,
