@@ -3407,8 +3407,7 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        // At 300dp height with 57.5dp bottom tabs, remaining 242.5dp < 276dp so inspector cannot expand
-        // and the collapsed 49.5dp dock hides to preserve list height.
+        // At 300dp height with 57.5dp bottom tabs, remaining 242.5dp < 276dp so inspector cannot expand and the collapsed 49.5dp dock hides to preserve list height.
         composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").assertDoesNotExist()
 

@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -71,8 +72,6 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -181,9 +180,8 @@ fun WearableTextureThumbnail(
                     .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
             ) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    variant = CrystalLoaderVariant.Inline,
                 )
             }
         }
@@ -382,9 +380,9 @@ fun AppearanceEditorSyncStatusBanner(
                 tone = StatusBadgeTone.PRIMARY,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
-                        variant = CrystalLoaderVariant.Inline,
+                        contentDescription = null,
                     )
                 },
                 liveRegionAnnouncement = activeSyncStatusMessage,
