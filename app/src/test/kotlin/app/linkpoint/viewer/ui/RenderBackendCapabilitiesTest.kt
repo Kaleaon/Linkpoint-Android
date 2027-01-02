@@ -1534,4 +1534,71 @@ class RenderBackendCapabilitiesTest {
         assertNull(unavailableViewport.effectiveShadowMapSize)
         assertFalse(unavailableViewport.isCapped)
     }
+
+    @Test
+    fun openGlEs3DepthPostFxFallbackDisablesMsaaAndMapsDedicatedSummaryResource() {
+        val gles3Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val filamentCap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val gles2Cap = resolveGraphicsControlCapabilities(
+            status = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            ),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        // SSAO, SSR (with dynamicSkyIbl), and DoF activate the ES 3.0 fallback; SSR without IBL does not.
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.MEDIUM, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = false))
+        assertFalse(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = true, dynamicSkyIbl = false, dofEnabled = false))
+        assertTrue(gles3Cap.isGles3DepthPostFxActive(SsaoQuality.OFF, ssrEnabled = false, dynamicSkyIbl = false, dofEnabled = true))
+
+        assertFalse(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertTrue(gles3Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK,
+            gles3Cap.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+        assertEquals(
+            app.linkpoint.viewer.uicomponents.R.string.settings_graphics_aa_summary_gles3_depth_fallback,
+            antiAliasingSummaryRes(AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK),
+        )
+
+        // Filament and ES 2.0 remain unaffected.
+        assertFalse(filamentCap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            filamentCap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.AVAILABLE, filamentCap.antiAliasingSummaryKey(depthPostFxActive = true))
+
+        assertFalse(gles2Cap.isGles3DepthPostFxActive(SsaoQuality.HIGH, ssrEnabled = true, dynamicSkyIbl = true, dofEnabled = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles2Cap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(AntiAliasingSummaryKey.GLES, gles2Cap.antiAliasingSummaryKey(depthPostFxActive = true))
+    }
 }

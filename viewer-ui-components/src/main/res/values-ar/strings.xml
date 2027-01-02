@@ -2918,6 +2918,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
     <string name="settings_graphics_aa_summary_gles">يدعم OpenGL ES وضعَي FXAA و4x MSAA (ويدعم ES 2.0 وضع 4x MSAA)؛ ويتطلب TAA محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">يستخدم OpenGL ES 3.0 وضع FXAA بدلاً من 4x MSAA أثناء تفعيل SSAO أو SSR أو عمق المجال</string>
     <string name="settings_graphics_aa_summary_governor_conserve">توقف TAA وMSAA مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>

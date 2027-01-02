@@ -969,4 +969,190 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureBadgeKey)
         assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedAndConserve.adaptiveExposureSummaryKey(true))
     }
+
+    @Test
+    fun `OpenGL ES 3_0 depth post-FX falls back MSAA_4X to FXAA without overriding higher-priority gates or Filament and ES 2_0`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        val gles3Standard = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = false,
+                dynamicSkyIbl = true,
+                dofEnabled = false,
+            ),
+        )
+        // SSR without dynamicSkyIbl is ineffective and must not trigger fallback.
+        assertFalse(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = false,
+                dofEnabled = false,
+            ),
+        )
+        // Each depth post-FX consumer (SSAO, SSR with IBL, DoF) triggers fallback on ES 3.0.
+        for (ssao in listOf(SsaoQuality.LOW, SsaoQuality.MEDIUM, SsaoQuality.HIGH)) {
+            assertTrue(
+                gles3Standard.isGles3DepthPostFxActive(
+                    ssaoQuality = ssao,
+                    ssrEnabled = false,
+                    dynamicSkyIbl = false,
+                    dofEnabled = false,
+                ),
+            )
+        }
+        assertTrue(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = false,
+            ),
+        )
+        assertTrue(
+            gles3Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = false,
+                dynamicSkyIbl = false,
+                dofEnabled = true,
+            ),
+        )
+
+        // With depth post-FX active on ES 3.0: MSAA_4X is disabled and resolves to FXAA; summary discloses fallback.
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE, depthPostFxActive = true))
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive = true))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.FXAA,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingMode.NONE,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.NONE, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK,
+            gles3Standard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+
+        // Clearing depth post-FX restores MSAA_4X and standard GLES summary without mutating preference.
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = false))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = false),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES,
+            gles3Standard.antiAliasingSummaryKey(depthPostFxActive = false),
+        )
+
+        // Higher-priority gates outrank GLES3_DEPTH_POSTFX_FALLBACK and disable depth post-FX.
+        val gatedCases = listOf(
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            ) to AntiAliasingSummaryKey.BATTERY_SAVER,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                thermalProtectionActive = true,
+            ) to AntiAliasingSummaryKey.THERMAL_THROTTLING,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) to AntiAliasingSummaryKey.CONSTRAINED_TIER,
+            resolveGraphicsControlCapabilities(
+                status = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                governorBudgetTier = BudgetTier.CONSERVE,
+            ) to AntiAliasingSummaryKey.GOVERNOR_CONSERVE,
+        )
+        for ((gatedCap, expectedSummary) in gatedCases) {
+            assertFalse(
+                gatedCap.isGles3DepthPostFxActive(
+                    ssaoQuality = SsaoQuality.HIGH,
+                    ssrEnabled = true,
+                    dynamicSkyIbl = true,
+                    dofEnabled = true,
+                ),
+            )
+            assertEquals(expectedSummary, gatedCap.antiAliasingSummaryKey(depthPostFxActive = true))
+            assertEquals(
+                AntiAliasingMode.NONE,
+                gatedCap.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+            )
+        }
+
+        // Filament regression check: MSAA_4X stays active with SSAO, SSR, and DoF.
+        val filamentStandard = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            filamentStandard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = true,
+            ),
+        )
+        assertTrue(filamentStandard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            filamentStandard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.AVAILABLE,
+            filamentStandard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+
+        // OpenGL ES 2.0 regression check: window MSAA_4X stays unaffected and never emits ES 3.0 fallback.
+        val gles2Standard = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse(
+            gles2Standard.isGles3DepthPostFxActive(
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                dofEnabled = true,
+            ),
+        )
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X, depthPostFxActive = true))
+        assertEquals(
+            AntiAliasingMode.MSAA_4X,
+            gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X, depthPostFxActive = true),
+        )
+        assertEquals(
+            AntiAliasingSummaryKey.GLES,
+            gles2Standard.antiAliasingSummaryKey(depthPostFxActive = true),
+        )
+    }
 }

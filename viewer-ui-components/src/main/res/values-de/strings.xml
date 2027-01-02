@@ -2534,6 +2534,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES unterstützt FXAA und 4x MSAA (ES 2.0 unterstützt 4x MSAA); TAA erfordert Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 verwendet FXAA statt 4x MSAA, solange SSAO, SSR oder Tiefenschärfe aktiviert ist</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA und MSAA werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>

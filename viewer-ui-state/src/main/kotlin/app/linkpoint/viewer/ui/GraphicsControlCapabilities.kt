@@ -115,6 +115,7 @@ enum class BloomStrengthSummaryKey {
 
 enum class AntiAliasingSummaryKey {
     GLES,
+    GLES3_DEPTH_POSTFX_FALLBACK,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
@@ -842,7 +843,23 @@ data class GraphicsControlCapabilities(
 
     fun effectiveSkyAuroraChecked(rawEnabled: Boolean): Boolean = skyAuroraEnabled && rawEnabled
 
-    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean = when {
+    fun isGles3DepthPostFxActive(
+        ssaoQuality: SsaoQuality,
+        ssrEnabled: Boolean,
+        dynamicSkyIbl: Boolean,
+        dofEnabled: Boolean,
+    ): Boolean = !filamentQualityEnabled &&
+        !backend.isGles2Only &&
+        (
+            effectiveSsaoQuality(ssaoQuality) != SsaoQuality.OFF ||
+                effectiveSsrChecked(ssrEnabled, dynamicSkyIbl) ||
+                (optionalPostFxEnabled && dofEnabled)
+            )
+
+    fun isAntiAliasingModeEnabled(
+        mode: AntiAliasingMode,
+        depthPostFxActive: Boolean = false,
+    ): Boolean = when {
         filamentQualityEnabled -> when (mode) {
             AntiAliasingMode.TAA,
             AntiAliasingMode.MSAA_4X,
@@ -870,22 +887,37 @@ data class GraphicsControlCapabilities(
         else -> when (mode) {
             AntiAliasingMode.NONE -> true
             AntiAliasingMode.FXAA -> optionalPostFxEnabled
-            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled
+            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled && !depthPostFxActive
             AntiAliasingMode.TAA -> false
         }
     }
 
-    fun effectiveAntiAliasingMode(rawMode: AntiAliasingMode): AntiAliasingMode = when {
-        !filamentQualityEnabled && !backend.isGles2Only && rawMode == AntiAliasingMode.TAA ->
-            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA)) {
+    fun effectiveAntiAliasingMode(
+        rawMode: AntiAliasingMode,
+        depthPostFxActive: Boolean = false,
+    ): AntiAliasingMode = when {
+        !filamentQualityEnabled &&
+            !backend.isGles2Only &&
+            (rawMode == AntiAliasingMode.TAA || (rawMode == AntiAliasingMode.MSAA_4X && depthPostFxActive)) ->
+            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, depthPostFxActive)) {
                 AntiAliasingMode.FXAA
             } else {
                 AntiAliasingMode.NONE
             }
 
-        !isAntiAliasingModeEnabled(rawMode) -> AntiAliasingMode.NONE
+        !isAntiAliasingModeEnabled(rawMode, depthPostFxActive) -> AntiAliasingMode.NONE
 
         else -> rawMode
+    }
+
+    fun antiAliasingSummaryKey(depthPostFxActive: Boolean): AntiAliasingSummaryKey = when {
+        depthPostFxActive &&
+            !filamentQualityEnabled &&
+            !backend.isGles2Only &&
+            antiAliasingSummaryKey == AntiAliasingSummaryKey.GLES ->
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK
+
+        else -> antiAliasingSummaryKey
     }
 
     fun effectiveSsaoQuality(rawQuality: SsaoQuality): SsaoQuality = if (ssaoEnabled) {

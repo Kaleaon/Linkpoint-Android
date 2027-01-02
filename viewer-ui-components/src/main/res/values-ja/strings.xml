@@ -2438,6 +2438,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES は FXAA と 4x MSAA に対応しています（ES 2.0 は 4x MSAA のみ）。TAA には Filament PBR が必要です</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 では、SSAO、SSR、または被写界深度が有効な間、4x MSAA の代わりに FXAA を使用します</string>
     <string name="settings_graphics_aa_summary_governor_conserve">フレームガバナーが節約モードの間、TAA と MSAA は一時停止しています</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">バッテリーセーバー有効中は電池保護のため一時停止されます</string>

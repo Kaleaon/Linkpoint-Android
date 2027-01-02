@@ -2726,6 +2726,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES поддерживает FXAA и 4x MSAA (ES 2.0 поддерживает 4x MSAA); для TAA требуется Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 использует FXAA вместо 4x MSAA, пока включены SSAO, SSR или глубина резкости</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA и MSAA приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
