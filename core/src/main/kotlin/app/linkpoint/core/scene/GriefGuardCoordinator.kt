@@ -177,6 +177,7 @@ data class GriefGuardIncident(
     val position: Vec3? = null,
     val restored: Boolean = false,
     val promotedPermanent: Boolean = false,
+    val promotedWatchlist: Boolean = false,
 )
 
 /** Immutable reactive state snapshot exposed by [GriefGuardCoordinator]. */
@@ -909,6 +910,28 @@ class GriefGuardCoordinator(
         }
     }
 
+    /** Records that the user promoted a staged quarantine incident to the persistent safety watchlist. */
+    fun markPromotedWatchlist(
+        targetId: UUID,
+        offenderId: UUID? = null,
+    ) {
+        synchronized(stateLock) {
+            var changed = false
+            for (i in incidentList.indices) {
+                val inc = incidentList[i]
+                val matchesTarget = inc.targetId == targetId
+                val matchesOffender = offenderId != null && resolveWatchlistOffenderId(inc) == offenderId
+                if ((matchesTarget || matchesOffender) && !inc.promotedWatchlist) {
+                    incidentList[i] = inc.copy(promotedWatchlist = true)
+                    changed = true
+                }
+            }
+            if (changed) {
+                publishStateLocked()
+            }
+        }
+    }
+
     /** Dismisses the currently visible HUD quarantine toast/banner without restoring the item. */
     fun dismissLatestBanner() {
         synchronized(stateLock) {
@@ -1034,5 +1057,14 @@ class GriefGuardCoordinator(
             sessionExemptIds = exemptIds.toSet(),
             quarantinedAvatarIds = quarantinedAvatars.toSet(),
         )
+    }
+
+    companion object {
+        /** Resolves the resident avatar UUID for an incident, or `null` if no valid offender UUID is known. */
+        fun resolveWatchlistOffenderId(incident: GriefGuardIncident): UUID? {
+            val candidate = incident.offenderId
+                ?: incident.targetId.takeIf { incident.targetType == AssetBlacklistType.AVATAR }
+            return candidate?.takeIf { SafetyWatchlistStore.isValidTarget(it) }
+        }
     }
 }

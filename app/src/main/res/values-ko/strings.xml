@@ -2138,6 +2138,8 @@
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
+    <string name="radar_action_watchlist_add">감시 목록에 추가</string>
+    <string name="radar_action_watchlist_remove">감시 목록에서 제거</string>
     <string name="radar_age_alert_indicator">연령 알림 ≤ %1$d일</string>
     <string name="radar_alert_anonymous_resident">누군가</string>
     <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
@@ -2163,6 +2165,13 @@
     <string name="radar_alert_sound_title">포그라운드 알림음</string>
     <string name="radar_alert_toast_title">플로팅 토스트</string>
     <string name="radar_alert_unknown_resident">거주민</string>
+    <string name="radar_alert_watchlist_entered_chat_range">감시 목록 알림 (%1$s): %2$s 님이 채팅 범위에 들어왔습니다</string>
+    <string name="radar_alert_watchlist_entered_chat_range_dist">감시 목록 알림 (%1$s): %2$s 님이 채팅 범위에 들어왔습니다 (%3$d m)</string>
+    <string name="radar_alert_watchlist_entered_draw_distance">감시 목록 알림 (%1$s): %2$s 님이 시야 거리에 들어왔습니다</string>
+    <string name="radar_alert_watchlist_entered_draw_distance_dist">감시 목록 알림 (%1$s): %2$s 님이 시야 거리에 들어왔습니다 (%3$d m)</string>
+    <string name="radar_alert_watchlist_entered_region">감시 목록 알림 (%1$s): %2$s 님이 지역에 입장했습니다</string>
+    <string name="radar_alert_watchlist_notice_title">안전 감시 목록 알림</string>
+    <string name="radar_alert_watchlist_redacted">감시 대상 주민이 구역에 들어왔습니다</string>
     <string name="radar_alert_young_avatar">%1$s 님이 지역에 입장했습니다 (계정 %2$d일)</string>
     <string name="radar_alerts_chip_label">알림</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
@@ -2184,6 +2193,31 @@
     <string name="radar_band_far">범위 밖</string>
     <string name="radar_band_shout">외치기</string>
     <string name="radar_band_whisper">속삭임</string>
+    <string name="radar_bouncer_action_ban_24h">24시간 차단</string>
+    <string name="radar_bouncer_action_clear">해제</string>
+    <string name="radar_bouncer_action_contain_and_log">차단 및 기록 (%1$d)</string>
+    <string name="radar_bouncer_action_contain_subtitle">음소거, 숨기기, 추방, 감시 및 증거 저장</string>
+    <string name="radar_bouncer_action_eject">추방</string>
+    <string name="radar_bouncer_action_estate_ban">에스테이트 차단</string>
+    <string name="radar_bouncer_action_freeze">동결</string>
+    <string name="radar_bouncer_action_parcel_ban">구획 차단</string>
+    <string name="radar_bouncer_confirm_btn">확인 (%1$d)</string>
+    <string name="radar_bouncer_confirm_contain_summary">선택한 모든 주민을 음소거, 임시 숨기기, 감시 목록 저장 및 증거 기록합니다. 권한이 있으면 추방 및 구획 차단도 실행됩니다.</string>
+    <string name="radar_bouncer_confirm_contain_title">%1$d명의 주민을 차단 및 기록할까요?</string>
+    <string name="radar_bouncer_confirm_eject_title">%1$d명의 주민을 구획에서 추방할까요?</string>
+    <string name="radar_bouncer_confirm_estate_ban_title">%1$d명의 주민을 에스테이트에서 차단할까요?</string>
+    <string name="radar_bouncer_confirm_freeze_title">%1$d명의 주민을 동결할까요?</string>
+    <string name="radar_bouncer_confirm_parcel_ban_title">%1$d명의 주민을 구획에서 차단할까요?</string>
+    <string name="radar_bouncer_confirm_skipped_eject">추방에는 구획 아바타 관리 권한이 필요합니다.</string>
+    <string name="radar_bouncer_confirm_skipped_estate_ban">에스테이트 차단에는 에스테이트 관리자 권한이 필요합니다.</string>
+    <string name="radar_bouncer_confirm_skipped_freeze">동결에는 구획 아바타 관리 권한이 필요합니다.</string>
+    <string name="radar_bouncer_confirm_skipped_header">건너뜀 (권한 부족):</string>
+    <string name="radar_bouncer_confirm_skipped_mute">음소거에는 활성 시뮬레이터 연결이 필요합니다.</string>
+    <string name="radar_bouncer_confirm_skipped_parcel_ban">구획 차단에는 토지 관리 권한이 필요합니다.</string>
+    <string name="radar_bouncer_confirm_targets_header">선택된 대상 (%1$d):</string>
+    <string name="radar_bouncer_mode_active">보안 모드 켜짐</string>
+    <string name="radar_bouncer_mode_toggle">보안 모드</string>
+    <string name="radar_bouncer_selected_count">%1$d명 선택됨</string>
     <string name="radar_estate_ban_confirm_message">%1$s님을 에스테이트 차단 목록에 추가하고 전체 에스테이트에서 퇴장시킬까요?</string>
     <string name="radar_estate_ban_confirm_title">주민을 에스테이트에서 차단할까요?</string>
     <string name="radar_filter_all">전체</string>
@@ -2194,6 +2228,8 @@
     <string name="radar_filter_same_altitude">같은 고도</string>
     <string name="radar_filter_same_parcel">같은 구획</string>
     <string name="radar_filter_scripted">스크립트</string>
+    <string name="radar_filter_watchlist">감시 목록</string>
+    <string name="radar_filter_watchlist_count">감시 목록 (%1$d)</string>
     <string name="radar_filters_and_utilities">필터 및 유틸리티</string>
     <string name="radar_jellydoll_toggle_enable">젤리돌</string>
     <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
@@ -2231,6 +2267,9 @@
     <string name="radar_sort_name">이름</string>
     <string name="radar_sort_time_in_region">지역 체류 시간</string>
     <string name="radar_toggle_moderation_action">관리 작업 전환</string>
+    <string name="radar_watchlist_tier_ban_on_sight">발견 즉시 차단</string>
+    <string name="radar_watchlist_tier_hostile">적대적</string>
+    <string name="radar_watchlist_tier_watch">주시</string>
     <string name="region_debug_console_copied_feedback">콘솔 출력이 클립보드에 복사되었습니다.</string>
     <string name="region_debug_console_copy_error_line">[%1$s] 오류: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s 입장 —</string>
@@ -3647,6 +3686,7 @@
     <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
+    <string name="simulator_alert_dont_show_again">다시 표시하지 않기</string>
     <string name="sketchpad_brush_size_label">브러시 크기</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 텍스처 그리기 캔버스</string>
@@ -4210,6 +4250,7 @@
     <string name="sound_ui_event_offer_received">인벤토리 제안</string>
     <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_ui_event_radar_alert">레이더 알림</string>
+    <string name="sound_ui_event_radar_watchlist_alert">감시 목록 알림</string>
     <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
     <string name="sound_ui_event_teleport">텔레포트</string>
     <string name="sound_ui_event_vip_friend_im">VIP 친구 IM</string>
@@ -5448,6 +5489,7 @@
     <string name="world_grief_guard_action_turn_off">끄기</string>
     <string name="world_grief_guard_action_unblock_all">모두 차단 해제</string>
     <string name="world_grief_guard_action_undo">실행 취소</string>
+    <string name="world_grief_guard_action_watchlist">감시 목록에 저장</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">부착물 %1$s개</item>
     </plurals>
@@ -5510,6 +5552,7 @@
     <string name="world_grief_guard_status_permanent">영구 차단됨</string>
     <string name="world_grief_guard_status_restored">복원됨 (세션 예외)</string>
     <string name="world_grief_guard_status_temporary">임시 격리됨</string>
+    <string name="world_grief_guard_status_watchlisted">감시 목록에 저장됨</string>
     <string name="world_grief_guard_tray_title">GriefGuard 및 격리</string>
     <string name="world_highlight_transparent_summary">보이지 않거나 반투명한 프림과 메시 면을 반투명 빨간색으로 표시합니다</string>
     <string name="world_highlight_transparent_title">투명 강조 표시</string>

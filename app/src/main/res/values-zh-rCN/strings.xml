@@ -2138,6 +2138,8 @@
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_action_watchlist_add">加入关注列表</string>
+    <string name="radar_action_watchlist_remove">移出关注列表</string>
     <string name="radar_age_alert_indicator">账龄提醒 ≤ %1$d天</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
@@ -2163,6 +2165,13 @@
     <string name="radar_alert_sound_title">前台提示音</string>
     <string name="radar_alert_toast_title">浮动提示</string>
     <string name="radar_alert_unknown_resident">一位居民</string>
+    <string name="radar_alert_watchlist_entered_chat_range">关注列表警报 (%1$s)：%2$s 进入了聊天范围</string>
+    <string name="radar_alert_watchlist_entered_chat_range_dist">关注列表警报 (%1$s)：%2$s 进入了聊天范围 (%3$d 米)</string>
+    <string name="radar_alert_watchlist_entered_draw_distance">关注列表警报 (%1$s)：%2$s 进入了可视距离</string>
+    <string name="radar_alert_watchlist_entered_draw_distance_dist">关注列表警报 (%1$s)：%2$s 进入了可视距离 (%3$d 米)</string>
+    <string name="radar_alert_watchlist_entered_region">关注列表警报 (%1$s)：%2$s 进入了当前区域</string>
+    <string name="radar_alert_watchlist_notice_title">安全关注列表警报</string>
+    <string name="radar_alert_watchlist_redacted">一名受关注居民进入了该区域</string>
     <string name="radar_alert_young_avatar">%1$s 进入了区域（账号创建 %2$d 天）</string>
     <string name="radar_alerts_chip_label">提醒</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
@@ -2184,6 +2193,31 @@
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>
     <string name="radar_band_whisper">耳语</string>
+    <string name="radar_bouncer_action_ban_24h">封禁24小时</string>
+    <string name="radar_bouncer_action_clear">清除</string>
+    <string name="radar_bouncer_action_contain_and_log">控制并记录 (%1$d)</string>
+    <string name="radar_bouncer_action_contain_subtitle">静音、隐藏、驱逐、关注并留证</string>
+    <string name="radar_bouncer_action_eject">驱逐</string>
+    <string name="radar_bouncer_action_estate_ban">庄园封禁</string>
+    <string name="radar_bouncer_action_freeze">冻结</string>
+    <string name="radar_bouncer_action_parcel_ban">地块封禁</string>
+    <string name="radar_bouncer_confirm_btn">确认 (%1$d)</string>
+    <string name="radar_bouncer_confirm_contain_summary">对所有已选居民执行静音、临时隐藏、加入关注列表并保存证据片段。权限允许时将同时执行驱逐和地块封禁。</string>
+    <string name="radar_bouncer_confirm_contain_title">控制并记录 %1$d 位居民？</string>
+    <string name="radar_bouncer_confirm_eject_title">从地块驱逐 %1$d 位居民？</string>
+    <string name="radar_bouncer_confirm_estate_ban_title">在庄园封禁 %1$d 位居民？</string>
+    <string name="radar_bouncer_confirm_freeze_title">冻结 %1$d 位居民？</string>
+    <string name="radar_bouncer_confirm_parcel_ban_title">在地块封禁 %1$d 位居民？</string>
+    <string name="radar_bouncer_confirm_skipped_eject">驱逐需要地块化身管理权限。</string>
+    <string name="radar_bouncer_confirm_skipped_estate_ban">庄园封禁需要庄园管理员权限。</string>
+    <string name="radar_bouncer_confirm_skipped_freeze">冻结需要地块化身管理权限。</string>
+    <string name="radar_bouncer_confirm_skipped_header">已跳过（缺少权限）：</string>
+    <string name="radar_bouncer_confirm_skipped_mute">静音需要有效的模拟器连接。</string>
+    <string name="radar_bouncer_confirm_skipped_parcel_ban">地块封禁需要土地管理权限。</string>
+    <string name="radar_bouncer_confirm_targets_header">已选目标 (%1$d)：</string>
+    <string name="radar_bouncer_mode_active">保安模式开启</string>
+    <string name="radar_bouncer_mode_toggle">保安模式</string>
+    <string name="radar_bouncer_selected_count">已选 %1$d 项</string>
     <string name="radar_estate_ban_confirm_message">确定将 %1$s 添加到庄园封禁列表并将其驱逐出整个庄园吗？</string>
     <string name="radar_estate_ban_confirm_title">将居民从庄园封禁？</string>
     <string name="radar_filter_all">全部</string>
@@ -2194,6 +2228,8 @@
     <string name="radar_filter_same_altitude">同高度</string>
     <string name="radar_filter_same_parcel">同地块</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_filter_watchlist">关注列表</string>
+    <string name="radar_filter_watchlist_count">关注列表 (%1$d)</string>
     <string name="radar_filters_and_utilities">筛选与工具</string>
     <string name="radar_jellydoll_toggle_enable">果冻人</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
@@ -2231,6 +2267,9 @@
     <string name="radar_sort_name">名称</string>
     <string name="radar_sort_time_in_region">停留时长</string>
     <string name="radar_toggle_moderation_action">切换管理操作</string>
+    <string name="radar_watchlist_tier_ban_on_sight">见即封禁</string>
+    <string name="radar_watchlist_tier_hostile">敌对</string>
+    <string name="radar_watchlist_tier_watch">观察</string>
     <string name="region_debug_console_copied_feedback">控制台输出已复制到剪贴板。</string>
     <string name="region_debug_console_copy_error_line">[%1$s] 错误：%2$s</string>
     <string name="region_debug_console_copy_region_divider">— 已进入 %1$s —</string>
@@ -3647,6 +3686,7 @@
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="simulator_alert_dont_show_again">不再显示此提示</string>
     <string name="sketchpad_brush_size_label">画笔大小</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 纹理绘制画布</string>
@@ -4210,6 +4250,7 @@
     <string name="sound_ui_event_offer_received">物品栏赠与</string>
     <string name="sound_ui_event_preview_cd">试听%1$s</string>
     <string name="sound_ui_event_radar_alert">雷达提醒</string>
+    <string name="sound_ui_event_radar_watchlist_alert">关注列表警报</string>
     <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
     <string name="sound_ui_event_teleport">传送</string>
     <string name="sound_ui_event_vip_friend_im">VIP 好友私聊</string>
@@ -5448,6 +5489,7 @@
     <string name="world_grief_guard_action_turn_off">关闭</string>
     <string name="world_grief_guard_action_unblock_all">全部解除屏蔽</string>
     <string name="world_grief_guard_action_undo">撤销</string>
+    <string name="world_grief_guard_action_watchlist">保存到关注列表</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">%1$s 个附件</item>
     </plurals>
@@ -5510,6 +5552,7 @@
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>
+    <string name="world_grief_guard_status_watchlisted">已保存到关注列表</string>
     <string name="world_grief_guard_tray_title">GriefGuard 与隔离区</string>
     <string name="world_highlight_transparent_summary">将不可见和半透明的图元及网格面以半透明红色着色显示</string>
     <string name="world_highlight_transparent_title">高亮透明表面</string>
