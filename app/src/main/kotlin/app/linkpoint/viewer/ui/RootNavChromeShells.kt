@@ -201,7 +201,7 @@ internal fun PolishedGlassShell(
         activeSafetyPillCount = activeSafetyPillCount,
         safetyPillSpacing = safetyPillSpacing,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive
@@ -473,9 +473,9 @@ internal fun PolishedGlassShell(
                                 .onSizeChanged { bottomDockHeightPx = it.height }
                                 .then(
                                     if (bookDockWidthDp != null) {
-                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Start)
                                     } else {
-                                        Modifier.safeBottomBarPadding()
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Horizontal)
                                     },
                                 )
                                 .padding(start = dockOuterHorizontalMargin, end = dockOuterHorizontalMargin, bottom = 0.dp),
@@ -489,7 +489,8 @@ internal fun PolishedGlassShell(
                                 drawRim = false,
                                 tonalElevation = chromeElevation,
                                 shadowElevation = chromeElevation,
-                                applySystemBarPadding = false,
+                                applySystemBarPadding = true,
+                                applyHorizontalSystemBarPadding = false,
                                 applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,

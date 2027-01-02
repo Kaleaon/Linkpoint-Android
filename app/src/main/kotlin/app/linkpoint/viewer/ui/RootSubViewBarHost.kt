@@ -235,6 +235,7 @@ internal fun resolveSubViewBarWidthPolicy(
     hasInventoryContent: Boolean = false,
     isParcelTerraformBoundsActive: Boolean = false,
     hasSearchDestinationsUrl: Boolean = false,
+    hasSearchWebUrl: Boolean = false,
     isOutfitsGridMode: Boolean = true,
     isRadarTwoPaneActive: Boolean = false,
     isFriendsTwoPaneActive: Boolean = false,
@@ -263,8 +264,8 @@ internal fun resolveSubViewBarWidthPolicy(
     }
 
     ScreenSubViewRegistry.SCREEN_SEARCH -> if (
-        activeSubView == "destinations" &&
-        hasSearchDestinationsUrl
+        (activeSubView == "destinations" && hasSearchDestinationsUrl) ||
+        (activeSubView == "web" && hasSearchWebUrl)
     ) {
         PanelContentWidthPolicy.FULL_WORKSPACE
     } else {
@@ -368,12 +369,15 @@ internal fun SubViewBarHost(
         false
     }
     val isSearchScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_SEARCH, ignoreCase = true)
-    val hasSearchDestinationsUrl = if (isSearchScreen) {
-        val activeGrid = host.activeGrid.collectAsStateWithLifecycle().value
-        PlacesUiLogic.destinationsUrlForGrid(activeGrid).isNotBlank()
+    val activeSearchGrid = if (isSearchScreen) {
+        host.activeGrid.collectAsStateWithLifecycle().value
     } else {
-        false
+        null
     }
+    val hasSearchDestinationsUrl = activeSearchGrid != null &&
+        PlacesUiLogic.destinationsUrlForGrid(activeSearchGrid).isNotBlank()
+    val hasSearchWebUrl = activeSearchGrid != null &&
+        PlacesUiLogic.searchUrlForGrid(activeSearchGrid).isNotBlank()
     val isOutfitsScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_OUTFITS, ignoreCase = true)
     val isOutfitsGridMode = if (isOutfitsScreen) {
         val outfitsGridModes = host.subViews.outfitsGridModes.collectAsStateWithLifecycle().value
@@ -407,6 +411,7 @@ internal fun SubViewBarHost(
             hasInventoryContent = hasInventoryContent,
             isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
             hasSearchDestinationsUrl = hasSearchDestinationsUrl,
+            hasSearchWebUrl = hasSearchWebUrl,
             isOutfitsGridMode = isOutfitsGridMode,
             isRadarTwoPaneActive = isRadarTwoPaneActive,
             isFriendsTwoPaneActive = isFriendsTwoPaneActive,

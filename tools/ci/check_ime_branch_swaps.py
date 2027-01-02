@@ -40,6 +40,14 @@ from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "imeVisible",
     "ImeVisible",
+    "imeOpen",
+    "ImeOpen",
+    "imeActive",
+    "ImeActive",
+    "imeBottomPx",
+    "ImeBottomPx",
+    "imeBottomInsetPx",
+    "ImeBottomInsetPx",
     "softKeyBar",
     "SoftKeyBar",
     "unifiedScroll",
@@ -94,6 +102,10 @@ _FAST_FILE_SCAN_SUBSTRINGS: tuple[str, ...] = (
 BRANCH_SWAP_CONDITION_RE = re.compile(
     r"\b[A-Za-z0-9_]*(?:"
     r"imeVisible|ImeVisible|"
+    r"imeOpen|ImeOpen|"
+    r"imeActive|ImeActive|"
+    r"imeBottomPx|ImeBottomPx|"
+    r"imeBottomInsetPx|ImeBottomInsetPx|"
     r"softKeyBar|SoftKeyBar|"
     r"unifiedScroll|UnifiedScroll|"
     r"unifiedChromeScroll|UnifiedChromeScroll|"
@@ -120,8 +132,8 @@ RESPONSIVE_LAYOUT_CONDITION_RE = re.compile(
 # Invocation of a generic composable `content(...)` slot parameter.
 _GENERIC_CONTENT_SLOT_CALL_RE = re.compile(r"(?<!\.)\bcontent\s*\(")
 
-# Token scanner for fast block traversal (only visits `if` keywords and `{`/`}` delimiters).
-_BLOCK_TOKEN_RE = re.compile(r"\bif\b|\{|\}")
+# Token scanner for fast block traversal (visits `if`/`when` keywords and `{`/`}` delimiters).
+_BLOCK_TOKEN_RE = re.compile(r"\b(?:if|when)\b|\{|\}")
 _BRACE_RE = re.compile(r"[{}]")
 _PAREN_RE = re.compile(r"[()]")
 _FUN_DECL_RE = re.compile(
@@ -280,7 +292,7 @@ _MOVABLE_DECL_RE = re.compile(
 class BranchSwapFinding:
     rel_path: str
     line: int
-    kind: str  # "if-else" or "complementary-if"
+    kind: str  # "if-else", "complementary-if", or "when"
     condition: str
     pair_line: int | None = None
     reason: str = "condition"  # "condition", "asymmetric-movable", or "duplicated-text-input"
@@ -523,6 +535,141 @@ def _skip_whitespace(text: str, pos: int, end: int) -> int:
     return pos
 
 
+_WHEN_CONTINUATION_BEFORE_RE = re.compile(
+    r"(?:,|&&|\|\||==|!=|<=|>=|\?:|\?\.|::|[+\-*/%=<>.]|(?<!\w)(?:!in|!is|in|is))$"
+)
+_WHEN_CONTINUATION_AFTER_RE = re.compile(
+    r"^(?:&&|\|\||==|!=|<=|>=|\?:|\?\.|[+\-*/.<>])"
+)
+
+
+def _split_when_arm_body_and_next_guard(masked: str, body_start: int, next_arrow: int) -> int:
+    """Find the split index between a single-expression ``when`` arm body and the next arm guard."""
+    paren = brace = bracket = 0
+    candidates: list[tuple[int, str]] = []
+    i = body_start
+    while i < next_arrow:
+        ch = masked[i]
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif paren == 0 and brace == 0 and bracket == 0 and ch in ("\n", ";"):
+            candidates.append((i, ch))
+        i += 1
+
+    for pos, sep in reversed(candidates):
+        if sep == ";":
+            return pos
+        before = masked[body_start:pos].rstrip()
+        after = masked[pos + 1 : next_arrow].lstrip()
+        if not before or not after:
+            continue
+        if _WHEN_CONTINUATION_BEFORE_RE.search(before):
+            continue
+        if _WHEN_CONTINUATION_AFTER_RE.search(after):
+            continue
+        return pos
+    return body_start
+
+
+def _parse_when_arms(
+    masked: str,
+    body_start: int,
+    body_end: int,
+    brace_map: dict[int, int],
+) -> list[tuple[str, int, int]]:
+    """Parse ``when`` arms into ``(guard_raw, arm_body_start, arm_body_end)`` tuples."""
+    arrows: list[int] = []
+    paren = brace = bracket = 0
+    i = body_start
+    while i < body_end:
+        ch = masked[i]
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif (
+            paren == 0
+            and brace == 0
+            and bracket == 0
+            and ch == "-"
+            and i + 1 < body_end
+            and masked[i + 1] == ">"
+        ):
+            arrows.append(i)
+            i += 2
+            continue
+        i += 1
+
+    if not arrows:
+        return []
+
+    arms: list[tuple[str, int, int]] = []
+    guard_start = body_start
+    num_arrows = len(arrows)
+    for idx, arrow_pos in enumerate(arrows):
+        guard_raw = masked[guard_start:arrow_pos].strip()
+        arm_start = _skip_whitespace(masked, arrow_pos + 2, body_end)
+        if arm_start >= body_end:
+            break
+        if masked[arm_start] == "{":
+            end_brace = brace_map.get(arm_start, -1)
+            if end_brace < 0 or end_brace > body_end:
+                break
+            arms.append((guard_raw, arm_start + 1, end_brace - 1))
+            next_guard = _skip_whitespace(masked, end_brace, body_end)
+            if next_guard < body_end and masked[next_guard] == ";":
+                next_guard += 1
+            guard_start = next_guard
+        else:
+            if idx + 1 < num_arrows:
+                split_pos = _split_when_arm_body_and_next_guard(
+                    masked, arm_start, arrows[idx + 1]
+                )
+                arms.append((guard_raw, arm_start, split_pos))
+                guard_start = split_pos + 1
+            else:
+                arms.append((guard_raw, arm_start, body_end))
+                guard_start = body_end
+    return arms
+
+
+def _format_when_condition(subject_raw: str, guard_a: str, guard_b: str) -> tuple[str, str]:
+    """Return ``(eval_condition, display_condition)`` for a pair of ``when`` arms."""
+    norm_subject = _normalize_condition(subject_raw)
+    norm_a = _normalize_condition(guard_a)
+    norm_b = _normalize_condition(guard_b)
+    if norm_subject:
+        eval_cond = f"{norm_subject} {norm_a} {norm_b}".strip()
+        if BRANCH_SWAP_CONDITION_RE.search(norm_subject) or RESPONSIVE_LAYOUT_CONDITION_RE.search(
+            norm_subject
+        ):
+            return eval_cond, norm_subject
+        return eval_cond, norm_subject
+    parts = [g for g in (norm_a, norm_b) if g and g != "else"]
+    if not parts:
+        return "when", "when"
+    joined = " / ".join(parts)
+    return joined, joined
+
+
 def _pair_complementary_ifs(
     single_ifs: Sequence[tuple[int, int, str, str]],
     rel_path: str,
@@ -651,6 +798,96 @@ def _scan_block(
                     function_single_ifs,
                 )
             pos = close_brace
+            continue
+
+        if tok == "when":
+            pre = masked[max(start, tok_start - 24) : tok_start].rstrip()
+            is_value_context = bool(_VALUE_CONTEXT_PREFIX_RE.search(pre)) or pre.endswith(".")
+            cursor = _skip_whitespace(masked, match.end(), end)
+            subject_raw = ""
+            if cursor < end and masked[cursor] == "(":
+                close_paren = paren_map.get(cursor, -1)
+                if close_paren < 0 or close_paren > end:
+                    chain_value_context = False
+                    pos = match.end()
+                    continue
+                subject_raw = masked[cursor + 1 : close_paren - 1]
+                cursor = _skip_whitespace(masked, close_paren, end)
+            if cursor >= end or masked[cursor] != "{":
+                chain_value_context = False
+                pos = cursor
+                continue
+            end_when = brace_map.get(cursor, -1)
+            if end_when < 0 or end_when > end:
+                chain_value_context = False
+                pos = cursor
+                continue
+
+            arms = _parse_when_arms(masked, cursor + 1, end_when - 1, brace_map)
+            for _guard, arm_start, arm_end in arms:
+                _scan_block(
+                    source,
+                    masked,
+                    arm_start,
+                    arm_end,
+                    rel_path,
+                    movable_decls,
+                    text_input_re,
+                    local_lambda_text_input_re,
+                    brace_map,
+                    paren_map,
+                    fun_body_braces,
+                    findings,
+                    function_single_ifs,
+                )
+
+            if not is_value_context and len(arms) >= 2:
+                scoped_movables = _in_scope_movable_names(movable_decls, tok_start)
+                check_asymmetric = len(arms) == 2
+                found_in_when = False
+                for idx_a in range(len(arms)):
+                    if found_in_when:
+                        break
+                    guard_a, start_a, end_a = arms[idx_a]
+                    body_a = masked[start_a:end_a]
+                    for idx_b in range(idx_a + 1, len(arms)):
+                        guard_b, start_b, end_b = arms[idx_b]
+                        body_b = masked[start_b:end_b]
+                        eval_cond, display_cond = _format_when_condition(
+                            subject_raw, guard_a, guard_b
+                        )
+                        if not (
+                            BRANCH_SWAP_CONDITION_RE.search(eval_cond)
+                            or RESPONSIVE_LAYOUT_CONDITION_RE.search(eval_cond)
+                        ):
+                            continue
+                        evaluation = _evaluate_branch_pair(
+                            body_a,
+                            body_b,
+                            eval_cond,
+                            scoped_movables,
+                            text_input_re,
+                            local_lambda_text_input_re=local_lambda_text_input_re,
+                            check_asymmetric=check_asymmetric,
+                        )
+                        if evaluation is not None:
+                            reason, detail = evaluation
+                            line = source.count("\n", 0, tok_start) + 1
+                            findings.append(
+                                BranchSwapFinding(
+                                    rel_path=rel_path,
+                                    line=line,
+                                    kind="when",
+                                    condition=display_cond,
+                                    reason=reason,
+                                    detail=detail,
+                                )
+                            )
+                            found_in_when = True
+                            break
+
+            chain_value_context = False
+            pos = end_when
             continue
 
         # tok == "if"
@@ -818,7 +1055,7 @@ def _scan_block(
 
 def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]:
     """Scan a single Kotlin source string and return sorted branch-swap findings."""
-    if "if" not in source:
+    if "if" not in source and "when" not in source:
         return []
     if not any(token in source for token in _FAST_FILE_SCAN_SUBSTRINGS):
         return []

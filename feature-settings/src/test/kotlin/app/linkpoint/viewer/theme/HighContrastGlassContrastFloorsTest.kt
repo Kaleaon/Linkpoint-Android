@@ -268,6 +268,15 @@ class HighContrastGlassContrastFloorsTest {
                     minChromeContrast = look.chromeFloor,
                 )
                 assertContrast("$id LiquidGlassDrawCache fallback border", fallbackBorder, opaqueChromeBg, HC_CHROME_FLOOR)
+                val lowContrastExplicitBorder = opaqueChromeBg.copy(alpha = 0.35f)
+                val explicitFallbackBorder = cache.resolvedBorderColor(
+                    explicitBorderColor = lowContrastExplicitBorder,
+                    outlineVariant = cs.outlineVariant,
+                    surfaceContainerHigh = opaqueChromeBg,
+                    minChromeContrast = look.chromeFloor,
+                )
+                assertEquals("$id LiquidGlassDrawCache explicit fallback border must be opaque", 1f, explicitFallbackBorder.alpha, 0.001f)
+                assertContrast("$id LiquidGlassDrawCache explicit fallback border", explicitFallbackBorder, opaqueChromeBg, HC_CHROME_FLOOR)
 
                 // 8. Chrome surface border restoration in high contrast
                 val restoredBorder = resolveChromeSurfaceBorder(

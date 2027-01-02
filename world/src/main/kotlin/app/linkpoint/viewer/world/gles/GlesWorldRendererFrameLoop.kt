@@ -36,7 +36,15 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
                 when (glContext.makeCurrentOffscreenStatus()) {
                     GlesEglStatus.OK -> {
                         textures?.beginFrame(currentBudget)
-                        updateSceneAndCamera(dt, frameTimeNanos)
+                        beginFrameEffectiveStereoState(
+                            cubemapActive = activeFrameCubemapToken.pose != null,
+                            effectiveStereoPreviewActive = false,
+                        )
+                        try {
+                            updateSceneAndCamera(dt, frameTimeNanos)
+                        } finally {
+                            endFrameEffectiveStereoState()
+                        }
                     }
 
                     GlesEglStatus.CONTEXT_LOST -> {
@@ -143,6 +151,10 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     val frameCubemapToken = cubemapCapture.beginFrame()
     activeFrameCubemapToken = frameCubemapToken
+    beginFrameEffectiveStereoState(
+        cubemapActive = frameCubemapToken.pose != null,
+        effectiveStereoPreviewActive = isEffectiveStereoPreviewActive(),
+    )
     val drainedGpuSampleCount = gpuTimerRing.drainCompleted(
         outDurationsNanos = drainedGpuDurationsScratch,
         nowNanos = workStartNs,
@@ -151,32 +163,36 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
     val telemetry = displayPowerMonitor.telemetry.value
     var swapStartNs = 0L
     var workNanos = 0L
-    val swapStatus = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
-        updateSceneAndCamera(dt, frameTimeNanos)
-        val _ = gpuTimerRing.beginFrameQuery()
-        try {
-            app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
-                renderFrame(frameTimeNanos)
+    val swapStatus = try {
+        app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+            updateSceneAndCamera(dt, frameTimeNanos)
+            val _ = gpuTimerRing.beginFrameQuery()
+            try {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
+                    renderFrame(frameTimeNanos)
+                }
+            } finally {
+                gpuTimerRing.endFrameQuery()
             }
-        } finally {
-            gpuTimerRing.endFrameQuery()
+            val presentationTimeNanos = if (glContext.supportsPresentationTime) {
+                presentationPacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    decision = decision,
+                    telemetry = telemetry,
+                    capturingCubemap = capturingCubemap,
+                )
+            } else {
+                presentationPacing.reset()
+                null
+            }
+            swapStartNs = System.nanoTime()
+            workNanos = swapStartNs - workStartNs
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
+                glContext.swapBuffersStatus(presentationTimeNanos)
+            }
         }
-        val presentationTimeNanos = if (glContext.supportsPresentationTime) {
-            presentationPacing.computePresentationTimeNanos(
-                frameTimeNanos = frameTimeNanos,
-                decision = decision,
-                telemetry = telemetry,
-                capturingCubemap = capturingCubemap,
-            )
-        } else {
-            presentationPacing.reset()
-            null
-        }
-        swapStartNs = System.nanoTime()
-        workNanos = swapStartNs - workStartNs
-        app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
-            glContext.swapBuffersStatus(presentationTimeNanos)
-        }
+    } finally {
+        endFrameEffectiveStereoState()
     }
     when (swapStatus) {
         GlesEglStatus.OK -> {
@@ -398,6 +414,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
     val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: GlesRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     val arrayGhostOverlay: GlesArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val sitTargetGhostOverlay: GlesSitTargetGhostOverlayRenderer? = sitTargetGhostOverlayRenderer
     val ubo: GlesUniformBuffers? = uniformBuffers
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
@@ -420,6 +437,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
+        sitTargetGhostOverlayGeometryBytes = sitTargetGhostOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
