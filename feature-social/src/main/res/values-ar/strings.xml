@@ -1149,7 +1149,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
     <string name="world_minimap_about_land">حول الأرض</string>
+    <string name="world_minimap_action_inspect_crosshair">فحص قطعة الأرض عند المؤشر</string>
     <string name="world_minimap_action_inspect_target">فحص %1$s</string>
+    <string name="world_minimap_action_open_pin">فتح الدبوس %1$s</string>
     <string name="world_minimap_action_teleport_center">الانتقال الفوري إلى مركز المنطقة</string>
     <string name="world_minimap_action_teleport_target">الانتقال الفوري إلى %1$s</string>
     <string name="world_minimap_action_walk_center">المشي إلى مركز المنطقة</string>
@@ -1184,7 +1186,12 @@
     <string name="world_minimap_show_objects">إظهار الكائنات</string>
     <string name="world_minimap_show_parcels_for_sale">إظهار الأراضي المعروضة للبيع</string>
     <string name="world_minimap_show_property_lines">إظهار حدود الملكية</string>
+    <string name="world_minimap_soft_key_inspect">فحص</string>
+    <string name="world_minimap_soft_key_open_pin">فتح الدبوس</string>
     <string name="world_minimap_state_camera_up">باتجاه الكاميرا</string>
+    <string name="world_minimap_state_crosshair_coords">المؤشر %1$d، %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">موقع المؤشر مخفي</string>
+    <string name="world_minimap_state_crosshair_pin">دبوس %1$s</string>
     <string name="world_minimap_state_north_up">الشمال في الأعلى</string>
     <string name="world_minimap_state_with_waypoint">%1$s، نقطة طريق %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s، نقطة الطريق نشطة</string>

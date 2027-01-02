@@ -850,6 +850,8 @@ fun ThemedPopup(
                             LocalFrostedBackdropHost provides false,
                             LocalAeroGlossHost provides false,
                             LocalFrostedCompositeEnvelope provides emptyList(),
+                            LocalEmbeddedInPanelSpine provides false,
+                            LocalPanelSpineHeaderHeightReporter provides null,
                         ) {
                             popupScope.content()
                         }

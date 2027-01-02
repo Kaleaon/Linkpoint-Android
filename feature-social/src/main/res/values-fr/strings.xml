@@ -1029,7 +1029,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Ouvrir le chat local récent</string>
     <string name="world_minimap_about_land">À propos du terrain</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspecter la parcelle au réticule</string>
     <string name="world_minimap_action_inspect_target">Inspecter %1$s</string>
+    <string name="world_minimap_action_open_pin">Ouvrir l’épingle %1$s</string>
     <string name="world_minimap_action_teleport_center">Se téléporter au centre de la région</string>
     <string name="world_minimap_action_teleport_target">Se téléporter vers %1$s</string>
     <string name="world_minimap_action_walk_center">Marcher vers le centre de la région</string>
@@ -1064,7 +1066,12 @@
     <string name="world_minimap_show_objects">Afficher les objets</string>
     <string name="world_minimap_show_parcels_for_sale">Afficher les parcelles à vendre</string>
     <string name="world_minimap_show_property_lines">Afficher les limites de propriété</string>
+    <string name="world_minimap_soft_key_inspect">Inspecter</string>
+    <string name="world_minimap_soft_key_open_pin">Ouvrir l’épingle</string>
     <string name="world_minimap_state_camera_up">Caméra en haut</string>
+    <string name="world_minimap_state_crosshair_coords">réticule %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">position du réticule masquée</string>
+    <string name="world_minimap_state_crosshair_pin">épingle %1$s</string>
     <string name="world_minimap_state_north_up">Nord en haut</string>
     <string name="world_minimap_state_with_waypoint">%1$s, point de repère %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, point de repère actif</string>

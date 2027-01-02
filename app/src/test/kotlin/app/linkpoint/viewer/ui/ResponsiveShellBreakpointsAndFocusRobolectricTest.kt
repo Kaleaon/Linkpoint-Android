@@ -476,8 +476,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         for ((itemTag, dest) in listOf(
             "win95_menu_item_world" to NavDestination.WORLD,
             "win95_menu_item_map" to NavDestination.MAP,
-            "win95_menu_item_radar" to NavDestination.RADAR,
-            "win95_menu_item_friends" to NavDestination.FRIENDS,
+            "win95_menu_item_people" to NavDestination.FRIENDS,
         )) {
             val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
             composeRule.waitForIdle()

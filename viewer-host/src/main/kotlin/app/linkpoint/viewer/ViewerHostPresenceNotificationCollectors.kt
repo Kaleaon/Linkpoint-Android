@@ -6,10 +6,6 @@ import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NoticeAttachmentState
-import app.linkpoint.core.model.NotificationCategory
-import app.linkpoint.core.model.NotificationKind
-import app.linkpoint.core.model.NotificationRecord
-import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
@@ -50,6 +46,18 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch {
         session.liveNotifications.collect { record ->
             notificationPresentation.onLiveNotification(record)
+        }
+    }
+    // Play optional nearby chat typing sound when a new resident starts typing in local chat.
+    scope.launch {
+        var prevTypingPeerIds = session.localTypingPeers.value.keys.toSet()
+        session.localTypingPeers.collect { peers ->
+            val currentIds = peers.keys
+            val newPeerId = currentIds.firstOrNull { it !in prevTypingPeerIds }
+            prevTypingPeerIds = currentIds.toSet()
+            if (newPeerId != null) {
+                playUiSound(UiSoundEffect.CHAT_TYPING, senderId = newPeerId)
+            }
         }
     }
     // Emit floating friend presence toasts and play FRIEND_ONLINE chime after initial roster load.
@@ -93,42 +101,35 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             val toastEnabled = friendPresenceToast.value
             val localChatEnabled = friendPresenceLocalChat.value
             val doNotDisturb = session.doNotDisturb.value
+            val privacyPolicy = currentNotificationPrivacyPolicy()
 
             val now = System.currentTimeMillis()
             val localizedApp = LocalizedContextProvider.wrap(app)
             val onlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_ONLINE))
             val offlineBody = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE))
             val fallbackName = localizedApp.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT))
-            fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
-                val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-                return alias
-                    ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: fallbackName
-            }
+            fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String = FriendPresenceAlertRouter.resolveDisplayName(
+                alias = ContactSets.aliasFor(activeContactSets, friend.id),
+                friendName = friend.name,
+                knownName = session.knownName(friend.id),
+                fallbackName = fallbackName,
+                hideNames = privacyPolicy.hideNames,
+            )
 
             fun emitPresenceToast(
                 friend: app.linkpoint.core.model.Friend,
                 displayName: String,
                 online: Boolean,
             ) {
-                val statusTag = if (online) {
-                    NotificationRecord.FRIEND_PRESENCE_ONLINE
-                } else {
-                    NotificationRecord.FRIEND_PRESENCE_OFFLINE
-                }
                 notificationPresentation.onLiveNotification(
-                    NotificationRecord(
-                        id = "friend_presence_${friend.id}_${statusTag}_$now",
-                        category = NotificationCategory.ALERTS,
-                        kind = NotificationKind.FRIEND_PRESENCE,
-                        title = displayName,
-                        body = if (online) onlineBody else offlineBody,
+                    FriendPresenceAlertRouter.createToastRecord(
+                        friendId = friend.id,
+                        displayName = displayName,
+                        online = online,
+                        onlineBody = onlineBody,
+                        offlineBody = offlineBody,
                         timestampMs = now,
-                        status = NotificationStatus.UNREAD,
-                        senderId = friend.id.toString(),
-                        senderName = displayName,
-                        referenceId = statusTag,
+                        hideNames = privacyPolicy.hideNames,
                     ),
                 )
             }

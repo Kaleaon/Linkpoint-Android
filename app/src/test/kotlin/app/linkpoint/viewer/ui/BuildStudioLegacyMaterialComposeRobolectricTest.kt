@@ -15,6 +15,9 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -308,5 +312,190 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun synchronizeMaterialsPropagatesUvEditsAcrossChannelsAndCommitsAlignedTransforms() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+
+        // Default is off and meets 48dp touch floor
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsOff()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Expand Diffuse UV & Offsets and set Repeat U before enabling sync
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_UV_OFFSETS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_repeat_u").performScrollTo().performTextReplacement("2.50")
+
+        // Enable Synchronize materials: copies current Diffuse UVs to Normal and Specular
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").assertIsOn()
+
+        // Subsequent Diffuse Repeat V edit propagates while locked
+        composeRule.onNodeWithTag("build_repeat_v").performScrollTo().performTextReplacement("3.50")
+        composeRule.waitForIdle()
+
+        // Bumpiness channel shows synced Normal UVs and disables the one-shot Sync with Diffuse UV button
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_sync_uv").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().assertTextContains("2.50")
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_v").performScrollTo().assertTextContains("3.50")
+
+        // Editing Normal Repeat U while locked propagates back to Diffuse and Specular
+        composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().performTextReplacement("4.00")
+        composeRule.waitForIdle()
+
+        // Shininess channel shows synced Specular UVs and disables the one-shot Sync with Diffuse UV button
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_sync_uv").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_u").performScrollTo().assertTextContains("4.00")
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_v").performScrollTo().assertTextContains("3.50")
+
+        // Apply commits aligned UV transforms across Diffuse, Normal, and Specular
+        val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val updatedObj = state.scene.get(prim.localId)
+        assertNotNull(updatedObj)
+        val committedFace = updatedObj!!.textures!!.face(0)
+        assertEquals(4.0f, committedFace.repeatU, 0.001f)
+        assertEquals(3.5f, committedFace.repeatV, 0.001f)
+
+        val savedMat = state.scene.localLegacyMaterialsFor(prim.localId)?.get(0)
+        assertNotNull(savedMat)
+        assertEquals(4.0f, savedMat!!.normTransform.scaleU, 0.001f)
+        assertEquals(3.5f, savedMat.normTransform.scaleV, 0.001f)
+        assertEquals(4.0f, savedMat.specTransform.scaleU, 0.001f)
+        assertEquals(3.5f, savedMat.specTransform.scaleV, 0.001f)
+    }
+
+    @Test
+    fun disablingSynchronizeMaterialsRestoresIndependentChannelUvEditing() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").assertIsOn()
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_UV_OFFSETS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("build_repeat_u").performScrollTo().performTextReplacement("2.00")
+        composeRule.waitForIdle()
+
+        // Turn off Synchronize materials
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials").assertIsOff()
+
+        // Normal channel one-shot button is re-enabled and edits no longer overwrite Diffuse or Specular
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_sync_uv").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().performTextReplacement("5.00")
+        composeRule.waitForIdle()
+
+        // Specular channel stays at 2.00 and its one-shot sync button is re-enabled
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_sync_uv").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_u").performScrollTo().assertTextContains("2.00")
+
+        val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val committedFace = state.scene.get(prim.localId)!!.textures!!.face(0)
+        val savedMat = state.scene.localLegacyMaterialsFor(prim.localId)?.get(0)
+        assertNotNull(savedMat)
+        assertEquals(2.0f, committedFace.repeatU, 0.001f)
+        assertEquals(5.0f, savedMat!!.normTransform.scaleU, 0.001f)
+        assertEquals(2.0f, savedMat.specTransform.scaleU, 0.001f)
+    }
+
+    @Test
+    fun missingRenderMaterialsCapabilityDisablesSynchronizeMaterialsToggle() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+        val delegate = OfflineSceneBuildBackend(state)
+        val liveBackendWithoutCap = object : BuildMutationBackend by delegate {
+            override val isLiveSession: Boolean = true
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                val extendedFields = remember {
+                    BuildStudioExtendedFields(
+                        initialFlags = BuildObjectFlagsSnapshot(false, false, false, false),
+                        initialSaleType = 0,
+                        initialSalePrice = 0,
+                        initialTexture = BuildTextureSnapshot.from(targetObj.textures),
+                        initialFeatures = BuildFeaturesSnapshot.from(targetObj),
+                        initialSnapshot = null,
+                    )
+                }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioTextureTab(
+                        backend = liveBackendWithoutCap,
+                        selectedObject = targetObj,
+                        effectiveSelectedIds = listOf(targetObj.localId),
+                        isTextureTabActive = true,
+                        initialFaceIndex = -1,
+                        extendedFields = extendedFields,
+                        historyRevision = 0,
+                        copiedFace = null,
+                        onCopiedFaceChange = {},
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        canModifyObject = true,
+                        readOnlyMsg = "Read only",
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onRecordTextureEdit = { _, _ -> },
+                        onRecordLegacyMaterialEdit = { _, _, _, _ -> },
+                        onStatus = { _, _ -> },
+                        onClose = {},
+                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_legacy_sync_materials")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertIsOff()
     }
 }

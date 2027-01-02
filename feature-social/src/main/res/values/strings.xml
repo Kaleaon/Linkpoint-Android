@@ -992,7 +992,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_minimap_about_land">About Land</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspect parcel at crosshair</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
+    <string name="world_minimap_action_open_pin">Open pin %1$s</string>
     <string name="world_minimap_action_teleport_center">Teleport to region center</string>
     <string name="world_minimap_action_teleport_target">Teleport to %1$s</string>
     <string name="world_minimap_action_walk_center">Walk to region center</string>
@@ -1029,7 +1031,12 @@
     <string name="world_minimap_show_objects">Show Objects</string>
     <string name="world_minimap_show_parcels_for_sale">Show Parcels for Sale</string>
     <string name="world_minimap_show_property_lines">Show Property Lines</string>
+    <string name="world_minimap_soft_key_inspect">Inspect</string>
+    <string name="world_minimap_soft_key_open_pin">Open Pin</string>
     <string name="world_minimap_state_camera_up">Camera-up</string>
+    <string name="world_minimap_state_crosshair_coords">crosshair %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">crosshair location hidden</string>
+    <string name="world_minimap_state_crosshair_pin">pin %1$s</string>
     <string name="world_minimap_state_north_up">North-up</string>
     <string name="world_minimap_state_with_waypoint">%1$s, waypoint %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, waypoint active</string>

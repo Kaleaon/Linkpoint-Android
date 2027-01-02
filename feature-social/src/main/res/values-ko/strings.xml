@@ -949,7 +949,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
     <string name="world_minimap_about_land">토지 정보</string>
+    <string name="world_minimap_action_inspect_crosshair">조준점의 토지 살펴보기</string>
     <string name="world_minimap_action_inspect_target">%1$s 살펴보기</string>
+    <string name="world_minimap_action_open_pin">핀 %1$s 열기</string>
     <string name="world_minimap_action_teleport_center">지역 중심으로 텔레포트</string>
     <string name="world_minimap_action_teleport_target">%1$s에게 텔레포트</string>
     <string name="world_minimap_action_walk_center">지역 중심으로 걷기</string>
@@ -984,7 +986,12 @@
     <string name="world_minimap_show_objects">오브젝트 표시</string>
     <string name="world_minimap_show_parcels_for_sale">판매 중인 구획 표시</string>
     <string name="world_minimap_show_property_lines">토지 경계선 표시</string>
+    <string name="world_minimap_soft_key_inspect">살펴보기</string>
+    <string name="world_minimap_soft_key_open_pin">핀 열기</string>
     <string name="world_minimap_state_camera_up">카메라 위</string>
+    <string name="world_minimap_state_crosshair_coords">조준점 %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">조준점 위치 숨김</string>
+    <string name="world_minimap_state_crosshair_pin">핀 %1$s</string>
     <string name="world_minimap_state_north_up">북쪽 위</string>
     <string name="world_minimap_state_with_waypoint">%1$s, 웨이포인트 %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, 웨이포인트 활성</string>

@@ -1029,7 +1029,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Abrir chat local reciente</string>
     <string name="world_minimap_about_land">Acerca del terreno</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspeccionar parcela en la mira</string>
     <string name="world_minimap_action_inspect_target">Inspeccionar a %1$s</string>
+    <string name="world_minimap_action_open_pin">Abrir pin %1$s</string>
     <string name="world_minimap_action_teleport_center">Teletransportarse al centro de la región</string>
     <string name="world_minimap_action_teleport_target">Teletransportarse a %1$s</string>
     <string name="world_minimap_action_walk_center">Caminar al centro de la región</string>
@@ -1064,7 +1066,12 @@
     <string name="world_minimap_show_objects">Mostrar objetos</string>
     <string name="world_minimap_show_parcels_for_sale">Mostrar parcelas en venta</string>
     <string name="world_minimap_show_property_lines">Mostrar líneas de propiedad</string>
+    <string name="world_minimap_soft_key_inspect">Inspeccionar</string>
+    <string name="world_minimap_soft_key_open_pin">Abrir pin</string>
     <string name="world_minimap_state_camera_up">Cámara arriba</string>
+    <string name="world_minimap_state_crosshair_coords">mira %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">ubicación de la mira oculta</string>
+    <string name="world_minimap_state_crosshair_pin">marcador %1$s</string>
     <string name="world_minimap_state_north_up">Norte arriba</string>
     <string name="world_minimap_state_with_waypoint">%1$s, punto de ruta %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, punto de ruta activo</string>
