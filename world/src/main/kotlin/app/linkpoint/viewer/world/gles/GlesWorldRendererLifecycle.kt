@@ -1026,6 +1026,9 @@ internal fun GlesWorldRenderer.drainPendingDeviceTierImpl() {
                 maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
                 powerConstrained = tierResult.workerConcurrencyConstrained,
                 sharedPool = sharedPool,
+                textureFetcher = textureFetcher,
+                thermalTier = tierResult.thermalTier,
+                effectiveBatterySaver = tierResult.effectiveBatterySaver,
             )
             var effectiveArcChanged = false
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(

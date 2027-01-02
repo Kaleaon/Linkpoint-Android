@@ -125,6 +125,39 @@ class RenderTierPolicyCrowdBudgetTest {
     }
 
     @Test
+    fun `PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH exceeds CONSERVE ceiling on STANDARD without relaxing CONSTRAINED`() {
+        assertTrue(
+            RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH >
+                RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertEquals(
+                RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                policy.resolveEffectiveMaxActiveWorldAnimesh(
+                    scale = 0.75f,
+                    ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                ),
+            )
+        }
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertEquals(
+            5,
+            constrained.resolveEffectiveMaxActiveWorldAnimesh(
+                scale = 0.75f,
+                ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            ),
+        )
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
+            constrained.resolveEffectiveMaxActiveWorldAnimesh(
+                scale = 1.0f,
+                ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            ),
+        )
+    }
+
+    @Test
     fun `GovernorDegradationPriority byKey resolves known keys and defaults to BALANCED`() {
         assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.DEFAULT)
         assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.byKey("balanced"))
