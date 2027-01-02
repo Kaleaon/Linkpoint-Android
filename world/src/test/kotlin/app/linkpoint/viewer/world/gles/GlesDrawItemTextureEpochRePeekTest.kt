@@ -3,11 +3,29 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.SpecularChannelMode
+import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.PackedDiffuseTransmissionResult
+import app.linkpoint.viewer.world.shared.PackedSheenResult
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
+import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
+import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
+import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
+import app.linkpoint.viewer.world.shared.resolveProgressiveSheenOrDiffuseTransmission
+import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -483,5 +501,522 @@ class GlesDrawItemTextureEpochRePeekTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun dummyTextureData(): TextureData = TextureData(
+        width = 2,
+        height = 2,
+        hasAlpha = true,
+        levels = listOf(ByteArray(2 * 2 * 4)),
+    )
+
+    private fun createSplitSpecularFixture(): Triple<GlesSplitSpecularCache, SplitSpecularKey, GlesSplitSpecularCache.Entry> {
+        val nextGlId = AtomicInteger(900)
+        val cache = GlesSplitSpecularCache(
+            uploadTexture = { packed, useSrgb ->
+                GlesSplitSpecularCache.Entry(
+                    glId = nextGlId.getAndIncrement(),
+                    isTopDown = false,
+                    isSrgb = useSrgb,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 64L,
+                )
+            },
+            deleteGlTexture = {},
+        )
+        val key = SplitSpecularKey(
+            specularTextureId = UUID.randomUUID(),
+            specularTextureTransform = TextureTransform(),
+            specularColorTextureId = UUID.randomUUID(),
+            specularColorTextureTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val entry = checkNotNull(
+            cache.getOrUpload(
+                key = key,
+                packed = PackedSpecularResult(dummyTextureData(), false, TextureTransform(), 64L),
+                useSrgbInternalFormat = true,
+            ),
+        )
+        return Triple(cache, key, entry)
+    }
+
+    private fun createSplitTransThickFixture(): Triple<
+        GlesSplitTransmissionThicknessCache,
+        SplitTransmissionThicknessKey,
+        GlesSplitTransmissionThicknessCache.Entry,
+        > {
+        val nextGlId = AtomicInteger(920)
+        val cache = GlesSplitTransmissionThicknessCache(
+            uploadTexture = { packed ->
+                GlesSplitTransmissionThicknessCache.Entry(
+                    glId = nextGlId.getAndIncrement(),
+                    isTopDown = false,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 64L,
+                )
+            },
+            deleteGlTexture = {},
+        )
+        val key = SplitTransmissionThicknessKey(
+            transmissionTextureId = UUID.randomUUID(),
+            transmissionTransform = TextureTransform(),
+            thicknessTextureId = UUID.randomUUID(),
+            thicknessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val entry = checkNotNull(
+            cache.getOrUpload(
+                key = key,
+                packed = PackedTransmissionThicknessResult(dummyTextureData(), false, TextureTransform(), 64L),
+            ),
+        )
+        return Triple(cache, key, entry)
+    }
+
+    private fun createSplitClearcoatFixture(): Triple<
+        GlesSplitClearcoatCache,
+        SplitClearcoatKey,
+        GlesSplitClearcoatCache.Entry,
+        > {
+        val nextGlId = AtomicInteger(940)
+        val cache = GlesSplitClearcoatCache(
+            uploadTexture = { packed ->
+                GlesSplitClearcoatCache.Entry(
+                    glId = nextGlId.getAndIncrement(),
+                    isTopDown = false,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 64L,
+                )
+            },
+            deleteGlTexture = {},
+        )
+        val key = SplitClearcoatKey(
+            clearcoatTextureId = UUID.randomUUID(),
+            clearcoatTransform = TextureTransform(),
+            clearcoatRoughnessTextureId = UUID.randomUUID(),
+            clearcoatRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val entry = checkNotNull(
+            cache.getOrUpload(
+                key = key,
+                packed = PackedClearcoatResult(dummyTextureData(), false, TextureTransform(), 64L),
+            ),
+        )
+        return Triple(cache, key, entry)
+    }
+
+    private fun createSplitSheenFixture(): Triple<GlesSplitSheenCache, SplitSheenKey, GlesSplitSheenCache.Entry> {
+        val nextGlId = AtomicInteger(960)
+        val cache = GlesSplitSheenCache(
+            uploadTexture = { packed, useSrgb ->
+                GlesSplitSheenCache.Entry(
+                    glId = nextGlId.getAndIncrement(),
+                    isTopDown = false,
+                    isSrgb = useSrgb,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 64L,
+                )
+            },
+            deleteGlTexture = {},
+        )
+        val key = SplitSheenKey(
+            sheenColorTextureId = UUID.randomUUID(),
+            sheenColorTransform = TextureTransform(),
+            sheenRoughnessTextureId = UUID.randomUUID(),
+            sheenRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val entry = checkNotNull(
+            cache.getOrUpload(
+                key = key,
+                packed = PackedSheenResult(dummyTextureData(), false, TextureTransform(), 64L),
+                useSrgbInternalFormat = true,
+            ),
+        )
+        return Triple(cache, key, entry)
+    }
+
+    private fun createDiffuseTransmissionFixture(): Triple<
+        GlesDiffuseTransmissionCache,
+        DiffuseTransmissionPackKey,
+        GlesDiffuseTransmissionCache.Entry,
+        > {
+        val nextGlId = AtomicInteger(980)
+        val cache = GlesDiffuseTransmissionCache(
+            uploadTexture = { packed, useSrgb ->
+                GlesDiffuseTransmissionCache.Entry(
+                    glId = nextGlId.getAndIncrement(),
+                    isTopDown = false,
+                    isSrgb = useSrgb,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 64L,
+                )
+            },
+            deleteGlTexture = {},
+        )
+        val key = DiffuseTransmissionPackKey(
+            diffuseTransmissionColorTextureId = UUID.randomUUID(),
+            diffuseTransmissionColorTransform = TextureTransform(),
+            diffuseTransmissionTextureId = UUID.randomUUID(),
+            diffuseTransmissionTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val entry = checkNotNull(
+            cache.getOrUpload(
+                key = key,
+                packed = PackedDiffuseTransmissionResult(dummyTextureData(), false, TextureTransform(), 64L),
+                useSrgbInternalFormat = true,
+            ),
+        )
+        return Triple(cache, key, entry)
+    }
+
+    @Test
+    fun `rePeekResidentFaceTexturesOnEpochChange invalidates whenever any of the 5 split PBR entries is evicted`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http = stubHttp(), scope = scope, capability = { "https://sim.example/GetTexture" })
+            val texCache = GlesTextureCache(fetcher = fetcher, isEs3 = true, sharedPool = null, glOps = StubGlOps())
+            val (specCache, specKey, specEntry) = createSplitSpecularFixture()
+            val (transCache, transKey, transEntry) = createSplitTransThickFixture()
+            val (ccCache, ccKey, ccEntry) = createSplitClearcoatFixture()
+            val (sheenCache, sheenKey, sheenEntry) = createSplitSheenFixture()
+            val (dtCache, dtKey, dtEntry) = createDiffuseTransmissionFixture()
+
+            fun populatedState(): GlesFaceTextureScratch = GlesFaceTextureScratch().apply {
+                splitSpecKey = specKey
+                splitSpecEntry = specEntry
+                splitTransThickKey = transKey
+                splitTransThickEntry = transEntry
+                splitClearcoatKey = ccKey
+                splitClearcoatEntry = ccEntry
+                splitSheenKey = sheenKey
+                splitSheenEntry = sheenEntry
+                diffuseTransmissionPackKey = dtKey
+                diffuseTransmissionPackEntry = dtEntry
+            }
+
+            // When all 5 split PBR entries remain resident across an epoch change, no invalidation occurs.
+            val residentState = populatedState()
+            var residentInvalidations = 0
+            val residentNeedsRebuild = rePeekResidentFaceTexturesOnEpochChange(
+                currentEpoch = 2L,
+                destroyEpochBeforeFace = 1L,
+                tex = texCache,
+                state = residentState,
+                splitSpecularGpuCache = specCache,
+                splitTransmissionThicknessGpuCache = transCache,
+                splitClearcoatGpuCache = ccCache,
+                splitSheenGpuCache = sheenCache,
+                diffuseTransmissionGpuCache = dtCache,
+                onInvalidated = { residentInvalidations++ },
+            )
+            assertFalse(residentNeedsRebuild)
+            assertEquals(0, residentInvalidations)
+            assertSame(specEntry, residentState.splitSpecEntry)
+            assertSame(transEntry, residentState.splitTransThickEntry)
+            assertSame(ccEntry, residentState.splitClearcoatEntry)
+            assertSame(sheenEntry, residentState.splitSheenEntry)
+            assertSame(dtEntry, residentState.diffuseTransmissionPackEntry)
+
+            // Evict each split PBR cache individually and confirm epoch re-peek clears only that entry,
+            // invokes onInvalidated, and returns true.
+            val evictChecks = listOf<Pair<String, () -> Unit>>(
+                "splitSpecular" to {
+                    val (evictSpecCache, evictSpecKey, evictSpecEntry) = createSplitSpecularFixture()
+                    val state = populatedState().apply {
+                        splitSpecKey = evictSpecKey
+                        splitSpecEntry = evictSpecEntry
+                    }
+                    assertEquals(1, evictSpecCache.evictBySourceTextureId(evictSpecKey.specularTextureId))
+                    var invalidations = 0
+                    val result = rePeekResidentFaceTexturesOnEpochChange(
+                        currentEpoch = 3L,
+                        destroyEpochBeforeFace = 2L,
+                        tex = texCache,
+                        state = state,
+                        splitSpecularGpuCache = evictSpecCache,
+                        splitTransmissionThicknessGpuCache = transCache,
+                        splitClearcoatGpuCache = ccCache,
+                        splitSheenGpuCache = sheenCache,
+                        diffuseTransmissionGpuCache = dtCache,
+                        onInvalidated = { invalidations++ },
+                    )
+                    assertTrue(result)
+                    assertEquals(1, invalidations)
+                    assertNull(state.splitSpecEntry)
+                    assertSame(transEntry, state.splitTransThickEntry)
+                },
+                "splitTransmissionThickness" to {
+                    val (evictTransCache, evictTransKey, evictTransEntry) = createSplitTransThickFixture()
+                    val state = populatedState().apply {
+                        splitTransThickKey = evictTransKey
+                        splitTransThickEntry = evictTransEntry
+                    }
+                    assertEquals(1, evictTransCache.evictBySourceTextureId(evictTransKey.transmissionTextureId))
+                    var invalidations = 0
+                    val result = rePeekResidentFaceTexturesOnEpochChange(
+                        currentEpoch = 3L,
+                        destroyEpochBeforeFace = 2L,
+                        tex = texCache,
+                        state = state,
+                        splitSpecularGpuCache = specCache,
+                        splitTransmissionThicknessGpuCache = evictTransCache,
+                        splitClearcoatGpuCache = ccCache,
+                        splitSheenGpuCache = sheenCache,
+                        diffuseTransmissionGpuCache = dtCache,
+                        onInvalidated = { invalidations++ },
+                    )
+                    assertTrue(result)
+                    assertEquals(1, invalidations)
+                    assertNull(state.splitTransThickEntry)
+                    assertSame(specEntry, state.splitSpecEntry)
+                },
+                "splitClearcoat" to {
+                    val (evictCcCache, evictCcKey, evictCcEntry) = createSplitClearcoatFixture()
+                    val state = populatedState().apply {
+                        splitClearcoatKey = evictCcKey
+                        splitClearcoatEntry = evictCcEntry
+                    }
+                    assertEquals(1, evictCcCache.evictBySourceTextureId(evictCcKey.clearcoatTextureId))
+                    var invalidations = 0
+                    val result = rePeekResidentFaceTexturesOnEpochChange(
+                        currentEpoch = 3L,
+                        destroyEpochBeforeFace = 2L,
+                        tex = texCache,
+                        state = state,
+                        splitSpecularGpuCache = specCache,
+                        splitTransmissionThicknessGpuCache = transCache,
+                        splitClearcoatGpuCache = evictCcCache,
+                        splitSheenGpuCache = sheenCache,
+                        diffuseTransmissionGpuCache = dtCache,
+                        onInvalidated = { invalidations++ },
+                    )
+                    assertTrue(result)
+                    assertEquals(1, invalidations)
+                    assertNull(state.splitClearcoatEntry)
+                    assertSame(specEntry, state.splitSpecEntry)
+                },
+                "splitSheen" to {
+                    val (evictSheenCache, evictSheenKey, evictSheenEntry) = createSplitSheenFixture()
+                    val state = populatedState().apply {
+                        splitSheenKey = evictSheenKey
+                        splitSheenEntry = evictSheenEntry
+                    }
+                    assertEquals(1, evictSheenCache.evictBySourceTextureId(evictSheenKey.sheenColorTextureId))
+                    var invalidations = 0
+                    val result = rePeekResidentFaceTexturesOnEpochChange(
+                        currentEpoch = 3L,
+                        destroyEpochBeforeFace = 2L,
+                        tex = texCache,
+                        state = state,
+                        splitSpecularGpuCache = specCache,
+                        splitTransmissionThicknessGpuCache = transCache,
+                        splitClearcoatGpuCache = ccCache,
+                        splitSheenGpuCache = evictSheenCache,
+                        diffuseTransmissionGpuCache = dtCache,
+                        onInvalidated = { invalidations++ },
+                    )
+                    assertTrue(result)
+                    assertEquals(1, invalidations)
+                    assertNull(state.splitSheenEntry)
+                    assertSame(specEntry, state.splitSpecEntry)
+                },
+                "diffuseTransmission" to {
+                    val (evictDtCache, evictDtKey, evictDtEntry) = createDiffuseTransmissionFixture()
+                    val state = populatedState().apply {
+                        diffuseTransmissionPackKey = evictDtKey
+                        diffuseTransmissionPackEntry = evictDtEntry
+                    }
+                    assertEquals(1, evictDtCache.evictBySourceTextureId(evictDtKey.diffuseTransmissionColorTextureId))
+                    var invalidations = 0
+                    val result = rePeekResidentFaceTexturesOnEpochChange(
+                        currentEpoch = 3L,
+                        destroyEpochBeforeFace = 2L,
+                        tex = texCache,
+                        state = state,
+                        splitSpecularGpuCache = specCache,
+                        splitTransmissionThicknessGpuCache = transCache,
+                        splitClearcoatGpuCache = ccCache,
+                        splitSheenGpuCache = sheenCache,
+                        diffuseTransmissionGpuCache = evictDtCache,
+                        onInvalidated = { invalidations++ },
+                    )
+                    assertTrue(result)
+                    assertEquals(1, invalidations)
+                    assertNull(state.diffuseTransmissionPackEntry)
+                    assertSame(specEntry, state.splitSpecEntry)
+                },
+            )
+            for ((_, check) in evictChecks) {
+                check()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `auxiliary texture eviction increments textureDestroyEpoch and triggers split PBR epoch re-peek`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http = stubHttp(), scope = scope, capability = { "https://sim.example/GetTexture" })
+            val texCache = GlesTextureCache(fetcher = fetcher, isEs3 = true, sharedPool = null, glOps = StubGlOps())
+            val retainedCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            var textureDestroyEpoch = 4L
+
+            val (specCache, specKey, specEntry) = createSplitSpecularFixture()
+            specCache.onBeforeDestroyTexture = { oldGlId ->
+                handleGlesAuxiliaryTextureBeforeDestroy(
+                    oldGlId = oldGlId,
+                    whiteTextureId = 1,
+                    retainedDrawCache = retainedCache,
+                    isBuildingDrawItems = false,
+                    scratchDrawItems = mutableListOf(),
+                    isRebuildingObjectDrawItems = false,
+                    scratchObjectDrawItems = mutableListOf(),
+                    onIncrementDestroyEpoch = { textureDestroyEpoch++ },
+                )
+            }
+
+            val destroyEpochBeforeFace = textureDestroyEpoch
+            val state = GlesFaceTextureScratch().apply {
+                splitSpecKey = specKey
+                splitSpecEntry = specEntry
+            }
+
+            assertEquals(1, specCache.evictBySourceTextureId(specKey.specularTextureId))
+            assertEquals(destroyEpochBeforeFace + 1L, textureDestroyEpoch)
+
+            var invalidations = 0
+            val needsRebuild = rePeekResidentFaceTexturesOnEpochChange(
+                currentEpoch = textureDestroyEpoch,
+                destroyEpochBeforeFace = destroyEpochBeforeFace,
+                tex = texCache,
+                state = state,
+                splitSpecularGpuCache = specCache,
+                onInvalidated = { invalidations++ },
+            )
+            assertTrue("Expected epoch bump from auxiliary eviction to trigger rebuild", needsRebuild)
+            assertEquals(1, invalidations)
+            assertNull("Expected evicted split specular entry to be cleared", state.splitSpecEntry)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `live split PBR resolution drops evicted handles instead of falling back to stale scratch entries`() {
+        val (specCache, specKey, specEntry) = createSplitSpecularFixture()
+        val (transCache, transKey, transEntry) = createSplitTransThickFixture()
+        val (ccCache, ccKey, ccEntry) = createSplitClearcoatFixture()
+        val (sheenCache, sheenKey, sheenEntry) = createSplitSheenFixture()
+        val (dtCache, dtKey, dtEntry) = createDiffuseTransmissionFixture()
+
+        val state = GlesFaceTextureScratch().apply {
+            splitSpecKey = specKey
+            splitSpecEntry = specEntry
+            splitTransThickKey = transKey
+            splitTransThickEntry = transEntry
+            splitClearcoatKey = ccKey
+            splitClearcoatEntry = ccEntry
+            splitSheenKey = sheenKey
+            splitSheenEntry = sheenEntry
+            diffuseTransmissionPackKey = dtKey
+            diffuseTransmissionPackEntry = dtEntry
+        }
+
+        // While resident, live resolvers return the cached entries.
+        assertSame(specEntry, resolveLiveSplitSpecularEntry(state, specCache))
+        assertSame(transEntry, resolveLiveSplitTransmissionThicknessEntry(state, transCache))
+        assertSame(ccEntry, resolveLiveSplitClearcoatEntry(state, ccCache))
+        assertSame(sheenEntry, resolveLiveSplitSheenEntry(state, sheenCache))
+        assertSame(dtEntry, resolveLiveDiffuseTransmissionEntry(state, dtCache))
+
+        // Evict all five entries while leaving stale state.split*Entry references intact.
+        assertEquals(1, specCache.evictBySourceTextureId(specKey.specularTextureId))
+        assertEquals(1, transCache.evictBySourceTextureId(transKey.transmissionTextureId))
+        assertEquals(1, ccCache.evictBySourceTextureId(ccKey.clearcoatTextureId))
+        assertEquals(1, sheenCache.evictBySourceTextureId(sheenKey.sheenColorTextureId))
+        assertEquals(1, dtCache.evictBySourceTextureId(dtKey.diffuseTransmissionColorTextureId))
+
+        val liveSpec = resolveLiveSplitSpecularEntry(state, specCache)
+        val liveTrans = resolveLiveSplitTransmissionThicknessEntry(state, transCache)
+        val liveCc = resolveLiveSplitClearcoatEntry(state, ccCache)
+        val liveSheen = resolveLiveSplitSheenEntry(state, sheenCache)
+        val liveDt = resolveLiveDiffuseTransmissionEntry(state, dtCache)
+
+        assertNull("Evicted split specular entry must not resurrect stale handle", liveSpec)
+        assertNull("Evicted split transmission/thickness entry must not resurrect stale handle", liveTrans)
+        assertNull("Evicted split clearcoat entry must not resurrect stale handle", liveCc)
+        assertNull("Evicted split sheen entry must not resurrect stale handle", liveSheen)
+        assertNull("Evicted diffuse transmission entry must not resurrect stale handle", liveDt)
+
+        // Progressive resolvers safely fall back to null (glId = 0) or resident individual maps.
+        val specSel = resolveProgressiveSpecular(
+            mode = SpecularChannelMode.SPLIT,
+            specularTexture = null,
+            specularTransform = TextureTransform(),
+            specularColorTexture = null,
+            specularColorTransform = TextureTransform(),
+            packedTexture = liveSpec?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTransform = liveSpec?.outputTransform,
+        )
+        assertNull(specSel.texture)
+
+        val transSel = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transKey.transmissionTextureId,
+            transmissionTransform = TextureTransform(),
+            thicknessTextureId = transKey.thicknessTextureId,
+            thicknessTransform = TextureTransform(),
+            transmissionTexture = null,
+            thicknessTexture = null,
+            packedTexture = liveTrans?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            packedTransform = liveTrans?.outputTransform,
+        )
+        assertNull(transSel.texture)
+
+        val ccSel = resolveProgressiveClearcoat(
+            clearcoatTextureId = ccKey.clearcoatTextureId,
+            clearcoatTransform = TextureTransform(),
+            clearcoatRoughnessTextureId = ccKey.clearcoatRoughnessTextureId,
+            clearcoatRoughnessTransform = TextureTransform(),
+            clearcoatTexture = null,
+            clearcoatRoughnessTexture = null,
+            packedTexture = liveCc?.let { GlesSpecularBinding(it.glId, it.isTopDown, false) },
+            packedTransform = liveCc?.outputTransform,
+        )
+        assertNull(ccSel.texture)
+
+        val sheenSel = resolveProgressiveSheen(
+            sheenColorTextureId = sheenKey.sheenColorTextureId,
+            sheenColorTransform = TextureTransform(),
+            sheenRoughnessTextureId = sheenKey.sheenRoughnessTextureId,
+            sheenRoughnessTransform = TextureTransform(),
+            sheenColorTexture = null,
+            sheenRoughnessTexture = null,
+            packedTexture = liveSheen?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTransform = liveSheen?.outputTransform,
+        )
+        assertNull(sheenSel.texture)
+
+        val dtSel = resolveProgressiveSheenOrDiffuseTransmission(
+            sheenId = null,
+            sheenTransform = TextureTransform(),
+            sheenChannelMask = 0f,
+            sheenUsesSrgb = false,
+            sheenTexture = null,
+            diffuseTransmissionId = dtKey.diffuseTransmissionTextureId,
+            diffuseTransmissionTransform = TextureTransform(),
+            diffuseTransmissionTexture = null,
+            diffuseTransmissionColorId = dtKey.diffuseTransmissionColorTextureId,
+            diffuseTransmissionColorTransform = TextureTransform(),
+            diffuseTransmissionColorTexture = null,
+            packedTexture = liveDt?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
+            packedTransform = liveDt?.outputTransform,
+        )
+        assertNull(dtSel.texture)
     }
 }

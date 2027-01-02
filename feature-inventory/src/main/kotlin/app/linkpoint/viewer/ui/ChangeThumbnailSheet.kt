@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -1116,8 +1116,11 @@ private fun ChangeThumbnailPreviewHeader(
             containerColor = cs.surfaceContainer,
             modifier = Modifier
                 .widthIn(max = 176.dp)
-                .fillMaxWidth()
-                .aspectRatio(4f / 3f)
+                .viewportBoundedAspectRatio(
+                    ratio = 4f / 3f,
+                    compactHeightFraction = 0.42f,
+                    minHeight = 96.dp,
+                )
                 .testTag("change_thumbnail_preview"),
         ) {
             val contentCs = MaterialTheme.colorScheme
@@ -1246,8 +1249,11 @@ internal fun ChangeThumbnailFeeConfirmDialog(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .widthIn(max = 160.dp)
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 3f)
+                        .viewportBoundedAspectRatio(
+                            ratio = 4f / 3f,
+                            compactHeightFraction = 0.42f,
+                            minHeight = 96.dp,
+                        )
                         .clip(LocalLinkpointLook.current.cardShape),
                 )
             }

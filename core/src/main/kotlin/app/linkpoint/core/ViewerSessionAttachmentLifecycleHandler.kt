@@ -47,6 +47,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
     add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     sourceItemId: UUID = item.id,
+    syncCof: Boolean = true,
 ): OutfitActionResult {
     if (!isConnectedForOutfitAction()) {
         _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
@@ -94,6 +95,7 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                                     attachmentPt = attachmentPt,
                                     add = add,
                                     sourceItemId = sourceItemId,
+                                    syncCof = syncCof,
                                 )
                             }
 
@@ -156,7 +158,12 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
             inv = inv,
             actionVerb = if (add) "add" else "attach",
         ) { copiedItem ->
-            attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
+            attachInventoryItemResultInternal(
+                copiedItem,
+                attachmentPt = attachmentPt,
+                add = add,
+                syncCof = syncCof,
+            )
         }
     }
     val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
@@ -221,16 +228,18 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         itemIds = setOf(targetId, item.id, sourceItemId),
         attachmentPt = if (basePt > 0) basePt else effectiveReplacePt,
         replacedIds = replacedIds,
-        optimisticCofAddItemId = targetId,
-        recordReplacedOptimisticCofRemoval = true,
+        optimisticCofAddItemId = if (syncCof) targetId else null,
+        recordReplacedOptimisticCofRemoval = syncCof,
     )
-    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-        val _ = withOptimisticCofAddCleanup(setOf(targetId)) {
-            syncAddItems(
-                itemsToLink = listOf(resolved),
-                replacedItemIds = replacedIds,
-                skipWhenNoOp = true,
-            )
+    if (syncCof) {
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = withOptimisticCofAddCleanup(setOf(targetId)) {
+                syncAddItems(
+                    itemsToLink = listOf(resolved),
+                    replacedItemIds = replacedIds,
+                    skipWhenNoOp = true,
+                )
+            }
         }
     }
     val attachReason = SystemChatReason.AttachingItem(resolved.name, add = add)
@@ -1490,14 +1499,11 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
                     appearanceBakeCoordinator.enqueueConditionalCofMutationAndSync {
                         withOptimisticCofAddCleanup(setOf(attachItemId)) {
-                            var mutated = false
-                            val _ = syncAddItems(
+                            syncAddItems(
                                 itemsToLink = listOf(itemToLink),
                                 replacedItemIds = fallbackReplacedIds,
                                 skipWhenNoOp = true,
-                                onCofMutated = { mutated = true },
-                            )
-                            mutated
+                            ).serverStateChanged
                         }
                     }
                 } else if (fallbackReplacedIds.isNotEmpty() && canMutateCof) {

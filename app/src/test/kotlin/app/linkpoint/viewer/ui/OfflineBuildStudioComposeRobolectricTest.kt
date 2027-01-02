@@ -127,6 +127,11 @@ class OfflineBuildStudioComposeRobolectricTest {
                 LoginScreen(host = host)
             }
         }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("login_offline_build_studio_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("login_mode_offline").performClick()
+        composeRule.waitForIdle()
 
         val launchButton = composeRule.onNodeWithTag("login_offline_build_studio_button")
         val _ = launchButton.performScrollTo()

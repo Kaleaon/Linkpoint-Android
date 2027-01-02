@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,17 +35,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.BubbleChatActivity
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PrivacyShieldComposeRobolectricTest {
@@ -357,5 +365,160 @@ class PrivacyShieldComposeRobolectricTest {
             host.onScreenRecordingStateChanged(otherWindowToken, false)
         }
         assertFalse(host.privacyShieldState.value.screenRecordingActive)
+    }
+
+    @Test
+    fun alertToastHostReactivelyRedactsVisibleFriendPresenceToastAndBlocksProfileOnRlvaHideNames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDoNotDisturb = host.session.doNotDisturb.value
+        val previousProfileTarget = host.profileTarget.value
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.notificationPresentation.reset()
+        host.profileTarget.value = null
+
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000042")
+        val toastId = "rlva-reactive-presence-toast"
+        var policy by mutableStateOf(NotificationPrivacyPolicy.UNRESTRICTED)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDisplayPrivacyPolicy provides policy) {
+                    LinkpointTheme(palette = Palettes.byKey("ink")) {
+                        AlertToastHost(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = toastId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.FRIEND_PRESENCE,
+                    title = "Maya Lin",
+                    body = "is now online",
+                    timestampMs = 1_700_000_000_000L,
+                    senderId = friendId.toString(),
+                    senderName = "Maya Lin",
+                    referenceId = NotificationRecord.FRIEND_PRESENCE_ONLINE,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithText("Maya Lin").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            // Activating RLVa @shownames=n while the toast is visible immediately redacts title
+            // without showing Privacy Shield copy, and tapping dismisses without opening profile.
+            composeRule.runOnUiThread {
+                policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Maya Lin").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(app.getString(R.string.notif_fallback_resident)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("is now online").assertIsDisplayed()
+            composeRule.onNodeWithText(app.getString(R.string.privacy_shield_redacted_notification_body)).assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("alert_toast_card_$toastId").performClick()
+            composeRule.waitForIdle()
+
+            assertNull(host.profileTarget.value)
+            assertTrue(host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(toastId)
+            host.profileTarget.value = previousProfileTarget
+            host.session.setDoNotDisturb(wasDoNotDisturb)
+        }
+    }
+
+    @Test
+    fun friendPresenceCollectorRedactsToastAndLocalChatUnderRlvaShowNames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDoNotDisturb = host.session.doNotDisturb.value
+        val wasRlvaEnabled = host.rlvaEnabled.value
+        val wasToastEnabled = host.friendPresenceToast.value
+        val wasLocalChatEnabled = host.friendPresenceLocalChat.value
+        val previousFriends = host.session.friends.value
+        val controllerId = UUID.randomUUID()
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000077")
+        val fallbackResident = app.getString(R.string.notif_fallback_resident)
+        val onlineBody = app.getString(R.string.friend_presence_online)
+        val initialChatCount = host.session.chat.value.size
+
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.setFriendPresenceToast(true)
+        host.setFriendPresenceLocalChat(true)
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(controllerId, "Relay", "@shownames=n")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        host.notificationPresentation.reset()
+
+        try {
+            // Seed initial roster so collector initializes baseline, then transition friend online.
+            setSessionFlow(
+                host.session,
+                "_friends",
+                listOf(Friend(id = friendId, name = "Aria Vance", rightsGiven = 0, rightsHas = 0, online = false)),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.session.friends.value.any { it.id == friendId && it.online == false }
+            }
+            setSessionFlow(
+                host.session,
+                "_friends",
+                listOf(Friend(id = friendId, name = "Aria Vance", rightsGiven = 0, rightsHas = 0, online = true)),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.activeAlertToasts.value.any { it.kind == NotificationKind.FRIEND_PRESENCE } &&
+                    host.session.chat.value.size > initialChatCount
+            }
+
+            val toast = host.activeAlertToasts.value.last { it.kind == NotificationKind.FRIEND_PRESENCE }
+            assertEquals(fallbackResident, toast.title)
+            assertEquals(onlineBody, toast.body)
+            assertNull(toast.senderId)
+            assertNull(toast.senderName)
+            assertFalse(toast.title.contains("Aria"))
+
+            val chatNotice = host.session.chat.value.last().text
+            assertEquals("$fallbackResident $onlineBody", chatNotice)
+            assertFalse(chatNotice.contains("Aria"))
+        } finally {
+            val _ = host.session.rlva.processCommand(controllerId, "Relay", "@clear")
+            setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+            host.setRlvaEnabled(wasRlvaEnabled)
+            setSessionFlow(host.session, "_friends", previousFriends)
+            host.setFriendPresenceToast(wasToastEnabled)
+            host.setFriendPresenceLocalChat(wasLocalChatEnabled)
+            host.notificationPresentation.reset()
+            host.session.setDoNotDisturb(wasDoNotDisturb)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
+        val owner: Any = runCatching {
+            session.javaClass.getDeclaredField(fieldName)
+            session
+        }.getOrElse {
+            session.javaClass.declaredFields
+                .filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session)
+                    runCatching { delegate.javaClass.getDeclaredField(fieldName) }
+                        .map { delegate }
+                        .getOrNull()
+                }
+        }
+        val field = owner.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(owner) as MutableStateFlow<T>).value = value
     }
 }

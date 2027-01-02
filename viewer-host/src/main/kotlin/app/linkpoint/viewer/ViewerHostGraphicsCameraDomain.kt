@@ -58,6 +58,7 @@ interface ViewerHostGraphicsCameraDomain {
     fun hasRequestedCameraPermission(): Boolean
     fun markCameraPermissionRequested()
     val keepWifiOn: MutableStateFlow<Boolean>
+    val preferredBrowserBehavior: MutableStateFlow<PreferredBrowserBehavior>
     val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler
     val backgroundKeepaliveExactAlarmState: StateFlow<BackgroundKeepaliveExactAlarmState>
     fun onBackgroundKeepaliveAlarmTriggered(onComplete: () -> Unit = {})
@@ -146,6 +147,7 @@ interface ViewerHostGraphicsCameraDomain {
     fun setKeepWorldSceneInBackground(enabled: Boolean)
     fun setPictureInPictureEnabled(enabled: Boolean)
     fun setKeepWifiOn(on: Boolean)
+    fun setPreferredBrowserBehavior(behavior: PreferredBrowserBehavior)
     fun setCellularDataSaverPreset(preset: CellularDataSaverPreset)
     fun setRadarAlertDrawDistance(on: Boolean)
     fun setAuroraGodRaysEnabled(enabled: Boolean)
@@ -328,6 +330,9 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     override val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
+
+    /** Preferred browser mode for user-triggered external web links (`preferred_browser_behavior`). */
+    override val preferredBrowserBehavior = MutableStateFlow(prefs.preferredBrowserBehavior)
 
     /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
     override val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = createViewerHostBackgroundKeepaliveScheduler(runtime, this)
@@ -718,6 +723,13 @@ internal class ViewerHostGraphicsCameraDomainImpl(
             prefs.keepWifiOn = on
             keepWifiOn.value = on
             syncPowerWifiLock(keepWifi = on)
+        }
+    }
+
+    override fun setPreferredBrowserBehavior(behavior: PreferredBrowserBehavior) {
+        with(host) {
+            prefs.preferredBrowserBehavior = behavior
+            preferredBrowserBehavior.value = behavior
         }
     }
 
