@@ -580,7 +580,7 @@ internal class ViewerHostNotificationsDomainImpl(
     override val incidentEvidenceLockerStore = IncidentEvidenceLockerStore(
         rootDir = java.io.File(app.filesDir, IncidentEvidenceLockerStore.DIR_NAME),
         ioDispatcher = runtime.persistenceIoDispatcher,
-    )
+    ).also { runtime.incidentEvidenceLockerStoreRef = it }
 
     private val _evidenceLockerOpen = MutableStateFlow(false)
     override val evidenceLockerOpen: StateFlow<Boolean> = _evidenceLockerOpen.asStateFlow()

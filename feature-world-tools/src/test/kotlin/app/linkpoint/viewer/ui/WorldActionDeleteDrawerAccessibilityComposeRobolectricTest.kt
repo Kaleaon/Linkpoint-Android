@@ -21,6 +21,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -46,6 +47,16 @@ class WorldActionDeleteDrawerAccessibilityComposeRobolectricTest {
                 val id = app.resources.getIdentifier(name, "string", app.packageName)
                 if (id != 0) id else FeatureWorldToolsR.string.world_world_action_delete_desc
             },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
+
+    @After
+    fun resetResourceBridge() {
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { 0 },
             pluralProvider = { 0 },
             drawableProvider = { 0 },
             mipmapProvider = { 0 },
