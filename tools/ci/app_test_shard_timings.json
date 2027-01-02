@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1025,
-  "totalSeconds": 3331.882,
+  "source": "app/build/test-results/testDebugJvmUnitTest",
+  "classCount": 1027,
+  "totalSeconds": 3332.309,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -324,6 +324,7 @@
     "app/linkpoint/viewer/ui/DesktopLiquidGlassContrastTest": 0.44,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsComposeRobolectricTest": 3.616,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsTest": 0.62,
+    "app/linkpoint/viewer/ui/DetailInspectorPrivacyPolicyTest": 0.138,
     "app/linkpoint/viewer/ui/DeveloperSettingsTest": 0.115,
     "app/linkpoint/viewer/ui/DialogCameraPreviewComposeRobolectricTest": 2.6,
     "app/linkpoint/viewer/ui/DisconnectedTouchGuardsComposeRobolectricTest": 2.9,
@@ -784,6 +785,7 @@
     "app/linkpoint/viewer/ui/ShellDestinationBadgesRobolectricTest": 1.4,
     "app/linkpoint/viewer/ui/ShellErgonomicsAndA11yContractTest": 1.16,
     "app/linkpoint/viewer/ui/ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest": 2.9,
+    "app/linkpoint/viewer/ui/ShellParcelAudioBarIsolationTest": 0.289,
     "app/linkpoint/viewer/ui/ShoppingSheetsAndUnpackTest": 0.16,
     "app/linkpoint/viewer/ui/ShoppingWishlistDrawerComposeRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/ShowFriendsOnlyUiTest": 0.085,
