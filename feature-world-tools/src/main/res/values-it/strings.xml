@@ -2118,7 +2118,15 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_studio_selected_duration">%1$.1f s selezionati</string>
     <string name="upload_mic_studio_subtitle">PCM mono 44,1 kHz · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">Maniglia di taglio finale</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">Sposta taglio finale indietro</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">Sposta taglio finale avanti</string>
+    <string name="upload_mic_studio_trim_end_label">Fine</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">Ripristina taglio finale alla fine della clip</string>
     <string name="upload_mic_studio_trim_start_a11y">Maniglia di taglio iniziale</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">Sposta taglio iniziale indietro</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">Sposta taglio iniziale avanti</string>
+    <string name="upload_mic_studio_trim_start_label">Inizio</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">Ripristina taglio iniziale all\'inizio della clip</string>
     <string name="upload_mic_use_clip">Usa registrazione</string>
     <string name="upload_pbr_apply_after_upload">Applica alla faccia in anteprima dopo il caricamento</string>
     <string name="upload_pbr_error_incomplete_texture_set">Set di texture confermate incompleto</string>
