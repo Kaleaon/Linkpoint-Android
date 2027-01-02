@@ -149,8 +149,8 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinChec
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt::SkinRadioIndicatorContent 536
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt::SkinSlider 511
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt::SkinSwitchIndicatorContent 849
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 788
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 545
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 782
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 535
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 877
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 631
