@@ -138,12 +138,11 @@ class CrystalGeometryTest {
 
     @Test
     fun testLauncherForegroundVectorFidelity() {
-        val launcherXmlFile = File("src/main/res/drawable/ic_launcher_foreground.xml")
-        val content = if (launcherXmlFile.exists()) {
-            launcherXmlFile.readText()
-        } else {
-            File("app/src/main/res/drawable/ic_launcher_foreground.xml").readText()
-        }
+        val content = listOf(
+            File("src/main/res/drawable/ic_launcher_foreground.xml"),
+            File("app/src/main/res/drawable/ic_launcher_foreground.xml"),
+            File("../app/src/main/res/drawable/ic_launcher_foreground.xml"),
+        ).first { it.exists() }.readText()
 
         // Viewport constraints: must not exceed 108dp
         assertTrue(content.contains("android:viewportWidth=\"108\""))
@@ -170,6 +169,7 @@ class CrystalGeometryTest {
         val adaptiveIconFile = listOf(
             File("src/main/res/mipmap-anydpi/ic_launcher.xml"),
             File("app/src/main/res/mipmap-anydpi/ic_launcher.xml"),
+            File("../app/src/main/res/mipmap-anydpi/ic_launcher.xml"),
         ).first { it.exists() }
         val adaptiveIconXml = adaptiveIconFile.readText()
         assertTrue(adaptiveIconXml.contains("@drawable/ic_launcher_foreground"))
