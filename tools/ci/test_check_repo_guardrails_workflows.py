@@ -1939,7 +1939,11 @@ class CheckRepoGuardrailsWorkflowsTest(CheckRepoGuardrailsTestBase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
-            target = "        run: |\n          set -euo pipefail\n"
+            target = (
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                '          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"\n'
+            )
             self.assertIn(target, content)
             workflow.write_text(
                 content.replace(
