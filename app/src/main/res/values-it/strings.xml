@@ -9652,7 +9652,11 @@
     <string name="world_render_metadata_range_label">Portata metadati</string>
     <string name="world_render_metadata_section_title">Metadati di rendering</string>
     <string name="world_render_metadata_texture_density">%1$d pixel/m</string>
-    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d triangolo</item>
+        <item quantity="many">%1$d triangoli</item>
+        <item quantity="other">%1$d triangoli</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk tri.</string>
     <string name="world_rlva_inventory_locked_message">L’accesso all’inventario è attualmente limitato da una sessione RLVa attiva.</string>
     <string name="world_rlva_location_locked_message">I dettagli della posizione della regione sono attualmente nascosti da una sessione RLVa attiva.</string>
