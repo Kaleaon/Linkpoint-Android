@@ -132,6 +132,8 @@ internal fun NonWorldSplitHost(
     hasExplicitPaneMode: Boolean? = null,
     activeMoreSubscreen: String? = null,
     activePeopleHubTab: String? = null,
+    primaryTopChrome: (@Composable () -> Unit)? = null,
+    primaryBottomChrome: (@Composable () -> Unit)? = null,
     primaryContent: @Composable () -> Unit,
 ) {
     val observedActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -319,11 +321,42 @@ internal fun NonWorldSplitHost(
         onPrimaryFocusChanged = { primaryPaneHasFocus = it },
         onSecondaryFocusChanged = { secondaryPaneHasFocus = it },
         primaryContent = { paneModifier ->
-            Box(
+            BoxWithConstraints(
                 modifier = paneModifier
                     .testTag("non_world_split_primary_pane"),
             ) {
-                wrappedPrimaryContent()
+                val primaryPaneAvailableWidthDp = maxWidth.takeIf { constraints.hasBoundedWidth }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (primaryTopChrome != null) {
+                        if (primaryPaneAvailableWidthDp != null) {
+                            CompositionLocalProvider(
+                                LocalCompactNavBarAvailableWidth provides primaryPaneAvailableWidthDp,
+                            ) {
+                                primaryTopChrome()
+                            }
+                        } else {
+                            primaryTopChrome()
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        wrappedPrimaryContent()
+                    }
+                    if (primaryBottomChrome != null) {
+                        if (primaryPaneAvailableWidthDp != null) {
+                            CompositionLocalProvider(
+                                LocalCompactNavBarAvailableWidth provides primaryPaneAvailableWidthDp,
+                            ) {
+                                primaryBottomChrome()
+                            }
+                        } else {
+                            primaryBottomChrome()
+                        }
+                    }
+                }
             }
         },
         secondaryContent = { paneModifier ->
