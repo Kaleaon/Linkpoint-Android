@@ -123,7 +123,7 @@ class ChatDirectReplyTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+    private fun resolveAppFile(relativePath: String): File = listOf(File("app/$relativePath"), File("../app/$relativePath"), File(relativePath), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     // --- 1. RemoteInput Extraction & Extras Round-Trip ---
 
