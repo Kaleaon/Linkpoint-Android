@@ -31,13 +31,12 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -293,12 +292,11 @@ fun InventorySearchAndStatusSection(
                 trailingContent = if (activeOutfitOperationFolderId == outfitFolderId) {
                     {
                         val busyFolderName = tabContext.actionFolder?.name ?: folderFallbackName
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier
                                 .size(16.dp)
                                 .linkpointPoliteStatus("Updating $busyFolderName…")
                                 .testTag("inventory_folder_outfit_busy"),
-                            variant = CrystalLoaderVariant.Inline,
                             contentDescription = null,
                         )
                     }

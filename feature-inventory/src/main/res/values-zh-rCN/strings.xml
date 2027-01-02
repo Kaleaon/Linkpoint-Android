@@ -146,6 +146,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">结账时已启用支出上限硬拦截。</string>
     <string name="commerce_wishlist_buy_tour_started">已启动包含 %1$d 站的购买路线</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">清理试用版 (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">清理试用版</string>
     <string name="commerce_wishlist_close_cd">关闭购物心愿单</string>
     <string name="commerce_wishlist_compare_heading">%1$s — 试穿对比</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">结账时已启用每日消费上限强制拦截。</string>
@@ -161,6 +163,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">取消关联试穿</string>
     <string name="commerce_wishlist_empty_body">在世界或区域搜索中固定售货机，即可对比试穿、跟踪计划预算并启动购买路线。</string>
     <string name="commerce_wishlist_empty_title">暂无固定的售货机</string>
+    <string name="commerce_wishlist_expiring_soon_title">即将截止</string>
     <string name="commerce_wishlist_launch_buy_tour">启动购买路线 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">关联试穿</string>
     <string name="commerce_wishlist_mark_purchased_body">您刚购买了“%1$s”。是否在购物心愿单中标记为已购买？</string>
@@ -173,6 +176,9 @@
     <string name="commerce_wishlist_planned_total">计划 %1$s</string>
     <string name="commerce_wishlist_price_less">省 %1$s</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">提醒</string>
+    <string name="commerce_wishlist_reminder_permission_needed">请启用通知权限以设置特卖提醒。</string>
+    <string name="commerce_wishlist_reminder_scheduled">已为 %1$s 设置特卖提醒</string>
     <string name="commerce_wishlist_remove_item_cd">从心愿单移除 %1$s</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="other">预计余额可用：%1$d 天</item>
@@ -180,6 +186,9 @@
     <plurals name="commerce_wishlist_runway_impact">
         <item quantity="other">余额可用天数将减少 %1$d 天（剩余 %2$d 天）</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">特卖已结束</string>
+    <string name="commerce_wishlist_sale_ends_in">剩余 %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">按截止排序</string>
     <string name="commerce_wishlist_teleport_cd">传送到 %1$s</string>
     <string name="commerce_wishlist_title">购物心愿单</string>
     <string name="commerce_wishlist_today_spent">今日：%1$s</string>
@@ -1011,6 +1020,8 @@
     <string name="outfits_worn_attachment_edit">在建造工作室中编辑</string>
     <string name="outfits_worn_attachment_edit_desc">在 3D 世界视图中打开以调整位置和缩放</string>
     <string name="outfits_worn_attachment_find_original_desc">在库存中显示原始物品</string>
+    <string name="outfits_worn_attachment_fit">调整佩戴物</string>
+    <string name="outfits_worn_attachment_fit_desc">打开触控微调与对称镜像工作室</string>
     <string name="outfits_worn_attachment_scene_unavailable">附件尚未在当前场景中加载。</string>
     <string name="outfits_worn_attachment_sheet_subtitle">佩戴于 %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">从虚拟形象上取下</string>
