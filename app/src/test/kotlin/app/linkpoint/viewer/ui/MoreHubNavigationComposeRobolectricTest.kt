@@ -70,6 +70,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
@@ -1947,15 +1948,11 @@ class MoreHubNavigationComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun moreScreenInsideDesktopModalAndFloaterSuppressesNestedFrostingAndRendersInsetBorders() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val frostedPacks = listOf(
-            LayoutPacks.POLISHED,
-            LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.ORBITAL,
-            LayoutPacks.PSP_XMB,
-        )
+        val frostedPacks = listOf(LayoutPacks.POLISHED, LayoutPacks.LIQUID_GLASS, LayoutPacks.ORBITAL, LayoutPacks.PSP_XMB)
         val palette = Palettes.ALL.first()
         var activePack by mutableStateOf(frostedPacks.first())
         var hostMode by mutableStateOf("modal")
