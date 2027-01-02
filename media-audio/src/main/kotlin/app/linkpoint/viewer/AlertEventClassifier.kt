@@ -17,6 +17,7 @@ import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.ScriptTeleportRequestEvent
+import app.linkpoint.core.scene.SafetyWatchlistEntry
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -309,13 +310,28 @@ object AlertEventClassifier {
         cooldownBucket = UiSoundCooldownBucket.ALERT,
     )
 
-    fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
-        soundEffect = UiSoundEffect.RADAR_ALERT,
-        backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
-        senderId = event.avatarId,
-        respectDoNotDisturb = true,
-        cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
-    )
+    fun classifyRadarPresence(
+        event: RadarPresenceEvent,
+        watchlistEntry: SafetyWatchlistEntry? = null,
+    ): AlertClassification {
+        if (RadarAlertFormatter.isWatchlistAlertTrigger(event, watchlistEntry)) {
+            return AlertClassification(
+                soundEffect = UiSoundEffect.RADAR_WATCHLIST_ALERT,
+                backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
+                senderId = event.avatarId,
+                respectDoNotDisturb = true,
+                priority = AlertPriority.HIGH,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_WATCHLIST_ALERT,
+            )
+        }
+        return AlertClassification(
+            soundEffect = UiSoundEffect.RADAR_ALERT,
+            backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
+            senderId = event.avatarId,
+            respectDoNotDisturb = true,
+            cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+        )
+    }
 
     fun classifyMcpApproval(approval: McpPendingApproval): AlertClassification = AlertClassification(
         soundEffect = UiSoundEffect.ALERT,

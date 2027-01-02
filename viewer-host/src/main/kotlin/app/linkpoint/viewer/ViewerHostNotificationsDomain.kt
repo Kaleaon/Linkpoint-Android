@@ -1033,8 +1033,14 @@ internal class ViewerHostNotificationsDomainImpl(
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
                     val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val privacyActive = privacyShieldState.value.isActive
+                    val canShowNames = !privacyActive && (!rlvaActive || session.rlva.canShowNames())
                     val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
+                    val watchlistEntry = safetyWatchlistStore.activeEntry(event.avatarId)
+                    val isWatchlistTrigger = canShowNames && RadarAlertFormatter.isWatchlistAlertTrigger(
+                        event = event,
+                        watchlistEntry = watchlistEntry,
+                    )
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
@@ -1044,27 +1050,49 @@ internal class ViewerHostNotificationsDomainImpl(
                             youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
                             canShowNames = canShowNames,
                             canShowNearby = canShowNearby.value,
+                            watchlistEntry = watchlistEntry,
                         )
                     ) {
                         return@collect
                     }
                     val strings = RadarAlertStrings.fromContext(app)
+                    val matchedTier = if (isWatchlistTrigger) watchlistEntry?.tier else null
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
                         canShowNames = canShowNames,
                         canShowLocation = canShowLocation,
                         strings = strings,
+                        watchlistTier = matchedTier,
                     )
-                    if (radarAlertLocalChat.value) {
+                    if (matchedTier != null) {
+                        val resolvedName = event.displayName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: watchlistEntry?.displayName?.takeIf { it.isNotEmpty() }
+                            ?: strings.unknownResident
+                        val roundedMeters = if (canShowLocation) {
+                            event.distanceMeters?.takeIf { it.isFinite() && it >= 0.0 }?.toInt()
+                        } else {
+                            null
+                        }
+                        runtime.latestWatchlistAlert.value = RadarWatchlistAlertState(
+                            avatarId = event.avatarId,
+                            displayName = resolvedName,
+                            tier = matchedTier,
+                            zone = event.zone,
+                            distanceMeters = roundedMeters,
+                            message = message,
+                            timestampMs = event.timestampMs,
+                        )
+                    }
+                    if (radarAlertLocalChat.value || matchedTier != null) {
                         session.appendSystemMessage(message)
                     }
-                    if (radarAlertToast.value && appInForeground.value && !session.doNotDisturb.value) {
+                    if ((radarAlertToast.value || matchedTier != null) && appInForeground.value && !session.doNotDisturb.value) {
                         notificationPresentation.enqueueRadarAlertToast(
                             NotificationRecord(
                                 id = "radar_${event.avatarId}_${event.zone}_${event.transition}_${event.timestampMs}",
                                 category = NotificationCategory.ALERTS,
                                 kind = NotificationKind.SIMULATOR_ALERT,
-                                title = strings.title,
+                                title = if (matchedTier != null) strings.watchlistTitle else strings.title,
                                 body = message,
                                 timestampMs = event.timestampMs,
                                 modal = false,
@@ -1072,7 +1100,7 @@ internal class ViewerHostNotificationsDomainImpl(
                             ),
                         )
                     }
-                    if (notifyRadarAlerts.value && !appInForeground.value && !session.doNotDisturb.value) {
+                    if ((notifyRadarAlerts.value || matchedTier != null) && !appInForeground.value && !session.doNotDisturb.value) {
                         val alertKey = "radar:${event.avatarId}:${event.zone}:${event.transition}:${event.timestampMs}"
                         backgroundNotifications.onRadarPresenceAlert(
                             alertKey = alertKey,

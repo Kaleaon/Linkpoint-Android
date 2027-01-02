@@ -2036,7 +2036,15 @@
     <string name="upload_mic_studio_selected_duration">%1$.1f초 선택됨</string>
     <string name="upload_mic_studio_subtitle">44.1 kHz 모노 PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">종료 트림 핸들</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">종료 트림을 앞으로 이동</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">종료 트림을 뒤로 이동</string>
+    <string name="upload_mic_studio_trim_end_label">종료</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">종료 트림을 클립 끝으로 재설정</string>
     <string name="upload_mic_studio_trim_start_a11y">시작 트림 핸들</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">시작 트림을 앞으로 이동</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">시작 트림을 뒤로 이동</string>
+    <string name="upload_mic_studio_trim_start_label">시작</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">시작 트림을 클립 처음으로 재설정</string>
     <string name="upload_mic_use_clip">녹음 사용</string>
     <string name="upload_pbr_apply_after_upload">업로드 후 미리보기 면에 적용</string>
     <string name="upload_pbr_error_incomplete_texture_set">확인된 텍스처 세트가 불완전합니다</string>
