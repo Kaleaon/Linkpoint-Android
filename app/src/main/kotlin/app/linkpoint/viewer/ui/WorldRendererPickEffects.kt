@@ -24,6 +24,8 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.shared.GizmoMode
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun WorldScreenState.WorldRendererPickEffects() {
@@ -461,7 +463,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
                 ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: ctx.getString(R.string.world_unnamed_object)
+                ?: ctx.getString(FeatureWorldToolsR.string.world_unnamed_object)
             when (clickAction) {
                 ClickAction.PAY -> {
                     if (targetId == null) {
@@ -717,8 +719,8 @@ private fun WorldScreenState.handleQuickTouchPick(
         val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
         val label = props?.name?.takeIf { it.isNotBlank() }
             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.world_unnamed_object)
-        val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
+            ?: ctx.getString(FeatureWorldToolsR.string.world_unnamed_object)
+        val disconnectedMsg = ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
         var disconnectedBanner: String? = null
         val outcome = dispatchQuickTouch(
             hit = hit,

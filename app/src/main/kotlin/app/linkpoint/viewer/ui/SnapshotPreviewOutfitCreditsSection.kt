@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import app.linkpoint.viewer.world.SnapshotOutfitCreditsFormatter
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Opt-in outfit credits toggle, per-item selection editor, and one-tap Copy Style Card action
@@ -174,7 +175,7 @@ internal fun SnapshotPreviewOutfitCreditsSection(
                 ThemedButton(
                     onClick = {
                         val card = formattedStyleCard ?: return@ThemedButton
-                        val clipLabel = ctx.getString(R.string.snapshot_preview_style_card_clip_label)
+                        val clipLabel = ctx.getString(FeatureWorldToolsR.string.snapshot_preview_style_card_clip_label)
                         val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText(clipLabel, card))
                         val copiedMsg = ctx.getString(R.string.snapshot_preview_style_card_copied)

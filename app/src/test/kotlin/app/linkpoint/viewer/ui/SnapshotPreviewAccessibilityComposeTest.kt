@@ -52,6 +52,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -95,7 +96,7 @@ class SnapshotPreviewAccessibilityComposeTest {
         }
         composeRule.waitForIdle()
 
-        val savingLabel = app.getString(R.string.phototools_action_saving)
+        val savingLabel = app.getString(FeatureWorldToolsR.string.phototools_action_saving)
         val _ = composeRule.onNodeWithTag("snapshot_preview_loading")
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Polite))

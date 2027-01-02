@@ -88,7 +88,9 @@ import java.io.ByteArrayInputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class HypergridSuitcaseAndIarUiTest {
@@ -1313,7 +1315,7 @@ class HypergridSuitcaseAndIarUiTest {
                 val uiScope = rememberCoroutineScope()
                 val snack = remember { SnackbarHostState() }
                 snackHostState = snack
-                val undoLabel = app.getString(R.string.shell_undo_action)
+                val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
                 val runMutation: (String, suspend () -> Unit) -> Unit = { actionLabel, mutationBlock ->
                     launchInventoryMutation(
                         ctx = app,
@@ -1420,7 +1422,7 @@ class HypergridSuitcaseAndIarUiTest {
 
             assertEquals(listOf(item.id to suitcaseId), sender.copyCalls)
             assertEquals(
-                app.getString(R.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name)),
+                app.getString(FeatureInventoryR.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name)),
                 uiState.outfitNotice,
             )
             assertNull(uiState.error)
@@ -1457,7 +1459,7 @@ class HypergridSuitcaseAndIarUiTest {
 
         runWithSuitcaseActionSheet(inv = inv, item = item, sender = sender) { app, uiState, snack ->
             val expectedNotice = app.getString(
-                R.string.inventory_moved_to_suitcase_notice,
+                FeatureInventoryR.string.inventory_moved_to_suitcase_notice,
                 LocaleFormatters.isolateBidi(item.name),
             )
             val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase")
@@ -1486,7 +1488,7 @@ class HypergridSuitcaseAndIarUiTest {
                 app.host.inventoryUndoCoordinator.state.value.peekUndo,
             )
             assertEquals(expectedNotice, snack.currentSnackbarData?.visuals?.message)
-            assertEquals(app.getString(R.string.shell_undo_action), snack.currentSnackbarData?.visuals?.actionLabel)
+            assertEquals(app.getString(UiComponentsR.string.shell_undo_action), snack.currentSnackbarData?.visuals?.actionLabel)
             assertNull(uiState.outfitNotice)
             assertNull(uiState.error)
         }
@@ -1520,7 +1522,7 @@ class HypergridSuitcaseAndIarUiTest {
 
         runWithSuitcaseActionSheet(inv = inv, item = item, sender = sender) { app, uiState, snack ->
             val expectedNotice = app.getString(
-                R.string.inventory_moved_to_suitcase_notice,
+                FeatureInventoryR.string.inventory_moved_to_suitcase_notice,
                 LocaleFormatters.isolateBidi(item.name),
             )
             val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase")

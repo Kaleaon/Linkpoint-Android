@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -937,7 +938,7 @@ private fun McpServerCredentialsAndActions(
         ) {
             Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-            Text(stringResource(R.string.qr_action_show))
+            Text(stringResource(FeatureWorldToolsR.string.qr_action_show))
         }
         ThemedButton(
             onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_mcp_url), primaryDisplayUrl, false) },

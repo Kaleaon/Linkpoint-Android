@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
+    <string name="a11y_state_collapsed">Свёрнуто</string>
+    <string name="a11y_state_expanded">Развёрнуто</string>
     <string name="account_scope_grid_subtitle">%1$s · Изменения применяются только к этому аккаунту</string>
     <string name="account_scope_reset_action">Сбросить для этого аккаунта</string>
     <string name="account_scope_saved_for">Сохранено для %1$s</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_retry">Повторить</string>
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
     <string name="alpha_body_map_action_toggle_zone">Переключить: %1$s</string>
@@ -575,6 +580,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
     <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
     <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
+    <string name="chat_action_back_cd">Назад</string>
+    <string name="chat_action_unblock">Разблокировать</string>
     <string name="chat_im_inbox_filter_all">Все</string>
     <string name="chat_im_inbox_filter_clear_cd">Очистить фильтр бесед</string>
     <string name="chat_im_inbox_filter_empty">Нет бесед, соответствующих \"%1$s\".</string>
@@ -888,6 +895,7 @@
     <string name="commerce_grid_search_fallback_event">Событие №%1$s</string>
     <string name="commerce_grid_search_fallback_group">Группа</string>
     <string name="commerce_grid_search_fallback_parcel">Участок</string>
+    <string name="commerce_grid_search_filters">Фильтры</string>
     <string name="commerce_grid_search_filters_count">Фильтры (%1$d)</string>
     <string name="commerce_grid_search_find">Найти</string>
     <string name="commerce_grid_search_invite_only">Только по приглашению</string>
@@ -1179,6 +1187,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">Активно ограничение RLVa: запросы на телепортацию заблокированы</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Активно ограничение RLVa: нельзя телепортироваться сидя</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Активно ограничение RLVa: объект дальше допустимой дистанции касания (%1$s)</string>
+    <string name="core_notice_rlva_viewscript_restricted">Просмотр и редактирование скриптов заблокированы ограничениями RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Не удалось сохранить новую форму.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="one">Наряд «%1$s» сохранён частично (сохранено: %2$d, ошибок: %3$d).</item>
@@ -2130,6 +2139,7 @@
     <string name="group_ability_session_join">Присоединяться к чату группы</string>
     <string name="group_ability_session_moderate">Модерировать чат группы</string>
     <string name="group_ability_session_voice">Присоединяться к голосовому чату группы</string>
+    <string name="group_mute_chip_label">Без звука</string>
     <string name="hud_toolbar_action_ao">Переопределение анимаций</string>
     <string name="hud_toolbar_action_build_studio">Студия строительства</string>
     <string name="hud_toolbar_action_cam">Камера</string>
@@ -2340,6 +2350,14 @@
     <string name="inventory_marketplace_error_invalid_response">Получен недопустимый ответ от Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Не удалось загрузить объявления Marketplace.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Прямая доставка Marketplace не поддерживается в этой сети.</string>
+    <string name="inventory_multi_select_select_all">Выбрать все</string>
+    <string name="inventory_properties_creator">Создатель</string>
+    <string name="inventory_properties_description">Описание</string>
+    <string name="inventory_properties_for_sale">Продажа</string>
+    <string name="inventory_properties_owner">Владелец</string>
+    <string name="inventory_properties_sale_contents">Содержимое</string>
+    <string name="inventory_properties_sale_copy">Копия</string>
+    <string name="inventory_properties_sale_original">Оригинал</string>
     <string name="inventory_redo_applied">Повторено: %1$s</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="one">Повторено %1$s для %2$d объекта (ошибок: %3$d).</item>
@@ -2360,6 +2378,9 @@
         <item quantity="other">Повторено %1$s для %2$d объекта (отсутствует: %3$d).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">Вложения к объявлениям группы требуют прав на копирование и передачу.</string>
+    <string name="inventory_share_nocopy_body">«%1$s» нельзя копировать. Передача %2$s навсегда удалит его из вашего инвентаря.</string>
+    <string name="inventory_share_nocopy_confirm">Передать предмет</string>
+    <string name="inventory_share_nocopy_title">Передать некопируемый предмет?</string>
     <string name="inventory_share_picker_empty">Здесь нет предметов или папок инвентаря.</string>
     <string name="inventory_share_picker_folder_confirm_action">Передать папку</string>
     <string name="inventory_share_picker_folder_confirm_body">Отправить папку «%1$s» и её содержимое резиденту %2$s?</string>
@@ -2371,6 +2392,7 @@
     <string name="inventory_share_picker_item_share_cd">Передать предмет %1$s</string>
     <string name="inventory_share_picker_search_hint">Поиск предметов или папок инвентаря…</string>
     <string name="inventory_share_picker_sending">Отправка «%1$s» резиденту %2$s…</string>
+    <string name="inventory_share_tab_nearby">Рядом</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Отменено %1$s для %2$d объекта (ошибок: %3$d).</item>
         <item quantity="few">Отменено %1$s для %2$d объектов (ошибок: %3$d).</item>
@@ -2436,6 +2458,7 @@
     <string name="notecard_replace_action">Заменить</string>
     <string name="notecard_replace_all_action">Заменить все</string>
     <string name="notecard_replace_placeholder">Заменить на</string>
+    <string name="notif_fallback_resident">Житель</string>
     <string name="outfits_action_add_count">Добавить (%1$d)</string>
     <string name="outfits_action_more">Ещё</string>
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>
@@ -2647,6 +2670,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">Упростить %1$s как JellyDoll</string>
     <string name="radar_jellydoll_toggle_restore">Вернуть</string>
     <string name="radar_jellydoll_toggle_restore_cd">Восстановить полную отрисовку для %1$s</string>
+    <string name="radar_search_clear_cd">Очистить поиск</string>
     <string name="region_restart_countdown_cd">До перезапуска региона осталось %1$s</string>
     <string name="region_restart_evacuate_landmark_label">Эвакуироваться к сохранённой закладке</string>
     <string name="region_restart_from_favorites">Из Избранного</string>
@@ -2665,6 +2689,7 @@
     <string name="render_fallback_vulkan_init_failed">Не удалось инициализировать Filament Vulkan на этом GPU (%1$s). Filament автоматически переключился на OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Аппаратная поддержка Vulkan 1.1+ недоступна на этом устройстве. Filament автоматически переключился на OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Устройство сообщает Vulkan %1$d.%2$d, а для Linkpoint требуется Vulkan 1.1+. Filament автоматически переключился на OpenGL ES.</string>
+    <string name="report_abuse_title">Пожаловаться на нарушение</string>
     <string name="roleplay_dice_private_result">(Приватно) %1$s</string>
     <string name="script_dialog_delete_macro_cd">Удалить макрос %1$s</string>
     <string name="script_dialog_history_close_preview">Скрыть</string>
@@ -2880,6 +2905,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">Эта сетка не поддерживает обновление настроек возрастного рейтинга.</string>
     <string name="settings_maturity_error_update_failed">Не удалось обновить возрастной рейтинг аккаунта.</string>
     <string name="settings_maturity_error_update_failed_detail">Не удалось обновить возрастной рейтинг аккаунта: %1$s</string>
+    <string name="settings_maturity_option_adult">Для взрослых</string>
+    <string name="settings_maturity_option_general">Общий</string>
+    <string name="settings_maturity_option_moderate">Умеренный</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
     <string name="settings_outfit_bom_adds_alongside">Добавляет рядом с существующими креплениями в выбранной точке.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -3205,6 +3233,7 @@
     <string name="shell_desktop_window_state_open">Открыто</string>
     <string name="shell_logo_full_content_description">Linkpoint, коммуникатор SecondLife</string>
     <string name="shell_master_audio_mute_label">Отключить звук мира</string>
+    <string name="shell_more_block">Заблокировать</string>
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
@@ -3246,6 +3275,8 @@
     <string name="shell_reader_dyslexia_state_off">Режим чтения при дислексии выключен</string>
     <string name="shell_reader_dyslexia_state_on">Режим чтения при дислексии включён</string>
     <string name="shell_reader_dyslexia_toggle_cd">Режим чтения при дислексии</string>
+    <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
+    <string name="shell_root_location_hidden">Местоположение скрыто</string>
     <string name="shell_slider_decrease_cd">Уменьшить %1$s</string>
     <string name="shell_slider_increase_cd">Увеличить %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Значение</string>
@@ -3264,6 +3295,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">Недавние телепорты</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Здесь отображаются регионы, из которых вы телепортировались или куда прибыли.</string>
     <string name="shell_teleport_history_dropd_show_all">Показать все (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">Урон включён</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">Продаётся</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Без строительства</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Без полёта</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Без толчков</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Без скриптов</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Без голоса</string>
+    <string name="shell_undo_action">Отменить</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="one">%1$d выбранный друг не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
         <item quantity="few">%1$d выбранных друга не в сети. Включите переключатель ниже, чтобы отправить ЛС со SLURL.</item>
@@ -3390,6 +3429,8 @@
     <string name="social_identity_unlink_alt_action">Отвязать</string>
     <string name="social_identity_unlink_alt_cd">Отвязать %1$s</string>
     <string name="social_identity_unlinked_alt_notice">%1$s отвязан от группы альтов</string>
+    <string name="social_info_by_sender">От %1$s</string>
+    <string name="social_info_close">Закрыть</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="one">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
         <item quantity="few">Внимание: сохранён «%1$s» (%2$d связано, %3$d с ошибкой); активный образ не изменён</item>
@@ -3406,6 +3447,8 @@
     <string name="social_notifications_close_cd">Закрыть уведомления</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
     <string name="social_outfits_status_discarded">Несохранённые изменения отменены</string>
+    <string name="social_people_pay_l">Заплатить L$</string>
+    <string name="social_people_profile">Профиль</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life позволяет менять отображаемое имя раз в 7 дней.</string>
     <string name="social_profile_display_name_cooldown_until">Следующая смена доступна после %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Изменить отображаемое имя</string>
@@ -3416,6 +3459,8 @@
     <string name="social_profile_display_name_saving">Обновление…</string>
     <string name="social_profile_display_name_too_long_error">Отображаемое имя должно содержать не более 31 символа.</string>
     <string name="social_profile_display_name_unavailable">Эта сеть не поддерживает пользовательские отображаемые имена.</string>
+    <string name="social_profile_extras_add_friend">Добавить в друзья</string>
+    <string name="social_profile_extras_offer_tp">Предложить ТП</string>
     <string name="social_profile_group_charter_empty">Устав группы не указан.</string>
     <string name="social_profile_group_fee">Взнос: L$%1$d</string>
     <string name="social_profile_group_free">Бесплатно</string>
@@ -3705,6 +3750,9 @@
     <string name="social_texture_picker_search_label">Поиск текстур в инвентаре</string>
     <string name="social_texture_picker_title_fl">Выбрать фото реальной жизни</string>
     <string name="social_texture_picker_title_sl">Выбрать портрет Second Life</string>
+    <string name="split_detail_label_region">Регион</string>
+    <string name="split_detail_label_type">Тип</string>
+    <string name="system_dialog_anonymous_resident">Житель</string>
     <string name="technical_details_hide">Скрыть технические подробности</string>
     <string name="technical_details_missing_capability">Отсутствует возможность: %1$s</string>
     <string name="technical_details_show">Технические подробности</string>
@@ -3713,6 +3761,22 @@
     <string name="telemetry_resume_live_cd">Возобновить живую телеметрию</string>
     <string name="telemetry_state_live">В эфире</string>
     <string name="telemetry_state_paused">На паузе</string>
+    <string name="teleport_error_access_denied">Доступ к точке назначения телепортации ограничен.</string>
+    <string name="teleport_error_cancelled">Телепортация отменена.</string>
+    <string name="teleport_error_couldnt_start">Не удалось начать телепортацию. Попробуйте снова через мгновение.</string>
+    <string name="teleport_error_in_progress">Другая телепортация уже выполняется.</string>
+    <string name="teleport_error_invalid_tport">Возникла проблема при обработке запроса на телепортацию. Попробуйте снова или выйдите из аккаунта и войдите повторно, если проблема сохраняется.</string>
+    <string name="teleport_error_landmark_not_found">Не удалось найти точку назначения по закладке.</string>
+    <string name="teleport_error_maturity_restricted">Настройки возрастных ограничений вашего аккаунта не позволяют перейти в это место.</string>
+    <string name="teleport_error_no_home">У вас не задано домашнее местоположение.</string>
+    <string name="teleport_error_no_host">Не удалось найти точку назначения телепортации. Возможно, регион отключён или больше не существует.</string>
+    <string name="teleport_error_no_response">Целевой регион не ответил на запрос телепортации.</string>
+    <string name="teleport_error_parcel_full">Целевой участок переполнен.</string>
+    <string name="teleport_error_payment_info_required">Для посещения этого места требуются сохранённые платёжные данные.</string>
+    <string name="teleport_error_region_full">Целевой регион переполнен.</string>
+    <string name="teleport_error_region_restarting">Целевой регион перезагружается. Попробуйте снова через несколько минут.</string>
+    <string name="teleport_error_sitting">Невозможно телепортироваться в положении сидя. Встаньте и попробуйте снова.</string>
+    <string name="teleport_error_too_many_requests">Слишком много запросов на телепортацию. Подождите немного и попробуйте снова.</string>
     <string name="teleport_keypad_backspace_cd">Стереть символ</string>
     <string name="teleport_keypad_bounds_error">Координата должна быть %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Очистить координату</string>
@@ -3788,6 +3852,7 @@
     <string name="world_ao_sit_mode_off_summary">Никогда не перекрывает позы мебели; приостанавливает AO при посадке</string>
     <string name="world_ao_sit_mode_smart">Умный</string>
     <string name="world_ao_sit_mode_smart_summary">Использует позу AO на обычных сиденьях и уступает скриптовой мебели</string>
+    <string name="world_area_search_action_more">Ещё действия</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="one">У %1$d объекта растительности есть свойства только для примов или привязка к линксетам, которые симуляторы не могут применить к деревьям и траве; они будут пропущены.</item>
         <item quantity="few">У %1$d объектов растительности есть свойства только для примов или привязка к линксетам, которые симуляторы не могут применить к деревьям и траве; они будут пропущены.</item>
@@ -4077,6 +4142,12 @@
         <item quantity="many">\'%1$s\' ожидает %2$d аргументов, получено %3$d: %4$s</item>
         <item quantity="other">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">Взрослый</string>
+    <string name="world_map_sim_rating_general">Общий</string>
+    <string name="world_map_sim_rating_moderate">Умеренный</string>
+    <string name="world_map_sim_rating_unknown">Неизвестно</string>
+    <string name="world_map_sim_status_offline">Офлайн</string>
+    <string name="world_map_sim_status_water">Вода</string>
     <string name="world_minimap_autopilot_announce_arrived">Прибытие: %1$s</string>
     <string name="world_minimap_autopilot_announce_following">Следование за %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">Автопилот остановлен</string>
@@ -4114,6 +4185,7 @@
     <string name="world_outfit_lookbook_unpin_action">Открепить наряд</string>
     <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_outfit_replace_chip">Заменить</string>
+    <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
     <string name="world_physics_legend_convex_hull">Выпуклая оболочка</string>
     <string name="world_physics_legend_none">Нет</string>
     <string name="world_physics_legend_prim">Примитив</string>
@@ -4124,6 +4196,7 @@
     <string name="world_places_history_copy_slurl_cd">Копировать SLurl для %1$s</string>
     <string name="world_places_history_save_landmark">Сохранить как закладку</string>
     <string name="world_places_history_save_landmark_cd">Сохранить %1$s как закладку</string>
+    <string name="world_places_landmark_unresolved">Координаты закладки пока недоступны.</string>
     <string name="world_places_unpin_from_favorites">Открепить от избранного</string>
     <string name="world_pose_stand_ao_paused">AO на паузе</string>
     <string name="world_pose_stand_hud_ao_default_name">AO для HUD</string>
@@ -4162,6 +4235,8 @@
     <string name="world_tp_history_clear_recent_cd">Очистить недавнюю историю телепортов</string>
     <string name="world_tp_history_close_recent_cd">Закрыть недавнюю историю телепортов</string>
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Для голосовой диктовки требуется разрешение на микрофон.</string>
+    <string name="world_world_up">Вверх</string>
     <string name="world_zen_mode_enter_cd">Включить режим Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Выйти из режима Zen 3D</string>
 </resources>

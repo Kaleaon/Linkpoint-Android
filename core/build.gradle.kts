@@ -27,6 +27,8 @@ plugins {
 }
 
 val isImportBuild = isImportBuild(project)
+val hasTestSupport =
+    !isImportBuild && isolated.rootProject.projectDirectory.file("test-support/build.gradle.kts").asFile.isFile
 val hasTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasUnitTestSources =
@@ -202,6 +204,9 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     if (hasTestFixtures) {
+        if (hasTestSupport) {
+            "testFixturesApi"(project(":test-support"))
+        }
         "testFixturesApi"(libs.junit)
     }
     if (hasUnitTestSources) {

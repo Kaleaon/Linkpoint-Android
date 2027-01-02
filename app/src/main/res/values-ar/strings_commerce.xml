@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">تم شراء %1$s مقابل %2$s</string>
-    <string name="commerce_area_search_buy_price">شراء %1$s</string>
-    <string name="commerce_area_search_filter_max_price">الحد الأقصى &#x2066;L$&#x2069;</string>
-    <string name="commerce_area_search_filter_min_price">الحد الأدنى &#x2066;L$&#x2069;</string>
-    <string name="commerce_area_search_filter_sale_header">البيع</string>
-    <string name="commerce_area_search_sale_badge">للبيع · %1$s (%2$s)</string>
     <string name="commerce_balance_dialog_open_transactions">فتح المعاملات</string>
     <string name="commerce_balance_dialog_subtitle">رصيد المنطقة المباشر وتحويلات الجلسة</string>
     <string name="commerce_balance_dialog_title">رصيد &#x2066;L$&#x2069; والمدفوعات</string>
@@ -23,11 +18,9 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s م²</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">يجب قبول عهد العقار قبل الشراء.</string>
     <string name="commerce_buy_land_validation_insufficient_balance">رصيد &#x2066;L$&#x2069; غير كافٍ (ينقص %1$s).</string>
-    <string name="commerce_grid_search_badge_offered">تم الإرسال</string>
     <string name="commerce_grid_search_cancel">إلغاء</string>
     <string name="commerce_grid_search_event_day_next">اليوم التالي</string>
     <string name="commerce_grid_search_event_day_previous">اليوم السابق</string>
-    <string name="commerce_grid_search_filters">الفلاتر</string>
     <string name="commerce_grid_search_group_chat">دردشة المجموعة</string>
     <string name="commerce_grid_search_group_chat_started">بدأت دردشة المجموعة لـ %1$s</string>
     <string name="commerce_grid_search_host_profile">ملف المضيف</string>
@@ -54,7 +47,6 @@
     <string name="commerce_grid_search_page_number">صفحة %1$d</string>
     <string name="commerce_grid_search_region_chip">المنطقة: %1$s</string>
     <string name="commerce_grid_search_region_coords">المنطقة %1$s، %2$s</string>
-    <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
     <string name="commerce_grid_search_teleport">انتقال فوري</string>
     <string name="commerce_grid_search_traffic">الزيارات: %1$s</string>
@@ -69,16 +61,9 @@
     <string name="commerce_guardrail_single_limit_exceeded">تبلغ هذه الدفعة (&#x2066;L$ %1$d&#x2069;) أو تتجاوز حد الدفعة الواحدة البالغ &#x2066;L$ %2$d&#x2069;.</string>
     <string name="commerce_guardrail_warning_title">تحذير ضوابط الإنفاق</string>
     <string name="commerce_guardrail_weekly_cap_exceeded">سترفع هذه الدفعة إنفاق هذا الأسبوع إلى %1$s، مما يتجاوز الحد الأسبوعي البالغ %2$s.</string>
-    <string name="commerce_inv_dismiss_unpack_cd">إغلاق حالة فك الحزمة</string>
-    <string name="commerce_inv_grid_sent_no_inventory">لم ترسل الشبكة أي مخزون.</string>
-    <string name="commerce_inv_share_tab_friends">الأصدقاء</string>
-    <string name="commerce_inv_share_tab_nearby">قريب</string>
-    <string name="commerce_inv_share_tab_search">بحث</string>
     <string name="commerce_inv_texture_full_perms_badge">نسخ · تعديل · نقل</string>
     <string name="commerce_inv_texture_zoom_panned_state">تكبير %1$s، تمت الإزاحة</string>
     <string name="commerce_inv_texture_zoom_state">تكبير %1$s</string>
-    <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
-    <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; بايت</item>
         <item quantity="one">&#x2066;%1$d / %2$d&#x2069; بايت</item>
@@ -89,8 +74,6 @@
     </plurals>
     <string name="commerce_inventory_shopping_too_close">إغلاق</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
-    <string name="commerce_ledger_amount">المبلغ</string>
-    <string name="commerce_ledger_projected_balance">الرصيد المتوقع</string>
     <string name="commerce_linden_payment_biometric_cancelled">تم إلغاء التأكيد بالقياسات الحيوية. لم يتم إرسال الدفع.</string>
     <string name="commerce_linden_payment_biometric_failed">فشل التأكيد بالقياسات الحيوية: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">سيُطلب التأكيد بالقياسات الحيوية أو بيانات اعتماد الجهاز قبل إرسال &#x2066;L$ %1$d&#x2069;.</string>
@@ -118,12 +101,10 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">تأكيد رسوم الرفع الجماعي</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">العناصر</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">رفع الأصول دفعة واحدة</string>
-    <string name="commerce_linden_payment_modal_buy_l">شراء &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">تأكيد دفع &#x2066;L$ %1$s&#x2069;</string>
     <string name="commerce_linden_payment_modal_confirm_title">تأكيد الدفع بـ &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">تأكيد رسوم الرفع</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">حمولة مؤكدة (&#x2066;L$ %1$s&#x2069;)</string>
-    <string name="commerce_linden_payment_modal_current_balance">الرصيد الحالي</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">المبلغ &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_exact_amount">المبلغ الدقيق</string>
     <string name="commerce_linden_payment_modal_note">ملاحظة</string>
@@ -138,7 +119,6 @@
     <string name="commerce_linden_payment_modal_quick_amounts">مبالغ سريعة</string>
     <string name="commerce_linden_payment_modal_recipient">المتلقي</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">معرّف UUID للمستلم</string>
-    <string name="commerce_linden_payment_modal_refresh">التجديد</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">تحويل لمقيم</string>
     <string name="commerce_linden_payment_modal_review_amount">مراجعة %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">مراجعة الدفعة</string>
@@ -155,40 +135,8 @@
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_notecard_edit_title">تعديل: %1$s</string>
-    <string name="commerce_notecard_loading_label">جارٍ تحميل بطاقة الملاحظات…</string>
     <string name="commerce_notecard_save_action">حفظ</string>
     <string name="commerce_notecard_unsaved_changes">تغييرات غير محفوظة</string>
-    <string name="commerce_object_buy_cancel">إلغاء</string>
-    <string name="commerce_object_buy_close_preview">عملية الشراء الجاهزة</string>
-    <string name="commerce_object_buy_confirm">تأكيد شراء %1$s</string>
-    <plurals name="commerce_object_buy_contents_count">
-        <item quantity="zero">المحتويات (%1$d عنصر)</item>
-        <item quantity="one">المحتويات (عنصر واحد: %1$d)</item>
-        <item quantity="two">المحتويات (عنصران: %1$d)</item>
-        <item quantity="few">المحتويات (%1$d عناصر)</item>
-        <item quantity="many">المحتويات (%1$d عنصرًا)</item>
-        <item quantity="other">المحتويات (%1$d عنصر)</item>
-    </plurals>
-    <string name="commerce_object_buy_contents_loading">المحتويات (التحميل…)</string>
-    <string name="commerce_object_buy_contents_unavailable">المحتويات (غير متاحة)</string>
-    <string name="commerce_object_buy_delivery_contents">يُسلَّم مباشرة إلى مجلد \"%1$s\"</string>
-    <string name="commerce_object_buy_delivery_original">نقل الجسم الأصلي في العالم</string>
-    <string name="commerce_object_buy_delivery_received_items">التسليم على الهواء مباشرة إلى الملفات المتلقاة</string>
-    <string name="commerce_object_buy_disconnected">غير متصل بالمحاكي.</string>
-    <string name="commerce_object_buy_err_verify_balance">جارٍ التحقق من رصيد &#x2066;L$&#x2069; قبل الشراء…</string>
-    <string name="commerce_object_buy_err_waiting_balance">بانتظار مزامنة رصيد &#x2066;L$&#x2069; الخاص بك…</string>
-    <string name="commerce_object_buy_err_waiting_contents">بانتظار تحميل محتويات الكائن…</string>
-    <string name="commerce_object_buy_failed">فشل الشراء.</string>
-    <string name="commerce_object_buy_insufficient_balance">الرصيد غير كافٍ: تحتاج إلى %1$s ولكن لديك %2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">الرصيد غير كافٍ (لديك &#x2066;L$%1$d&#x2069;، المطلوب &#x2066;L$%2$d&#x2069;).</string>
-    <string name="commerce_object_buy_loading_contents">محتويات الجسم الضعيف…</string>
-    <string name="commerce_object_buy_no_contained_items">لم يتضمن أي أصناف أُبلغ عنها لهذا الغرض.</string>
-    <string name="commerce_object_buy_no_extra_items">لا أصناف إضافية في الداخل، يشتري الجسم نفسه.</string>
-    <string name="commerce_object_buy_perm_no_transfer">بدون تحويل</string>
-    <string name="commerce_object_buy_processing">تجهيز…</string>
-    <string name="commerce_object_buy_purchased">تم شراء %1$s (%2$s)</string>
-    <string name="commerce_object_buy_purchased_contents_folder">المحتويات</string>
-    <string name="commerce_object_buy_sale_type">\"النوع المبيع: %1$s\"</string>
     <string name="commerce_payment_notice_balance_prefix">الرصيد: %1$s</string>
     <string name="commerce_payment_notice_owner_prefix">المالك: %1$s</string>
     <string name="commerce_payment_status_confirmed">مؤكد</string>
@@ -197,8 +145,6 @@
     <string name="commerce_payment_status_sent">مرسل</string>
     <string name="commerce_refresh_linden_balance_cd">تحديث رصيد &#x2066;L$&#x2069;</string>
     <string name="commerce_session_payment_notices_section">التحويلات الأخيرة (%1$d)</string>
-    <string name="commerce_spend_today_summary">إنفاق اليوم: &#x2066;L$ %1$d&#x2069;</string>
-    <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d / L$ %2$d&#x2069;</string>
     <string name="commerce_texture_dimensions_format">&#x2066;%1$d × %2$d&#x2069; بكسل · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>
@@ -256,7 +202,6 @@
     <string name="commerce_upload_notice_collada_converted">تم تحويل Collada (.dae) %1$s glTF 2.0 + LLMesh متعدد LOD (%2$s) في %3$d مللي ثانية.</string>
     <string name="commerce_upload_notice_collada_converted_simple">تم تحويل Collada (.dae) إلى LLMesh متعدد LOD.</string>
     <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
-    <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
     <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (&#x2066;%1$d×%2$d&#x2069;، %3$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
@@ -288,8 +233,6 @@
     <string name="commerce_wishlist_chip">قائمة الأمنيات</string>
     <string name="commerce_wishlist_demo_picker_empty">لم يتم العثور على مجلدات تجريبية في المخزون.</string>
     <string name="commerce_wishlist_item_removed_undo">تمت إزالة %1$s من قائمة الرغبات</string>
-    <string name="commerce_wishlist_pin_action">تثبيت في القائمة</string>
-    <string name="commerce_wishlist_pinned_feedback">تم تثبيت %1$s (%2$s) في قائمة الأمنيات</string>
     <string name="commerce_wishlist_teleport_unavailable">تعذر الانتقال إلى %1$s — لا يوجد موقع متجر صالح.</string>
     <plurals name="commerce_wishlist_trash_complete">
         <item quantity="zero">تم نقل %1$d نسخة تجريبية متخطاة إلى المهملات</item>
@@ -515,9 +458,6 @@
     <string name="upload_pbr_channel_occlusion">الإطباق</string>
     <string name="upload_pbr_pack_banner">حزمة PBR محلية: %1$s</string>
     <string name="upload_pbr_stage_material">المادة</string>
-    <string name="upload_perm_copy">نسخ</string>
-    <string name="upload_perm_modify">تعديل</string>
-    <string name="upload_perm_transfer">التحويل</string>
     <string name="upload_section_details">3 - تفاصيل المخزون</string>
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="zero">تمت إضافة %1$d مقطع صوتي إلى قائمة التسعير المفصّل.</item>

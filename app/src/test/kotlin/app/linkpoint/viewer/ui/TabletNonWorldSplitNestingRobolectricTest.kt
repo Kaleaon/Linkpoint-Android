@@ -71,6 +71,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Regression suite verifying that hosted non-world screens do not open nested internal horizontal
@@ -916,7 +917,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
     fun chatDetailInspector_disconnectedNullSelfIdShowsEmptyPlaceholderSafely() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val offlineStatus = app.getString(R.string.presence_status_offline)
+        val offlineStatus = app.getString(FeatureSocialR.string.presence_status_offline)
         val selfId = UUID.fromString("00000000-0000-4000-8000-000000000920")
         val peerA = UUID.fromString("00000000-0000-4000-8000-000000000921")
 

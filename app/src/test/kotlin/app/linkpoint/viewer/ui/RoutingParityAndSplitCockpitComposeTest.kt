@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class RoutingParityAndSplitCockpitComposeTest {
@@ -175,14 +176,14 @@ class RoutingParityAndSplitCockpitComposeTest {
         // Open themed Tools menu and verify all three cockpit-only tools have >= 48dp touch targets.
         val toolsTrigger = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger")
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val _ = toolsTrigger.performClick()
         composeRule.waitForIdle()
 
         assertEquals(
-            app.getString(R.string.a11y_state_expanded),
+            app.getString(UiComponentsR.string.a11y_state_expanded),
             toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val toolsMenu = composeRule.onNodeWithTag("split_cockpit_tools_menu")
@@ -211,7 +212,7 @@ class RoutingParityAndSplitCockpitComposeTest {
         assertEquals(SplitCockpitPane.SOUND, selectedPane)
         composeRule.onNodeWithTag("split_cockpit_tools_menu").assertDoesNotExist()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             toolsTrigger.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
     }

@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal const val CROP_NUDGE_STEP: Float = 0.04f
 internal const val CROP_RESIZE_STEP: Float = 0.04f
@@ -172,8 +173,8 @@ fun VisualLensCropOverlay(
         }
         currentOnCancel()
     }
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = SoftKeyAction(
             label = scanLabel,

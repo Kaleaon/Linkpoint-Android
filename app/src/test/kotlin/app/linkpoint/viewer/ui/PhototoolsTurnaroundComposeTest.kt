@@ -67,6 +67,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class PhototoolsTurnaroundComposeTest {
@@ -182,7 +184,7 @@ class PhototoolsTurnaroundComposeTest {
             }
             composeRule.waitForIdle()
 
-            val expectedConstrainedCapDescription = app.getString(R.string.phototools_turnaround_constrained_cap)
+            val expectedConstrainedCapDescription = app.getString(FeatureWorldToolsR.string.phototools_turnaround_constrained_cap)
             val hasSelectableGroupAncestor = hasAnyAncestor(
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
             )
@@ -498,7 +500,7 @@ class PhototoolsTurnaroundComposeTest {
         val host = app.host
         val rig = CameraRig()
         val swapStateText = app.getString(R.string.contact_sheet_swap_source_state)
-        val sheetTitle = app.getString(R.string.contact_sheet_title)
+        val sheetTitle = app.getString(FeatureSocialR.string.contact_sheet_title)
 
         fun buildTiles(preset: TurnaroundPreset): List<ContactSheetTile> {
             val plan = TurnaroundCapture.buildPlan(preset, rig.captureRailAnchorPose())

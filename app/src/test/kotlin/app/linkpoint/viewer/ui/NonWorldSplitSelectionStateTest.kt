@@ -27,6 +27,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 class NonWorldSplitSelectionStateTest {
 
@@ -652,7 +654,7 @@ class NonWorldSplitSelectionStateTest {
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM),
         )
         assertEquals(
-            R.string.social_info_read,
+            FeatureSocialR.string.social_info_read,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_NOTECARD_READER),
         )
         assertEquals(
@@ -660,7 +662,7 @@ class NonWorldSplitSelectionStateTest {
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW),
         )
         assertEquals(
-            R.string.social_info_edit,
+            FeatureSocialR.string.social_info_edit,
             inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR),
         )
         assertEquals(
@@ -760,15 +762,15 @@ class NonWorldSplitSelectionStateTest {
 
     @Test
     fun parcelDetailTabLabelRes_mapsKnownTabsAndDefaultsToGeneral() {
-        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("general"))
-        assertEquals(R.string.enum_parcel_admin_tab_media, parcelDetailTabLabelRes("media"))
-        assertEquals(R.string.enum_parcel_admin_tab_permissions, parcelDetailTabLabelRes("permissions"))
-        assertEquals(R.string.enum_parcel_admin_tab_objects, parcelDetailTabLabelRes("objects"))
-        assertEquals(R.string.enum_parcel_admin_tab_access, parcelDetailTabLabelRes("access"))
-        assertEquals(R.string.enum_parcel_admin_tab_terraform, parcelDetailTabLabelRes("terraform"))
-        assertEquals(R.string.enum_parcel_admin_tab_estate, parcelDetailTabLabelRes("estate"))
-        assertEquals(R.string.enum_parcel_admin_tab_experiences, parcelDetailTabLabelRes("experiences"))
-        assertEquals(R.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("unknown"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("general"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_media, parcelDetailTabLabelRes("media"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_permissions, parcelDetailTabLabelRes("permissions"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_objects, parcelDetailTabLabelRes("objects"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_access, parcelDetailTabLabelRes("access"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_terraform, parcelDetailTabLabelRes("terraform"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_estate, parcelDetailTabLabelRes("estate"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_experiences, parcelDetailTabLabelRes("experiences"))
+        assertEquals(FeatureWorldToolsR.string.enum_parcel_admin_tab_general, parcelDetailTabLabelRes("unknown"))
     }
 
     @Test

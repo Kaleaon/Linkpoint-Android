@@ -45,7 +45,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -65,6 +64,7 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class OutfitLookbookSheetRobolectricTest {
@@ -315,8 +315,8 @@ class OutfitLookbookSheetRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val expandedState = app.getString(R.string.a11y_state_expanded)
-            val collapsedState = app.getString(R.string.a11y_state_collapsed)
+            val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+            val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
             val rowNode = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitId")
 
             assertEquals(

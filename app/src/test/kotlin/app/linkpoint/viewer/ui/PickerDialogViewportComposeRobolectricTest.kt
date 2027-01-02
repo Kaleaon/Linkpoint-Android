@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Offline Compose Robolectric tests verifying that picker dialogs with flexible weighted
@@ -332,7 +333,7 @@ class PickerDialogViewportComposeRobolectricTest {
 
     private fun verifyAttachmentPointPickerViewport(fontScale: Float) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val cancelLabel = app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)
         var dismissed = false
         withCompactLandscapeViewport(fontScale = fontScale) {
             composeRule.setContent {

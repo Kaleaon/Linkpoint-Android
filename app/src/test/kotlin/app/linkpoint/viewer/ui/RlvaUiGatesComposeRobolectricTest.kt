@@ -51,6 +51,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Live Robolectric Compose tests verifying RLVa UI gates against real [ViewerHost] and
@@ -125,7 +128,7 @@ class RlvaUiGatesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val lockedTitle = app.getString(R.string.world_rlva_world_map_locked_title)
+        val lockedTitle = app.getString(FeatureWorldToolsR.string.world_rlva_world_map_locked_title)
         val _ = composeRule.onNodeWithText(lockedTitle).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rlva_locked_disable").assertIsDisplayed()
@@ -168,7 +171,7 @@ class RlvaUiGatesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val lockedTitle = app.getString(R.string.world_rlva_location_locked_title)
+        val lockedTitle = app.getString(FeatureWorldToolsR.string.world_rlva_location_locked_title)
         val _ = composeRule.onNodeWithText(lockedTitle).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rlva_locked_emergency_clear").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rlva_locked_disable").assertIsDisplayed()
@@ -220,8 +223,8 @@ class RlvaUiGatesComposeRobolectricTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
         composeRule.waitForIdle()
 
-        val lockedTitle = app.getString(R.string.world_rlva_minimap_locked_title)
-        val lockedMessage = app.getString(R.string.world_rlva_minimap_locked_message)
+        val lockedTitle = app.getString(FeatureWorldToolsR.string.world_rlva_minimap_locked_title)
+        val lockedMessage = app.getString(FeatureWorldToolsR.string.world_rlva_minimap_locked_message)
         composeRule.onNodeWithTag("map_mini_view").assertDoesNotExist()
         val _ = composeRule.onNodeWithText(lockedTitle).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(lockedMessage).assertIsDisplayed()
@@ -396,7 +399,7 @@ class RlvaUiGatesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val anonymousLabel = app.getString(R.string.system_dialog_anonymous_resident)
+        val anonymousLabel = app.getString(UiComponentsR.string.system_dialog_anonymous_resident)
         val lureBlockedLabel = app.getString(R.string.system_dialog_lure_rlva_blocked)
 
         val _ = composeRule.onNodeWithTag("pending_offers_banner").assertIsDisplayed()
@@ -482,7 +485,7 @@ class RlvaUiGatesComposeRobolectricTest {
         awaitNodeWithTag("inventory_sheet_share")
         composeRule.waitForIdle()
 
-        val shareRestrictedMsg = app.getString(R.string.core_notice_rlva_share_restricted)
+        val shareRestrictedMsg = app.getString(FeatureInventoryR.string.core_notice_rlva_share_restricted)
         val _ = composeRule.onNodeWithTag("inventory_sheet_share")
             .performScrollTo()
             .assertIsDisplayed()

@@ -29,7 +29,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -45,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
@@ -151,15 +151,15 @@ class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expectedHeaders = listOf(
-            R.string.world_area_search_filter_display_header,
-            R.string.world_area_search_filter_range_header,
-            R.string.world_area_search_filter_sort_header,
-            R.string.world_area_search_filter_object_flags_header,
-            R.string.world_build_studio_click_action_section,
-            R.string.world_area_search_filter_distance_header,
-            R.string.world_area_search_filter_exclude_header,
-            R.string.world_area_search_filter_permissions_header,
-            R.string.commerce_area_search_filter_sale_header,
+            FeatureWorldToolsR.string.world_area_search_filter_display_header,
+            FeatureWorldToolsR.string.world_area_search_filter_range_header,
+            FeatureWorldToolsR.string.world_area_search_filter_sort_header,
+            FeatureWorldToolsR.string.world_area_search_filter_object_flags_header,
+            FeatureWorldToolsR.string.world_build_studio_click_action_section,
+            FeatureWorldToolsR.string.world_area_search_filter_distance_header,
+            FeatureWorldToolsR.string.world_area_search_filter_exclude_header,
+            FeatureWorldToolsR.string.world_area_search_filter_permissions_header,
+            FeatureWorldToolsR.string.commerce_area_search_filter_sale_header,
         )
         for (headerRes in expectedHeaders) {
             val headerText = app.getString(headerRes)
@@ -181,15 +181,15 @@ class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
             childTags = listOf("area_filter_sort_distance", "area_filter_sort_name"),
         )
 
-        val physicalLabel = app.getString(R.string.world_build_studio_flag_physical)
-        val temporaryLabel = app.getString(R.string.world_build_studio_flag_temporary)
-        val attachmentsLabel = app.getString(R.string.radar_filter_attachments)
-        val includePhysicalCd = app.getString(R.string.world_area_search_filter_include_flag_cd, physicalLabel)
-        val excludePhysicalCd = app.getString(R.string.world_area_search_filter_exclude_flag_cd, physicalLabel)
-        val includeTemporaryCd = app.getString(R.string.world_area_search_filter_include_flag_cd, temporaryLabel)
-        val excludeTemporaryCd = app.getString(R.string.world_area_search_filter_exclude_flag_cd, temporaryLabel)
-        val includeAttachmentsCd = app.getString(R.string.world_area_search_filter_include_flag_cd, attachmentsLabel)
-        val excludeAttachmentsCd = app.getString(R.string.world_area_search_filter_exclude_flag_cd, attachmentsLabel)
+        val physicalLabel = app.getString(FeatureWorldToolsR.string.world_build_studio_flag_physical)
+        val temporaryLabel = app.getString(FeatureWorldToolsR.string.world_build_studio_flag_temporary)
+        val attachmentsLabel = app.getString(FeatureWorldToolsR.string.radar_filter_attachments)
+        val includePhysicalCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_include_flag_cd, physicalLabel)
+        val excludePhysicalCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_exclude_flag_cd, physicalLabel)
+        val includeTemporaryCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_include_flag_cd, temporaryLabel)
+        val excludeTemporaryCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_exclude_flag_cd, temporaryLabel)
+        val includeAttachmentsCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_include_flag_cd, attachmentsLabel)
+        val excludeAttachmentsCd = app.getString(FeatureWorldToolsR.string.world_area_search_filter_exclude_flag_cd, attachmentsLabel)
 
         assertNotEquals(includePhysicalCd, excludePhysicalCd)
         assertNotEquals(includeTemporaryCd, excludeTemporaryCd)
@@ -233,7 +233,7 @@ class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
             statusNode.config.getOrNull(SemanticsProperties.LiveRegion),
         )
         val expectedPhysicalStatus = app.getString(
-            R.string.world_area_search_filter_conflict_cleared_status,
+            FeatureWorldToolsR.string.world_area_search_filter_conflict_cleared_status,
             excludePhysicalCd,
             includePhysicalCd,
         )

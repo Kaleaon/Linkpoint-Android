@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class RlvaImComposerGuardRobolectricTest {
@@ -34,7 +34,7 @@ class RlvaImComposerGuardRobolectricTest {
             host.setRlvaEnabled(true)
             val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:$exemptPeer=add")
 
-            val rlvaError = app.getString(R.string.core_notice_rlva_im_restricted)
+            val rlvaError = app.getString(FeatureSocialR.string.core_notice_rlva_im_restricted)
 
             // 1. Private IM composer guard blocks, sets inline error, and keeps draft intact.
             val imKey = ChatDraftKey.Im(blockedPeer)
@@ -119,7 +119,7 @@ class RlvaImComposerGuardRobolectricTest {
             val rpId = UUID.randomUUID()
             val peerId = UUID.randomUUID()
             val confId = UUID.randomUUID()
-            val rlvaError = app.getString(R.string.core_notice_rlva_im_restricted)
+            val rlvaError = app.getString(FeatureSocialR.string.core_notice_rlva_im_restricted)
 
             host.setRlvaEnabled(true)
 

@@ -78,10 +78,10 @@ internal fun FriendDetailSheetContent(
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
     val residentFallback = stringResource(R.string.social_people_resident_fallback)
-    val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+    val blockedLabel = stringResource(FeatureSocialR.string.social_people_badge_blocked)
     val statusLabel = when (friend.online) {
-        true -> stringResource(R.string.presence_status_online)
-        false -> stringResource(R.string.presence_status_offline)
+        true -> stringResource(FeatureSocialR.string.presence_status_online)
+        false -> stringResource(FeatureSocialR.string.presence_status_offline)
         null -> stringResource(R.string.social_people_status_unknown)
     } + if (blocked) " · $blockedLabel" else ""
     val detailSubtitle = if (resolvedSetInfo.hasAlias && !friend.name.isNullOrBlank()) {
@@ -115,14 +115,14 @@ internal fun FriendDetailSheetContent(
     val aliasAndSetsActiveCount = (if (resolvedSetInfo.hasAlias) 1 else 0) + resolvedSetInfo.sets.size
     val identityLinksActiveCount = resolvedSetInfo.linkedAlts.size +
         if (!resolvedSetInfo.ownPrivateNote.isNullOrBlank()) 1 else 0
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     LaunchedEffect(isConnected) {
         if (isConnected && (friendShareFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
             friendShareFeedback = AsyncActionFeedback.Idle
         }
     }
-    val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
-    val sharePassLabel = stringResource(R.string.qr_action_share_pass)
+    val copiedLinkMsg = stringResource(FeatureSocialR.string.qr_copied_notice)
+    val sharePassLabel = stringResource(FeatureSocialR.string.qr_action_share_pass)
     val launchFriendQrScanner = rememberQrScannerLauncher(
         onPayloadScanned = { payload ->
             onClose()
@@ -302,7 +302,7 @@ internal fun FriendDetailSheetContent(
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(friend.id, friend.name ?: "—")) },
                         modifier = Modifier.testTagForPersonId("friend_pay", friend.id),
                     )
-                    val shareLabel = stringResource(R.string.inventory_share_action_short)
+                    val shareLabel = stringResource(FeatureSocialR.string.inventory_share_action_short)
                     ThemedChip(
                         label = shareLabel,
                         icon = LinkpointIcons.Action.Share,
@@ -315,7 +315,7 @@ internal fun FriendDetailSheetContent(
                         onClick = { host.openInventorySharePicker(friend.id, friend.name ?: "—") },
                         modifier = Modifier.testTagForPersonId("friend_share", friend.id),
                     )
-                    val profileLabel = stringResource(R.string.social_people_profile)
+                    val profileLabel = stringResource(UiComponentsR.string.social_people_profile)
                     ThemedChip(
                         label = profileLabel,
                         icon = LinkpointIcons.Status.Info,
@@ -340,7 +340,7 @@ internal fun FriendDetailSheetContent(
                         onClick = { showSharePassSheet = true },
                         modifier = Modifier.testTagForPersonId("friend_share_pass", friend.id),
                     )
-                    val scanPassLabel = stringResource(R.string.qr_action_scan_pass)
+                    val scanPassLabel = stringResource(FeatureSocialR.string.qr_action_scan_pass)
                     ThemedChip(
                         label = scanPassLabel,
                         icon = LinkpointIcons.Action.QrScan,
@@ -431,7 +431,7 @@ internal fun FriendDetailSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    val blockLabel = stringResource(if (blocked) R.string.chat_action_unblock else R.string.chat_action_block)
+                    val blockLabel = stringResource(if (blocked) UiComponentsR.string.chat_action_unblock else FeatureSocialR.string.chat_action_block)
                     ThemedChip(
                         label = blockLabel,
                         icon = LinkpointIcons.Action.BlockBan,
@@ -455,7 +455,7 @@ internal fun FriendDetailSheetContent(
                         },
                         modifier = Modifier.testTagForPersonId("friend_block", friend.id),
                     )
-                    val reportFriendLabel = stringResource(R.string.report_abuse_title)
+                    val reportFriendLabel = stringResource(UiComponentsR.string.report_abuse_title)
                     ThemedChip(
                         label = reportFriendLabel,
                         icon = LinkpointIcons.Status.ReportAbuse,

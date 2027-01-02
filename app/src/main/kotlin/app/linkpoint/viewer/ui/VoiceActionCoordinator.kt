@@ -87,6 +87,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Feedback notice displayed for live caption transcript actions (copy, save, clear).
@@ -153,7 +155,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
-    val undoLabel = stringResource(R.string.shell_undo_action)
+    val undoLabel = stringResource(UiComponentsR.string.shell_undo_action)
     val saveTranscriptLauncher = rememberSafPendingCreateDocumentLauncher(
         mimeType = "text/plain",
     ) { uri, token, _ ->
@@ -203,7 +205,7 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                     },
                     onUnavailable = {
                         captionFeedback = VoiceCaptionFeedback(
-                            message = ctx.getString(R.string.picker_file_unavailable),
+                            message = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable),
                             isError = true,
                         )
                     },
@@ -700,7 +702,7 @@ fun VoiceLiveCaptionOverlay(
     val copyFailedNotice = stringResource(R.string.social_voice_captions_copy_failed)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
-    val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
+    val pickerUnavailableNotice = stringResource(FeatureWorldToolsR.string.picker_file_unavailable)
 
     val saveLauncher = rememberSafPendingCreateDocumentLauncher(
         mimeType = "text/plain",

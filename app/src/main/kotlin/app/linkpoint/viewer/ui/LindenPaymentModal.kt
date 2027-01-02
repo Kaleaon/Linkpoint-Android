@@ -84,6 +84,10 @@ import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Generation guard for one [LindenPaymentModal] instance's biometric prompt. A prompt callback
@@ -152,7 +156,7 @@ fun LindenPaymentModal(
     val groups by session.groups.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
-    val payingFromName = host.activeAccountLabel().ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val payingFromName = host.activeAccountLabel().ifBlank { stringResource(UiComponentsR.string.notif_fallback_resident) }
     val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, payingFromName) {
         savedAccounts.firstOrNull { account ->
             account.gridKey == host.prefs.gridKey &&
@@ -655,7 +659,7 @@ private fun PaymentTargetRecipientHeader(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_retry_recipient_name"),
             ) {
-                Text(stringResource(R.string.action_retry))
+                Text(stringResource(UiComponentsR.string.action_retry))
             }
         }
     }
@@ -778,13 +782,13 @@ internal fun PaymentTargetSummaryCard(
             ThemedInlineStatusBanner(
                 message = if (dailyCapLinden > 0) {
                     stringResource(
-                        R.string.commerce_spend_today_with_cap,
+                        FeatureWorldToolsR.string.commerce_spend_today_with_cap,
                         todayOutflowLinden,
                         dailyCapLinden,
                     )
                 } else {
                     stringResource(
-                        R.string.commerce_spend_today_summary,
+                        FeatureWorldToolsR.string.commerce_spend_today_summary,
                         todayOutflowLinden,
                     )
                 },
@@ -949,7 +953,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                                text = stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_current_balance),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = contentCs.onSurfaceVariant,
                             )
@@ -999,7 +1003,7 @@ internal fun BalanceAndPaymentsDialogContent(
                                     if (isRefreshing) {
                                         R.string.commerce_balance_refreshing
                                     } else {
-                                        R.string.commerce_linden_payment_modal_refresh
+                                        FeatureInventoryR.string.commerce_linden_payment_modal_refresh
                                     },
                                 ),
                                 maxLines = 1,
@@ -1080,7 +1084,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
-                    text = stringResource(R.string.qr_pass_mode_request_linden),
+                    text = stringResource(FeatureSocialR.string.qr_pass_mode_request_linden),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1111,7 +1115,7 @@ internal fun BalanceAndPaymentsDialogContent(
             }
         }
         val externalLinksContent: @Composable () -> Unit = {
-            val buyLabel = stringResource(R.string.commerce_linden_payment_modal_buy_l)
+            val buyLabel = stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l)
             val historyLabel = stringResource(R.string.commerce_linden_payment_modal_transaction_history)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
             AdaptiveCardActionBar(
@@ -1186,7 +1190,7 @@ internal fun BalanceAndPaymentsDialogContent(
             onCopyPayload = { payload, _ ->
                 val _ = copyTextToClipboard(
                     context = context,
-                    label = context.getString(R.string.qr_pass_mode_request_linden),
+                    label = context.getString(FeatureSocialR.string.qr_pass_mode_request_linden),
                     text = payload,
                 )
             },

@@ -74,6 +74,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
@@ -684,7 +685,7 @@ class ShellDestinationBadgesRobolectricTest {
         // 3. Active overflow destination + unread MORE count combines both in stateDescription.
         composeRule.runOnUiThread { selected = NavDestination.GROUPS }
         composeRule.waitForIdle()
-        val groupsLabel = app.getString(R.string.tab_groups)
+        val groupsLabel = app.getString(FeatureSocialR.string.tab_groups)
         val activeAndUnreadNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(
             "$groupsLabel, $expectedMoreUnread",

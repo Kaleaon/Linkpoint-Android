@@ -108,6 +108,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
 private const val READOUT_POLL_MS = 250L
@@ -594,7 +596,7 @@ fun PlanetScreen(
     )
     val planetSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
     val planetSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
-    val planetSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val planetSoftKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val planetSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
 
     RegisterSoftKeys(
@@ -682,7 +684,7 @@ fun PlanetScreen(
                             },
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier.testTag("planet_retry"),
-                        ) { Text(stringResource(R.string.action_retry)) }
+                        ) { Text(stringResource(UiComponentsR.string.action_retry)) }
                         ThemedButton(
                             onClick = { requestLeaveConfirm() },
                             variant = ThemedButtonVariant.OUTLINED,
@@ -870,7 +872,7 @@ fun PlanetScreen(
                             }
                             val jumpControl: @Composable (Modifier) -> Unit = { mod ->
                                 val jumpLabel = stringResource(
-                                    if (fly) R.string.world_world_up else R.string.planet_action_jump,
+                                    if (fly) UiComponentsR.string.world_world_up else R.string.planet_action_jump,
                                 )
                                 PlanetHoldAction(
                                     label = jumpLabel,
@@ -893,7 +895,7 @@ fun PlanetScreen(
                                 }
                             }
                             val descendControl: @Composable (Modifier) -> Unit = { mod ->
-                                val descendLabel = stringResource(R.string.world_world_down)
+                                val descendLabel = stringResource(FeatureWorldToolsR.string.world_world_down)
                                 PlanetHoldAction(
                                     label = descendLabel,
                                     contentDescription = descendLabel,

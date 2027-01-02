@@ -49,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -361,7 +363,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals("Dining Table", app.host.session.inventory.value.findItem(crate.id)?.name)
             assertTrue(app.host.inventoryUndoCoordinator.state.value.peekUndo is InventoryUndoCommand.Rename)
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             assertEquals("Oak Table", app.host.session.inventory.value.findItem(crate.id)?.name)
@@ -481,7 +483,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
                 }
             }
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
 
             // 1. Rename crate -> Undo banner opens, then a newer mutation is recorded on lamp
             composeRule.runOnUiThread { selectionState.selectInventoryItem(crate) }
@@ -521,7 +523,7 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             assertEquals(crate.id, selectionState.selectedInventoryItemId)
             val renameUndoneText = app.getString(
                 R.string.inventory_undo_applied,
-                app.getString(R.string.inventory_undo_action_rename),
+                app.getString(FeatureInventoryR.string.inventory_undo_action_rename),
             )
             composeRule.onNodeWithText(renameUndoneText).assertDoesNotExist()
 

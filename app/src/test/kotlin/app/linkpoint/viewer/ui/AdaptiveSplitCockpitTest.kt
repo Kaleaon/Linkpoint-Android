@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 class AdaptiveSplitCockpitTest {
 
@@ -33,10 +34,10 @@ class AdaptiveSplitCockpitTest {
         assertEquals(
             listOf(
                 R.string.tab_chat,
-                R.string.tab_people,
+                FeatureSocialR.string.tab_people,
                 R.string.tab_inventory,
                 R.string.tab_map,
-                R.string.shell_split_cockpit_pane_search,
+                FeatureSocialR.string.shell_split_cockpit_pane_search,
                 R.string.tab_outfits,
                 R.string.tab_objects,
                 R.string.tab_parcel,

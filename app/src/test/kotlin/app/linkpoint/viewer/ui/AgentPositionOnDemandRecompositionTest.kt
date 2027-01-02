@@ -31,7 +31,6 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -55,6 +54,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class AgentPositionOnDemandRecompositionTest {
@@ -262,7 +262,7 @@ class AgentPositionOnDemandRecompositionTest {
         val _ = composeRule.onNodeWithTag("parcel_landing_set_here").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        val unavailableMsg = app.getString(R.string.settings_parcel_admin_landing_position_unavailable)
+        val unavailableMsg = app.getString(FeatureWorldToolsR.string.settings_parcel_admin_landing_position_unavailable)
         val _ = composeRule.onNodeWithText(unavailableMsg, substring = true).assertIsDisplayed()
 
         // Switch to Access tab -> nearby resident suggestions are collected and rendered in Access scope.

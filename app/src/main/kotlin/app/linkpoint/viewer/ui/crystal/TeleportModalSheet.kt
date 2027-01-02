@@ -81,6 +81,8 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 data class TeleportMilestone(
     val key: String,
@@ -98,31 +100,9 @@ val TELEPORT_MILESTONES = listOf(
 
 @StringRes
 private fun teleportMaturityLabelResId(rating: MaturityRating): Int = when (rating) {
-    MaturityRating.GENERAL -> R.string.settings_maturity_option_general
-    MaturityRating.MODERATE -> R.string.settings_maturity_option_moderate
-    MaturityRating.ADULT -> R.string.settings_maturity_option_adult
-}
-
-@StringRes
-internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reasonCode) {
-    TeleportMessages.CODE_NO_HOST -> R.string.teleport_error_no_host
-    TeleportMessages.CODE_INVALID_TELEPORT -> R.string.teleport_error_invalid_tport
-    TeleportMessages.CODE_LANDMARK_NOT_FOUND -> R.string.teleport_error_landmark_not_found
-    TeleportMessages.CODE_REGION_FULL -> R.string.teleport_error_region_full
-    TeleportMessages.CODE_PARCEL_FULL -> R.string.teleport_error_parcel_full
-    TeleportMessages.CODE_REGION_RESTARTING -> R.string.teleport_error_region_restarting
-    TeleportMessages.CODE_ACCESS_DENIED -> R.string.teleport_error_access_denied
-    TeleportMessages.CODE_BLOCKED -> R.string.teleport_error_access_denied
-    TeleportMessages.CODE_MATURITY_RESTRICTED -> R.string.teleport_error_maturity_restricted
-    TeleportMessages.CODE_PAYMENT_INFO_REQUIRED -> R.string.teleport_error_payment_info_required
-    TeleportMessages.CODE_IN_PROGRESS -> R.string.teleport_error_in_progress
-    TeleportMessages.CODE_CANCELLED -> R.string.teleport_error_cancelled
-    TeleportMessages.CODE_NO_RESPONSE -> R.string.teleport_error_no_response
-    TeleportMessages.CODE_COULDNT_START -> R.string.teleport_error_couldnt_start
-    TeleportMessages.CODE_TOO_MANY_REQUESTS -> R.string.teleport_error_too_many_requests
-    TeleportMessages.CODE_NO_HOME -> R.string.teleport_error_no_home
-    TeleportMessages.CODE_CANNOT_TELEPORT_SITTING -> R.string.teleport_error_sitting
-    else -> null
+    MaturityRating.GENERAL -> UiComponentsR.string.settings_maturity_option_general
+    MaturityRating.MODERATE -> UiComponentsR.string.settings_maturity_option_moderate
+    MaturityRating.ADULT -> UiComponentsR.string.settings_maturity_option_adult
 }
 
 internal fun localizedTeleportFailureNotice(
@@ -221,7 +201,7 @@ fun TeleportModalSheet(
 ) {
     val connectionState by session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val teleportState by session.teleportSession.collectAsStateWithLifecycle()
     val accountMaturity by session.accountMaturity.collectAsStateWithLifecycle()
     val mapBlocks by session.mapBlocks.collectAsStateWithLifecycle()
@@ -338,7 +318,7 @@ fun TeleportModalSheetContent(
         stringResource(R.string.teleport_failed_with_reason, localizedFailureReason)
     } else {
         teleport.statusText.ifBlank {
-            if (isFailed) stringResource(R.string.teleport_transfer_failed) else stringResource(R.string.teleport_connecting_destination)
+            if (isFailed) stringResource(FeatureWorldToolsR.string.teleport_transfer_failed) else stringResource(R.string.teleport_connecting_destination)
         }
     }
     val failureAnnouncement = localizedFailureReason ?: teleport.error ?: teleport.statusText
@@ -373,7 +353,7 @@ fun TeleportModalSheetContent(
         contentAlignment = Alignment.TopCenter,
     ) {
         val look = LocalLinkpointLook.current
-        val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
+        val failedPaneTitle = stringResource(FeatureWorldToolsR.string.world_map_teleport_failed)
         val progressPaneTitle = stringResource(R.string.teleport_progress_cd)
         val bannerContainerColor = if (isFailed) {
             cs.errorContainer.copy(alpha = look.hudBannerSurfaceAlpha)
@@ -533,7 +513,7 @@ fun TeleportModalSheetContent(
                                 text = if (isFailed) {
                                     stringResource(R.string.shell_notification_center_dismiss)
                                 } else {
-                                    stringResource(R.string.action_cancel)
+                                    stringResource(UiComponentsR.string.action_cancel)
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                             )
@@ -671,13 +651,13 @@ fun TeleportModalSheetContent(
                         ThemedInlineStatusBanner(
                             message = if (maxLabel != null) {
                                 stringResource(
-                                    R.string.teleport_maturity_account_summary,
+                                    FeatureWorldToolsR.string.teleport_maturity_account_summary,
                                     currentLabel,
                                     maxLabel,
                                 )
                             } else {
                                 stringResource(
-                                    R.string.teleport_maturity_account_current_only,
+                                    FeatureWorldToolsR.string.teleport_maturity_account_current_only,
                                     currentLabel,
                                 )
                             },
@@ -703,7 +683,7 @@ fun TeleportModalSheetContent(
                         Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                         ThemedInlineStatusBanner(
                             message = stringResource(
-                                R.string.teleport_auto_retry_countdown,
+                                FeatureWorldToolsR.string.teleport_auto_retry_countdown,
                                 autoRetry.remainingSeconds,
                                 autoRetry.attempt,
                                 autoRetry.maxAttempts,
@@ -740,7 +720,7 @@ fun TeleportModalSheetContent(
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(
-                                    text = stringResource(R.string.teleport_auto_retry_cancel),
+                                    text = stringResource(FeatureWorldToolsR.string.teleport_auto_retry_cancel),
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -757,7 +737,7 @@ fun TeleportModalSheetContent(
                                 ),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.teleport_skip_and_retry_later),
+                                    text = stringResource(FeatureWorldToolsR.string.teleport_skip_and_retry_later),
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -778,9 +758,9 @@ fun TeleportModalSheetContent(
                                     Text(
                                         text = stringResource(
                                             if (accountMaturity.updating) {
-                                                R.string.teleport_maturity_raising
+                                                FeatureWorldToolsR.string.teleport_maturity_raising
                                             } else {
-                                                R.string.teleport_maturity_raise_and_retry
+                                                FeatureWorldToolsR.string.teleport_maturity_raise_and_retry
                                             },
                                         ),
                                         fontWeight = FontWeight.SemiBold,
@@ -796,7 +776,7 @@ fun TeleportModalSheetContent(
                                     variant = ThemedButtonVariant.OUTLINED,
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.teleport_maturity_settings),
+                                        text = stringResource(FeatureWorldToolsR.string.teleport_maturity_settings),
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }

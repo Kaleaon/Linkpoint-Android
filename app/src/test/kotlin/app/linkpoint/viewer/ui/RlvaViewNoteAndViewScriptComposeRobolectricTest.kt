@@ -38,6 +38,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose tests verifying RLVa `@viewnote=n` and `@viewscript=n` UI gating
@@ -98,7 +100,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             folders = mapOf(rootId to InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1)),
             items = mapOf(rootId to listOf(notecard)),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewnote_restricted)
+        val expectedNotice = app.getString(FeatureInventoryR.string.core_notice_rlva_viewnote_restricted)
 
         app.host.setRlvaEnabled(true)
         val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@viewnote=n")
@@ -162,7 +164,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             folders = mapOf(rootId to InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1)),
             items = mapOf(rootId to listOf(script)),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewscript_restricted)
+        val expectedNotice = app.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
         app.host.setRlvaEnabled(true)
         val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@viewscript=n")
@@ -291,7 +293,7 @@ class RlvaViewNoteAndViewScriptComposeRobolectricTest {
             description = "",
             assetId = UUID.fromString("88888888-8888-4888-8888-888888888882"),
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_viewscript_restricted)
+        val expectedNotice = app.getString(UiComponentsR.string.core_notice_rlva_viewscript_restricted)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

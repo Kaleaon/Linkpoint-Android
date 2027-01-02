@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">컨트롤이 캡처되었습니다. 방향키로 조정하고 뒤로 가기로 종료하세요.</string>
+    <string name="a11y_state_collapsed">접힘</string>
+    <string name="a11y_state_expanded">펼쳐짐</string>
     <string name="account_scope_grid_subtitle">%1$s · 변경 사항은 이 계정에만 적용됩니다</string>
     <string name="account_scope_reset_action">이 계정 초기화</string>
     <string name="account_scope_saved_for">%1$s 계정에 저장됨</string>
+    <string name="action_cancel">취소</string>
+    <string name="action_close">닫기</string>
+    <string name="action_retry">다시 시도</string>
     <string name="alpha_body_map_action_next_zone">다음 신체 부위</string>
     <string name="alpha_body_map_action_previous_zone">이전 신체 부위</string>
     <string name="alpha_body_map_action_toggle_zone">%1$s 전환</string>
@@ -557,6 +562,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 조명 일치를 위한 카메라 접근</string>
     <string name="camera_permission_recovery_pose_body">카메라 권한이 꺼져 있습니다. 실시간 포즈와 표정을 캡처하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_texture_body">카메라 권한이 꺼져 있습니다. 텍스처 사진을 촬영하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="chat_action_back_cd">기타 제품</string>
+    <string name="chat_action_unblock">차단을 해제</string>
     <string name="chat_im_inbox_filter_all">전체</string>
     <string name="chat_im_inbox_filter_clear_cd">대화 필터 지우기</string>
     <string name="chat_im_inbox_filter_empty">\"%1$s\"와 일치하는 대화가 없습니다.</string>
@@ -861,6 +868,7 @@
     <string name="commerce_grid_search_fallback_event">이벤트 #%1$s</string>
     <string name="commerce_grid_search_fallback_group">그룹</string>
     <string name="commerce_grid_search_fallback_parcel">토지 구획</string>
+    <string name="commerce_grid_search_filters">필터</string>
     <string name="commerce_grid_search_filters_count">필터 (%1$d)</string>
     <string name="commerce_grid_search_find">찾기</string>
     <string name="commerce_grid_search_invite_only">Invite 전용</string>
@@ -1128,6 +1136,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">RLVa 제한 활성화됨: 텔레포트 요청이 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
+    <string name="core_notice_rlva_viewscript_restricted">스크립트 보기 및 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_save_new_shape_failed">새 체형을 저장할 수 없습니다.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="other">%1$s이(가) 부분적으로 저장되었습니다 (%2$d개 저장, %3$d개 실패).</item>
@@ -1977,6 +1986,7 @@
     <string name="group_ability_session_join">그룹 채팅 참여</string>
     <string name="group_ability_session_moderate">그룹 채팅 관리</string>
     <string name="group_ability_session_voice">그룹 음성 채팅 참여</string>
+    <string name="group_mute_chip_label">음소거</string>
     <string name="hud_toolbar_action_ao">애니메이션 오버라이드</string>
     <string name="hud_toolbar_action_build_studio">빌드 스튜디오</string>
     <string name="hud_toolbar_action_cam">카메라</string>
@@ -2121,6 +2131,14 @@
     <string name="inventory_marketplace_error_invalid_response">Marketplace에서 잘못된 응답을 받았습니다.</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace 등록 항목을 불러오지 못했습니다.</string>
     <string name="inventory_marketplace_error_unsupported_grid">이 그리드에서는 마켓플레이스 직접 배송을 지원하지 않습니다.</string>
+    <string name="inventory_multi_select_select_all">모든 제품</string>
+    <string name="inventory_properties_creator">(주)이앤씨</string>
+    <string name="inventory_properties_description">의 특징</string>
+    <string name="inventory_properties_for_sale">판매 중</string>
+    <string name="inventory_properties_owner">소유자</string>
+    <string name="inventory_properties_sale_contents">의논하기</string>
+    <string name="inventory_properties_sale_copy">복사</string>
+    <string name="inventory_properties_sale_original">이름 *</string>
     <string name="inventory_redo_applied">%1$s 다시 실행됨</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 실패).</item>
@@ -2132,6 +2150,9 @@
         <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 없음).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">그룹 공지 첨부 파일에는 복사 및 전송 권한이 필요합니다.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" 항목은 복사할 수 없습니다. %2$s에게 전달하면 인벤토리에서 영구적으로 제거됩니다.</string>
+    <string name="inventory_share_nocopy_confirm">제품 설명</string>
+    <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_empty">여기에 인벤토리 항목이나 폴더가 없습니다.</string>
     <string name="inventory_share_picker_folder_confirm_action">폴더 공유</string>
     <string name="inventory_share_picker_folder_confirm_body">\"%1$s\" 폴더와 그 내용을 %2$s님에게 보낼까요?</string>
@@ -2143,6 +2164,7 @@
     <string name="inventory_share_picker_item_share_cd">%1$s 아이템 공유</string>
     <string name="inventory_share_picker_search_hint">인벤토리 항목 또는 폴더 검색…</string>
     <string name="inventory_share_picker_sending">\"%1$s\" 항목을 %2$s님에게 보내는 중…</string>
+    <string name="inventory_share_tab_nearby">주변</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패).</item>
     </plurals>
@@ -2193,6 +2215,7 @@
     <string name="notecard_replace_action">바꾸기</string>
     <string name="notecard_replace_all_action">모두 바꾸기</string>
     <string name="notecard_replace_placeholder">바꿀 내용</string>
+    <string name="notif_fallback_resident">주민</string>
     <string name="outfits_action_add_count">추가 (%1$d)</string>
     <string name="outfits_action_more">더 보기</string>
     <string name="outfits_action_wear_count">착용 (%1$d)</string>
@@ -2365,6 +2388,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">%1$s을(를) 젤리돌로 단순화</string>
     <string name="radar_jellydoll_toggle_restore">복원</string>
     <string name="radar_jellydoll_toggle_restore_cd">%1$s의 전체 렌더링 복원</string>
+    <string name="radar_search_clear_cd">검색 지우기</string>
     <string name="region_restart_countdown_cd">지역 재시작까지 %1$s 남음</string>
     <string name="region_restart_evacuate_landmark_label">저장된 랜드마크로 대피</string>
     <string name="region_restart_from_favorites">즐겨찾기에서</string>
@@ -2383,6 +2407,7 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan는이 GPU (%1$s)에 초기화 할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환했습니다.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1 + 하드웨어 지원은이 장치에서 사용할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환됩니다.</string>
     <string name="render_fallback_vulkan_unsupported">이 장치는 Vulkan %1$d.%2$d를 보고, Linkpoint는 Vulkan 1.1+를 요구합니다. Filament는 OpenGL ES에 자동적으로 전환했습니다.</string>
+    <string name="report_abuse_title">Abuse를 보고하십시오</string>
     <string name="roleplay_dice_private_result">(비공개) %1$s</string>
     <string name="script_dialog_delete_macro_cd">매크로 %1$s 삭제</string>
     <string name="script_dialog_history_close_preview">숨기기</string>
@@ -2580,6 +2605,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">이 그리드는 등급 설정 업데이트를 지원하지 않습니다.</string>
     <string name="settings_maturity_error_update_failed">계정 등급을 업데이트하지 못했습니다.</string>
     <string name="settings_maturity_error_update_failed_detail">계정 등급을 업데이트하지 못했습니다: %1$s</string>
+    <string name="settings_maturity_option_adult">성인 (A)</string>
+    <string name="settings_maturity_option_general">전체 이용가 (G)</string>
+    <string name="settings_maturity_option_moderate">보통 (M)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
     <string name="settings_outfit_bom_adds_alongside">선택한 부착 지점의 기존 부착물과 함께 추가합니다.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -2887,6 +2915,7 @@
     <string name="shell_desktop_window_state_open">열림</string>
     <string name="shell_logo_full_content_description">Linkpoint, SecondLife 커뮤니케이터</string>
     <string name="shell_master_audio_mute_label">월드 오디오 음소거</string>
+    <string name="shell_more_block">팟캐스트</string>
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
@@ -2919,6 +2948,8 @@
     <string name="shell_reader_dyslexia_state_off">난독증 읽기 모드 꺼짐</string>
     <string name="shell_reader_dyslexia_state_on">난독증 읽기 모드 켜짐</string>
     <string name="shell_reader_dyslexia_toggle_cd">난독증 읽기 모드</string>
+    <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
+    <string name="shell_root_location_hidden">관련 기사</string>
     <string name="shell_slider_decrease_cd">%1$s 감소</string>
     <string name="shell_slider_increase_cd">%1$s 증가</string>
     <string name="shell_slider_numeric_dialog_label">값</string>
@@ -2937,6 +2968,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">최근 텔레포트</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">당신이 텔레포트에서 또는 여기에 나타날 도착.</string>
     <string name="shell_teleport_history_dropd_show_all">모두보기 (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">피해 허용</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">판매 중</string>
+    <string name="shell_topbar_parcel_restriction_no_build">건축 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">비행 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_push">밀기 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">스크립트 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">음성 금지</string>
+    <string name="shell_undo_action">실행 취소</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="other">선택한 친구 %1$d명이 오프라인입니다. 대신 SLURL IM을 보내려면 아래 스위치를 켜세요.</item>
     </plurals>
@@ -3030,6 +3069,8 @@
     <string name="social_identity_unlink_alt_action">연결 해제</string>
     <string name="social_identity_unlink_alt_cd">%1$s 연결 해제</string>
     <string name="social_identity_unlinked_alt_notice">%1$s님을 부계정 그룹에서 연결 해제했습니다</string>
+    <string name="social_info_by_sender">%1$s에 의하여</string>
+    <string name="social_info_close">닫기</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="other">경고: \"%1$s\" 저장됨(연결 %2$d개, 실패 %3$d개); 활성 의상은 변경되지 않음</item>
     </plurals>
@@ -3043,6 +3084,8 @@
     <string name="social_notifications_close_cd">알림 닫기</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
     <string name="social_outfits_status_discarded">저장되지 않은 변경 사항 취소됨</string>
+    <string name="social_people_pay_l">급여 L$</string>
+    <string name="social_people_profile">프로필</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life는 당신의 표시 이름을 매 7 일 한 번 바꾸는 것을 허용합니다.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 후 다음 변경 가능.</string>
     <string name="social_profile_display_name_dialog_title">편집 표시 이름</string>
@@ -3053,6 +3096,8 @@
     <string name="social_profile_display_name_saving">관련 기사</string>
     <string name="social_profile_display_name_too_long_error">표시 이름은 31자 또는 몇몇이어야 합니다.</string>
     <string name="social_profile_display_name_unavailable">이 그리드는 사용자 정의 디스플레이 이름을 지원하지 않습니다.</string>
+    <string name="social_profile_extras_add_friend">친구 추가</string>
+    <string name="social_profile_extras_offer_tp">제안 TP</string>
     <string name="social_profile_group_charter_empty">제공된 그룹 전세 없음.</string>
     <string name="social_profile_group_fee">요금: L$%1$d</string>
     <string name="social_profile_group_free">무료 다운로드</string>
@@ -3327,6 +3372,9 @@
     <string name="social_texture_picker_search_label">인벤토리 텍스처 검색</string>
     <string name="social_texture_picker_title_fl">첫 번째 생명 사진 선택</string>
     <string name="social_texture_picker_title_sl">Second Life 포트레이트 선택</string>
+    <string name="split_detail_label_region">지역</string>
+    <string name="split_detail_label_type">유형</string>
+    <string name="system_dialog_anonymous_resident">한 주민</string>
     <string name="technical_details_hide">기술 세부 정보 숨기기</string>
     <string name="technical_details_missing_capability">누락된 기능: %1$s</string>
     <string name="technical_details_show">기술 세부 정보</string>
@@ -3335,6 +3383,22 @@
     <string name="telemetry_resume_live_cd">실시간 텔레메트리 재개</string>
     <string name="telemetry_state_live">실시간</string>
     <string name="telemetry_state_paused">일시 중지됨</string>
+    <string name="teleport_error_access_denied">텔레포트 목적지 접근이 제한되어 있습니다.</string>
+    <string name="teleport_error_cancelled">텔레포트가 취소되었습니다.</string>
+    <string name="teleport_error_couldnt_start">텔레포트를 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="teleport_error_in_progress">다른 텔레포트가 이미 진행 중입니다.</string>
+    <string name="teleport_error_invalid_tport">텔레포트 요청을 처리하는 중 문제가 발생했습니다. 다시 시도하거나 문제가 계속되면 로그아웃 후 다시 로그인해 주세요.</string>
+    <string name="teleport_error_landmark_not_found">랜드마크 목적지를 찾을 수 없습니다.</string>
+    <string name="teleport_error_maturity_restricted">계정 연령 등급 설정으로 인해 이 목적지에 접근할 수 없습니다.</string>
+    <string name="teleport_error_no_home">홈 위치가 설정되어 있지 않습니다.</string>
+    <string name="teleport_error_no_host">텔레포트 목적지를 찾을 수 없습니다. 리전이 오프라인이거나 더 이상 존재하지 않을 수 있습니다.</string>
+    <string name="teleport_error_no_response">목적지 리전이 텔레포트 요청에 응답하지 않았습니다.</string>
+    <string name="teleport_error_parcel_full">목적지 구획이 가득 찼습니다.</string>
+    <string name="teleport_error_payment_info_required">이 목적지는 결제 정보 등록이 필요합니다.</string>
+    <string name="teleport_error_region_full">목적지 리전이 가득 찼습니다.</string>
+    <string name="teleport_error_region_restarting">목적지 리전이 다시 시작되고 있습니다. 몇 분 후 다시 시도해 주세요.</string>
+    <string name="teleport_error_sitting">앉아 있는 동안에는 텔레포트할 수 없습니다. 일어난 후 다시 시도해 주세요.</string>
+    <string name="teleport_error_too_many_requests">텔레포트 요청이 너무 많습니다. 잠시 기다린 후 다시 시도해 주세요.</string>
     <string name="teleport_keypad_backspace_cd">백스페이스</string>
     <string name="teleport_keypad_bounds_error">좌표는 %1$d–%2$d 사이여야 합니다</string>
     <string name="teleport_keypad_clear_cd">좌표 지우기</string>
@@ -3407,6 +3471,7 @@
     <string name="world_ao_sit_mode_off_summary">가구 앉기 포즈를 덮어쓰지 않고 착석 시 AO를 일시 중지합니다</string>
     <string name="world_ao_sit_mode_smart">스마트</string>
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
+    <string name="world_area_search_action_more">추가 작업</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="other">식생 오브젝트 %1$d개에 시뮬레이터가 나무나 풀에 적용할 수 없는 프림 전용 속성 또는 링크셋 연결이 있어 생략됩니다.</item>
     </plurals>
@@ -3660,6 +3725,12 @@
     <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
         <item quantity="other">\'%1$s\'은(는) 인수 %2$d개를 기대하지만 %3$d개를 받았습니다: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">성인</string>
+    <string name="world_map_sim_rating_general">일반</string>
+    <string name="world_map_sim_rating_moderate">보통</string>
+    <string name="world_map_sim_rating_unknown">알 수 없음</string>
+    <string name="world_map_sim_status_offline">오프라인</string>
+    <string name="world_map_sim_status_water">수역</string>
     <string name="world_minimap_autopilot_announce_arrived">%1$s에 도착했습니다</string>
     <string name="world_minimap_autopilot_announce_following">%1$s 따라가는 중</string>
     <string name="world_minimap_autopilot_announce_stopped">자동 조종이 중지되었습니다</string>
@@ -3697,6 +3768,7 @@
     <string name="world_outfit_lookbook_unpin_action">의상 고정 해제</string>
     <string name="world_outfit_lookbook_wear">착용</string>
     <string name="world_outfit_replace_chip">교체</string>
+    <string name="world_phototools_sky_env_locked_rlva">스카이 &amp; 환경은 RLVa (@setenv=n)에 의해 잠긴 편집</string>
     <string name="world_physics_legend_convex_hull">볼록 껍질</string>
     <string name="world_physics_legend_none">없음</string>
     <string name="world_physics_legend_prim">프림</string>
@@ -3707,6 +3779,7 @@
     <string name="world_places_history_copy_slurl_cd">%1$s의 SLurl 복사</string>
     <string name="world_places_history_save_landmark">랜드마크로 저장</string>
     <string name="world_places_history_save_landmark_cd">%1$s을(를) 랜드마크로 저장</string>
+    <string name="world_places_landmark_unresolved">랜드마크 좌표를 아직 사용할 수 없습니다.</string>
     <string name="world_places_unpin_from_favorites">즐겨찾기에서 고정 해제</string>
     <string name="world_pose_stand_ao_paused">AO 일시정지됨</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD용 AO</string>
@@ -3736,6 +3809,8 @@
     <string name="world_tp_history_clear_recent_cd">최근 텔레포트 기록 지우기</string>
     <string name="world_tp_history_close_recent_cd">최근 텔레포트 기록 닫기</string>
     <string name="world_tp_history_teleport_to_cd">%1$s(으)로 텔레포트</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">음성 입력에는 마이크 권한이 필요합니다.</string>
+    <string name="world_world_up">위로</string>
     <string name="world_zen_mode_enter_cd">Zen 3D 모드 시작</string>
     <string name="world_zen_mode_exit_cd">Zen 3D 모드 종료</string>
 </resources>

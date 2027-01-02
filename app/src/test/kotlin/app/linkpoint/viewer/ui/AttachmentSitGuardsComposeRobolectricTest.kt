@@ -24,7 +24,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -35,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class AttachmentSitGuardsComposeRobolectricTest {
@@ -118,7 +118,7 @@ class AttachmentSitGuardsComposeRobolectricTest {
     fun worldRadialPieMenuDisablesSitSliceWithUnavailableStateForWornAttachment() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val (_, hit) = attachHit(app)
-        val expectedUnavailable = app.getString(R.string.world_radial_pie_state_unavailable)
+        val expectedUnavailable = app.getString(FeatureWorldToolsR.string.world_radial_pie_state_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

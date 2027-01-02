@@ -35,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class WorldScreenPhototoolsScopingComposeTest {
@@ -367,7 +368,7 @@ class WorldScreenPhototoolsScopingComposeTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_video_replay_status")
             .performScrollTo()
-            .assertTextEquals(app.getString(R.string.phototools_video_replay_status, 4))
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.phototools_video_replay_status, 4))
 
         videoFlow.value = videoFlow.value.copy(
             replayBufferedMs = 11_000L,
@@ -375,7 +376,7 @@ class WorldScreenPhototoolsScopingComposeTest {
         )
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_video_replay_status")
-            .assertTextEquals(app.getString(R.string.phototools_video_replay_status, 11))
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.phototools_video_replay_status, 11))
         assertEquals(
             "Armed instant replay ticks in VIDEO mode must not recompose parent root scope",
             rootInVideoMode,

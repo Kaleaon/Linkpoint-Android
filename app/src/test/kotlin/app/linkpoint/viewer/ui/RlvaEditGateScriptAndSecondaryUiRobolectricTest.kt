@@ -29,7 +29,6 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -49,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric tests verifying RLVa `@edit=n` and `@editobj:<uuid>=n` UI gating across
@@ -155,7 +155,7 @@ class RlvaEditGateScriptAndSecondaryUiRobolectricTest {
             ownerId = selfId,
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
         )
-        val expectedNotice = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val expectedNotice = app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -293,7 +293,7 @@ class RlvaEditGateScriptAndSecondaryUiRobolectricTest {
             )
 
             assertTrue("Blocked resetScripts must report error outcome", outcome.isError)
-            assertEquals(app.getString(R.string.core_notice_rlva_edit_restricted), outcome.message)
+            assertEquals(app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted), outcome.message)
             val rlvaNotices = collectedNotices
                 .filterIsInstance<ViewerNotice.Error>()
                 .filter { it.typedReason == SessionNoticeReason.RlvaEditRestricted }
@@ -369,10 +369,10 @@ class RlvaEditGateScriptAndSecondaryUiRobolectricTest {
             touchBlockedByRlva = false,
             sitBlockedByRlva = false,
             takeBlockedByRlva = true,
-            takeRlvaBlockedState = app.getString(R.string.core_notice_rlva_edit_restricted),
+            takeRlvaBlockedState = app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted),
         )
         val takeSlice = radialSlices.first { it.action == RadialPieAction.TAKE }
         assertFalse("Radial pie TAKE slice must be disabled when takeBlockedByRlva=true", takeSlice.enabled)
-        assertEquals(app.getString(R.string.core_notice_rlva_edit_restricted), takeSlice.stateDescription)
+        assertEquals(app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted), takeSlice.stateDescription)
     }
 }

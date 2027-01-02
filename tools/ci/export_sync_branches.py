@@ -134,6 +134,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-ui-state/src/testFixtures/",
     "macrobenchmark/",
     "mockgrid/",
+    "test-support/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
@@ -389,7 +390,7 @@ def tune_import_build_gradle_properties(text: str) -> str:
 
     `main` keeps `-Xmx5120m` so Android Lint (`lintAnalyzeDebug` / `lintVitalAnalyzeRelease`)
     does not OOM in CI. Because `import-build` skips Android Lint, lowering the Gradle daemon
-    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx6g`) and capping concurrent workers
+    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) and capping concurrent workers
     leaves headroom for parallel native CMake/clang and AAPT2 builds.
     """
     updated_lines: list[str] = []

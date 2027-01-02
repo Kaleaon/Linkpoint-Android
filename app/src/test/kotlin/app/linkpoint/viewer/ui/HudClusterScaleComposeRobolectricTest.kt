@@ -90,6 +90,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Compose Robolectric tests for per-cluster 2D HUD scaling:
@@ -976,7 +977,7 @@ class HudClusterScaleComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("world_hud_adjust_toggle").assertIsNotEnabled()
-        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val lockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
         val sitState = composeRule.onNodeWithTag("world_sit_ground_chip")
             .assertIsNotEnabled()
             .fetchSemanticsNode()

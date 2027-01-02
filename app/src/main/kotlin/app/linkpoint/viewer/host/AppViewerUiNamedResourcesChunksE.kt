@@ -2,10 +2,14 @@ package app.linkpoint.viewer.host
 
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 internal fun resolveStringResChunk28(name: String): Int = when (name) {
-    "action_close" -> R.string.action_close
+    "action_close" -> UiComponentsR.string.action_close
     "alpha_body_map_channel_eyes" -> R.string.alpha_body_map_channel_eyes
     "alpha_body_map_preset_hide_feet" -> R.string.alpha_body_map_preset_hide_feet
     "alpha_body_map_preset_hide_legs" -> R.string.alpha_body_map_preset_hide_legs
@@ -52,11 +56,11 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "automation_undo_button" -> R.string.automation_undo_button
     "blacklist_filter_all" -> R.string.blacklist_filter_all
     "blacklist_filter_permanent" -> R.string.blacklist_filter_permanent
-    "blacklist_play_sound" -> R.string.blacklist_play_sound
+    "blacklist_play_sound" -> FeatureSocialR.string.blacklist_play_sound
     "blacklist_restore" -> R.string.blacklist_restore
-    "blacklist_scope_permanent" -> R.string.blacklist_scope_permanent
-    "blacklist_scope_temporary" -> R.string.blacklist_scope_temporary
-    "blacklist_stop_sound" -> R.string.blacklist_stop_sound
+    "blacklist_scope_permanent" -> FeatureSocialR.string.blacklist_scope_permanent
+    "blacklist_scope_temporary" -> FeatureSocialR.string.blacklist_scope_temporary
+    "blacklist_stop_sound" -> FeatureSocialR.string.blacklist_stop_sound
     "blacklist_summary_counts" -> R.string.blacklist_summary_counts
     "bom_layer_attachment_point_attached" -> R.string.bom_layer_attachment_point_attached
     "bom_layer_attachment_subtitle_bom" -> R.string.bom_layer_attachment_subtitle_bom
@@ -73,10 +77,10 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "bom_wardrobe_type_item" -> R.string.bom_wardrobe_type_item
     "bom_wardrobe_type_mesh" -> R.string.bom_wardrobe_type_mesh
     "bom_wardrobe_type_object" -> R.string.bom_wardrobe_type_object
-    "camera_mode_mouselook" -> R.string.camera_mode_mouselook
-    "chat_action_back_cd" -> R.string.chat_action_back_cd
-    "chat_action_block" -> R.string.chat_action_block
-    "chat_action_unblock" -> R.string.chat_action_unblock
+    "camera_mode_mouselook" -> FeatureWorldToolsR.string.camera_mode_mouselook
+    "chat_action_back_cd" -> UiComponentsR.string.chat_action_back_cd
+    "chat_action_block" -> FeatureSocialR.string.chat_action_block
+    "chat_action_unblock" -> UiComponentsR.string.chat_action_unblock
     "chat_ai_digest_bullet_mention" -> R.string.chat_ai_digest_bullet_mention
     "chat_ai_digest_bullet_question" -> R.string.chat_ai_digest_bullet_question
     "chat_ai_digest_bullet_speaker_turn" -> R.string.chat_ai_digest_bullet_speaker_turn
@@ -84,12 +88,12 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "chat_ai_digest_bullet_teleport_region" -> R.string.chat_ai_digest_bullet_teleport_region
     "chat_ai_digest_open_slurl_cd" -> R.string.chat_ai_digest_open_slurl_cd
     "chat_ai_resident_fallback" -> R.string.chat_ai_resident_fallback
-    "chat_conference_add_to_conference" -> R.string.chat_conference_add_to_conference
+    "chat_conference_add_to_conference" -> FeatureSocialR.string.chat_conference_add_to_conference
     "chat_conference_picker_remove_chip_cd" -> R.string.chat_conference_picker_remove_chip_cd
-    "chat_im_close_thread_cd" -> R.string.chat_im_close_thread_cd
+    "chat_im_close_thread_cd" -> FeatureSocialR.string.chat_im_close_thread_cd
     "chat_previous_session_divider" -> R.string.chat_previous_session_divider
     "chat_previous_session_full_log" -> R.string.chat_previous_session_full_log
-    "chat_queue_full_error" -> R.string.chat_queue_full_error
+    "chat_queue_full_error" -> FeatureSocialR.string.chat_queue_full_error
     "chat_queued_cancel" -> R.string.chat_queued_cancel
     "chat_queued_will_send_on_reconnect" -> R.string.chat_queued_will_send_on_reconnect
     "combat_settings_validation_error" -> R.string.combat_settings_validation_error
@@ -101,11 +105,11 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "commerce_buy_land_subtitle" -> R.string.commerce_buy_land_subtitle
     "commerce_buy_land_validation_covenant_not_accepted" -> R.string.commerce_buy_land_validation_covenant_not_accepted
     "commerce_buy_land_validation_insufficient_balance" -> R.string.commerce_buy_land_validation_insufficient_balance
-    "commerce_grid_search_badge_offered" -> R.string.commerce_grid_search_badge_offered
+    "commerce_grid_search_badge_offered" -> FeatureSocialR.string.commerce_grid_search_badge_offered
     "commerce_grid_search_cancel" -> R.string.commerce_grid_search_cancel
     "commerce_grid_search_event_day_next" -> R.string.commerce_grid_search_event_day_next
     "commerce_grid_search_event_day_previous" -> R.string.commerce_grid_search_event_day_previous
-    "commerce_grid_search_filters" -> R.string.commerce_grid_search_filters
+    "commerce_grid_search_filters" -> UiComponentsR.string.commerce_grid_search_filters
     "commerce_grid_search_group_chat" -> R.string.commerce_grid_search_group_chat
     "commerce_grid_search_group_chat_started" -> R.string.commerce_grid_search_group_chat_started
     "commerce_grid_search_host_profile" -> R.string.commerce_grid_search_host_profile
@@ -125,17 +129,17 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "commerce_grid_search_page_number" -> R.string.commerce_grid_search_page_number
     "commerce_grid_search_region_chip" -> R.string.commerce_grid_search_region_chip
     "commerce_grid_search_region_coords" -> R.string.commerce_grid_search_region_coords
-    "commerce_grid_search_reset_filters" -> R.string.commerce_grid_search_reset_filters
+    "commerce_grid_search_reset_filters" -> FeatureInventoryR.string.commerce_grid_search_reset_filters
     "commerce_grid_search_show_on_map" -> R.string.commerce_grid_search_show_on_map
     "commerce_grid_search_teleport" -> R.string.commerce_grid_search_teleport
     "commerce_grid_search_traffic" -> R.string.commerce_grid_search_traffic
     "commerce_inv_texture_full_perms_badge" -> R.string.commerce_inv_texture_full_perms_badge
     "commerce_inv_texture_zoom_panned_state" -> R.string.commerce_inv_texture_zoom_panned_state
     "commerce_inv_texture_zoom_state" -> R.string.commerce_inv_texture_zoom_state
-    "commerce_linden_payment_modal_buy_l" -> R.string.commerce_linden_payment_modal_buy_l
-    "commerce_linden_payment_modal_refresh" -> R.string.commerce_linden_payment_modal_refresh
+    "commerce_linden_payment_modal_buy_l" -> FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l
+    "commerce_linden_payment_modal_refresh" -> FeatureInventoryR.string.commerce_linden_payment_modal_refresh
     "commerce_linden_placeholder" -> R.string.commerce_linden_placeholder
-    "commerce_object_buy_insufficient_balance" -> R.string.commerce_object_buy_insufficient_balance
+    "commerce_object_buy_insufficient_balance" -> FeatureWorldToolsR.string.commerce_object_buy_insufficient_balance
     "commerce_refresh_linden_balance_cd" -> R.string.commerce_refresh_linden_balance_cd
     "commerce_texture_dimensions_format" -> R.string.commerce_texture_dimensions_format
     "commerce_upload_audio_channels_mono" -> R.string.commerce_upload_audio_channels_mono
@@ -198,7 +202,7 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "commerce_upload_mesh_lod_lowest" -> R.string.commerce_upload_mesh_lod_lowest
     "commerce_upload_mesh_lod_medium" -> R.string.commerce_upload_mesh_lod_medium
     "commerce_upload_mesh_tab_physics" -> R.string.commerce_upload_mesh_tab_physics
-    "commerce_upload_notice_copied_uuid" -> R.string.commerce_upload_notice_copied_uuid
+    "commerce_upload_notice_copied_uuid" -> FeatureSocialR.string.commerce_upload_notice_copied_uuid
     "commerce_upload_ogg_transcoded_output" -> R.string.commerce_upload_ogg_transcoded_output
     "commerce_upload_receipt_converted_label" -> R.string.commerce_upload_receipt_converted_label
     "commerce_upload_receipt_label" -> R.string.commerce_upload_receipt_label
@@ -218,16 +222,16 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "commerce_wishlist_chip" -> R.string.commerce_wishlist_chip
     "commerce_wishlist_demo_picker_empty" -> R.string.commerce_wishlist_demo_picker_empty
     "commerce_wishlist_item_removed_undo" -> R.string.commerce_wishlist_item_removed_undo
-    "commerce_wishlist_pin_action" -> R.string.commerce_wishlist_pin_action
-    "commerce_wishlist_pinned_feedback" -> R.string.commerce_wishlist_pinned_feedback
+    "commerce_wishlist_pin_action" -> FeatureWorldToolsR.string.commerce_wishlist_pin_action
+    "commerce_wishlist_pinned_feedback" -> FeatureWorldToolsR.string.commerce_wishlist_pinned_feedback
     "commerce_wishlist_teleport_unavailable" -> R.string.commerce_wishlist_teleport_unavailable
     "commerce_wishlist_trash_nothing_eligible" -> R.string.commerce_wishlist_trash_nothing_eligible
     "commerce_wishlist_wear_demo_started" -> R.string.commerce_wishlist_wear_demo_started
     "contact_sheet_swap_source_state" -> R.string.contact_sheet_swap_source_state
     "contact_sheet_switch_angle_labels" -> R.string.contact_sheet_switch_angle_labels
-    "core_notice_rlva_edit_restricted" -> R.string.core_notice_rlva_edit_restricted
+    "core_notice_rlva_edit_restricted" -> FeatureWorldToolsR.string.core_notice_rlva_edit_restricted
     "core_notice_rlva_rez_restricted" -> R.string.core_notice_rlva_rez_restricted
-    "core_notice_rlva_share_restricted" -> R.string.core_notice_rlva_share_restricted
+    "core_notice_rlva_share_restricted" -> FeatureInventoryR.string.core_notice_rlva_share_restricted
     "core_notice_rlva_touch_restricted" -> R.string.core_notice_rlva_touch_restricted
     "core_recovery_hide_technical_details" -> R.string.core_recovery_hide_technical_details
     "core_recovery_show_technical_details" -> R.string.core_recovery_show_technical_details
@@ -264,7 +268,7 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "experiences_detail_uuid_label" -> R.string.experiences_detail_uuid_label
     "experiences_filter_allowed" -> R.string.experiences_filter_allowed
     "experiences_filter_blocked" -> R.string.experiences_filter_blocked
-    "experiences_maturity_general" -> R.string.experiences_maturity_general
+    "experiences_maturity_general" -> FeatureSocialR.string.experiences_maturity_general
     "grid_search_failed" -> R.string.grid_search_failed
     "grid_search_timed_out" -> R.string.grid_search_timed_out
     "group_ability_accounting" -> R.string.group_ability_accounting
@@ -273,16 +277,16 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "group_ability_object_manipulate" -> R.string.group_ability_object_manipulate
     "group_ability_send_notices" -> R.string.group_ability_send_notices
     "group_ability_session_post_links" -> R.string.group_ability_session_post_links
-    "group_action_ban" -> R.string.group_action_ban
-    "group_action_create_group" -> R.string.group_action_create_group
-    "group_action_eject" -> R.string.group_action_eject
-    "group_action_post_notice" -> R.string.group_action_post_notice
+    "group_action_ban" -> FeatureWorldToolsR.string.group_action_ban
+    "group_action_create_group" -> FeatureSocialR.string.group_action_create_group
+    "group_action_eject" -> FeatureWorldToolsR.string.group_action_eject
+    "group_action_post_notice" -> FeatureSocialR.string.group_action_post_notice
     "group_bulk_roles_mode_add" -> R.string.group_bulk_roles_mode_add
     "group_bulk_roles_mode_remove" -> R.string.group_bulk_roles_mode_remove
-    "group_eject_confirm_action" -> R.string.group_eject_confirm_action
-    "group_eject_confirm_body" -> R.string.group_eject_confirm_body
-    "group_eject_confirm_title" -> R.string.group_eject_confirm_title
-    "group_eject_failed" -> R.string.group_eject_failed
+    "group_eject_confirm_action" -> FeatureSocialR.string.group_eject_confirm_action
+    "group_eject_confirm_body" -> FeatureSocialR.string.group_eject_confirm_body
+    "group_eject_confirm_title" -> FeatureSocialR.string.group_eject_confirm_title
+    "group_eject_failed" -> FeatureSocialR.string.group_eject_failed
     "group_insignia_not_set" -> R.string.group_insignia_not_set
     "group_insignia_picker_title" -> R.string.group_insignia_picker_title
     "group_invite_role_everyone" -> R.string.group_invite_role_everyone
@@ -291,33 +295,33 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "group_land_metric_contributed" -> R.string.group_land_metric_contributed
     "group_land_metric_in_use" -> R.string.group_land_metric_in_use
     "group_land_request_timeout_error" -> R.string.group_land_request_timeout_error
-    "group_member_friend_request_sent" -> R.string.group_member_friend_request_sent
-    "group_member_owner_badge" -> R.string.group_member_owner_badge
-    "group_membership_default_title" -> R.string.group_membership_default_title
+    "group_member_friend_request_sent" -> FeatureSocialR.string.group_member_friend_request_sent
+    "group_member_owner_badge" -> FeatureSocialR.string.group_member_owner_badge
+    "group_membership_default_title" -> FeatureSocialR.string.group_membership_default_title
     "group_mute_option_1h" -> R.string.group_mute_option_1h
-    "group_mute_option_unmute" -> R.string.group_mute_option_unmute
-    "group_notice_attachment_generic" -> R.string.group_notice_attachment_generic
+    "group_mute_option_unmute" -> FeatureSocialR.string.group_mute_option_unmute
+    "group_notice_attachment_generic" -> FeatureSocialR.string.group_notice_attachment_generic
     "group_notice_attachment_picker_close_cd" -> R.string.group_notice_attachment_picker_close_cd
     "group_notice_attachment_picker_title" -> R.string.group_notice_attachment_picker_title
-    "group_notice_hide" -> R.string.group_notice_hide
-    "group_notice_load_failed" -> R.string.group_notice_load_failed
-    "group_notice_load_timeout" -> R.string.group_notice_load_timeout
-    "group_notice_loading" -> R.string.group_notice_loading
-    "group_notice_no_subject" -> R.string.group_notice_no_subject
-    "group_notices_empty_filter" -> R.string.group_notices_empty_filter
-    "group_notices_filter_attachments" -> R.string.group_notices_filter_attachments
-    "group_notices_filter_reset" -> R.string.group_notices_filter_reset
-    "group_notices_refresh_cd" -> R.string.group_notices_refresh_cd
-    "group_notices_search_clear_cd" -> R.string.group_notices_search_clear_cd
-    "group_notices_search_placeholder" -> R.string.group_notices_search_placeholder
-    "group_notices_sort_cd" -> R.string.group_notices_sort_cd
-    "group_notices_sort_date_asc" -> R.string.group_notices_sort_date_asc
-    "group_notices_sort_date_desc" -> R.string.group_notices_sort_date_desc
-    "group_notices_sort_sender_asc" -> R.string.group_notices_sort_sender_asc
-    "group_notices_sort_subject_asc" -> R.string.group_notices_sort_subject_asc
-    "group_notif_mode_digest_title" -> R.string.group_notif_mode_digest_title
-    "group_notif_mode_mentions_title" -> R.string.group_notif_mode_mentions_title
-    "group_notif_rules_status_quiet" -> R.string.group_notif_rules_status_quiet
+    "group_notice_hide" -> FeatureSocialR.string.group_notice_hide
+    "group_notice_load_failed" -> FeatureSocialR.string.group_notice_load_failed
+    "group_notice_load_timeout" -> FeatureSocialR.string.group_notice_load_timeout
+    "group_notice_loading" -> FeatureSocialR.string.group_notice_loading
+    "group_notice_no_subject" -> FeatureSocialR.string.group_notice_no_subject
+    "group_notices_empty_filter" -> FeatureSocialR.string.group_notices_empty_filter
+    "group_notices_filter_attachments" -> FeatureSocialR.string.group_notices_filter_attachments
+    "group_notices_filter_reset" -> FeatureSocialR.string.group_notices_filter_reset
+    "group_notices_refresh_cd" -> FeatureSocialR.string.group_notices_refresh_cd
+    "group_notices_search_clear_cd" -> FeatureSocialR.string.group_notices_search_clear_cd
+    "group_notices_search_placeholder" -> FeatureSocialR.string.group_notices_search_placeholder
+    "group_notices_sort_cd" -> FeatureSocialR.string.group_notices_sort_cd
+    "group_notices_sort_date_asc" -> FeatureSocialR.string.group_notices_sort_date_asc
+    "group_notices_sort_date_desc" -> FeatureSocialR.string.group_notices_sort_date_desc
+    "group_notices_sort_sender_asc" -> FeatureSocialR.string.group_notices_sort_sender_asc
+    "group_notices_sort_subject_asc" -> FeatureSocialR.string.group_notices_sort_subject_asc
+    "group_notif_mode_digest_title" -> FeatureSocialR.string.group_notif_mode_digest_title
+    "group_notif_mode_mentions_title" -> FeatureSocialR.string.group_notif_mode_mentions_title
+    "group_notif_rules_status_quiet" -> FeatureSocialR.string.group_notif_rules_status_quiet
     "group_post_notice_body" -> R.string.group_post_notice_body
     "group_post_notice_clear_attachment" -> R.string.group_post_notice_clear_attachment
     "group_post_notice_pick_attachment" -> R.string.group_post_notice_pick_attachment
@@ -327,18 +331,18 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "group_role_abilities_select_all" -> R.string.group_role_abilities_select_all
     "group_role_description_label" -> R.string.group_role_description_label
     "group_role_owners_locked_hint" -> R.string.group_role_owners_locked_hint
-    "group_role_title_loading" -> R.string.group_role_title_loading
-    "group_scheduled_notice_status_failed" -> R.string.group_scheduled_notice_status_failed
+    "group_role_title_loading" -> FeatureSocialR.string.group_role_title_loading
+    "group_scheduled_notice_status_failed" -> FeatureSocialR.string.group_scheduled_notice_status_failed
     "group_scheduled_notices_section_title" -> R.string.group_scheduled_notices_section_title
     "hop_itinerary_add_to_tour" -> R.string.hop_itinerary_add_to_tour
     "hop_itinerary_hud_exit" -> R.string.hop_itinerary_hud_exit
     "hop_itinerary_hud_pause" -> R.string.hop_itinerary_hud_pause
     "hover_height_decrease_cd" -> R.string.hover_height_decrease_cd
     "hover_height_increase_cd" -> R.string.hover_height_increase_cd
-    "hover_height_reset" -> R.string.hover_height_reset
+    "hover_height_reset" -> FeatureWorldToolsR.string.hover_height_reset
     "hud_layout_cluster_perf_lag" -> R.string.hud_layout_cluster_perf_lag
     "hud_layout_edit_2d_reset_button" -> R.string.hud_layout_edit_2d_reset_button
-    "inventory_action_cleanup_broken_links" -> R.string.inventory_action_cleanup_broken_links
+    "inventory_action_cleanup_broken_links" -> FeatureInventoryR.string.inventory_action_cleanup_broken_links
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
     "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
@@ -375,56 +379,56 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
 
 @StringRes
 internal fun resolveStringResChunk30(name: String): Int = when (name) {
-    "inventory_action_copy" -> R.string.inventory_action_copy
+    "inventory_action_copy" -> FeatureInventoryR.string.inventory_action_copy
     "inventory_action_copy_clipboard_link_only_subtitle" -> R.string.inventory_action_copy_clipboard_link_only_subtitle
     "inventory_action_copy_clipboard_subtitle" -> R.string.inventory_action_copy_clipboard_subtitle
     "inventory_action_copy_to_folder_subtitle" -> R.string.inventory_action_copy_to_folder_subtitle
     "inventory_action_copy_to_my_inventory" -> R.string.inventory_action_copy_to_my_inventory
     "inventory_action_copy_to_my_inventory_subtitle" -> R.string.inventory_action_copy_to_my_inventory_subtitle
-    "inventory_action_copy_to_pane" -> R.string.inventory_action_copy_to_pane
+    "inventory_action_copy_to_pane" -> FeatureInventoryR.string.inventory_action_copy_to_pane
     "inventory_action_find_original" -> R.string.inventory_action_find_original
-    "inventory_action_link_to_pane" -> R.string.inventory_action_link_to_pane
-    "inventory_action_move_to_pane" -> R.string.inventory_action_move_to_pane
-    "inventory_action_new_notecard" -> R.string.inventory_action_new_notecard
+    "inventory_action_link_to_pane" -> FeatureInventoryR.string.inventory_action_link_to_pane
+    "inventory_action_move_to_pane" -> FeatureInventoryR.string.inventory_action_move_to_pane
+    "inventory_action_new_notecard" -> FeatureInventoryR.string.inventory_action_new_notecard
     "inventory_action_paste" -> R.string.inventory_action_paste
     "inventory_action_paste_as_link" -> R.string.inventory_action_paste_as_link
-    "inventory_action_upload_local_asset" -> R.string.inventory_action_upload_local_asset
-    "inventory_attach_failed" -> R.string.inventory_attach_failed
-    "inventory_bulk_delete_confirm" -> R.string.inventory_bulk_delete_confirm
-    "inventory_bulk_delete_title" -> R.string.inventory_bulk_delete_title
-    "inventory_bulk_past_trashed" -> R.string.inventory_bulk_past_trashed
-    "inventory_bulk_progress" -> R.string.inventory_bulk_progress
-    "inventory_bulk_verb_deleting" -> R.string.inventory_bulk_verb_deleting
+    "inventory_action_upload_local_asset" -> FeatureInventoryR.string.inventory_action_upload_local_asset
+    "inventory_attach_failed" -> FeatureInventoryR.string.inventory_attach_failed
+    "inventory_bulk_delete_confirm" -> FeatureInventoryR.string.inventory_bulk_delete_confirm
+    "inventory_bulk_delete_title" -> FeatureInventoryR.string.inventory_bulk_delete_title
+    "inventory_bulk_past_trashed" -> FeatureInventoryR.string.inventory_bulk_past_trashed
+    "inventory_bulk_progress" -> FeatureInventoryR.string.inventory_bulk_progress
+    "inventory_bulk_verb_deleting" -> FeatureInventoryR.string.inventory_bulk_verb_deleting
     "inventory_clipboard_clear" -> R.string.inventory_clipboard_clear
     "inventory_clipboard_copied" -> R.string.inventory_clipboard_copied
     "inventory_clipboard_copied_link_only" -> R.string.inventory_clipboard_copied_link_only
     "inventory_clipboard_paste_cd" -> R.string.inventory_clipboard_paste_cd
     "inventory_clipboard_paste_link_cd" -> R.string.inventory_clipboard_paste_link_cd
     "inventory_clipboard_pasted_link" -> R.string.inventory_clipboard_pasted_link
-    "inventory_create_menu" -> R.string.inventory_create_menu
-    "inventory_create_new_body_parts" -> R.string.inventory_create_new_body_parts
-    "inventory_create_new_clothes" -> R.string.inventory_create_new_clothes
-    "inventory_create_new_gesture" -> R.string.inventory_create_new_gesture
-    "inventory_create_new_material" -> R.string.inventory_create_new_material
-    "inventory_create_new_script" -> R.string.inventory_create_new_script
-    "inventory_create_new_settings" -> R.string.inventory_create_new_settings
-    "inventory_demo_filter_chip" -> R.string.inventory_demo_filter_chip
-    "inventory_demo_trash_action" -> R.string.inventory_demo_trash_action
-    "inventory_demo_trash_dialog_confirm" -> R.string.inventory_demo_trash_dialog_confirm
-    "inventory_demo_trash_dialog_title" -> R.string.inventory_demo_trash_dialog_title
+    "inventory_create_menu" -> FeatureInventoryR.string.inventory_create_menu
+    "inventory_create_new_body_parts" -> FeatureInventoryR.string.inventory_create_new_body_parts
+    "inventory_create_new_clothes" -> FeatureInventoryR.string.inventory_create_new_clothes
+    "inventory_create_new_gesture" -> FeatureInventoryR.string.inventory_create_new_gesture
+    "inventory_create_new_material" -> FeatureInventoryR.string.inventory_create_new_material
+    "inventory_create_new_script" -> FeatureInventoryR.string.inventory_create_new_script
+    "inventory_create_new_settings" -> FeatureInventoryR.string.inventory_create_new_settings
+    "inventory_demo_filter_chip" -> FeatureInventoryR.string.inventory_demo_filter_chip
+    "inventory_demo_trash_action" -> FeatureInventoryR.string.inventory_demo_trash_action
+    "inventory_demo_trash_dialog_confirm" -> FeatureInventoryR.string.inventory_demo_trash_dialog_confirm
+    "inventory_demo_trash_dialog_title" -> FeatureInventoryR.string.inventory_demo_trash_dialog_title
     "inventory_folder_meta_folder" -> R.string.inventory_folder_meta_folder
     "inventory_folder_meta_library_readonly" -> R.string.inventory_folder_meta_library_readonly
     "inventory_folder_meta_system" -> R.string.inventory_folder_meta_system
-    "inventory_hygiene_menu_item" -> R.string.inventory_hygiene_menu_item
+    "inventory_hygiene_menu_item" -> FeatureInventoryR.string.inventory_hygiene_menu_item
     "inventory_hygiene_tab_bloat" -> R.string.inventory_hygiene_tab_bloat
     "inventory_hygiene_tab_broken" -> R.string.inventory_hygiene_tab_broken
     "inventory_hygiene_tab_demos" -> R.string.inventory_hygiene_tab_demos
     "inventory_hygiene_tab_duplicates" -> R.string.inventory_hygiene_tab_duplicates
     "inventory_hygiene_tab_empty" -> R.string.inventory_hygiene_tab_empty
-    "inventory_landmark_pinned_notice" -> R.string.inventory_landmark_pinned_notice
-    "inventory_landmark_unpinned_notice" -> R.string.inventory_landmark_unpinned_notice
-    "inventory_layout_switch_to_grid" -> R.string.inventory_layout_switch_to_grid
-    "inventory_layout_switch_to_list" -> R.string.inventory_layout_switch_to_list
+    "inventory_landmark_pinned_notice" -> FeatureInventoryR.string.inventory_landmark_pinned_notice
+    "inventory_landmark_unpinned_notice" -> FeatureInventoryR.string.inventory_landmark_unpinned_notice
+    "inventory_layout_switch_to_grid" -> FeatureInventoryR.string.inventory_layout_switch_to_grid
+    "inventory_layout_switch_to_list" -> FeatureInventoryR.string.inventory_layout_switch_to_list
     "inventory_marketplace_action_web" -> R.string.inventory_marketplace_action_web
     "inventory_marketplace_fallback_listing_title" -> R.string.inventory_marketplace_fallback_listing_title
     "inventory_marketplace_sort_stock" -> R.string.inventory_marketplace_sort_stock
@@ -433,14 +437,14 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_marketplace_status_active" -> R.string.inventory_marketplace_status_active
     "inventory_marketplace_status_inactive" -> R.string.inventory_marketplace_status_inactive
     "inventory_marketplace_stock_synced_notice" -> R.string.inventory_marketplace_stock_synced_notice
-    "inventory_menu_close_all_windows" -> R.string.inventory_menu_close_all_windows
-    "inventory_menu_new_window" -> R.string.inventory_menu_new_window
-    "inventory_multi_select_clear" -> R.string.inventory_multi_select_clear
-    "inventory_multi_select_toggle" -> R.string.inventory_multi_select_toggle
+    "inventory_menu_close_all_windows" -> FeatureInventoryR.string.inventory_menu_close_all_windows
+    "inventory_menu_new_window" -> FeatureInventoryR.string.inventory_menu_new_window
+    "inventory_multi_select_clear" -> FeatureInventoryR.string.inventory_multi_select_clear
+    "inventory_multi_select_toggle" -> FeatureInventoryR.string.inventory_multi_select_toggle
     "inventory_mutation_busy_notice" -> R.string.inventory_mutation_busy_notice
     "inventory_mutation_offline_notice" -> R.string.inventory_mutation_offline_notice
-    "inventory_nav_back_cd" -> R.string.inventory_nav_back_cd
-    "inventory_nav_forward_cd" -> R.string.inventory_nav_forward_cd
+    "inventory_nav_back_cd" -> FeatureInventoryR.string.inventory_nav_back_cd
+    "inventory_nav_forward_cd" -> FeatureInventoryR.string.inventory_nav_forward_cd
     "inventory_pipboy_cmd_sort_alpha" -> R.string.inventory_pipboy_cmd_sort_alpha
     "inventory_preview_status_asset_unavailable" -> R.string.inventory_preview_status_asset_unavailable
     "inventory_preview_status_audio_focus_denied" -> R.string.inventory_preview_status_audio_focus_denied
@@ -449,45 +453,45 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_preview_status_system_policy_blocked" -> R.string.inventory_preview_status_system_policy_blocked
     "inventory_preview_status_voice_or_call_active" -> R.string.inventory_preview_status_voice_or_call_active
     "inventory_preview_stop" -> R.string.inventory_preview_stop
-    "inventory_properties_acquired" -> R.string.inventory_properties_acquired
-    "inventory_properties_creator" -> R.string.inventory_properties_creator
-    "inventory_properties_description" -> R.string.inventory_properties_description
-    "inventory_properties_owner_perms" -> R.string.inventory_properties_owner_perms
-    "inventory_protected_folders_title" -> R.string.inventory_protected_folders_title
-    "inventory_search_placeholder" -> R.string.inventory_search_placeholder
-    "inventory_section_library" -> R.string.inventory_section_library
-    "inventory_section_marketplace" -> R.string.inventory_section_marketplace
-    "inventory_section_received_items" -> R.string.inventory_section_received_items
-    "inventory_section_worn" -> R.string.inventory_section_worn
-    "inventory_settings_apply_local" -> R.string.inventory_settings_apply_local
+    "inventory_properties_acquired" -> FeatureInventoryR.string.inventory_properties_acquired
+    "inventory_properties_creator" -> UiComponentsR.string.inventory_properties_creator
+    "inventory_properties_description" -> UiComponentsR.string.inventory_properties_description
+    "inventory_properties_owner_perms" -> FeatureInventoryR.string.inventory_properties_owner_perms
+    "inventory_protected_folders_title" -> FeatureInventoryR.string.inventory_protected_folders_title
+    "inventory_search_placeholder" -> FeatureInventoryR.string.inventory_search_placeholder
+    "inventory_section_library" -> FeatureInventoryR.string.inventory_section_library
+    "inventory_section_marketplace" -> FeatureInventoryR.string.inventory_section_marketplace
+    "inventory_section_received_items" -> FeatureInventoryR.string.inventory_section_received_items
+    "inventory_section_worn" -> FeatureInventoryR.string.inventory_section_worn
+    "inventory_settings_apply_local" -> FeatureInventoryR.string.inventory_settings_apply_local
     "inventory_share_blocked_item_generic" -> R.string.inventory_share_blocked_item_generic
     "inventory_share_blocked_worn_no_copy_item" -> R.string.inventory_share_blocked_worn_no_copy_item
-    "inventory_share_clear_search_cd" -> R.string.inventory_share_clear_search_cd
-    "inventory_share_failed" -> R.string.inventory_share_failed
-    "inventory_share_nocopy_body" -> R.string.inventory_share_nocopy_body
-    "inventory_share_nocopy_confirm" -> R.string.inventory_share_nocopy_confirm
-    "inventory_share_nocopy_title" -> R.string.inventory_share_nocopy_title
+    "inventory_share_clear_search_cd" -> FeatureInventoryR.string.inventory_share_clear_search_cd
+    "inventory_share_failed" -> FeatureSocialR.string.inventory_share_failed
+    "inventory_share_nocopy_body" -> UiComponentsR.string.inventory_share_nocopy_body
+    "inventory_share_nocopy_confirm" -> UiComponentsR.string.inventory_share_nocopy_confirm
+    "inventory_share_nocopy_title" -> UiComponentsR.string.inventory_share_nocopy_title
     "inventory_share_picker_close_cd" -> R.string.inventory_share_picker_close_cd
     "inventory_share_picker_folder_fallback" -> R.string.inventory_share_picker_folder_fallback
     "inventory_share_picker_item_confirm_body" -> R.string.inventory_share_picker_item_confirm_body
-    "inventory_share_picker_title" -> R.string.inventory_share_picker_title
+    "inventory_share_picker_title" -> FeatureSocialR.string.inventory_share_picker_title
     "inventory_share_quick_access_heading" -> R.string.inventory_share_quick_access_heading
-    "inventory_share_subtree_load_failed" -> R.string.inventory_share_subtree_load_failed
+    "inventory_share_subtree_load_failed" -> FeatureInventoryR.string.inventory_share_subtree_load_failed
     "inventory_share_success" -> R.string.inventory_share_success
-    "inventory_share_verifying_subfolders" -> R.string.inventory_share_verifying_subfolders
+    "inventory_share_verifying_subfolders" -> FeatureInventoryR.string.inventory_share_verifying_subfolders
     "inventory_sheet_edit_script" -> R.string.inventory_sheet_edit_script
     "inventory_sheet_view_script" -> R.string.inventory_sheet_view_script
-    "inventory_tab_library" -> R.string.inventory_tab_library
-    "inventory_tab_marketplace" -> R.string.inventory_tab_marketplace
-    "inventory_takeoff_failed" -> R.string.inventory_takeoff_failed
-    "inventory_undo_action_move" -> R.string.inventory_undo_action_move
-    "inventory_undo_action_rename" -> R.string.inventory_undo_action_rename
-    "inventory_undo_action_trash" -> R.string.inventory_undo_action_trash
-    "inventory_undo_action_triage" -> R.string.inventory_undo_action_triage
+    "inventory_tab_library" -> FeatureInventoryR.string.inventory_tab_library
+    "inventory_tab_marketplace" -> FeatureInventoryR.string.inventory_tab_marketplace
+    "inventory_takeoff_failed" -> FeatureInventoryR.string.inventory_takeoff_failed
+    "inventory_undo_action_move" -> FeatureInventoryR.string.inventory_undo_action_move
+    "inventory_undo_action_rename" -> FeatureInventoryR.string.inventory_undo_action_rename
+    "inventory_undo_action_trash" -> FeatureInventoryR.string.inventory_undo_action_trash
+    "inventory_undo_action_triage" -> FeatureInventoryR.string.inventory_undo_action_triage
     "inventory_undo_applied" -> R.string.inventory_undo_applied
-    "inventory_undo_target_missing" -> R.string.inventory_undo_target_missing
-    "inventory_ungroup_folder" -> R.string.inventory_ungroup_folder
-    "inventory_window_numbered_title" -> R.string.inventory_window_numbered_title
+    "inventory_undo_target_missing" -> FeatureInventoryR.string.inventory_undo_target_missing
+    "inventory_ungroup_folder" -> FeatureInventoryR.string.inventory_ungroup_folder
+    "inventory_window_numbered_title" -> FeatureInventoryR.string.inventory_window_numbered_title
     "land_watchdog_action_calendar_cd" -> R.string.land_watchdog_action_calendar_cd
     "land_watchdog_action_delete_cd" -> R.string.land_watchdog_action_delete_cd
     "land_watchdog_action_edit_cd" -> R.string.land_watchdog_action_edit_cd
@@ -503,7 +507,7 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "link_manager_tab_broken" -> R.string.link_manager_tab_broken
     "link_manager_tab_find" -> R.string.link_manager_tab_find
     "link_manager_tab_replace" -> R.string.link_manager_tab_replace
-    "loading_profile" -> R.string.loading_profile
+    "loading_profile" -> FeatureSocialR.string.loading_profile
     "lsl_bridge_no_bridge_hint" -> R.string.lsl_bridge_no_bridge_hint
     "lsl_bridge_reconnect_button" -> R.string.lsl_bridge_reconnect_button
     "lsl_bridge_setup_guide_body" -> R.string.lsl_bridge_setup_guide_body
@@ -571,7 +575,7 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
 @StringRes
 internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "notecard_asset_type_clothing" -> R.string.notecard_asset_type_clothing
-    "notecard_asset_type_folder" -> R.string.notecard_asset_type_folder
+    "notecard_asset_type_folder" -> FeatureInventoryR.string.notecard_asset_type_folder
     "notecard_asset_type_gesture" -> R.string.notecard_asset_type_gesture
     "notecard_asset_type_item" -> R.string.notecard_asset_type_item
     "notecard_asset_type_landmark" -> R.string.notecard_asset_type_landmark
@@ -586,14 +590,14 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "notecard_attach_picker_title" -> R.string.notecard_attach_picker_title
     "notecard_close_cd" -> R.string.notecard_close_cd
     "notecard_embedded_items_header" -> R.string.notecard_embedded_items_header
-    "notif_fallback_group" -> R.string.notif_fallback_group
-    "notif_fallback_resident" -> R.string.notif_fallback_resident
+    "notif_fallback_group" -> FeatureSocialR.string.notif_fallback_group
+    "notif_fallback_resident" -> UiComponentsR.string.notif_fallback_resident
     "notif_offer_lure_fallback" -> R.string.notif_offer_lure_fallback
     "notif_offer_teleport_request_fallback" -> R.string.notif_offer_teleport_request_fallback
     "offline_hub_chat_dismiss_status_cd" -> R.string.offline_hub_chat_dismiss_status_cd
     "offline_hub_chat_export_share_cd" -> R.string.offline_hub_chat_export_share_cd
     "offline_hub_inventory_filter_notecards" -> R.string.offline_hub_inventory_filter_notecards
-    "offline_hub_inventory_search_label" -> R.string.offline_hub_inventory_search_label
+    "offline_hub_inventory_search_label" -> FeatureInventoryR.string.offline_hub_inventory_search_label
     "offline_hub_inventory_type_outfit" -> R.string.offline_hub_inventory_type_outfit
     "offline_hub_journal_360_badge" -> R.string.offline_hub_journal_360_badge
     "offline_hub_journal_entry_removed" -> R.string.offline_hub_journal_entry_removed
@@ -635,7 +639,7 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "outfits_hygiene_confirm_combined_body" -> R.string.outfits_hygiene_confirm_combined_body
     "outfits_item_added" -> R.string.outfits_item_added
     "outfits_item_badge_in_trash" -> R.string.outfits_item_badge_in_trash
-    "outfits_item_detached" -> R.string.outfits_item_detached
+    "outfits_item_detached" -> FeatureInventoryR.string.outfits_item_detached
     "outfits_item_remove_from_outfit_failed" -> R.string.outfits_item_remove_from_outfit_failed
     "outfits_item_removed_from_outfit" -> R.string.outfits_item_removed_from_outfit
     "outfits_item_took_off" -> R.string.outfits_item_took_off
@@ -651,9 +655,9 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "outfits_search_placeholder" -> R.string.outfits_search_placeholder
     "outfits_slot_region_torso" -> R.string.outfits_slot_region_torso
     "outfits_updating_folder_status" -> R.string.outfits_updating_folder_status
-    "parcel_area_sqm_label" -> R.string.parcel_area_sqm_label
-    "parcel_prim_usage_label" -> R.string.parcel_prim_usage_label
-    "parcel_prim_usage_meter_cd" -> R.string.parcel_prim_usage_meter_cd
+    "parcel_area_sqm_label" -> FeatureWorldToolsR.string.parcel_area_sqm_label
+    "parcel_prim_usage_label" -> FeatureWorldToolsR.string.parcel_prim_usage_label
+    "parcel_prim_usage_meter_cd" -> FeatureWorldToolsR.string.parcel_prim_usage_meter_cd
     "performance_deck_cue_next_dj_label" -> R.string.performance_deck_cue_next_dj_label
     "performance_deck_cue_next_dj_message" -> R.string.performance_deck_cue_next_dj_message
     "performance_deck_cue_requests_label" -> R.string.performance_deck_cue_requests_label
@@ -668,17 +672,17 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "performance_deck_resident_fallback" -> R.string.performance_deck_resident_fallback
     "performance_deck_status_live" -> R.string.performance_deck_status_live
     "performance_deck_supporter_meta" -> R.string.performance_deck_supporter_meta
-    "phototools_action_hide_hud" -> R.string.phototools_action_hide_hud
+    "phototools_action_hide_hud" -> FeatureWorldToolsR.string.phototools_action_hide_hud
     "phototools_action_my_environments" -> R.string.phototools_action_my_environments
-    "phototools_avatar_rebake_sent" -> R.string.phototools_avatar_rebake_sent
-    "phototools_error_unknown" -> R.string.phototools_error_unknown
+    "phototools_avatar_rebake_sent" -> FeatureWorldToolsR.string.phototools_avatar_rebake_sent
+    "phototools_error_unknown" -> FeatureSocialR.string.phototools_error_unknown
     "phototools_video_replay_save" -> R.string.phototools_video_replay_save
     "phototools_video_status_stopped_policy" -> R.string.phototools_video_status_stopped_policy
     "pocket_mode_distance_m" -> R.string.pocket_mode_distance_m
     "pocket_mode_voice_route_bluetooth" -> R.string.pocket_mode_voice_route_bluetooth
     "pocket_mode_zero_mb_badge" -> R.string.pocket_mode_zero_mb_badge
-    "presence_status_offline" -> R.string.presence_status_offline
-    "presence_status_online" -> R.string.presence_status_online
+    "presence_status_offline" -> FeatureSocialR.string.presence_status_offline
+    "presence_status_online" -> FeatureSocialR.string.presence_status_online
     "privacy_shield_redacted_chat_body" -> R.string.privacy_shield_redacted_chat_body
     "privacy_shield_redacted_chat_sender" -> R.string.privacy_shield_redacted_chat_sender
     "privacy_shield_redacted_notification_body" -> R.string.privacy_shield_redacted_notification_body
@@ -689,23 +693,23 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "privacy_shield_topbar_state_active" -> R.string.privacy_shield_topbar_state_active
     "privacy_shield_topbar_state_recording" -> R.string.privacy_shield_topbar_state_recording
     "profile_classifieds_load_failed" -> R.string.profile_classifieds_load_failed
-    "profile_load_failed" -> R.string.profile_load_failed
+    "profile_load_failed" -> FeatureSocialR.string.profile_load_failed
     "profile_notes_load_failed" -> R.string.profile_notes_load_failed
-    "profile_picks_load_failed" -> R.string.profile_picks_load_failed
+    "profile_picks_load_failed" -> FeatureSocialR.string.profile_picks_load_failed
     "qr_nfc_error_disabled" -> R.string.qr_nfc_error_disabled
     "qr_nfc_error_failed" -> R.string.qr_nfc_error_failed
     "qr_nfc_error_invalid_payload" -> R.string.qr_nfc_error_invalid_payload
     "qr_nfc_error_not_writable" -> R.string.qr_nfc_error_not_writable
     "qr_nfc_waiting_body" -> R.string.qr_nfc_waiting_body
     "qr_nfc_write_success" -> R.string.qr_nfc_write_success
-    "qr_summary_slurl" -> R.string.qr_summary_slurl
+    "qr_summary_slurl" -> FeatureWorldToolsR.string.qr_summary_slurl
     "quick_routines_dismiss_button" -> R.string.quick_routines_dismiss_button
     "quick_routines_kill_switch_notice" -> R.string.quick_routines_kill_switch_notice
     "quick_routines_reset_kill_switch_button" -> R.string.quick_routines_reset_kill_switch_button
     "quick_routines_running_banner" -> R.string.quick_routines_running_banner
     "quick_routines_section_title" -> R.string.quick_routines_section_title
     "quick_routines_stop_button" -> R.string.quick_routines_stop_button
-    "radar_action_freeze" -> R.string.radar_action_freeze
+    "radar_action_freeze" -> FeatureWorldToolsR.string.radar_action_freeze
     "radar_arc_badge_jellydoll_label" -> R.string.radar_arc_badge_jellydoll_label
     "radar_arc_badge_label" -> R.string.radar_arc_badge_label
     "radar_band_chat" -> R.string.radar_band_chat
@@ -768,15 +772,15 @@ internal fun resolveStringResChunk32(name: String): Int = when (name) {
     "region_restart_teleport_landmark" -> R.string.region_restart_teleport_landmark
     "region_restart_title_region" -> R.string.region_restart_title_region
     "region_tracker_add_confirm" -> R.string.region_tracker_add_confirm
-    "region_tracker_added_status" -> R.string.region_tracker_added_status
-    "region_tracker_edit_label_title" -> R.string.region_tracker_edit_label_title
-    "region_tracker_invalid_region_name" -> R.string.region_tracker_invalid_region_name
-    "region_tracker_limit_reached" -> R.string.region_tracker_limit_reached
-    "region_tracker_updated_status" -> R.string.region_tracker_updated_status
-    "report_abuse_title" -> R.string.report_abuse_title
+    "region_tracker_added_status" -> FeatureWorldToolsR.string.region_tracker_added_status
+    "region_tracker_edit_label_title" -> FeatureWorldToolsR.string.region_tracker_edit_label_title
+    "region_tracker_invalid_region_name" -> FeatureWorldToolsR.string.region_tracker_invalid_region_name
+    "region_tracker_limit_reached" -> FeatureWorldToolsR.string.region_tracker_limit_reached
+    "region_tracker_updated_status" -> FeatureWorldToolsR.string.region_tracker_updated_status
+    "report_abuse_title" -> UiComponentsR.string.report_abuse_title
     "roleplay_mode_ic" -> R.string.roleplay_mode_ic
     "roleplay_mode_ooc" -> R.string.roleplay_mode_ooc
-    "roleplay_ooc_placeholder" -> R.string.roleplay_ooc_placeholder
+    "roleplay_ooc_placeholder" -> FeatureSocialR.string.roleplay_ooc_placeholder
     "roleplay_persona_ao_section" -> R.string.roleplay_persona_ao_section
     "roleplay_persona_error_name_required" -> R.string.roleplay_persona_error_name_required
     "roleplay_persona_error_titler_channel" -> R.string.roleplay_persona_error_titler_channel
@@ -784,7 +788,7 @@ internal fun resolveStringResChunk32(name: String): Int = when (name) {
     "roleplay_persona_outfit_section" -> R.string.roleplay_persona_outfit_section
     "roleplay_persona_range_section" -> R.string.roleplay_persona_range_section
     "roleplay_persona_studio_title" -> R.string.roleplay_persona_studio_title
-    "roleplay_strip_toggle_cd" -> R.string.roleplay_strip_toggle_cd
+    "roleplay_strip_toggle_cd" -> FeatureSocialR.string.roleplay_strip_toggle_cd
     "script_dialog_history_reopen" -> R.string.script_dialog_history_reopen
     "script_dialog_history_staleness_notice" -> R.string.script_dialog_history_staleness_notice
     "script_dialog_macro_stop" -> R.string.script_dialog_macro_stop
@@ -814,7 +818,7 @@ internal fun resolveStringResChunk32(name: String): Int = when (name) {
     "settings_estate_tools_parcel_fallback" -> R.string.settings_estate_tools_parcel_fallback
     "settings_estate_tools_sell_land" -> R.string.settings_estate_tools_sell_land
     "settings_estate_top_objects_caption" -> R.string.settings_estate_top_objects_caption
-    "settings_land_experiences_read_only_notice" -> R.string.settings_land_experiences_read_only_notice
+    "settings_land_experiences_read_only_notice" -> FeatureWorldToolsR.string.settings_land_experiences_read_only_notice
     "settings_lovense_no_toys_yet" -> R.string.settings_lovense_no_toys_yet
     "settings_lovense_sheet_title" -> R.string.settings_lovense_sheet_title
     "settings_outfit_bom_dialogs_rebake" -> R.string.settings_outfit_bom_dialogs_rebake
@@ -858,19 +862,19 @@ internal fun resolveStringResChunk32(name: String): Int = when (name) {
     "settings_outfits_error_shape_sync_failed" -> R.string.settings_outfits_error_shape_sync_failed
     "settings_outfits_hud_badge" -> R.string.settings_outfits_hud_badge
     "settings_outfits_reset_shape_undo" -> R.string.settings_outfits_reset_shape_undo
-    "settings_parcel_admin_advanced_enter_uuid" -> R.string.settings_parcel_admin_advanced_enter_uuid
-    "settings_parcel_admin_hide_advanced_uuid" -> R.string.settings_parcel_admin_hide_advanced_uuid
-    "settings_parcel_admin_not_authorized" -> R.string.settings_parcel_admin_not_authorized
+    "settings_parcel_admin_advanced_enter_uuid" -> FeatureWorldToolsR.string.settings_parcel_admin_advanced_enter_uuid
+    "settings_parcel_admin_hide_advanced_uuid" -> FeatureWorldToolsR.string.settings_parcel_admin_hide_advanced_uuid
+    "settings_parcel_admin_not_authorized" -> FeatureWorldToolsR.string.settings_parcel_admin_not_authorized
     "settings_parcel_admin_owner_prim_summary" -> R.string.settings_parcel_admin_owner_prim_summary
-    "settings_parcel_admin_resident_uuid_advanced" -> R.string.settings_parcel_admin_resident_uuid_advanced
-    "settings_parcel_admin_return_group" -> R.string.settings_parcel_admin_return_group
-    "settings_parcel_admin_return_others" -> R.string.settings_parcel_admin_return_others
-    "settings_parcel_admin_save_timeout" -> R.string.settings_parcel_admin_save_timeout
-    "settings_parcel_bounds_coords" -> R.string.settings_parcel_bounds_coords
-    "settings_parcel_bounds_no_selection" -> R.string.settings_parcel_bounds_no_selection
-    "settings_parcel_bounds_select_mode" -> R.string.settings_parcel_bounds_select_mode
-    "settings_parcel_script_info_toggle_hide" -> R.string.settings_parcel_script_info_toggle_hide
-    "settings_parcel_script_info_toggle_show" -> R.string.settings_parcel_script_info_toggle_show
+    "settings_parcel_admin_resident_uuid_advanced" -> FeatureWorldToolsR.string.settings_parcel_admin_resident_uuid_advanced
+    "settings_parcel_admin_return_group" -> FeatureWorldToolsR.string.settings_parcel_admin_return_group
+    "settings_parcel_admin_return_others" -> FeatureWorldToolsR.string.settings_parcel_admin_return_others
+    "settings_parcel_admin_save_timeout" -> FeatureWorldToolsR.string.settings_parcel_admin_save_timeout
+    "settings_parcel_bounds_coords" -> FeatureWorldToolsR.string.settings_parcel_bounds_coords
+    "settings_parcel_bounds_no_selection" -> FeatureWorldToolsR.string.settings_parcel_bounds_no_selection
+    "settings_parcel_bounds_select_mode" -> FeatureWorldToolsR.string.settings_parcel_bounds_select_mode
+    "settings_parcel_script_info_toggle_hide" -> FeatureWorldToolsR.string.settings_parcel_script_info_toggle_hide
+    "settings_parcel_script_info_toggle_show" -> FeatureWorldToolsR.string.settings_parcel_script_info_toggle_show
     "settings_sell_land_authorized_buyer" -> R.string.settings_sell_land_authorized_buyer
     "settings_sell_land_buyer_required" -> R.string.settings_sell_land_buyer_required
     "settings_sell_land_cancel_sale" -> R.string.settings_sell_land_cancel_sale
@@ -949,8 +953,8 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "shell_error_recovery_share_bug_report" -> R.string.shell_error_recovery_share_bug_report
     "shell_error_recovery_view_chat" -> R.string.shell_error_recovery_view_chat
     "shell_more_back_cd" -> R.string.shell_more_back_cd
-    "shell_more_block" -> R.string.shell_more_block
-    "shell_more_block_uuid_clip_label" -> R.string.shell_more_block_uuid_clip_label
+    "shell_more_block" -> UiComponentsR.string.shell_more_block
+    "shell_more_block_uuid_clip_label" -> FeatureSocialR.string.shell_more_block_uuid_clip_label
     "shell_notification_center_accept_friend" -> R.string.shell_notification_center_accept_friend
     "shell_notification_center_accept_item" -> R.string.shell_notification_center_accept_item
     "shell_notification_center_accept_teleport" -> R.string.shell_notification_center_accept_teleport
@@ -967,12 +971,12 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "shell_root_confirm_logout_message" -> R.string.shell_root_confirm_logout_message
     "shell_root_confirm_logout_title" -> R.string.shell_root_confirm_logout_title
     "shell_root_ignore" -> R.string.shell_root_ignore
-    "shell_root_location_hidden" -> R.string.shell_root_location_hidden
+    "shell_root_location_hidden" -> UiComponentsR.string.shell_root_location_hidden
     "shell_root_log_out" -> R.string.shell_root_log_out
     "shell_root_my_profile" -> R.string.shell_root_my_profile
     "shell_root_refresh_balance" -> R.string.shell_root_refresh_balance
     "shell_root_region_grid_coords" -> R.string.shell_root_region_grid_coords
-    "shell_root_teleport" -> R.string.shell_root_teleport
+    "shell_root_teleport" -> FeatureSocialR.string.shell_root_teleport
     "shell_root_teleport_blocked_disconnected" -> R.string.shell_root_teleport_blocked_disconnected
     "shell_root_teleport_blocked_rlva" -> R.string.shell_root_teleport_blocked_rlva
     "shell_root_teleport_open_map" -> R.string.shell_root_teleport_open_map
@@ -982,28 +986,28 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "shell_subview_world_camera_short" -> R.string.shell_subview_world_camera_short
     "shell_subview_world_graphics_short" -> R.string.shell_subview_world_graphics_short
     "shell_topbar_notifications_count" -> R.string.shell_topbar_notifications_count
-    "social_chat_auto_translate_chip" -> R.string.social_chat_auto_translate_chip
-    "social_chat_auto_translate_pair" -> R.string.social_chat_auto_translate_pair
-    "social_chat_auto_translate_target" -> R.string.social_chat_auto_translate_target
-    "social_chat_emoji_picker_cd" -> R.string.social_chat_emoji_picker_cd
-    "social_chat_group_roster" -> R.string.social_chat_group_roster
+    "social_chat_auto_translate_chip" -> FeatureSocialR.string.social_chat_auto_translate_chip
+    "social_chat_auto_translate_pair" -> FeatureSocialR.string.social_chat_auto_translate_pair
+    "social_chat_auto_translate_target" -> FeatureSocialR.string.social_chat_auto_translate_target
+    "social_chat_emoji_picker_cd" -> FeatureSocialR.string.social_chat_emoji_picker_cd
+    "social_chat_group_roster" -> FeatureSocialR.string.social_chat_group_roster
     "social_chat_group_roster_dismiss_error_cd" -> R.string.social_chat_group_roster_dismiss_error_cd
-    "social_chat_group_roster_empty" -> R.string.social_chat_group_roster_empty
-    "social_chat_group_roster_filter_moderators" -> R.string.social_chat_group_roster_filter_moderators
-    "social_chat_group_roster_filter_muted" -> R.string.social_chat_group_roster_filter_muted
-    "social_chat_group_roster_status_blocked_personally" -> R.string.social_chat_group_roster_status_blocked_personally
+    "social_chat_group_roster_empty" -> FeatureSocialR.string.social_chat_group_roster_empty
+    "social_chat_group_roster_filter_moderators" -> FeatureSocialR.string.social_chat_group_roster_filter_moderators
+    "social_chat_group_roster_filter_muted" -> FeatureSocialR.string.social_chat_group_roster_filter_muted
+    "social_chat_group_roster_status_blocked_personally" -> FeatureSocialR.string.social_chat_group_roster_status_blocked_personally
     "social_chat_group_roster_status_contact" -> R.string.social_chat_group_roster_status_contact
-    "social_chat_group_roster_status_moderator" -> R.string.social_chat_group_roster_status_moderator
+    "social_chat_group_roster_status_moderator" -> FeatureSocialR.string.social_chat_group_roster_status_moderator
     "social_chat_group_roster_status_online" -> R.string.social_chat_group_roster_status_online
-    "social_chat_group_roster_status_text_muted" -> R.string.social_chat_group_roster_status_text_muted
-    "social_chat_group_roster_status_voice_muted" -> R.string.social_chat_group_roster_status_voice_muted
+    "social_chat_group_roster_status_text_muted" -> FeatureSocialR.string.social_chat_group_roster_status_text_muted
+    "social_chat_group_roster_status_voice_muted" -> FeatureSocialR.string.social_chat_group_roster_status_voice_muted
     "social_chat_group_roster_status_you" -> R.string.social_chat_group_roster_status_you
-    "social_chat_history_prev_cd" -> R.string.social_chat_history_prev_cd
-    "social_chat_is_typing" -> R.string.social_chat_is_typing
+    "social_chat_history_prev_cd" -> FeatureSocialR.string.social_chat_history_prev_cd
+    "social_chat_is_typing" -> FeatureSocialR.string.social_chat_is_typing
     "social_chat_mention_distance_short" -> R.string.social_chat_mention_distance_short
-    "social_chat_message_actions" -> R.string.social_chat_message_actions
-    "social_chat_reply_translate_toggle_cd" -> R.string.social_chat_reply_translate_toggle_cd
-    "social_chat_roster" -> R.string.social_chat_roster
+    "social_chat_message_actions" -> FeatureSocialR.string.social_chat_message_actions
+    "social_chat_reply_translate_toggle_cd" -> FeatureSocialR.string.social_chat_reply_translate_toggle_cd
+    "social_chat_roster" -> FeatureSocialR.string.social_chat_roster
     "social_chat_show_original" -> R.string.social_chat_show_original
     "social_chat_show_translation" -> R.string.social_chat_show_translation
     "social_chat_translate_action" -> R.string.social_chat_translate_action
@@ -1013,52 +1017,52 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_contact_sets_manage" -> R.string.social_contact_sets_manage
     "social_contact_sets_save" -> R.string.social_contact_sets_save
     "social_contact_sets_title" -> R.string.social_contact_sets_title
-    "social_contacts_open_profile_cd" -> R.string.social_contacts_open_profile_cd
-    "social_contacts_send_im_cd" -> R.string.social_contacts_send_im_cd
+    "social_contacts_open_profile_cd" -> FeatureSocialR.string.social_contacts_open_profile_cd
+    "social_contacts_send_im_cd" -> FeatureSocialR.string.social_contacts_send_im_cd
     "social_group_notice_meta_from" -> R.string.social_group_notice_meta_from
     "social_group_notice_meta_group_and_from" -> R.string.social_group_notice_meta_group_and_from
-    "social_group_tab_roles" -> R.string.social_group_tab_roles
-    "social_info_by_sender" -> R.string.social_info_by_sender
-    "social_info_cancel" -> R.string.social_info_cancel
+    "social_group_tab_roles" -> FeatureSocialR.string.social_group_tab_roles
+    "social_info_by_sender" -> UiComponentsR.string.social_info_by_sender
+    "social_info_cancel" -> FeatureSocialR.string.social_info_cancel
     "social_info_chat" -> R.string.social_info_chat
     "social_info_copy_to_folder" -> R.string.social_info_copy_to_folder
-    "social_info_detach" -> R.string.social_info_detach
+    "social_info_detach" -> FeatureInventoryR.string.social_info_detach
     "social_info_detach_desc" -> R.string.social_info_detach_desc
-    "social_info_edit" -> R.string.social_info_edit
-    "social_info_edit_gesture" -> R.string.social_info_edit_gesture
-    "social_info_empty_lost_and_found_2" -> R.string.social_info_empty_lost_and_found_2
-    "social_info_empty_trash_2" -> R.string.social_info_empty_trash_2
-    "social_info_folder_fallback" -> R.string.social_info_folder_fallback
+    "social_info_edit" -> FeatureSocialR.string.social_info_edit
+    "social_info_edit_gesture" -> FeatureInventoryR.string.social_info_edit_gesture
+    "social_info_empty_lost_and_found_2" -> FeatureInventoryR.string.social_info_empty_lost_and_found_2
+    "social_info_empty_trash_2" -> FeatureInventoryR.string.social_info_empty_trash_2
+    "social_info_folder_fallback" -> FeatureInventoryR.string.social_info_folder_fallback
     "social_info_group_notice_fallback" -> R.string.social_info_group_notice_fallback
     "social_info_group_notice_suffix" -> R.string.social_info_group_notice_suffix
-    "social_info_inventory_title" -> R.string.social_info_inventory_title
+    "social_info_inventory_title" -> FeatureInventoryR.string.social_info_inventory_title
     "social_info_move_to_trash" -> R.string.social_info_move_to_trash
-    "social_info_my_inventory" -> R.string.social_info_my_inventory
-    "social_info_new_folder" -> R.string.social_info_new_folder
-    "social_info_notice_added_item" -> R.string.social_info_notice_added_item
-    "social_info_notice_added_to_point" -> R.string.social_info_notice_added_to_point
-    "social_info_notice_attached_item" -> R.string.social_info_notice_attached_item
-    "social_info_notice_attached_to_point" -> R.string.social_info_notice_attached_to_point
-    "social_info_notice_env_restricted_rlva" -> R.string.social_info_notice_env_restricted_rlva
-    "social_info_play_gesture" -> R.string.social_info_play_gesture
-    "social_info_read" -> R.string.social_info_read
-    "social_info_recent_items" -> R.string.social_info_recent_items
-    "social_info_remove_from_current_outfit" -> R.string.social_info_remove_from_current_outfit
-    "social_info_remove_from_layer" -> R.string.social_info_remove_from_layer
-    "social_info_required_body_part_cannot_be" -> R.string.social_info_required_body_part_cannot_be
-    "social_info_save" -> R.string.social_info_save
+    "social_info_my_inventory" -> FeatureInventoryR.string.social_info_my_inventory
+    "social_info_new_folder" -> FeatureInventoryR.string.social_info_new_folder
+    "social_info_notice_added_item" -> FeatureInventoryR.string.social_info_notice_added_item
+    "social_info_notice_added_to_point" -> FeatureInventoryR.string.social_info_notice_added_to_point
+    "social_info_notice_attached_item" -> FeatureInventoryR.string.social_info_notice_attached_item
+    "social_info_notice_attached_to_point" -> FeatureInventoryR.string.social_info_notice_attached_to_point
+    "social_info_notice_env_restricted_rlva" -> FeatureInventoryR.string.social_info_notice_env_restricted_rlva
+    "social_info_play_gesture" -> FeatureInventoryR.string.social_info_play_gesture
+    "social_info_read" -> FeatureSocialR.string.social_info_read
+    "social_info_recent_items" -> FeatureInventoryR.string.social_info_recent_items
+    "social_info_remove_from_current_outfit" -> FeatureInventoryR.string.social_info_remove_from_current_outfit
+    "social_info_remove_from_layer" -> FeatureInventoryR.string.social_info_remove_from_layer
+    "social_info_required_body_part_cannot_be" -> FeatureInventoryR.string.social_info_required_body_part_cannot_be
+    "social_info_save" -> FeatureInventoryR.string.social_info_save
     "social_info_save_attachment" -> R.string.social_info_save_attachment
-    "social_info_search_loaded_folders_items" -> R.string.social_info_search_loaded_folders_items
-    "social_info_search_results" -> R.string.social_info_search_results
-    "social_info_teleport" -> R.string.social_info_teleport
+    "social_info_search_loaded_folders_items" -> FeatureInventoryR.string.social_info_search_loaded_folders_items
+    "social_info_search_results" -> FeatureInventoryR.string.social_info_search_results
+    "social_info_teleport" -> FeatureSocialR.string.social_info_teleport
     "social_info_wear_replace" -> R.string.social_info_wear_replace
-    "social_inventory_action_failed" -> R.string.social_inventory_action_failed
-    "social_inventory_complete_failed" -> R.string.social_inventory_complete_failed
+    "social_inventory_action_failed" -> FeatureInventoryR.string.social_inventory_action_failed
+    "social_inventory_complete_failed" -> FeatureInventoryR.string.social_inventory_complete_failed
     "social_notice_attachment_fallback" -> R.string.social_notice_attachment_fallback
     "social_notice_item_fallback" -> R.string.social_notice_item_fallback
     "social_people_add_friend" -> R.string.social_people_add_friend
-    "social_people_badge_blocked" -> R.string.social_people_badge_blocked
-    "social_people_badge_friend" -> R.string.social_people_badge_friend
+    "social_people_badge_blocked" -> FeatureSocialR.string.social_people_badge_blocked
+    "social_people_badge_friend" -> FeatureSocialR.string.social_people_badge_friend
     "social_people_friends_search_clear" -> R.string.social_people_friends_search_clear
     "social_people_hub_tab_nearby" -> R.string.social_people_hub_tab_nearby
     "social_people_look_at" -> R.string.social_people_look_at
@@ -1066,10 +1070,10 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_people_message" -> R.string.social_people_message
     "social_people_modify_objects" -> R.string.social_people_modify_objects
     "social_people_offer_teleport" -> R.string.social_people_offer_teleport
-    "social_people_profile" -> R.string.social_people_profile
+    "social_people_profile" -> UiComponentsR.string.social_people_profile
     "social_people_radar_legend_blocked" -> R.string.social_people_radar_legend_blocked
     "social_people_radar_legend_friend" -> R.string.social_people_radar_legend_friend
-    "social_people_radar_legend_resident" -> R.string.social_people_radar_legend_resident
+    "social_people_radar_legend_resident" -> FeatureSocialR.string.social_people_radar_legend_resident
     "social_people_remove" -> R.string.social_people_remove
     "social_people_remove_friend" -> R.string.social_people_remove_friend
     "social_people_remove_from_your_friends_list" -> R.string.social_people_remove_from_your_friends_list
@@ -1078,7 +1082,7 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_people_saved_contact" -> R.string.social_people_saved_contact
     "social_people_see_online" -> R.string.social_people_see_online
     "social_people_status_unknown" -> R.string.social_people_status_unknown
-    "social_presence_and_logs_chat_im_logs" -> R.string.social_presence_and_logs_chat_im_logs
+    "social_presence_and_logs_chat_im_logs" -> FeatureSocialR.string.social_presence_and_logs_chat_im_logs
     "social_presence_and_logs_clear" -> R.string.social_presence_and_logs_clear
     "social_presence_and_logs_delete_all_stored_local_chat" -> R.string.social_presence_and_logs_delete_all_stored_local_chat
     "social_presence_auto_accept_friend_tp_summary" -> R.string.social_presence_auto_accept_friend_tp_summary
@@ -1092,7 +1096,7 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_presence_default_busy_message" -> R.string.social_presence_default_busy_message
     "social_presence_granular_auto_response_section" -> R.string.social_presence_granular_auto_response_section
     "social_presence_standalone_auto_response_title" -> R.string.social_presence_standalone_auto_response_title
-    "social_profile_action_im" -> R.string.social_profile_action_im
+    "social_profile_action_im" -> FeatureSocialR.string.social_profile_action_im
     "social_profile_classified_meta_base" -> R.string.social_profile_classified_meta_base
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
@@ -1132,36 +1136,36 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
 internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "social_profile_delete_classified_message" -> R.string.social_profile_delete_classified_message
     "social_profile_delete_classified_message_with_fee" -> R.string.social_profile_delete_classified_message_with_fee
-    "social_profile_delete_classified_title" -> R.string.social_profile_delete_classified_title
-    "social_profile_delete_pick_message" -> R.string.social_profile_delete_pick_message
-    "social_profile_delete_pick_title" -> R.string.social_profile_delete_pick_title
-    "social_profile_error_send_friend_request" -> R.string.social_profile_error_send_friend_request
-    "social_profile_error_send_tp_offer" -> R.string.social_profile_error_send_tp_offer
-    "social_profile_extras_add_friend" -> R.string.social_profile_extras_add_friend
-    "social_profile_extras_item_snapshot_cd" -> R.string.social_profile_extras_item_snapshot_cd
-    "social_profile_extras_loading_picks" -> R.string.social_profile_extras_loading_picks
-    "social_profile_extras_partner" -> R.string.social_profile_extras_partner
-    "social_profile_extras_pick_default" -> R.string.social_profile_extras_pick_default
-    "social_profile_extras_picture_cd" -> R.string.social_profile_extras_picture_cd
-    "social_profile_extras_teleport_to_pick" -> R.string.social_profile_extras_teleport_to_pick
-    "social_profile_friend_controls" -> R.string.social_profile_friend_controls
+    "social_profile_delete_classified_title" -> FeatureSocialR.string.social_profile_delete_classified_title
+    "social_profile_delete_pick_message" -> FeatureSocialR.string.social_profile_delete_pick_message
+    "social_profile_delete_pick_title" -> FeatureSocialR.string.social_profile_delete_pick_title
+    "social_profile_error_send_friend_request" -> FeatureSocialR.string.social_profile_error_send_friend_request
+    "social_profile_error_send_tp_offer" -> FeatureSocialR.string.social_profile_error_send_tp_offer
+    "social_profile_extras_add_friend" -> UiComponentsR.string.social_profile_extras_add_friend
+    "social_profile_extras_item_snapshot_cd" -> FeatureSocialR.string.social_profile_extras_item_snapshot_cd
+    "social_profile_extras_loading_picks" -> FeatureSocialR.string.social_profile_extras_loading_picks
+    "social_profile_extras_partner" -> FeatureSocialR.string.social_profile_extras_partner
+    "social_profile_extras_pick_default" -> FeatureSocialR.string.social_profile_extras_pick_default
+    "social_profile_extras_picture_cd" -> FeatureSocialR.string.social_profile_extras_picture_cd
+    "social_profile_extras_teleport_to_pick" -> FeatureSocialR.string.social_profile_extras_teleport_to_pick
+    "social_profile_friend_controls" -> FeatureSocialR.string.social_profile_friend_controls
     "social_profile_friend_permissions_updated" -> R.string.social_profile_friend_permissions_updated
     "social_profile_friend_removed" -> R.string.social_profile_friend_removed
     "social_profile_group_invite_empty" -> R.string.social_profile_group_invite_empty
     "social_profile_group_invite_sent" -> R.string.social_profile_group_invite_sent
     "social_profile_group_stats" -> R.string.social_profile_group_stats
-    "social_profile_hidden_from_search" -> R.string.social_profile_hidden_from_search
-    "social_profile_listed_in_search" -> R.string.social_profile_listed_in_search
-    "social_profile_no_description" -> R.string.social_profile_no_description
-    "social_profile_request_tp_failed" -> R.string.social_profile_request_tp_failed
-    "social_profile_request_tp_sent" -> R.string.social_profile_request_tp_sent
-    "social_profile_resident_profile" -> R.string.social_profile_resident_profile
+    "social_profile_hidden_from_search" -> FeatureSocialR.string.social_profile_hidden_from_search
+    "social_profile_listed_in_search" -> FeatureSocialR.string.social_profile_listed_in_search
+    "social_profile_no_description" -> FeatureSocialR.string.social_profile_no_description
+    "social_profile_request_tp_failed" -> FeatureSocialR.string.social_profile_request_tp_failed
+    "social_profile_request_tp_sent" -> FeatureSocialR.string.social_profile_request_tp_sent
+    "social_profile_resident_profile" -> FeatureSocialR.string.social_profile_resident_profile
     "social_profile_status_deleted_classified" -> R.string.social_profile_status_deleted_classified
     "social_profile_status_deleted_pick" -> R.string.social_profile_status_deleted_pick
-    "social_profile_status_sent_friend_request" -> R.string.social_profile_status_sent_friend_request
-    "social_profile_status_sent_tp_offer" -> R.string.social_profile_status_sent_tp_offer
+    "social_profile_status_sent_friend_request" -> FeatureSocialR.string.social_profile_status_sent_friend_request
+    "social_profile_status_sent_tp_offer" -> FeatureSocialR.string.social_profile_status_sent_tp_offer
     "social_profile_untitled_ad" -> R.string.social_profile_untitled_ad
-    "social_profile_untitled_pick" -> R.string.social_profile_untitled_pick
+    "social_profile_untitled_pick" -> FeatureSocialR.string.social_profile_untitled_pick
     "social_radar_compass_east" -> R.string.social_radar_compass_east
     "social_radar_compass_north" -> R.string.social_radar_compass_north
     "social_radar_compass_north_east" -> R.string.social_radar_compass_north_east
@@ -1179,13 +1183,13 @@ internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "social_recent_filter_im" -> R.string.social_recent_filter_im
     "social_recent_search_placeholder" -> R.string.social_recent_search_placeholder
     "social_recent_sort_name" -> R.string.social_recent_sort_name
-    "social_recent_source_im" -> R.string.social_recent_source_im
+    "social_recent_source_im" -> FeatureSocialR.string.social_recent_source_im
     "social_rlva_desc_generic" -> R.string.social_rlva_desc_generic
     "social_rlva_flag_nearby_hidden" -> R.string.social_rlva_flag_nearby_hidden
-    "social_rlva_flag_setgroup_locked" -> R.string.social_rlva_flag_setgroup_locked
+    "social_rlva_flag_setgroup_locked" -> FeatureSocialR.string.social_rlva_flag_setgroup_locked
     "social_rlva_flag_viewnote_locked" -> R.string.social_rlva_flag_viewnote_locked
     "social_rlva_flag_viewscript_locked" -> R.string.social_rlva_flag_viewscript_locked
-    "social_rlva_group_locked_notice" -> R.string.social_rlva_group_locked_notice
+    "social_rlva_group_locked_notice" -> FeatureSocialR.string.social_rlva_group_locked_notice
     "social_script_perm_block_object_cd" -> R.string.social_script_perm_block_object_cd
     "social_script_perm_deny_cd" -> R.string.social_script_perm_deny_cd
     "social_script_perm_grant_cd" -> R.string.social_script_perm_grant_cd
@@ -1212,7 +1216,7 @@ internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "social_voice_ptt_state_idle" -> R.string.social_voice_ptt_state_idle
     "social_voice_ptt_state_transmitting" -> R.string.social_voice_ptt_state_transmitting
     "social_voice_ptt_transmitting" -> R.string.social_voice_ptt_transmitting
-    "social_voice_start_call_cd" -> R.string.social_voice_start_call_cd
+    "social_voice_start_call_cd" -> FeatureSocialR.string.social_voice_start_call_cd
     "social_voice_status_failed" -> R.string.social_voice_status_failed
     "spatial_pin_category_note" -> R.string.spatial_pin_category_note
     "spatial_pin_category_photo" -> R.string.spatial_pin_category_photo
@@ -1220,21 +1224,21 @@ internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "spatial_pin_color_cyan" -> R.string.spatial_pin_color_cyan
     "spatial_pin_color_violet" -> R.string.spatial_pin_color_violet
     "spatial_pin_drop_chip" -> R.string.spatial_pin_drop_chip
-    "spatial_pin_export_pack" -> R.string.spatial_pin_export_pack
-    "spatial_pin_pack_copied" -> R.string.spatial_pin_pack_copied
-    "spatial_pin_share_pin" -> R.string.spatial_pin_share_pin
-    "spatial_pin_slurl_copied" -> R.string.spatial_pin_slurl_copied
+    "spatial_pin_export_pack" -> FeatureWorldToolsR.string.spatial_pin_export_pack
+    "spatial_pin_pack_copied" -> FeatureWorldToolsR.string.spatial_pin_pack_copied
+    "spatial_pin_share_pin" -> FeatureWorldToolsR.string.spatial_pin_share_pin
+    "spatial_pin_slurl_copied" -> FeatureWorldToolsR.string.spatial_pin_slurl_copied
     "split_detail_empty_outfits" -> R.string.split_detail_empty_outfits
     "split_detail_inventory_restored_notice" -> R.string.split_detail_inventory_restored_notice
     "split_detail_inventory_trash_failed" -> R.string.split_detail_inventory_trash_failed
     "split_detail_label_items" -> R.string.split_detail_label_items
     "split_detail_label_position" -> R.string.split_detail_label_position
-    "split_detail_label_region" -> R.string.split_detail_label_region
-    "split_detail_label_type" -> R.string.split_detail_label_type
+    "split_detail_label_region" -> UiComponentsR.string.split_detail_label_region
+    "split_detail_label_type" -> UiComponentsR.string.split_detail_label_type
     "split_detail_outfit_action_add" -> R.string.split_detail_outfit_action_add
     "split_detail_outfit_action_remove" -> R.string.split_detail_outfit_action_remove
     "split_detail_outfit_action_wear" -> R.string.split_detail_outfit_action_wear
-    "system_dialog_anonymous_resident" -> R.string.system_dialog_anonymous_resident
+    "system_dialog_anonymous_resident" -> UiComponentsR.string.system_dialog_anonymous_resident
     "system_dialog_block_object" -> R.string.system_dialog_block_object
     "system_dialog_close" -> R.string.system_dialog_close
     "system_dialog_conference_fallback" -> R.string.system_dialog_conference_fallback
@@ -1248,7 +1252,7 @@ internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "system_dialog_region_restart_fallback" -> R.string.system_dialog_region_restart_fallback
     "system_dialog_scripted_object_fallback" -> R.string.system_dialog_scripted_object_fallback
     "system_dialog_unknown_fallback" -> R.string.system_dialog_unknown_fallback
-    "tab_more" -> R.string.tab_more
+    "tab_more" -> FeatureSocialR.string.tab_more
     "tab_outfits" -> R.string.tab_outfits
     "tab_world" -> R.string.tab_world
     "texture_console_action_copied_cd" -> R.string.texture_console_action_copied_cd
@@ -1336,9 +1340,9 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "upload_pbr_channel_normal" -> R.string.upload_pbr_channel_normal
     "upload_pbr_channel_occlusion" -> R.string.upload_pbr_channel_occlusion
     "upload_pbr_stage_material" -> R.string.upload_pbr_stage_material
-    "upload_perm_copy" -> R.string.upload_perm_copy
-    "upload_perm_modify" -> R.string.upload_perm_modify
-    "upload_perm_transfer" -> R.string.upload_perm_transfer
+    "upload_perm_copy" -> FeatureWorldToolsR.string.upload_perm_copy
+    "upload_perm_modify" -> FeatureWorldToolsR.string.upload_perm_modify
+    "upload_perm_transfer" -> FeatureWorldToolsR.string.upload_perm_transfer
     "upload_quote_badge_uploading" -> R.string.upload_quote_badge_uploading
     "uri_agent_confirm_resident_fallback" -> R.string.uri_agent_confirm_resident_fallback
     "uri_classified_inspector_unavailable" -> R.string.uri_classified_inspector_unavailable
@@ -1367,25 +1371,25 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_action_arc_triage_jellydoll_active" -> R.string.world_action_arc_triage_jellydoll_active
     "world_action_arc_triage_near_limit" -> R.string.world_action_arc_triage_near_limit
     "world_action_arc_triage_over_limit" -> R.string.world_action_arc_triage_over_limit
-    "world_action_derender_temp" -> R.string.world_action_derender_temp
-    "world_action_error_request_failed" -> R.string.world_action_error_request_failed
-    "world_action_sit_blocked_rlva" -> R.string.world_action_sit_blocked_rlva
-    "world_action_sit_blocked_rlva_max" -> R.string.world_action_sit_blocked_rlva_max
-    "world_action_stand_blocked_rlva" -> R.string.world_action_stand_blocked_rlva
+    "world_action_derender_temp" -> FeatureWorldToolsR.string.world_action_derender_temp
+    "world_action_error_request_failed" -> FeatureInventoryR.string.world_action_error_request_failed
+    "world_action_sit_blocked_rlva" -> FeatureWorldToolsR.string.world_action_sit_blocked_rlva
+    "world_action_sit_blocked_rlva_max" -> FeatureWorldToolsR.string.world_action_sit_blocked_rlva_max
+    "world_action_stand_blocked_rlva" -> FeatureWorldToolsR.string.world_action_stand_blocked_rlva
     "world_action_texture_refresh" -> R.string.world_action_texture_refresh
-    "world_always_run_locked_cd" -> R.string.world_always_run_locked_cd
-    "world_always_run_off_cd" -> R.string.world_always_run_off_cd
-    "world_always_run_on_cd" -> R.string.world_always_run_on_cd
-    "world_always_run_state_locked" -> R.string.world_always_run_state_locked
+    "world_always_run_locked_cd" -> FeatureWorldToolsR.string.world_always_run_locked_cd
+    "world_always_run_off_cd" -> FeatureWorldToolsR.string.world_always_run_off_cd
+    "world_always_run_on_cd" -> FeatureWorldToolsR.string.world_always_run_on_cd
+    "world_always_run_state_locked" -> FeatureWorldToolsR.string.world_always_run_state_locked
     "world_ao_load_animations_failed" -> R.string.world_ao_load_animations_failed
     "world_ao_load_notecards_failed" -> R.string.world_ao_load_notecards_failed
-    "world_area_search_action_more" -> R.string.world_area_search_action_more
-    "world_area_search_range_region" -> R.string.world_area_search_range_region
+    "world_area_search_action_more" -> UiComponentsR.string.world_area_search_action_more
+    "world_area_search_range_region" -> FeatureWorldToolsR.string.world_area_search_range_region
     "world_attachment_point_fallback" -> R.string.world_attachment_point_fallback
     "world_avatar_health_complexity_empty" -> R.string.world_avatar_health_complexity_empty
     "world_avatar_health_title" -> R.string.world_avatar_health_title
     "world_build_studio_picker_empty" -> R.string.world_build_studio_picker_empty
-    "world_cam_section_hover" -> R.string.world_cam_section_hover
+    "world_cam_section_hover" -> FeatureWorldToolsR.string.world_cam_section_hover
     "world_chat_channel_label" -> R.string.world_chat_channel_label
     "world_chat_error_calc_division_by_zero" -> R.string.world_chat_error_calc_division_by_zero
     "world_chat_error_invalid_expression" -> R.string.world_chat_error_invalid_expression
@@ -1395,19 +1399,19 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_combat_log_hp_format" -> R.string.world_combat_log_hp_format
     "world_combat_log_hp_positive_format" -> R.string.world_combat_log_hp_positive_format
     "world_combat_log_source_detail_format" -> R.string.world_combat_log_source_detail_format
-    "world_command_palette_chip_label" -> R.string.world_command_palette_chip_label
+    "world_command_palette_chip_label" -> FeatureWorldToolsR.string.world_command_palette_chip_label
     "world_command_palette_voice_cd" -> R.string.world_command_palette_voice_cd
-    "world_confirm_derender_perm_action" -> R.string.world_confirm_derender_perm_action
-    "world_confirm_derender_perm_message" -> R.string.world_confirm_derender_perm_message
-    "world_confirm_derender_perm_title" -> R.string.world_confirm_derender_perm_title
-    "world_confirm_return_action" -> R.string.world_confirm_return_action
-    "world_current_parcel_fallback" -> R.string.world_current_parcel_fallback
+    "world_confirm_derender_perm_action" -> FeatureWorldToolsR.string.world_confirm_derender_perm_action
+    "world_confirm_derender_perm_message" -> FeatureWorldToolsR.string.world_confirm_derender_perm_message
+    "world_confirm_derender_perm_title" -> FeatureWorldToolsR.string.world_confirm_derender_perm_title
+    "world_confirm_return_action" -> FeatureWorldToolsR.string.world_confirm_return_action
+    "world_current_parcel_fallback" -> FeatureInventoryR.string.world_current_parcel_fallback
     "world_drop_err_checking_permissions" -> R.string.world_drop_err_checking_permissions
-    "world_drop_rezzed_in_world" -> R.string.world_drop_rezzed_in_world
+    "world_drop_rezzed_in_world" -> FeatureInventoryR.string.world_drop_rezzed_in_world
     "world_drop_target_out_of_range" -> R.string.world_drop_target_out_of_range
-    "world_drop_wearing_item" -> R.string.world_drop_wearing_item
-    "world_eep_editor_confirm_apply" -> R.string.world_eep_editor_confirm_apply
-    "world_eep_editor_confirm_cancel" -> R.string.world_eep_editor_confirm_cancel
+    "world_drop_wearing_item" -> FeatureInventoryR.string.world_drop_wearing_item
+    "world_eep_editor_confirm_apply" -> FeatureInventoryR.string.world_eep_editor_confirm_apply
+    "world_eep_editor_confirm_cancel" -> FeatureInventoryR.string.world_eep_editor_confirm_cancel
     "world_eep_editor_default_asset_name" -> R.string.world_eep_editor_default_asset_name
     "world_eep_editor_peek_collapse" -> R.string.world_eep_editor_peek_collapse
     "world_eep_editor_peek_expand" -> R.string.world_eep_editor_peek_expand
@@ -1416,7 +1420,7 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_estate_status_applied_region_settings" -> R.string.world_estate_status_applied_region_settings
     "world_fire_button" -> R.string.world_fire_button
     "world_fire_button_cd" -> R.string.world_fire_button_cd
-    "world_fly_parcel_restricted_cd" -> R.string.world_fly_parcel_restricted_cd
+    "world_fly_parcel_restricted_cd" -> FeatureWorldToolsR.string.world_fly_parcel_restricted_cd
     "world_gesture_editor_action_save" -> R.string.world_gesture_editor_action_save
     "world_gesture_editor_add_animation" -> R.string.world_gesture_editor_add_animation
     "world_gesture_editor_field_description" -> R.string.world_gesture_editor_field_description
@@ -1440,9 +1444,9 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_gestures_select_item_cd" -> R.string.world_gestures_select_item_cd
     "world_gestures_soundboard_empty" -> R.string.world_gestures_soundboard_empty
     "world_gestures_title" -> R.string.world_gestures_title
-    "world_hud_action_detach" -> R.string.world_hud_action_detach
-    "world_hud_action_drop" -> R.string.world_hud_action_drop
-    "world_hud_complexity_xray_chip" -> R.string.world_hud_complexity_xray_chip
+    "world_hud_action_detach" -> FeatureWorldToolsR.string.world_hud_action_detach
+    "world_hud_action_drop" -> FeatureWorldToolsR.string.world_hud_action_drop
+    "world_hud_complexity_xray_chip" -> FeatureWorldToolsR.string.world_hud_complexity_xray_chip
     "world_hud_count_label" -> R.string.world_hud_count_label
     "world_hud_detach_all" -> R.string.world_hud_detach_all
     "world_hud_detached_section" -> R.string.world_hud_detached_section
@@ -1461,8 +1465,8 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_hud_rlva_touch_locked_notice" -> R.string.world_hud_rlva_touch_locked_notice
     "world_hud_show_all" -> R.string.world_hud_show_all
     "world_hud_stats_shadows_suffix" -> R.string.world_hud_stats_shadows_suffix
-    "world_hud_status_drop_requested" -> R.string.world_hud_status_drop_requested
-    "world_hud_targets_chip" -> R.string.world_hud_targets_chip
+    "world_hud_status_drop_requested" -> FeatureWorldToolsR.string.world_hud_status_drop_requested
+    "world_hud_targets_chip" -> FeatureWorldToolsR.string.world_hud_targets_chip
     "world_inline_cam_front" -> R.string.world_inline_cam_front
     "world_inline_cam_mouselook" -> R.string.world_inline_cam_mouselook
     "world_inline_cam_orbit" -> R.string.world_inline_cam_orbit
@@ -1504,10 +1508,10 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
 internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_inspector_status_derendered" -> R.string.world_inspector_status_derendered
     "world_inspector_status_no_scripts" -> R.string.world_inspector_status_no_scripts
-    "world_joystick_mode_strafe" -> R.string.world_joystick_mode_strafe
-    "world_joystick_mode_strafe_cd" -> R.string.world_joystick_mode_strafe_cd
-    "world_joystick_mode_turn" -> R.string.world_joystick_mode_turn
-    "world_joystick_mode_turn_cd" -> R.string.world_joystick_mode_turn_cd
+    "world_joystick_mode_strafe" -> FeatureWorldToolsR.string.world_joystick_mode_strafe
+    "world_joystick_mode_strafe_cd" -> FeatureWorldToolsR.string.world_joystick_mode_strafe_cd
+    "world_joystick_mode_turn" -> FeatureWorldToolsR.string.world_joystick_mode_turn
+    "world_joystick_mode_turn_cd" -> FeatureWorldToolsR.string.world_joystick_mode_turn_cd
     "world_lag_meter_bottleneck_badge" -> R.string.world_lag_meter_bottleneck_badge
     "world_lag_meter_bottleneck_state" -> R.string.world_lag_meter_bottleneck_state
     "world_lag_meter_fps_value" -> R.string.world_lag_meter_fps_value
@@ -1522,41 +1526,41 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_lag_meter_sub_net" -> R.string.world_lag_meter_sub_net
     "world_lag_meter_sub_physics" -> R.string.world_lag_meter_sub_physics
     "world_lag_meter_sub_scripts" -> R.string.world_lag_meter_sub_scripts
-    "world_lsl_script_editor_lint_badge_clean" -> R.string.world_lsl_script_editor_lint_badge_clean
-    "world_lsl_script_editor_reset" -> R.string.world_lsl_script_editor_reset
+    "world_lsl_script_editor_lint_badge_clean" -> FeatureWorldToolsR.string.world_lsl_script_editor_lint_badge_clean
+    "world_lsl_script_editor_reset" -> FeatureWorldToolsR.string.world_lsl_script_editor_reset
     "world_lsl_script_editor_target_lsl2" -> R.string.world_lsl_script_editor_target_lsl2
     "world_lsl_script_editor_target_mono" -> R.string.world_lsl_script_editor_target_mono
     "world_lsl_script_editor_target_slua" -> R.string.world_lsl_script_editor_target_slua
-    "world_map_action_zoom_in" -> R.string.world_map_action_zoom_in
-    "world_map_action_zoom_out" -> R.string.world_map_action_zoom_out
-    "world_map_bookmark_dialog_title" -> R.string.world_map_bookmark_dialog_title
-    "world_map_bookmark_name_label" -> R.string.world_map_bookmark_name_label
-    "world_map_bookmark_pin_to_favorites" -> R.string.world_map_bookmark_pin_to_favorites
-    "world_map_bookmark_save" -> R.string.world_map_bookmark_save
-    "world_map_landmarks_resolving" -> R.string.world_map_landmarks_resolving
-    "world_map_landmarks_teleport" -> R.string.world_map_landmarks_teleport
+    "world_map_action_zoom_in" -> FeatureWorldToolsR.string.world_map_action_zoom_in
+    "world_map_action_zoom_out" -> FeatureWorldToolsR.string.world_map_action_zoom_out
+    "world_map_bookmark_dialog_title" -> FeatureWorldToolsR.string.world_map_bookmark_dialog_title
+    "world_map_bookmark_name_label" -> FeatureWorldToolsR.string.world_map_bookmark_name_label
+    "world_map_bookmark_pin_to_favorites" -> FeatureWorldToolsR.string.world_map_bookmark_pin_to_favorites
+    "world_map_bookmark_save" -> FeatureWorldToolsR.string.world_map_bookmark_save
+    "world_map_landmarks_resolving" -> FeatureWorldToolsR.string.world_map_landmarks_resolving
+    "world_map_landmarks_teleport" -> FeatureWorldToolsR.string.world_map_landmarks_teleport
     "world_map_legend_reset" -> R.string.world_map_legend_reset
-    "world_map_legend_title" -> R.string.world_map_legend_title
-    "world_map_pan_east_cd" -> R.string.world_map_pan_east_cd
-    "world_map_pan_north_cd" -> R.string.world_map_pan_north_cd
-    "world_map_pan_south_cd" -> R.string.world_map_pan_south_cd
-    "world_map_pan_west_cd" -> R.string.world_map_pan_west_cd
-    "world_map_places" -> R.string.world_map_places
-    "world_map_set_home" -> R.string.world_map_set_home
-    "world_map_teleport_home" -> R.string.world_map_teleport_home
+    "world_map_legend_title" -> FeatureWorldToolsR.string.world_map_legend_title
+    "world_map_pan_east_cd" -> FeatureWorldToolsR.string.world_map_pan_east_cd
+    "world_map_pan_north_cd" -> FeatureWorldToolsR.string.world_map_pan_north_cd
+    "world_map_pan_south_cd" -> FeatureWorldToolsR.string.world_map_pan_south_cd
+    "world_map_pan_west_cd" -> FeatureWorldToolsR.string.world_map_pan_west_cd
+    "world_map_places" -> FeatureWorldToolsR.string.world_map_places
+    "world_map_set_home" -> FeatureWorldToolsR.string.world_map_set_home
+    "world_map_teleport_home" -> FeatureWorldToolsR.string.world_map_teleport_home
     "world_media_filter_counts_summary" -> R.string.world_media_filter_counts_summary
-    "world_minimap_callout_im" -> R.string.world_minimap_callout_im
+    "world_minimap_callout_im" -> FeatureWorldToolsR.string.world_minimap_callout_im
     "world_minimap_cd_restricted" -> R.string.world_minimap_cd_restricted
     "world_minimap_cd_restricted_roles" -> R.string.world_minimap_cd_restricted_roles
     "world_minimap_cd_with_location" -> R.string.world_minimap_cd_with_location
     "world_minimap_cd_with_location_roles" -> R.string.world_minimap_cd_with_location_roles
     "world_minimap_mark" -> R.string.world_minimap_mark
     "world_minimap_north_up_short" -> R.string.world_minimap_north_up_short
-    "world_minimap_resident_fallback" -> R.string.world_minimap_resident_fallback
+    "world_minimap_resident_fallback" -> FeatureWorldToolsR.string.world_minimap_resident_fallback
     "world_minimap_rotate_cam_short" -> R.string.world_minimap_rotate_cam_short
     "world_minimap_world_map" -> R.string.world_minimap_world_map
     "world_nameplate_distance_typing" -> R.string.world_nameplate_distance_typing
-    "world_nearby_resident" -> R.string.world_nearby_resident
+    "world_nearby_resident" -> FeatureWorldToolsR.string.world_nearby_resident
     "world_outfit_lookbook_current_cd" -> R.string.world_outfit_lookbook_current_cd
     "world_outfit_lookbook_search_cd" -> R.string.world_outfit_lookbook_search_cd
     "world_outfits_refresh_cd" -> R.string.world_outfits_refresh_cd
@@ -1566,7 +1570,7 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_parcel_budget_row_vram" -> R.string.world_parcel_budget_row_vram
     "world_parcel_budget_severity_high" -> R.string.world_parcel_budget_severity_high
     "world_parcel_budget_summary_vram" -> R.string.world_parcel_budget_summary_vram
-    "world_parcel_budget_title" -> R.string.world_parcel_budget_title
+    "world_parcel_budget_title" -> FeatureWorldToolsR.string.world_parcel_budget_title
     "world_parcel_budget_unit_kb" -> R.string.world_parcel_budget_unit_kb
     "world_parcel_budget_unit_li" -> R.string.world_parcel_budget_unit_li
     "world_parcel_budget_unit_mb" -> R.string.world_parcel_budget_unit_mb
@@ -1580,12 +1584,12 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_phototools_dof_track_subject" -> R.string.world_phototools_dof_track_subject
     "world_phototools_dof_track_subject_cd" -> R.string.world_phototools_dof_track_subject_cd
     "world_phototools_passthrough_camera_error" -> R.string.world_phototools_passthrough_camera_error
-    "world_phototools_sky_env_locked_rlva" -> R.string.world_phototools_sky_env_locked_rlva
+    "world_phototools_sky_env_locked_rlva" -> UiComponentsR.string.world_phototools_sky_env_locked_rlva
     "world_phototools_unit_fstop" -> R.string.world_phototools_unit_fstop
-    "world_places_action_copy_slurl" -> R.string.world_places_action_copy_slurl
+    "world_places_action_copy_slurl" -> FeatureWorldToolsR.string.world_places_action_copy_slurl
     "world_places_action_rename" -> R.string.world_places_action_rename
     "world_places_action_show_on_map" -> R.string.world_places_action_show_on_map
-    "world_places_clear_filter" -> R.string.world_places_clear_filter
+    "world_places_clear_filter" -> FeatureWorldToolsR.string.world_places_clear_filter
     "world_places_clear_search" -> R.string.world_places_clear_search
     "world_places_create_folder_button" -> R.string.world_places_create_folder_button
     "world_places_destinations_collapse" -> R.string.world_places_destinations_collapse
@@ -1595,15 +1599,15 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_places_destinations_reload_cd" -> R.string.world_places_destinations_reload_cd
     "world_places_empty_favorites" -> R.string.world_places_empty_favorites
     "world_places_favorites_reorder" -> R.string.world_places_favorites_reorder
-    "world_places_landmark_actions_cd" -> R.string.world_places_landmark_actions_cd
-    "world_places_landmark_unresolved" -> R.string.world_places_landmark_unresolved
-    "world_places_slurl_copied" -> R.string.world_places_slurl_copied
+    "world_places_landmark_actions_cd" -> FeatureWorldToolsR.string.world_places_landmark_actions_cd
+    "world_places_landmark_unresolved" -> UiComponentsR.string.world_places_landmark_unresolved
+    "world_places_slurl_copied" -> FeatureInventoryR.string.world_places_slurl_copied
     "world_places_tab_landmarks" -> R.string.world_places_tab_landmarks
     "world_places_view_mode_list" -> R.string.world_places_view_mode_list
     "world_places_view_mode_tiles" -> R.string.world_places_view_mode_tiles
     "world_places_view_mode_toggle_cd" -> R.string.world_places_view_mode_toggle_cd
-    "world_rlva_inventory_locked_message" -> R.string.world_rlva_inventory_locked_message
-    "world_rlva_locked_state" -> R.string.world_rlva_locked_state
+    "world_rlva_inventory_locked_message" -> FeatureInventoryR.string.world_rlva_inventory_locked_message
+    "world_rlva_locked_state" -> FeatureWorldToolsR.string.world_rlva_locked_state
     "world_rlva_texture_view_locked_message" -> R.string.world_rlva_texture_view_locked_message
     "world_screen_banner_focused_on" -> R.string.world_screen_banner_focused_on
     "world_screen_banner_sitting_on" -> R.string.world_screen_banner_sitting_on
@@ -1620,7 +1624,7 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_script_debug_copy_outbound_cd" -> R.string.world_script_debug_copy_outbound_cd
     "world_script_debug_tag_runtime_error" -> R.string.world_script_debug_tag_runtime_error
     "world_shared_media_badge_status" -> R.string.world_shared_media_badge_status
-    "world_shared_media_chip_label" -> R.string.world_shared_media_chip_label
+    "world_shared_media_chip_label" -> FeatureWorldToolsR.string.world_shared_media_chip_label
     "world_shared_media_error_page_load_failed" -> R.string.world_shared_media_error_page_load_failed
     "world_shared_media_error_touch_rlva" -> R.string.world_shared_media_error_touch_rlva
     "world_shared_media_error_touch_rlva_unknown_distance" -> R.string.world_shared_media_error_touch_rlva_unknown_distance
@@ -1636,9 +1640,9 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_shared_media_recovery_video_title" -> R.string.world_shared_media_recovery_video_title
     "world_shared_media_recovery_webview_body" -> R.string.world_shared_media_recovery_webview_body
     "world_shared_media_recovery_webview_title" -> R.string.world_shared_media_recovery_webview_title
-    "world_shared_media_url_label" -> R.string.world_shared_media_url_label
+    "world_shared_media_url_label" -> FeatureWorldToolsR.string.world_shared_media_url_label
     "world_slider_milestone_cd" -> R.string.world_slider_milestone_cd
-    "world_sound_explorer_category_avatar" -> R.string.world_sound_explorer_category_avatar
+    "world_sound_explorer_category_avatar" -> FeatureWorldToolsR.string.world_sound_explorer_category_avatar
     "world_sound_explorer_category_object" -> R.string.world_sound_explorer_category_object
     "world_sound_explorer_collapse_details" -> R.string.world_sound_explorer_collapse_details
     "world_sound_explorer_expand_details" -> R.string.world_sound_explorer_expand_details
@@ -1660,7 +1664,7 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_tools_teleport_history_open_full" -> R.string.world_tools_teleport_history_open_full
     "world_tools_teleport_history_rlva_blocked" -> R.string.world_tools_teleport_history_rlva_blocked
     "world_tools_teleport_history_title" -> R.string.world_tools_teleport_history_title
-    "world_area_search_teleport_disconnected" -> R.string.world_area_search_teleport_disconnected
+    "world_area_search_teleport_disconnected" -> FeatureWorldToolsR.string.world_area_search_teleport_disconnected
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
     "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
@@ -1699,7 +1703,7 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
 internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "world_tools_lag_meter" -> R.string.world_tools_lag_meter
     "world_tools_minimap" -> R.string.world_tools_minimap
-    "world_tools_more_area_search" -> R.string.world_tools_more_area_search
+    "world_tools_more_area_search" -> FeatureWorldToolsR.string.world_tools_more_area_search
     "world_tools_photo" -> R.string.world_tools_photo
     "world_tools_places" -> R.string.world_tools_places
     "world_tools_poser" -> R.string.world_tools_poser
@@ -1707,37 +1711,37 @@ internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "world_tools_rlva_count" -> R.string.world_tools_rlva_count
     "world_tools_section_safety" -> R.string.world_tools_section_safety
     "world_tools_sheet_title" -> R.string.world_tools_sheet_title
-    "world_touch_joystick_action_backward" -> R.string.world_touch_joystick_action_backward
-    "world_touch_joystick_action_forward" -> R.string.world_touch_joystick_action_forward
-    "world_touch_joystick_action_strafe_left" -> R.string.world_touch_joystick_action_strafe_left
-    "world_touch_joystick_action_strafe_right" -> R.string.world_touch_joystick_action_strafe_right
-    "world_touch_joystick_action_switch_dpad" -> R.string.world_touch_joystick_action_switch_dpad
-    "world_touch_joystick_action_switch_joystick" -> R.string.world_touch_joystick_action_switch_joystick
-    "world_touch_joystick_action_turn_left" -> R.string.world_touch_joystick_action_turn_left
-    "world_touch_joystick_action_turn_right" -> R.string.world_touch_joystick_action_turn_right
+    "world_touch_joystick_action_backward" -> FeatureWorldToolsR.string.world_touch_joystick_action_backward
+    "world_touch_joystick_action_forward" -> FeatureWorldToolsR.string.world_touch_joystick_action_forward
+    "world_touch_joystick_action_strafe_left" -> FeatureWorldToolsR.string.world_touch_joystick_action_strafe_left
+    "world_touch_joystick_action_strafe_right" -> FeatureWorldToolsR.string.world_touch_joystick_action_strafe_right
+    "world_touch_joystick_action_switch_dpad" -> FeatureWorldToolsR.string.world_touch_joystick_action_switch_dpad
+    "world_touch_joystick_action_switch_joystick" -> FeatureWorldToolsR.string.world_touch_joystick_action_switch_joystick
+    "world_touch_joystick_action_turn_left" -> FeatureWorldToolsR.string.world_touch_joystick_action_turn_left
+    "world_touch_joystick_action_turn_right" -> FeatureWorldToolsR.string.world_touch_joystick_action_turn_right
     "world_touch_joystick_state_active" -> R.string.world_touch_joystick_state_active
     "world_touch_joystick_state_neutral" -> R.string.world_touch_joystick_state_neutral
     "world_touch_joystick_state_running" -> R.string.world_touch_joystick_state_running
-    "world_unit_meters_format" -> R.string.world_unit_meters_format
-    "world_unnamed_object" -> R.string.world_unnamed_object
+    "world_unit_meters_format" -> FeatureWorldToolsR.string.world_unit_meters_format
+    "world_unnamed_object" -> FeatureWorldToolsR.string.world_unnamed_object
     "world_visual_comfort_preset_comfort" -> R.string.world_visual_comfort_preset_comfort
     "world_visual_comfort_preset_strict" -> R.string.world_visual_comfort_preset_strict
-    "world_world_ao_done" -> R.string.world_world_ao_done
+    "world_world_ao_done" -> FeatureWorldToolsR.string.world_world_ao_done
     "world_world_ao_import_missing_hint" -> R.string.world_world_ao_import_missing_hint
     "world_world_cam" -> R.string.world_world_cam
-    "world_world_chat_bar_dictate_permission_denied" -> R.string.world_world_chat_bar_dictate_permission_denied
-    "world_world_chat_bar_dictate_start" -> R.string.world_world_chat_bar_dictate_start
-    "world_world_chat_bar_dictate_state_idle" -> R.string.world_world_chat_bar_dictate_state_idle
-    "world_world_chat_bar_dictate_state_listening" -> R.string.world_world_chat_bar_dictate_state_listening
-    "world_world_chat_bar_dictate_stop" -> R.string.world_world_chat_bar_dictate_stop
+    "world_world_chat_bar_dictate_permission_denied" -> UiComponentsR.string.world_world_chat_bar_dictate_permission_denied
+    "world_world_chat_bar_dictate_start" -> FeatureSocialR.string.world_world_chat_bar_dictate_start
+    "world_world_chat_bar_dictate_state_idle" -> FeatureSocialR.string.world_world_chat_bar_dictate_state_idle
+    "world_world_chat_bar_dictate_state_listening" -> FeatureSocialR.string.world_world_chat_bar_dictate_state_listening
+    "world_world_chat_bar_dictate_stop" -> FeatureSocialR.string.world_world_chat_bar_dictate_stop
     "world_world_chat_bar_full_chat" -> R.string.world_world_chat_bar_full_chat
     "world_world_chat_bar_local_chat" -> R.string.world_world_chat_bar_local_chat
     "world_world_chat_bar_no_nearby_chat_yet" -> R.string.world_world_chat_bar_no_nearby_chat_yet
-    "world_world_crouch" -> R.string.world_world_crouch
+    "world_world_crouch" -> FeatureWorldToolsR.string.world_world_crouch
     "world_world_diagnostics_inspect" -> R.string.world_world_diagnostics_inspect
-    "world_world_down" -> R.string.world_world_down
-    "world_world_fly" -> R.string.world_world_fly
-    "world_world_jump" -> R.string.world_world_jump
+    "world_world_down" -> FeatureWorldToolsR.string.world_world_down
+    "world_world_fly" -> FeatureWorldToolsR.string.world_world_fly
+    "world_world_jump" -> FeatureWorldToolsR.string.world_world_jump
     "world_world_menu" -> R.string.world_world_menu
     "world_world_minimap_tap_walk_hold_tp" -> R.string.world_world_minimap_tap_walk_hold_tp
     "world_world_objs_fps_mb" -> R.string.world_world_objs_fps_mb
@@ -1747,8 +1751,8 @@ internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "world_world_performance_perf_fps" -> R.string.world_world_performance_perf_fps
     "world_world_performance_phases_sync_skin_ui_swap" -> R.string.world_world_performance_phases_sync_skin_ui_swap
     "world_world_performance_vram_mb_sync_csm_ibl" -> R.string.world_world_performance_vram_mb_sync_csm_ibl
-    "world_world_sit" -> R.string.world_world_sit
-    "world_world_up" -> R.string.world_world_up
+    "world_world_sit" -> FeatureWorldToolsR.string.world_world_sit
+    "world_world_up" -> UiComponentsR.string.world_world_up
     "world_xray_pill_arc" -> R.string.world_xray_pill_arc
     "world_xray_pill_arc_jellydoll" -> R.string.world_xray_pill_arc_jellydoll
     "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel

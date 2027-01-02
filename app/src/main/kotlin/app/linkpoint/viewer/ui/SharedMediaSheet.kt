@@ -95,6 +95,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA: Float = 0.80f
 internal const val SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA: Float = 0.92f
@@ -636,7 +639,7 @@ fun SharedMediaSheet(
                                 activeFaceIndex = faceIdx
                             }
                         },
-                        label = { Text(stringResource(R.string.world_shared_media_face_chip, faceIdx)) },
+                        label = { Text(stringResource(FeatureWorldToolsR.string.world_shared_media_face_chip, faceIdx)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("shared_media_face_$faceIdx"),
@@ -971,9 +974,9 @@ fun SharedMediaSheet(
             )
         }
         val touchBlockedByRlva = touchReach.blockedByRlva
-        val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+        val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
         SharedMediaActionStripAndDetails(
-            touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_area_search_action_touch),
+            touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(FeatureWorldToolsR.string.world_area_search_action_touch),
             onTouch = {
                 if (touchBlockedByRlva) {
                     activeStatus = SharedMediaRecovery.touchBlockedNotice(
@@ -986,7 +989,7 @@ fun SharedMediaSheet(
                         disconnectedMessage = disconnectedMsg,
                         onDisconnected = {
                             activeStatus = SharedMediaRecovery.policyNotice(
-                                R.string.shell_reconnecting_action_unavailable,
+                                UiComponentsR.string.shell_reconnecting_action_unavailable,
                             )
                         },
                     ) {
@@ -1185,7 +1188,7 @@ private fun SharedMediaTransportRow(
         if (canNavigate) {
             TransportCircleButton(
                 icon = LinkpointIcons.Nav.Back,
-                contentDescription = stringResource(R.string.world_map_back),
+                contentDescription = stringResource(FeatureWorldToolsR.string.world_map_back),
                 enabled = resolvedPlugin == MediaPlugin.WEB && webCanGoBack,
                 onClick = onBack,
                 testTag = "shared_media_back",
@@ -1237,7 +1240,7 @@ private fun SharedMediaTransportRow(
 
         TransportCircleButton(
             icon = if (isMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
-            contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
+            contentDescription = stringResource(if (isMuted) FeatureSocialR.string.voice_action_unmute else R.string.voice_action_mute),
             stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
                 isMuted,
                 stringResource(R.string.shell_master_audio_mute_state_muted),
@@ -1322,7 +1325,7 @@ private fun SharedMediaActionStripAndDetails(
                 },
                 label = {
                     Text(
-                        text = stringResource(R.string.world_shared_media_action_focus),
+                        text = stringResource(FeatureWorldToolsR.string.world_shared_media_action_focus),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

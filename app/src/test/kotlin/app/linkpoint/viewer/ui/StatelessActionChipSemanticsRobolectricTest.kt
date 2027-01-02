@@ -26,7 +26,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -40,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose semantics tests verifying migrated one-shot action chips across
@@ -106,7 +106,7 @@ class StatelessActionChipSemanticsRobolectricTest {
             }
         }
 
-        val rlvaLockedState = app.getString(R.string.world_rlva_locked_state)
+        val rlvaLockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
 
         for (pack in packs) {
             composeRule.runOnUiThread {
@@ -256,7 +256,7 @@ class StatelessActionChipSemanticsRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_posture_toggle").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
-        val rlvaLockedState = app.getString(R.string.world_rlva_locked_state)
+        val rlvaLockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
 
         for (pack in packs) {
             composeRule.runOnUiThread {

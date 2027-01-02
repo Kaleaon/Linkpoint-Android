@@ -70,6 +70,7 @@ import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal enum class ArPassthroughShutterAction {
     STOP_RECORDING,
@@ -144,7 +145,7 @@ internal fun WorldCameraPassthroughOverlay(
     val performUiAudio = LocalUiAudioFeedback.current
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
         left = null,
@@ -161,15 +162,15 @@ internal fun WorldCameraPassthroughOverlay(
 
     val statusTitle = formatArHudLabel(resolveArPassthroughStatusTitle(state), look)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {
-        stringResource(R.string.world_phototools_passthrough_switch_camera_front)
+        stringResource(FeatureWorldToolsR.string.world_phototools_passthrough_switch_camera_front)
     } else {
-        stringResource(R.string.world_phototools_passthrough_switch_camera_rear)
+        stringResource(FeatureWorldToolsR.string.world_phototools_passthrough_switch_camera_rear)
     }
     val resetActionLabel = formatArHudLabel(
         if (state.isArCoreActive) {
-            stringResource(R.string.world_phototools_arcore_reset_anchor)
+            stringResource(FeatureWorldToolsR.string.world_phototools_arcore_reset_anchor)
         } else {
-            stringResource(R.string.world_phototools_passthrough_recenter)
+            stringResource(FeatureWorldToolsR.string.world_phototools_passthrough_recenter)
         },
         look,
     )
@@ -515,7 +516,7 @@ internal fun WorldCameraPassthroughOverlay(
                 ) {
                     if (state.isArCoreActive) {
                         ArViewfinderPillButton(
-                            label = stringResource(R.string.world_phototools_arcore_live_light_match),
+                            label = stringResource(FeatureWorldToolsR.string.world_phototools_arcore_live_light_match),
                             active = state.liveLightMatchEnabled,
                             toggleable = true,
                             showActiveDot = true,

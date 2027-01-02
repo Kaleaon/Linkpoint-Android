@@ -49,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose tests verifying that shared overlay primitives
@@ -347,7 +348,7 @@ class OverlayPaneSemanticsAndEscapeComposeRobolectricTest {
     fun worldRadialPieMenuExposesPaneTitleTraversalGroupEscapeAndDpadTraversal() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val targetName = "Sunset Lamp v3"
-        val expectedMenuTitle = app.getString(R.string.world_radial_pie_menu_cd, targetName)
+        val expectedMenuTitle = app.getString(FeatureWorldToolsR.string.world_radial_pie_menu_cd, targetName)
         var dismissCount = 0
 
         val slices = resolveRadialPieSlices(

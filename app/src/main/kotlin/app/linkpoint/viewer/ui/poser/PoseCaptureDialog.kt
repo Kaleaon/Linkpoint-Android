@@ -119,6 +119,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
 
@@ -614,7 +615,7 @@ fun PoseCaptureDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("poser_capture_cancel_button"),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {

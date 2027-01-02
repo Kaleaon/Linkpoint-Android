@@ -150,6 +150,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Robolectric Compose layout tests verifying:
@@ -1857,8 +1858,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         heightPx: Float,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val selectionState = NonWorldSplitSelectionState()
         var sidePaneVisible by mutableStateOf(true)
         composeRule.mainClock.autoAdvance = false
@@ -2307,8 +2308,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
         val showLabel = app.getString(R.string.shell_side_pane_show)
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         composeRule.setContent {
             var sidePaneVisible by remember { mutableStateOf(false) }
             CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
@@ -4936,7 +4937,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertNull(selectionState.selectedInventoryItemId)
             assertEquals(trashFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             assertEquals(objectsFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
@@ -5177,7 +5178,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.waitForIdle()
             assertTrue(app.host.session.muteList.value.any { it.id == objFullId })
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             assertFalse(app.host.session.muteList.value.any { it.id == objFullId })
@@ -5253,7 +5254,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertFalse(app.host.session.muteList.value.any { it.id == muteId })
             assertNull(selectionState.selectedMuteEntry)
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             assertTrue(app.host.session.muteList.value.any { it.id == muteId })

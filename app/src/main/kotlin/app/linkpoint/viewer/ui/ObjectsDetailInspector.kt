@@ -33,6 +33,8 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.sqrt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun ObjectsDetailInspector(
@@ -48,7 +50,7 @@ internal fun ObjectsDetailInspector(
     val region by host.session.region.collectAsStateWithLifecycle()
     val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val isConnected = connState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
     LaunchedEffect(sceneRevision) {
         selectionState.pruneStaleObject(host.session.scene)
@@ -221,11 +223,11 @@ internal fun ObjectsDetailInspector(
                         modifier = Modifier.testTag("detail_object_name"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.inventory_properties_owner),
+                        label = stringResource(UiComponentsR.string.inventory_properties_owner),
                         value = ownerName,
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.inventory_properties_creator),
+                        label = stringResource(UiComponentsR.string.inventory_properties_creator),
                         value = creatorName,
                     )
                     DetailMetadataRow(
@@ -237,11 +239,11 @@ internal fun ObjectsDetailInspector(
                         value = posText,
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.split_detail_label_prims),
+                        label = stringResource(FeatureWorldToolsR.string.split_detail_label_prims),
                         value = LocaleFormatters.formatInteger(primOrLandImpact),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.inventory_properties_description),
+                        label = stringResource(UiComponentsR.string.inventory_properties_description),
                         value = description,
                     )
                 }

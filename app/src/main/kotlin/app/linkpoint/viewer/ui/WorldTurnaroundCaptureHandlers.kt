@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun WorldScreenState.clearContactSheetStudio() {
     turnaroundCaptureJob?.cancel()
@@ -98,7 +99,7 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
     ) || (rlvaEnabled && !host.session.rlva.canUnlockCamera())
     if (rlvaBlocked) {
         performHaptic(HapticEffect.REJECT)
-        captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
+        captureStatus = ctx.getString(FeatureWorldToolsR.string.phototools_turnaround_rlva_blocked)
         return
     }
     if (host.cinematicLookComparison.value.splitWipeEnabled) {
@@ -199,7 +200,7 @@ internal fun WorldScreenState.triggerTurnaroundCapture() {
 
                 TurnaroundCaptureResult.BlockedByRlva -> {
                     performHaptic(HapticEffect.REJECT)
-                    captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
+                    captureStatus = ctx.getString(FeatureWorldToolsR.string.phototools_turnaround_rlva_blocked)
                 }
 
                 TurnaroundCaptureResult.TimedOut -> {
@@ -298,7 +299,7 @@ internal fun WorldScreenState.retakeTurnaroundTile(tileIndex: Int) {
 
                 TurnaroundRetakeResult.BlockedByRlva -> {
                     performHaptic(HapticEffect.REJECT)
-                    captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
+                    captureStatus = ctx.getString(FeatureWorldToolsR.string.phototools_turnaround_rlva_blocked)
                 }
 
                 TurnaroundRetakeResult.TimedOut,

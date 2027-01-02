@@ -63,7 +63,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
@@ -92,6 +91,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Dynamic foldable posture transition tests verifying that [FoldableTwoPaneScaffold],
@@ -3642,7 +3642,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         val collapsedToggleSemantics = composeRule.onNodeWithTag("non_world_side_pane_toggle").fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             collapsedToggleSemantics.config[SemanticsProperties.StateDescription],
         )
         assertEquals(48f, collapsedToggle.width.value, 1f)

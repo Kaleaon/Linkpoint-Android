@@ -45,7 +45,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlDestination
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
@@ -71,6 +70,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.IOException
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
@@ -768,7 +768,7 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
             }
             composeRule.mainClock.advanceTimeBy(300L)
 
-            val offlineWaterSuffix = app.getString(R.string.world_map_offline_water_unavailable, 0, 0)
+            val offlineWaterSuffix = app.getString(FeatureWorldToolsR.string.world_map_offline_water_unavailable, 0, 0)
                 .substringAfter(")")
                 .trim()
             val snackbarBounds = composeRule.onNodeWithText(offlineWaterSuffix, substring = true)

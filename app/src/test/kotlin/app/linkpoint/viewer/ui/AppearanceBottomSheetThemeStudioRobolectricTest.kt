@@ -81,6 +81,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
@@ -594,7 +595,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 formattedVersionError = ThemeValidationError.UnsupportedVersion("2").formatLocalized()
                 formattedMissingTokenError = ThemeValidationError.MissingRequiredToken(
                     tokenKey = "pri",
-                    labelRes = R.string.theme_studio_token_pri,
+                    labelRes = FeatureWorldToolsR.string.theme_studio_token_pri,
                 ).formatLocalized()
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }

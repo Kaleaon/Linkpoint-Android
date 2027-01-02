@@ -34,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 class InventoryActionLogicTest {
     @get:Rule
@@ -7251,7 +7252,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(R.string.social_info_notice_copied_item, "Beta Note", "Folder Beta"),
+            UiText.StringResource(FeatureInventoryR.string.social_info_notice_copied_item, "Beta Note", "Folder Beta"),
             InventoryActionLogic.formatCrossPaneCopyNotice(
                 succeededNames = listOf("Beta Note"),
                 failedCount = 0,
@@ -7286,7 +7287,7 @@ class InventoryActionLogicTest {
             ),
         )
         assertEquals(
-            UiText.StringResource(R.string.social_info_notice_created_link, "Beta Note", "Folder Beta"),
+            UiText.StringResource(FeatureInventoryR.string.social_info_notice_created_link, "Beta Note", "Folder Beta"),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Beta Note"),
                 failedCount = 0,
@@ -7311,9 +7312,9 @@ class InventoryActionLogicTest {
         )
         assertEquals(
             UiText.StringResource(
-                R.string.social_info_notice_created_link,
+                FeatureInventoryR.string.social_info_notice_created_link,
                 "Beta Note",
-                UiText.StringResource(R.string.social_info_my_inventory),
+                UiText.StringResource(FeatureInventoryR.string.social_info_my_inventory),
             ),
             InventoryActionLogic.formatCrossPaneLinkNotice(
                 succeededNames = listOf("Beta Note"),

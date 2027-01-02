@@ -119,6 +119,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class BodyShapeStudioTest {
@@ -3596,7 +3597,7 @@ class BodyShapeStudioTest {
                 composeRule.onAllNodesWithText("—").fetchSemanticsNodes().size >= 2,
             )
 
-            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+            val cancelLabel = app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)
 
             // Opening Pick for IMG_DEFAULT_AVATAR slot must leave the UUID field empty behind disclosure.
             val _ = composeRule.onNodeWithTag(headPickTag).performClick()
@@ -3724,7 +3725,7 @@ class BodyShapeStudioTest {
                 .config[SemanticsProperties.EditableText]
                 .text
             assertEquals("", clearedFieldText)
-            val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+            val cancelLabel = app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)
             val _ = composeRule.onNodeWithText(cancelLabel).performClick()
             composeRule.waitForIdle()
         } finally {

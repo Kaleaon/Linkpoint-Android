@@ -180,6 +180,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose contract tests verifying all seven Brutalist UI `testTag`
@@ -1119,7 +1120,7 @@ class BrutalistLayoutContractRobolectricTest {
         )
         val expectedDialogCategory = app.getString(R.string.system_dialog_category_simulator_alert)
             .uppercase(Locale.getDefault())
-        val expectedCancelLabel = app.getString(R.string.world_radial_pie_cancel)
+        val expectedCancelLabel = app.getString(FeatureWorldToolsR.string.world_radial_pie_cancel)
         val expectedFeeQuoteHeader = app.getString(R.string.commerce_upload_server_fee_quote)
         val expectedTouchSliceLabel = slices.first { it.action == RadialPieAction.TOUCH }.label
 

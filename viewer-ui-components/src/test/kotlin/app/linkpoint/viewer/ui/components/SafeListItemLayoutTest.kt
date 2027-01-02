@@ -328,7 +328,7 @@ class SafeListItemLayoutTest {
             assertTrue("PeopleScreens.kt must preserve testTag $tag", peopleSrc.contains(tag))
         }
 
-        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("feature-social", "app.linkpoint.viewer.ui")
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
         assertTrue(
@@ -336,7 +336,9 @@ class SafeListItemLayoutTest {
             chatSrc.contains(".testTagForGroupId(\"group_chat_item\", g.id)"),
         )
 
-        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" +
+            KotlinPackageSourceLookup.readPackageSource("feature-social", "app.linkpoint.viewer.ui")
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
         assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
@@ -346,7 +348,7 @@ class SafeListItemLayoutTest {
         assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
         assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
 
-        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui")
         for (tag in listOf("area_search_row_", "area_search_touch_", "area_search_stand_", "area_search_sit_", "area_search_inspect_")) {
             assertTrue("AreaSearchPanel.kt must preserve testTag $tag", areaSearchSrc.contains(tag))
         }

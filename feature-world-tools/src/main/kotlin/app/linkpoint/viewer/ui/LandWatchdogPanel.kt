@@ -41,12 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DetectedRentalSignal
-import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ChatDraftKey
-import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.ReminderLeadTime
@@ -1873,55 +1871,6 @@ fun ViewerHost.consumeGroupNoticesNavigation(requestId: Long) {
 
 private fun ViewerHost.openParcelAdminFromWatchdog() {
     val _ = requestAppNavigation(tab = "MORE", moreScreen = "PARCEL")
-}
-
-enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-    EXPERIENCES,
-}
-
-@Composable
-fun rememberPendingGroupLandTab(
-    host: ViewerHost,
-    groups: List<GroupInfo>,
-    activeSubView: String,
-    selectedGroup: GroupInfo?,
-    onSelectGroup: (GroupInfo) -> Unit,
-): GroupDetailTab {
-    var pendingTab by remember { mutableStateOf<GroupDetailTab?>(null) }
-    val pendingGroupLandNav by host.pendingGroupLandNavigation.collectAsStateWithLifecycle()
-    val pendingGroupNoticesNav by host.pendingGroupNoticesNavigation.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingGroupLandNav, groups) {
-        val request = pendingGroupLandNav ?: return@LaunchedEffect
-        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
-        if (activeSubView != "groups") {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
-        }
-        onSelectGroup(target)
-        pendingTab = GroupDetailTab.LAND_AND_MONEY
-        host.consumeGroupLandNavigation(request.first)
-    }
-    LaunchedEffect(pendingGroupNoticesNav, groups) {
-        val request = pendingGroupNoticesNav ?: return@LaunchedEffect
-        val target = groups.firstOrNull { it.id == request.second } ?: return@LaunchedEffect
-        if (activeSubView != "groups") {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
-        }
-        onSelectGroup(target)
-        pendingTab = GroupDetailTab.NOTICES
-        host.consumeGroupNoticesNavigation(request.first)
-    }
-    LaunchedEffect(selectedGroup) {
-        if (selectedGroup == null) {
-            pendingTab = null
-        }
-    }
-    return pendingTab ?: GroupDetailTab.OVERVIEW
 }
 
 fun parseLeaseDateTime(

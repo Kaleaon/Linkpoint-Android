@@ -130,6 +130,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldCollapseHeaderActions(
     windowClass: LinkpointWindowClass,
@@ -277,7 +279,7 @@ internal fun HeaderActionIcons(
         } else {
             false
         }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val reportDisconnected: (String) -> Unit = { msg ->
         val _ = coroutineScope.launch {
             val _ = resolvedSnack?.showSnackbar(msg)
@@ -491,7 +493,7 @@ internal fun HeaderActionIcons(
 
                 HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
             }
-            val soundCd = stringResource(R.string.shell_login_sound)
+            val soundCd = stringResource(FeatureWorldToolsR.string.shell_login_sound)
             val soundContainerColor = resolveHeaderSoundContainerColor(
                 state = soundIndicator.state,
                 look = look,
@@ -607,7 +609,7 @@ internal fun HeaderActionIcons(
 
     if (showAccountHub) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+        val residentName = host?.activeAccountLabel() ?: stringResource(UiComponentsR.string.notif_fallback_resident)
         val gridLabel =
             if (host != null) {
                 val customGrids by host.customGrids.collectAsStateWithLifecycle()

@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose tests verifying that Controls settings binding chips and
@@ -306,8 +307,8 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val onLabel = app.getString(R.string.world_always_run_state_on)
-        val offLabel = app.getString(R.string.world_always_run_state_off)
+        val onLabel = app.getString(FeatureWorldToolsR.string.world_always_run_state_on)
+        val offLabel = app.getString(FeatureWorldToolsR.string.world_always_run_state_off)
 
         // Automatic fly toggle starts On and toggles Off -> On.
         val autoFlyNode = composeRule.onNodeWithTag("controls_automatic_fly_toggle")
@@ -386,8 +387,8 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val onLabel = app.getString(R.string.world_always_run_state_on)
-        val offLabel = app.getString(R.string.world_always_run_state_off)
+        val onLabel = app.getString(FeatureWorldToolsR.string.world_always_run_state_on)
+        val offLabel = app.getString(FeatureWorldToolsR.string.world_always_run_state_off)
 
         val autoFlyBounds = composeRule.onNodeWithTag("controls_automatic_fly_toggle")
             .fetchSemanticsNode().boundsInRoot

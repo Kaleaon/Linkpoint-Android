@@ -31,7 +31,6 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -50,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceTexturePreviewComposeRobolectricTest {
@@ -577,7 +577,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             )
 
             // 3. Undo tint reset -> SHIRT becomes dirty again -> UPPER_BAKED is re-bound.
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) != null
@@ -704,7 +704,7 @@ class AppearanceTexturePreviewComposeRobolectricTest {
             assertNotNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
 
             // Undoing restores the clean saved blue tint -> SHIRT is clean -> UPPER_BAKED is cleared.
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val _ = composeRule.onNodeWithText(undoLabel).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 host.session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED) == null

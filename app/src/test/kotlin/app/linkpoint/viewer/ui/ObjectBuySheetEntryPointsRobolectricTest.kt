@@ -38,7 +38,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -58,6 +57,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class ObjectBuySheetEntryPointsRobolectricTest {
@@ -229,7 +229,7 @@ class ObjectBuySheetEntryPointsRobolectricTest {
             }
 
             val expectedNotice = app.getString(
-                R.string.commerce_object_buy_purchased,
+                FeatureWorldToolsR.string.commerce_object_buy_purchased,
                 LocaleFormatters.isolateBidi("Sunset Lamp v3"),
                 LocaleFormatters.formatLinden(150, template = "L$%s"),
             )
@@ -467,7 +467,7 @@ class ObjectBuySheetEntryPointsRobolectricTest {
                 }.getOrDefault(false)
             }
             val expectedNotice = app.getString(
-                R.string.commerce_object_buy_purchased,
+                FeatureWorldToolsR.string.commerce_object_buy_purchased,
                 LocaleFormatters.isolateBidi("Gallery Pedestal"),
                 LocaleFormatters.formatLinden(75, template = "L$%s"),
             )

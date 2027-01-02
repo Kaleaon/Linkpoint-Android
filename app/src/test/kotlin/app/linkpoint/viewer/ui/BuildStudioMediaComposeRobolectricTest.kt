@@ -59,6 +59,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioMediaComposeRobolectricTest {
@@ -486,8 +487,8 @@ class BuildStudioMediaComposeRobolectricTest {
                 ),
             ),
         )
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val deleteActionLabel = app.getString(R.string.world_build_studio_media_whitelist_delete_cd)
 
         composeRule.setContent {

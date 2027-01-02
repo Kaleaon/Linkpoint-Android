@@ -105,6 +105,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose UI tests for Avatar Poser Studio `.anim` publishing, local
@@ -1837,7 +1838,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_timeline_delete_keyframe_undo))
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action))
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action))
             .performClick()
         composeRule.waitForIdle()
 
@@ -1882,7 +1883,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertFalse(host.avatarPoseState.value.rotations.containsKey("mHead"))
         assertNotNull(snackbarHostState.currentSnackbarData)
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
         composeRule.waitForIdle()
         val restored = host.avatarPoseState.value.rotations["mHead"]
         assertNotNull(restored)
@@ -1933,7 +1934,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         assertTrue(host.avatarPoseTimelineState.value.keyframes.isEmpty())
         assertTrue(host.avatarPoser.activeTargetSpatialOffset().isZero)
         val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_reset_target_undo)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
         composeRule.waitForIdle()
         assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
         assertEquals(0.4f, host.avatarPoser.activeTargetSpatialOffset().deltaX, 1e-3f)
@@ -1943,7 +1944,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(host.avatarPoseTimelineState.value.keyframes.isEmpty())
         val _ = composeRule.onNodeWithText(app.getString(R.string.world_poser_reset_all_undo)).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
         composeRule.waitForIdle()
         assertEquals(2, host.avatarPoseTimelineState.value.keyframes.size)
         assertFalse(host.avatarPoseTimelineState.value.isPlaying)

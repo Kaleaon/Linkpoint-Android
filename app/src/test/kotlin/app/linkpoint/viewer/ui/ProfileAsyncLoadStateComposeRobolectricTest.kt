@@ -35,7 +35,6 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.net.Messages
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -57,6 +56,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileAsyncLoadStateComposeRobolectricTest {
@@ -155,7 +156,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("profile_screen").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.profile_load_failed)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.profile_load_failed)).assertIsDisplayed()
         val retryNode = composeRule.onNodeWithTag("profile_2nd_life_retry")
         val _ = retryNode.assertIsDisplayed()
         val _ = retryNode.assertHeightIsAtLeast(48.dp)
@@ -240,7 +241,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         assertEquals(1, pickAttempts)
         val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.profile_picks_load_failed)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.profile_picks_load_failed)).assertIsDisplayed()
         composeRule.onNodeWithTag("profile_picks_empty").assertDoesNotExist()
 
         val retryNode = composeRule.onNodeWithTag("profile_picks_retry")
@@ -286,14 +287,14 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.profile_load_failed)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.profile_load_failed)).assertIsDisplayed()
         composeRule.onNodeWithText("Born: —").assertDoesNotExist()
 
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.profile_picks_load_failed)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.profile_picks_load_failed)).assertIsDisplayed()
         composeRule.onNodeWithTag("profile_picks_empty").assertDoesNotExist()
     }
 
@@ -410,7 +411,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Weekly sandbox builds and mentoring.").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_group_inspector_close_btn")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_info_close))
+            .assertTextContains(app.getString(UiComponentsR.string.social_info_close))
     }
 
     @Test
@@ -496,7 +497,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertTextContains(app.host.activeAccountLabel())
         val _ = composeRule.onNodeWithTag("profile_status_line")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.presence_status_online), substring = true)
+            .assertTextContains(app.getString(FeatureSocialR.string.presence_status_online), substring = true)
     }
 
     @Test
@@ -550,7 +551,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_copied_uri))
+            .assertTextContains(app.getString(FeatureSocialR.string.social_profile_copied_uri))
 
         val _ = overflowBtn.performClick()
         composeRule.waitForIdle()
@@ -565,7 +566,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         assertEquals(app.host.activeAccountLabel(), copiedEntries[1].second)
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_copied_name))
+            .assertTextContains(app.getString(FeatureSocialR.string.social_profile_copied_name))
     }
 
     @Test
@@ -624,7 +625,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_card_rezzed").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_search_status")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_listed_in_search))
+            .assertTextContains(app.getString(FeatureSocialR.string.social_profile_listed_in_search))
         val _ = composeRule.onNodeWithTag("profile_partner_btn")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -802,12 +803,12 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertTextContains("Nova Resident")
         val _ = composeRule.onNodeWithTag("profile_status_line")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.presence_status_offline), substring = true)
+            .assertTextContains(app.getString(FeatureSocialR.string.presence_status_offline), substring = true)
         val _ = composeRule.onNodeWithText("Architect of skyboxes").assertIsDisplayed()
 
         // Other resident shows IM and clickable muted Offer TP, never Edit Profile
         composeRule.onNodeWithTag("profile_open_editor_btn").assertDoesNotExist()
-        val unavailableState = app.getString(R.string.profile_offer_tp_unavailable_state)
+        val unavailableState = app.getString(FeatureSocialR.string.profile_offer_tp_unavailable_state)
         val offerTpBtn = composeRule.onNodeWithTag("profile_offer_tp_btn")
         val _ = offerTpBtn
             .assertIsDisplayed()
@@ -817,7 +818,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.profile_offer_tp_disconnected_feedback))
+            .assertTextContains(app.getString(FeatureSocialR.string.profile_offer_tp_disconnected_feedback))
 
         // Tapping IM while disconnected emits disconnected feedback and does not open IM
         val _ = composeRule.onNodeWithTag("profile_im_btn")
@@ -828,7 +829,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         assertNull(app.host.imTarget.value)
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.profile_im_disconnected_feedback))
+            .assertTextContains(app.getString(FeatureSocialR.string.profile_im_disconnected_feedback))
 
         // Reconnecting must still open the existing composer, which owns the outbox queue.
         composeRule.runOnIdle {
@@ -853,7 +854,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.profile_offer_tp_offline_feedback, "Nova Resident"))
+            .assertTextContains(app.getString(FeatureSocialR.string.profile_offer_tp_offline_feedback, "Nova Resident"))
 
         // Tapping IM while connected to an offline resident opens IM and emits delivery uncertainty
         val _ = composeRule.onNodeWithTag("profile_im_btn").performClick()
@@ -861,7 +862,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         assertEquals(otherId to "Nova Resident", app.host.imTarget.value)
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.profile_im_offline_feedback, "Nova Resident"))
+            .assertTextContains(app.getString(FeatureSocialR.string.profile_im_offline_feedback, "Nova Resident"))
 
         // Overflow exposes resident social actions + supplemental sheets
         val _ = composeRule.onNodeWithTag("profile_overflow_btn").performClick()
@@ -932,7 +933,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Bio Beta").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_display_name").assertTextContains("Resident Beta")
         val _ = composeRule.onNodeWithTag("profile_status_line")
-            .assertTextContains(app.getString(R.string.presence_status_online), substring = true)
+            .assertTextContains(app.getString(FeatureSocialR.string.presence_status_online), substring = true)
     }
 
     @Test

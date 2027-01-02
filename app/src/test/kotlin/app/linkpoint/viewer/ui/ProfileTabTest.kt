@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 class ProfileTabTest {
     @Test
@@ -20,8 +21,8 @@ class ProfileTabTest {
                 R.string.social_profile_tab_about,
                 R.string.social_profile_tab_groups,
                 R.string.social_profile_tab_picks,
-                R.string.social_profile_tab_classifieds,
-                R.string.social_profile_tab_notes,
+                FeatureSocialR.string.social_profile_tab_classifieds,
+                FeatureSocialR.string.social_profile_tab_notes,
             ),
             ProfileTab.entries.map { it.labelRes },
         )

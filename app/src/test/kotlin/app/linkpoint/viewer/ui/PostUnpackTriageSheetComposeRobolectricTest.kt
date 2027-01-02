@@ -53,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class PostUnpackTriageSheetComposeRobolectricTest {
@@ -570,7 +571,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("inventory_unpack_banner").assertIsDisplayed()
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.unpack_banner_done_title, "Cyber Jacket Box"),
+                app.getString(FeatureInventoryR.string.unpack_banner_done_title, "Cyber Jacket Box"),
             ).assertIsDisplayed()
             val _ = composeRule.onNodeWithText(summaryText).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("inventory_unpack_banner_wear_warning").assertIsDisplayed()

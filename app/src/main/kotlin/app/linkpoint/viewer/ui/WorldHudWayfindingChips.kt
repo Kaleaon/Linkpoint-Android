@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -30,6 +29,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 private data class CompassGuidanceChipState(
     val hasActiveTarget: Boolean,
@@ -37,7 +37,7 @@ private data class CompassGuidanceChipState(
 )
 
 @Composable
-internal fun WorldActiveBeaconHudChip(
+fun WorldActiveBeaconHudChip(
     host: ViewerHost,
     beacon: WorldBeacon,
     redactBeaconName: Boolean,
@@ -62,7 +62,7 @@ internal fun WorldActiveBeaconHudChip(
             }
         }
     }
-    val beaconFallbackLabel = stringResource(R.string.world_world_action_beacon)
+    val beaconFallbackLabel = stringResource(FeatureWorldToolsR.string.world_world_action_beacon)
     val beaconDisplay = formatActiveBeaconChipDisplay(
         beacon = beacon,
         distanceMeters = beaconDistanceMeters,
@@ -71,25 +71,25 @@ internal fun WorldActiveBeaconHudChip(
         hideLocation = hideWayfindingLocation,
     )
     val distanceSuffix = beaconDisplay.distanceMeters?.let { meters ->
-        stringResource(R.string.world_beacon_chip_distance_suffix, meters)
+        stringResource(FeatureWorldToolsR.string.world_beacon_chip_distance_suffix, meters)
     }
     val beaconClearCd = when {
         beaconDisplay.isFallbackLabel && beaconDisplay.distanceMeters != null -> pluralStringResource(
-            R.plurals.world_beacon_chip_clear_fallback_cd_with_distance,
+            FeatureWorldToolsR.plurals.world_beacon_chip_clear_fallback_cd_with_distance,
             beaconDisplay.distanceMeters,
             beaconDisplay.distanceMeters,
         )
 
-        beaconDisplay.isFallbackLabel -> stringResource(R.string.world_beacon_chip_clear_fallback_cd)
+        beaconDisplay.isFallbackLabel -> stringResource(FeatureWorldToolsR.string.world_beacon_chip_clear_fallback_cd)
 
         beaconDisplay.distanceMeters != null -> pluralStringResource(
-            R.plurals.world_beacon_chip_clear_cd_with_distance,
+            FeatureWorldToolsR.plurals.world_beacon_chip_clear_cd_with_distance,
             beaconDisplay.distanceMeters,
             beaconDisplay.label,
             beaconDisplay.distanceMeters,
         )
 
-        else -> stringResource(R.string.world_beacon_chip_clear_cd, beaconDisplay.label)
+        else -> stringResource(FeatureWorldToolsR.string.world_beacon_chip_clear_cd, beaconDisplay.label)
     }
     val beaconChipMaxWidth = (
         if (isCompactPane) {
@@ -141,7 +141,7 @@ internal fun WorldActiveBeaconHudChip(
 }
 
 @Composable
-internal fun WorldCompassGuidanceHudChip(
+fun WorldCompassGuidanceHudChip(
     host: ViewerHost,
     hasActiveBeacon: Boolean,
     hideWayfindingLocation: Boolean,
@@ -176,16 +176,16 @@ internal fun WorldCompassGuidanceHudChip(
     val compassLocked = wayfindingHapticsEnabled && compassState.isBearingLocked
     val compassLabel = stringResource(
         if (compassLocked) {
-            R.string.world_compass_guidance_chip_locked
+            FeatureWorldToolsR.string.world_compass_guidance_chip_locked
         } else {
-            R.string.world_compass_guidance_chip_label
+            FeatureWorldToolsR.string.world_compass_guidance_chip_label
         },
     )
     val compassCd = stringResource(
         when {
-            compassLocked -> R.string.world_compass_guidance_chip_cd_locked
-            wayfindingHapticsEnabled -> R.string.world_compass_guidance_chip_cd_on
-            else -> R.string.world_compass_guidance_chip_cd_off
+            compassLocked -> FeatureWorldToolsR.string.world_compass_guidance_chip_cd_locked
+            wayfindingHapticsEnabled -> FeatureWorldToolsR.string.world_compass_guidance_chip_cd_on
+            else -> FeatureWorldToolsR.string.world_compass_guidance_chip_cd_off
         },
     )
     ThemedHudChip(

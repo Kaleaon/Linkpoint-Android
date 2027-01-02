@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class UiTextTest {
@@ -49,24 +50,24 @@ class UiTextTest {
         val en = localizedContext("en")
         assertEquals(
             "1 resident",
-            UiText.PluralResource(R.plurals.world_map_resident_count, 1, 1).asString(en),
+            UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 1, 1).asString(en),
         )
         assertEquals(
             "0 residents",
-            UiText.PluralResource(R.plurals.world_map_resident_count, 0, 0).asString(en),
+            UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 0, 0).asString(en),
         )
         assertEquals(
             "14 residents",
-            UiText.PluralResource(R.plurals.world_map_resident_count, 14, 14).asString(en),
+            UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 14, 14).asString(en),
         )
     }
 
     @Test
     fun pluralResourceResolvesRussianOneFewAndManyForms() {
         val ru = localizedContext("ru")
-        val one = UiText.PluralResource(R.plurals.world_map_resident_count, 1, 1).asString(ru)
-        val few = UiText.PluralResource(R.plurals.world_map_resident_count, 2, 2).asString(ru)
-        val many = UiText.PluralResource(R.plurals.world_map_resident_count, 5, 5).asString(ru)
+        val one = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 1, 1).asString(ru)
+        val few = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 2, 2).asString(ru)
+        val many = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 5, 5).asString(ru)
 
         assertTrue("Expected count in Russian 'one' form: $one", "1" in one)
         assertTrue("Expected count in Russian 'few' form: $few", "2" in few)
@@ -79,11 +80,11 @@ class UiTextTest {
     @Test
     fun pluralResourceResolvesArabicPluralCategories() {
         val ar = localizedContext("ar")
-        val zero = UiText.PluralResource(R.plurals.world_map_resident_count, 0, 0).asString(ar)
-        val one = UiText.PluralResource(R.plurals.world_map_resident_count, 1, 1).asString(ar)
-        val two = UiText.PluralResource(R.plurals.world_map_resident_count, 2, 2).asString(ar)
-        val few = UiText.PluralResource(R.plurals.world_map_resident_count, 5, 5).asString(ar)
-        val many = UiText.PluralResource(R.plurals.world_map_resident_count, 15, 15).asString(ar)
+        val zero = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 0, 0).asString(ar)
+        val one = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 1, 1).asString(ar)
+        val two = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 2, 2).asString(ar)
+        val few = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 5, 5).asString(ar)
+        val many = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 15, 15).asString(ar)
 
         assertTrue("Expected non-blank Arabic zero form", zero.isNotBlank())
         assertTrue("Expected non-blank Arabic one form", one.isNotBlank())
@@ -97,7 +98,7 @@ class UiTextTest {
     @Test
     fun nestedUiTextArgumentsResolveRecursively() {
         val en = localizedContext("en")
-        val innerAvatars = UiText.PluralResource(R.plurals.world_minimap_nearby_avatars, 3, 3)
+        val innerAvatars = UiText.PluralResource(FeatureWorldToolsR.plurals.world_minimap_nearby_avatars, 3, 3)
         val innerFriends = UiText.PluralResource(R.plurals.world_minimap_friend_count, 1, 1)
         val outer = UiText.StringResource(
             R.string.world_minimap_cd_restricted_roles,
@@ -120,9 +121,9 @@ class UiTextTest {
         assertEquals(a.hashCode(), b.hashCode())
         assertNotEquals(a, c)
 
-        val p1 = UiText.PluralResource(R.plurals.world_map_resident_count, 2, 2)
-        val p2 = UiText.PluralResource(R.plurals.world_map_resident_count, 2, 2)
-        val p3 = UiText.PluralResource(R.plurals.world_map_resident_count, 3, 3)
+        val p1 = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 2, 2)
+        val p2 = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 2, 2)
+        val p3 = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, 3, 3)
         assertEquals(p1, p2)
         assertEquals(p1.hashCode(), p2.hashCode())
         assertNotEquals(p1, p3)

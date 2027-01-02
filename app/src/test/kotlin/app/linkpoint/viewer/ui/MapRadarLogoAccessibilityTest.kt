@@ -88,7 +88,7 @@ class MapRadarLogoAccessibilityTest {
         assertTrue(source.contains("map_center_badge"))
         assertTrue(source.contains("ImeAction.Go"))
         val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
-        assertTrue(source.contains("label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) }"))
+        assertTrue(source.contains("label = { Text(stringResource(FeatureWorldToolsR.string.world_map_teleport_to_region_or_slurl)) }"))
         assertTrue(worldStrings.contains("Teleport to region or SLurl"))
     }
 
@@ -346,7 +346,7 @@ class MapRadarLogoAccessibilityTest {
                 120,
                 140,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+                UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_minimap_nearby_avatars, 2, 2),
             ),
             descVisible,
         )
@@ -361,7 +361,7 @@ class MapRadarLogoAccessibilityTest {
             UiText.StringResource(
                 app.linkpoint.viewer.R.string.world_minimap_cd_restricted,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 2, 2),
+                UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_minimap_nearby_avatars, 2, 2),
             ),
             descRestricted,
         )
@@ -485,7 +485,7 @@ class MapRadarLogoAccessibilityTest {
                 120,
                 140,
                 "128m",
-                UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_nearby_avatars, 3, 3),
+                UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_minimap_nearby_avatars, 3, 3),
                 UiText.StringResource(
                     app.linkpoint.viewer.R.string.social_radar_list_join,
                     UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_minimap_friend_count, 1, 1),

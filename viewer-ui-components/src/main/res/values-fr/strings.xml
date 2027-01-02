@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
+    <string name="a11y_state_collapsed">Replié</string>
+    <string name="a11y_state_expanded">Déplié</string>
     <string name="account_scope_grid_subtitle">%1$s · Les modifications s\'appliquent uniquement à ce compte</string>
     <string name="account_scope_reset_action">Réinitialiser pour ce compte</string>
     <string name="account_scope_saved_for">Enregistré pour %1$s</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_close">Fermer</string>
+    <string name="action_retry">Réessayer</string>
     <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
     <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
     <string name="alpha_body_map_action_toggle_zone">Basculer %1$s</string>
@@ -569,6 +574,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">Accès caméra pour correspondance EEP</string>
     <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
     <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
+    <string name="chat_action_back_cd">Précédent</string>
+    <string name="chat_action_unblock">Débloquer</string>
     <string name="chat_im_inbox_filter_all">Tout</string>
     <string name="chat_im_inbox_filter_clear_cd">Effacer le filtre de conversations</string>
     <string name="chat_im_inbox_filter_empty">Aucune conversation ne correspond à \"%1$s\".</string>
@@ -879,6 +886,7 @@
     <string name="commerce_grid_search_fallback_event">Événement n° %1$s</string>
     <string name="commerce_grid_search_fallback_group">Groupe</string>
     <string name="commerce_grid_search_fallback_parcel">Parcelle</string>
+    <string name="commerce_grid_search_filters">Filtres</string>
     <string name="commerce_grid_search_filters_count">Filtres (%1$d)</string>
     <string name="commerce_grid_search_find">Rechercher</string>
     <string name="commerce_grid_search_invite_only">Inviter seulement</string>
@@ -1162,6 +1170,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">Restriction RLVa active : les demandes de téléportation sont bloquées</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restriction RLVa active : impossible de se téléporter en étant assis</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restriction RLVa active : l\'objet est au-delà de la portée de toucher de %1$s</string>
+    <string name="core_notice_rlva_viewscript_restricted">L\'affichage ou la modification des scripts est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossible d\'enregistrer la nouvelle silhouette.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="one">%1$s enregistré partiellement (%2$d enregistré, %3$d en échec).</item>
@@ -2079,6 +2088,7 @@
     <string name="group_ability_session_join">Rejoindre la discussion du groupe</string>
     <string name="group_ability_session_moderate">Modérer la discussion du groupe</string>
     <string name="group_ability_session_voice">Rejoindre la discussion vocale du groupe</string>
+    <string name="group_mute_chip_label">Sourdine</string>
     <string name="hud_toolbar_action_ao">Remplacement d\'animation</string>
     <string name="hud_toolbar_action_build_studio">Studio de création</string>
     <string name="hud_toolbar_action_cam">Caméra</string>
@@ -2267,6 +2277,14 @@
     <string name="inventory_marketplace_error_invalid_response">Réponse non valide reçue de Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Impossible de charger les annonces Marketplace.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace n\'est pas pris en charge sur cette grille.</string>
+    <string name="inventory_multi_select_select_all">Tout sélectionner</string>
+    <string name="inventory_properties_creator">Créateur</string>
+    <string name="inventory_properties_description">Désignation des marchandises</string>
+    <string name="inventory_properties_for_sale">À vendre</string>
+    <string name="inventory_properties_owner">Propriétaire</string>
+    <string name="inventory_properties_sale_contents">Table des matières</string>
+    <string name="inventory_properties_sale_copy">Copier</string>
+    <string name="inventory_properties_sale_original">Original: ANGLAIS</string>
     <string name="inventory_redo_applied">%1$s rétabli</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="one">%1$s rétabli pour %2$d élément (%3$d en échec).</item>
@@ -2284,6 +2302,9 @@
         <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d introuvables).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">Les pièces jointes d\'annonces de groupe exigent les droits Copie et Transfert.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" n\'est pas une copie. Donner à %2$s le supprimera définitivement de votre inventaire.</string>
+    <string name="inventory_share_nocopy_confirm">Donnez l\'élément</string>
+    <string name="inventory_share_nocopy_title">Donner un article sans copie ?</string>
     <string name="inventory_share_picker_empty">Aucun objet ni dossier d\'inventaire ici.</string>
     <string name="inventory_share_picker_folder_confirm_action">Partager le dossier</string>
     <string name="inventory_share_picker_folder_confirm_body">Envoyer le dossier \"%1$s\" et son contenu à %2$s ?</string>
@@ -2295,6 +2316,7 @@
     <string name="inventory_share_picker_item_share_cd">Partager l\'élément %1$s</string>
     <string name="inventory_share_picker_search_hint">Rechercher des objets ou dossiers d\'inventaire…</string>
     <string name="inventory_share_picker_sending">Envoi de \"%1$s\" à %2$s…</string>
+    <string name="inventory_share_tab_nearby">À proximité</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec).</item>
         <item quantity="many">%1$s annulé pour %2$d éléments (%3$d en échec).</item>
@@ -2355,6 +2377,7 @@
     <string name="notecard_replace_action">Remplacer</string>
     <string name="notecard_replace_all_action">Tout remplacer</string>
     <string name="notecard_replace_placeholder">Remplacer par</string>
+    <string name="notif_fallback_resident">Résident</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_more">Plus</string>
     <string name="outfits_action_wear_count">Porter (%1$d)</string>
@@ -2553,6 +2576,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">Simplifier %1$s en JellyDoll</string>
     <string name="radar_jellydoll_toggle_restore">Rétablir</string>
     <string name="radar_jellydoll_toggle_restore_cd">Rétablir le rendu complet de %1$s</string>
+    <string name="radar_search_clear_cd">Effacer la recherche</string>
     <string name="region_restart_countdown_cd">%1$s restant avant le redémarrage de la région</string>
     <string name="region_restart_evacuate_landmark_label">Évacuer vers un repère enregistré</string>
     <string name="region_restart_from_favorites">Depuis les Favoris</string>
@@ -2571,6 +2595,7 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan n\'a pas pu initialiser sur ce GPU (%1$s). Filament a automatiquement changé en OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">La prise en charge matérielle Vulkan 1.1+ n\'est pas disponible sur cet appareil. Filament passe automatiquement à OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
+    <string name="report_abuse_title">Signaler des abus</string>
     <string name="roleplay_dice_private_result">(Privé) %1$s</string>
     <string name="script_dialog_delete_macro_cd">Supprimer la macro %1$s</string>
     <string name="script_dialog_history_close_preview">Masquer</string>
@@ -2780,6 +2805,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">Cette grille n\'annonce pas les mises à jour de préférence de maturité.</string>
     <string name="settings_maturity_error_update_failed">Impossible de mettre à jour la maturité du compte.</string>
     <string name="settings_maturity_error_update_failed_detail">Impossible de mettre à jour la maturité du compte : %1$s</string>
+    <string name="settings_maturity_option_adult">Adulte</string>
+    <string name="settings_maturity_option_general">Général</string>
+    <string name="settings_maturity_option_moderate">Modéré</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>
     <string name="settings_outfit_bom_adds_alongside">Ajoute à côté des attachements existants sur le point choisi.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -3099,6 +3127,7 @@
     <string name="shell_desktop_window_state_open">Ouverte</string>
     <string name="shell_logo_full_content_description">Linkpoint, communicateur SecondLife</string>
     <string name="shell_master_audio_mute_label">Couper le son du monde</string>
+    <string name="shell_more_block">Bloc</string>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
@@ -3137,6 +3166,8 @@
     <string name="shell_reader_dyslexia_state_off">Mode lecture dyslexie désactivé</string>
     <string name="shell_reader_dyslexia_state_on">Mode lecture dyslexie activé</string>
     <string name="shell_reader_dyslexia_toggle_cd">Mode lecture dyslexie</string>
+    <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
+    <string name="shell_root_location_hidden">Lieu caché</string>
     <string name="shell_slider_decrease_cd">Diminuer %1$s</string>
     <string name="shell_slider_increase_cd">Augmenter %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Valeur</string>
@@ -3155,6 +3186,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">Téléportations récentes</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Les régions que vous téléportez ou que vous arrivez apparaissent ici.</string>
     <string name="shell_teleport_history_dropd_show_all">Afficher tout (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">Dégâts actifs</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">À vendre</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Construction interdite</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Vol interdit</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Poussée interdite</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Scripts interdits</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Voix interdite</string>
+    <string name="shell_undo_action">Annuler</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="one">%1$d ami sélectionné est hors ligne. Activez l\'option ci-dessous pour envoyer un MI avec SLURL.</item>
         <item quantity="many">%1$d amis sélectionnés sont hors ligne. Activez l\'option ci-dessous pour envoyer des MIs avec SLURL.</item>
@@ -3270,6 +3309,8 @@
     <string name="social_identity_unlink_alt_action">Dissocier</string>
     <string name="social_identity_unlink_alt_cd">Dissocier %1$s</string>
     <string name="social_identity_unlinked_alt_notice">%1$s dissocié du groupe d’alts</string>
+    <string name="social_info_by_sender">Par %1$s</string>
+    <string name="social_info_close">Fermer</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="one">Attention : « %1$s » enregistré avec %2$d lié et %3$d échec ; tenue active inchangée</item>
         <item quantity="many">Attention : « %1$s » enregistré avec %2$d lié(s) et %3$d échec(s) ; tenue active inchangée</item>
@@ -3285,6 +3326,8 @@
     <string name="social_notifications_close_cd">Fermer les notifications</string>
     <string name="social_outfit_attach_item_title">Joindre %1$s</string>
     <string name="social_outfits_status_discarded">Modifications non enregistrées ignorées</string>
+    <string name="social_people_pay_l">Payer L$</string>
+    <string name="social_people_profile">Profil</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permet de changer votre nom d\'affichage une fois tous les 7 jours.</string>
     <string name="social_profile_display_name_cooldown_until">Changement suivant disponible après %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifier le nom de l\'affichage</string>
@@ -3295,6 +3338,8 @@
     <string name="social_profile_display_name_saving">Mise à jour…</string>
     <string name="social_profile_display_name_too_long_error">Le nom de l\'affichage doit être de 31 caractères ou moins.</string>
     <string name="social_profile_display_name_unavailable">Cette grille ne supporte pas les noms d\'affichage personnalisés.</string>
+    <string name="social_profile_extras_add_friend">Ajouter un ami</string>
+    <string name="social_profile_extras_offer_tp">Offre TP</string>
     <string name="social_profile_group_charter_empty">Aucune charte de groupe n\'est prévue.</string>
     <string name="social_profile_group_fee">Frais: L$%1$d</string>
     <string name="social_profile_group_free">Gratuit</string>
@@ -3579,6 +3624,9 @@
     <string name="social_texture_picker_search_label">Rechercher les textures de l\'inventaire</string>
     <string name="social_texture_picker_title_fl">Choisissez la première vie photo</string>
     <string name="social_texture_picker_title_sl">Choisir le portrait Second Life</string>
+    <string name="split_detail_label_region">Région</string>
+    <string name="split_detail_label_type">Type</string>
+    <string name="system_dialog_anonymous_resident">Un résident</string>
     <string name="technical_details_hide">Masquer les détails techniques</string>
     <string name="technical_details_missing_capability">Capacité manquante : %1$s</string>
     <string name="technical_details_show">Détails techniques</string>
@@ -3587,6 +3635,22 @@
     <string name="telemetry_resume_live_cd">Reprendre la télémétrie en direct</string>
     <string name="telemetry_state_live">En direct</string>
     <string name="telemetry_state_paused">En pause</string>
+    <string name="teleport_error_access_denied">L\'accès à la destination de téléportation est restreint.</string>
+    <string name="teleport_error_cancelled">La téléportation a été annulée.</string>
+    <string name="teleport_error_couldnt_start">Impossible de démarrer la téléportation. Veuillez réessayer dans un instant.</string>
+    <string name="teleport_error_in_progress">Une autre téléportation est déjà en cours.</string>
+    <string name="teleport_error_invalid_tport">Un problème est survenu lors du traitement de votre demande de téléportation. Veuillez réessayer, ou vous déconnecter puis vous reconnecter si le problème persiste.</string>
+    <string name="teleport_error_landmark_not_found">La destination du repère est introuvable.</string>
+    <string name="teleport_error_maturity_restricted">Les paramètres de maturité de votre compte n\'autorisent pas l\'accès à cette destination.</string>
+    <string name="teleport_error_no_home">Vous n\'avez pas défini de lieu de domicile.</string>
+    <string name="teleport_error_no_host">Impossible de localiser la destination de téléportation. La région est peut-être hors ligne ou n\'existe plus.</string>
+    <string name="teleport_error_no_response">La région de destination n\'a pas répondu à la demande de téléportation.</string>
+    <string name="teleport_error_parcel_full">La parcelle de destination est pleine.</string>
+    <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
+    <string name="teleport_error_region_full">La région de destination est pleine.</string>
+    <string name="teleport_error_region_restarting">La région de destination est en cours de redémarrage. Veuillez réessayer dans quelques minutes.</string>
+    <string name="teleport_error_sitting">Vous ne pouvez pas vous téléporter en étant assis. Levez-vous et réessayez.</string>
+    <string name="teleport_error_too_many_requests">Trop de demandes de téléportation. Veuillez patienter un instant avant de réessayer.</string>
     <string name="teleport_keypad_backspace_cd">Retour arrière</string>
     <string name="teleport_keypad_bounds_error">La coordonnée doit être %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Effacer la coordonnée</string>
@@ -3661,6 +3725,7 @@
     <string name="world_ao_sit_mode_off_summary">Ne remplace jamais les poses des meubles ; met l\'AO en pause une fois assis</string>
     <string name="world_ao_sit_mode_smart">Intelligent</string>
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
+    <string name="world_area_search_action_more">Plus d\'actions</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="one">%1$d objet de feuillage possède des propriétés réservées aux prims ou une liaison de linkset que les simulateurs ne peuvent pas appliquer aux arbres ou à l\'herbe et qui seront omises.</item>
         <item quantity="many">%1$d objets de feuillage possèdent des propriétés réservées aux prims ou une liaison de linkset que les simulateurs ne peuvent pas appliquer aux arbres ou à l\'herbe et qui seront omises.</item>
@@ -3938,6 +4003,12 @@
         <item quantity="many">\'%1$s\' attend %2$d arguments, reçu : %3$d : %4$s</item>
         <item quantity="other">\'%1$s\' attend %2$d arguments, reçu : %3$d : %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">Adulte</string>
+    <string name="world_map_sim_rating_general">Général</string>
+    <string name="world_map_sim_rating_moderate">Modéré</string>
+    <string name="world_map_sim_rating_unknown">Inconnu</string>
+    <string name="world_map_sim_status_offline">Hors ligne</string>
+    <string name="world_map_sim_status_water">Eau</string>
     <string name="world_minimap_autopilot_announce_arrived">Arrivé à %1$s</string>
     <string name="world_minimap_autopilot_announce_following">Suivi de %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">Pilote automatique arrêté</string>
@@ -3975,6 +4046,7 @@
     <string name="world_outfit_lookbook_unpin_action">Désépingler la tenue</string>
     <string name="world_outfit_lookbook_wear">Porter</string>
     <string name="world_outfit_replace_chip">Remplacer</string>
+    <string name="world_phototools_sky_env_locked_rlva">Éditions Sky &amp; Environment verrouillées par RLVa (@setenv=n)</string>
     <string name="world_physics_legend_convex_hull">Enveloppe convexe</string>
     <string name="world_physics_legend_none">Aucune</string>
     <string name="world_physics_legend_prim">Primitive</string>
@@ -3985,6 +4057,7 @@
     <string name="world_places_history_copy_slurl_cd">Copier la SLurl pour %1$s</string>
     <string name="world_places_history_save_landmark">Enregistrer comme repère</string>
     <string name="world_places_history_save_landmark_cd">Enregistrer %1$s comme repère</string>
+    <string name="world_places_landmark_unresolved">Les coordonnées du repère ne sont pas encore disponibles.</string>
     <string name="world_places_unpin_from_favorites">Retirer des favoris</string>
     <string name="world_pose_stand_ao_paused">AO en pause</string>
     <string name="world_pose_stand_hud_ao_default_name">AO HUD</string>
@@ -4020,6 +4093,8 @@
     <string name="world_tp_history_clear_recent_cd">Effacer l\'historique récent des téléportations</string>
     <string name="world_tp_history_close_recent_cd">Fermer l\'historique récent des téléportations</string>
     <string name="world_tp_history_teleport_to_cd">Se téléporter vers %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">L\'autorisation du microphone est requise pour la dictée vocale.</string>
+    <string name="world_world_up">En haut</string>
     <string name="world_zen_mode_enter_cd">Activer le mode Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Quitter le mode Zen 3D</string>
 </resources>

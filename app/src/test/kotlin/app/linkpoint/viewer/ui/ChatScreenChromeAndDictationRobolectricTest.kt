@@ -70,6 +70,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ChatScreenChromeAndDictationRobolectricTest {
@@ -677,7 +678,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("chat_composer_input")
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Aria Vale"))
+            .assertContentDescriptionEquals(app.getString(FeatureSocialR.string.chat_message_hint, "Aria Vale"))
 
         // Conference thread composer omits local_chat_channel_label and retains conference hint label.
         composeRule.runOnUiThread {
@@ -687,7 +688,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("chat_composer_input")
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Design Sync"))
+            .assertContentDescriptionEquals(app.getString(FeatureSocialR.string.chat_message_hint, "Design Sync"))
     }
 
     @Test
@@ -718,7 +719,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.onNodeWithTag("local_chat_channel_label").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("chat_composer_input")
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Builders Guild"))
+            .assertContentDescriptionEquals(app.getString(FeatureSocialR.string.chat_message_hint, "Builders Guild"))
     }
 
     @Test

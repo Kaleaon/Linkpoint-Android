@@ -79,6 +79,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -298,8 +299,8 @@ class RecentPeopleScreenRobolectricTest {
         }
 
         val expectedSearchLabel = app.getString(R.string.social_recent_search_placeholder)
-        val expectedCollapsed = app.getString(R.string.a11y_state_collapsed)
-        val expectedExpanded = app.getString(R.string.a11y_state_expanded)
+        val expectedCollapsed = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expectedExpanded = app.getString(UiComponentsR.string.a11y_state_expanded)
 
         // 1. Search input exposes persistent ContentDescription before and after text entry
         val searchNode = composeRule.onNodeWithTag("recent_people_search_input")

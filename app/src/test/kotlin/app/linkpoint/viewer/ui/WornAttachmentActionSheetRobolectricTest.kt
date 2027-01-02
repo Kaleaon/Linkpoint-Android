@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class WornAttachmentActionSheetRobolectricTest {
@@ -978,7 +979,7 @@ class WornAttachmentActionSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
 
         // Cancel remains enabled and dismisses the dialog.
-        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val cancelLabel = app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)
         val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertTrue(dismissed)

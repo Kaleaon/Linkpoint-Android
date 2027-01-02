@@ -60,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
@@ -337,7 +338,7 @@ class ChatSidePaneContextComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title").assertTextContains("Nyx Vaher")
-            val _ = composeRule.onNodeWithText(app.getString(R.string.presence_status_online)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.presence_status_online)).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_chat_action_profile").assertHeightIsAtLeast(48.dp)
             val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertHeightIsAtLeast(48.dp)
             val _ = composeRule
@@ -346,7 +347,7 @@ class ChatSidePaneContextComposeRobolectricTest {
                 .assertIsEnabled()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-                .assertTextContains(app.getString(R.string.shell_root_teleport))
+                .assertTextContains(app.getString(FeatureSocialR.string.shell_root_teleport))
             composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
 
             // Switch to Conference thread -> shows participant summary without duplicating messages.
@@ -654,7 +655,7 @@ class ChatSidePaneContextComposeRobolectricTest {
         val confId = UUID.fromString("00000000-0000-4000-8000-00000000dd03")
         val speakerId = UUID.fromString("00000000-0000-4000-8000-00000000dd04")
         val notConnectedError = app.getString(UiComponentsR.string.core_notice_not_connected)
-        val fallbackBlockError = app.getString(R.string.social_profile_error_update_block_status)
+        val fallbackBlockError = app.getString(FeatureSocialR.string.social_profile_error_update_block_status)
 
         setSessionFlow(session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
@@ -837,7 +838,7 @@ class ChatSidePaneContextComposeRobolectricTest {
         val selfId = UUID.fromString("00000000-0000-4000-8000-00000000dd01")
         val peerId = UUID.fromString("00000000-0000-4000-8000-00000000dd02")
         val rlvaRestrictedError = app.getString(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
-        val fallbackOfferError = app.getString(R.string.social_profile_error_send_tp_offer)
+        val fallbackOfferError = app.getString(FeatureSocialR.string.social_profile_error_send_tp_offer)
         val prevRlvaEnabled = session.rlva.enabled
 
         setSessionAgentId(session, selfId)

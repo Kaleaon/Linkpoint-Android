@@ -50,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileSocialActionsComposeRobolectricTest {
@@ -230,7 +231,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.social_profile_request_tp_sent, "Aria Resident"))
+            .assertTextContains(app.getString(FeatureSocialR.string.social_profile_request_tp_sent, "Aria Resident"))
         assertTrue(
             "Request TP must queue ImprovedInstantMessage",
             drainQueuedPackets().any { it.messageId == Msg.ImprovedInstantMessage },

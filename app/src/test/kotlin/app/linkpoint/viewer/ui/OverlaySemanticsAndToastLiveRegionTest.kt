@@ -130,8 +130,8 @@ class OverlaySemanticsAndToastLiveRegionTest {
         val placesSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val placesDrawerFn = placesSource.substringAfter("fun PlacesDrawer(")
         assertTrue(
-            "PlacesDrawer must resolve localized pane title from R.string.world_map_places",
-            placesDrawerFn.contains("val placesTitle = stringResource(R.string.world_map_places)"),
+            "PlacesDrawer must resolve localized pane title from FeatureWorldToolsR.string.world_map_places",
+            placesDrawerFn.contains("val placesTitle = stringResource(FeatureWorldToolsR.string.world_map_places)"),
         )
         assertTrue(
             "PlacesDrawer root Surface must attach accessibleOverlayPane(placesTitle)",

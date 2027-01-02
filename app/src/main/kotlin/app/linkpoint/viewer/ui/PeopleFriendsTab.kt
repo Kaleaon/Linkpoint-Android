@@ -75,6 +75,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED = false
 
@@ -118,8 +119,8 @@ fun FriendsScreen(
     var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var friendsActionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var conferenceSelectionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val conferenceStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
+    val conferenceStartFailedMsg = stringResource(FeatureSocialR.string.chat_conference_escalate_start_failed)
     LaunchedEffect(isConnected) {
         if (isConnected) {
             if ((friendsActionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
@@ -688,7 +689,7 @@ private fun FriendsHeaderSection(
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.tab_friends),
+                    ?: stringResource(FeatureSocialR.string.tab_friends),
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -959,8 +960,8 @@ private fun FriendListCard(
     val displayName = resolvedSet.displayName(friend.name)
     val residentFallback = stringResource(R.string.social_people_resident_fallback)
     val presenceLabel = when (friend.online) {
-        true -> stringResource(R.string.presence_status_online)
-        false -> stringResource(R.string.presence_status_offline)
+        true -> stringResource(FeatureSocialR.string.presence_status_online)
+        false -> stringResource(FeatureSocialR.string.presence_status_offline)
         null -> stringResource(R.string.social_people_status_unknown)
     }
 
@@ -1016,7 +1017,7 @@ private fun FriendListCard(
                                 stateDescriptionText = presenceLabel,
                             )
                             if (blocked) {
-                                val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                                val blockedLabel = stringResource(FeatureSocialR.string.social_people_badge_blocked)
                                 ThemedStatusBadge(
                                     label = blockedLabel,
                                     icon = LinkpointIcons.Action.BlockBan,
@@ -1124,7 +1125,7 @@ private fun FriendListCard(
                 val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
                 val messageLabel = stringResource(R.string.social_people_message)
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
-                val profileLabel = stringResource(R.string.social_people_profile)
+                val profileLabel = stringResource(UiComponentsR.string.social_people_profile)
                 val payLabel = stringResource(R.string.social_people_pay_linden)
 
                 FlowRow(

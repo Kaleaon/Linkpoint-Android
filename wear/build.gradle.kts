@@ -27,8 +27,8 @@ plugins {
 }
 
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
-val hasCoreTestFixtures =
-    isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasTestSupport =
+    isolated.rootProject.projectDirectory.file("test-support/build.gradle.kts").asFile.isFile
 
 val sharedRobolectricDependencies =
     if (hasWearUnitTestSources) {
@@ -267,8 +267,8 @@ dependencies {
     implementation(libs.wear.complications.data.source.ktx)
 
     if (hasWearUnitTestSources) {
-        if (hasCoreTestFixtures) {
-            testImplementation(testFixtures(project(":core")))
+        if (hasTestSupport) {
+            testImplementation(project(":test-support"))
         }
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)

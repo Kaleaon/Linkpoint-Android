@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -37,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class UnifiedSoundHeaderComposeRobolectricTest {
@@ -277,8 +277,8 @@ class UnifiedSoundHeaderComposeRobolectricTest {
     @Test
     fun dictationStringsClearlyIdentifySpeechToTextDistinctFromSpatialVoice() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val startLabel = app.getString(R.string.world_world_chat_bar_dictate_start)
-        val stopLabel = app.getString(R.string.world_world_chat_bar_dictate_stop)
+        val startLabel = app.getString(FeatureSocialR.string.world_world_chat_bar_dictate_start)
+        val stopLabel = app.getString(FeatureSocialR.string.world_world_chat_bar_dictate_stop)
         assertTrue("Dictation start label should mention speech-to-text: $startLabel", startLabel.contains("Speech-to-text", ignoreCase = true))
         assertTrue("Dictation stop label should mention speech-to-text: $stopLabel", stopLabel.contains("speech-to-text", ignoreCase = true))
     }

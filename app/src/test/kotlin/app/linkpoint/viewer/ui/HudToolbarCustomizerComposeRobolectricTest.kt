@@ -95,6 +95,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral & Compose Robolectric tests for the customizable multi-edge HUD toolbar
@@ -865,8 +867,8 @@ class HudToolbarCustomizerComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
-        val expandedState = app.getString(R.string.a11y_state_expanded)
+        val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
         val leftPosture = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_POSTURE}")
         val rightPosture = composeRule.onNodeWithTag("world_toolbar_right_${HudToolbarActionIds.CORE_POSTURE}")
 
@@ -986,8 +988,8 @@ class HudToolbarCustomizerComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val lockedState = app.getString(R.string.world_rlva_locked_state)
-        val parcelRestrictedFlyCd = app.getString(R.string.world_fly_parcel_restricted_cd)
+        val lockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
+        val parcelRestrictedFlyCd = app.getString(FeatureWorldToolsR.string.world_fly_parcel_restricted_cd)
         val postureChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_POSTURE}")
         val sitChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_SIT}")
         val flyChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_FLY}")

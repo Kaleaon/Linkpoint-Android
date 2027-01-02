@@ -80,7 +80,6 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -132,6 +131,7 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlin.math.sqrt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose tests for persistent 3D World HUD overlays, verifying rendered
@@ -1746,10 +1746,10 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    ctx.getString(R.string.world_always_run_state_off),
+                    ctx.getString(FeatureWorldToolsR.string.world_always_run_state_off),
                 ),
             )
-            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_off_cd))
+            .assertContentDescriptionContains(ctx.getString(FeatureWorldToolsR.string.world_always_run_off_cd))
         composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertDoesNotExist()
         val _ = toggleNode.performClick()
         composeRule.waitForIdle()
@@ -1767,10 +1767,10 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    ctx.getString(R.string.world_always_run_state_on),
+                    ctx.getString(FeatureWorldToolsR.string.world_always_run_state_on),
                 ),
             )
-            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_on_cd))
+            .assertContentDescriptionContains(ctx.getString(FeatureWorldToolsR.string.world_always_run_on_cd))
 
         // Connected + RLVa locked: disabled, lock badge displayed, locked semantics.
         composeRule.runOnUiThread { rlvaCanAlwaysRun = false }
@@ -1780,10 +1780,10 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    ctx.getString(R.string.world_always_run_state_locked),
+                    ctx.getString(FeatureWorldToolsR.string.world_always_run_state_locked),
                 ),
             )
-            .assertContentDescriptionContains(ctx.getString(R.string.world_always_run_locked_cd))
+            .assertContentDescriptionContains(ctx.getString(FeatureWorldToolsR.string.world_always_run_locked_cd))
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
         val _ = toggleNode.performClick()
         composeRule.waitForIdle()
@@ -1797,7 +1797,7 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    ctx.getString(R.string.world_always_run_state_locked),
+                    ctx.getString(FeatureWorldToolsR.string.world_always_run_state_locked),
                 ),
             )
         val _ = composeRule.onNodeWithTag("world_always_run_rlva_lock_badge").assertIsDisplayed()
@@ -2463,7 +2463,7 @@ class WorldHudOverlaysComposeRobolectricTest {
 
             // Cancel dialog, add a body attachment, and re-open -> toggle defaults to unchecked.
             val _ = composeRule.onNode(
-                SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString(app.getString(R.string.settings_cache_settings_cancel)))),
+                SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString(app.getString(FeatureWorldToolsR.string.settings_cache_settings_cancel)))),
             ).performClick()
             composeRule.waitForIdle()
 

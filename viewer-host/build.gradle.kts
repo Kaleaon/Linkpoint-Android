@@ -33,8 +33,7 @@ android {
 }
 
 dependencies {
-    // api: ViewerHost exposes domain facade interfaces from :viewer-contracts in its public API.
-    api(project(":viewer-contracts"))
+    implementation(project(":viewer-contracts"))
     implementation(project(":core"))
     implementation(project(":world"))
     implementation(project(":viewer-data"))
@@ -73,6 +72,7 @@ dependencies {
     implementation(libs.play.services.wearable)
     if (hasViewerHostTestFixtures) {
         testFixturesImplementation(project(":core"))
+        testFixturesImplementation(project(":viewer-contracts"))
         testFixturesImplementation(project(":viewer-data"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)
     }

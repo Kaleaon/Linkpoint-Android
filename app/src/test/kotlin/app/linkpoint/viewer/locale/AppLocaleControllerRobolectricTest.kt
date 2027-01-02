@@ -54,6 +54,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class AppLocaleControllerRobolectricTest {
@@ -446,11 +449,11 @@ class AppLocaleControllerRobolectricTest {
             val keysToVerify = listOf(
                 ViewerHostStringKey.FRIEND_PRESENCE_ONLINE to R.string.friend_presence_online,
                 ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE to R.string.friend_presence_offline,
-                ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT to R.string.notif_fallback_resident,
-                ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE to R.string.notif_fallback_conference,
-                ViewerHostStringKey.NOTIF_FALLBACK_GROUP to R.string.notif_fallback_group,
-                ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE to R.string.world_rlva_inventory_locked_message,
-                ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED to R.string.core_notice_rlva_share_restricted,
+                ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT to UiComponentsR.string.notif_fallback_resident,
+                ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE to FeatureSocialR.string.notif_fallback_conference,
+                ViewerHostStringKey.NOTIF_FALLBACK_GROUP to FeatureSocialR.string.notif_fallback_group,
+                ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE to FeatureInventoryR.string.world_rlva_inventory_locked_message,
+                ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED to FeatureInventoryR.string.core_notice_rlva_share_restricted,
                 ViewerHostStringKey.UNPACK_FALLBACK_ITEM to R.string.unpack_fallback_item,
                 ViewerHostStringKey.UNPACK_FALLBACK_OBJECT to R.string.unpack_fallback_object,
                 ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM to R.string.notecard_asset_type_item,

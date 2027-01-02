@@ -82,6 +82,8 @@ import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun SnapshotPreviewInventorySection(
@@ -126,9 +128,9 @@ internal fun SnapshotPreviewInventorySection(
     )
 
     val uploadButtonText = when (uploadState) {
-        SnapshotUploadState.EncodingAndQuoting -> stringResource(R.string.snapshot_preview_quoting)
+        SnapshotUploadState.EncodingAndQuoting -> stringResource(FeatureSocialR.string.snapshot_preview_quoting)
 
-        SnapshotUploadState.Uploading -> stringResource(R.string.phototools_action_uploading)
+        SnapshotUploadState.Uploading -> stringResource(FeatureSocialR.string.phototools_action_uploading)
 
         is SnapshotUploadState.Quoted -> if (uploadState.quote.uploadPrice > 0) {
             stringResource(R.string.snapshot_preview_confirm_upload_fee, uploadState.quote.uploadPrice)
@@ -148,7 +150,7 @@ internal fun SnapshotPreviewInventorySection(
         onClick = {
             val bmp = rawBitmap ?: return@ThemedButton
             if (bmp.isRecycled || !hasUploadCap || isBusySubmitting) return@ThemedButton
-            val unknownError = ctx.getString(R.string.phototools_error_unknown)
+            val unknownError = ctx.getString(FeatureSocialR.string.phototools_error_unknown)
             when (uploadState) {
                 is SnapshotUploadState.Quoted -> {
                     onUploadStateChange(SnapshotUploadState.Uploading)
@@ -162,7 +164,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },
@@ -250,7 +252,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },
@@ -362,7 +364,7 @@ internal fun SnapshotPreviewDeviceSection(
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
             label = stringResource(
-                if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_sharing,
+                if (savingToDevice) FeatureWorldToolsR.string.phototools_action_saving else R.string.snapshot_preview_sharing,
             ),
             modifier = Modifier.testTag("snapshot_preview_loading"),
         )
@@ -386,7 +388,7 @@ internal fun SnapshotPreviewDeviceSection(
         ) {
             Text(
                 text = stringResource(
-                    if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_save_device,
+                    if (savingToDevice) FeatureWorldToolsR.string.phototools_action_saving else R.string.snapshot_preview_save_device,
                 ),
             )
         }
@@ -1144,7 +1146,7 @@ internal fun SnapshotPreviewImageCard(
             if (retaking || displayBmp == null || displayBmp.isRecycled) {
                 LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.snapshot_preview_capturing),
+                    label = stringResource(FeatureWorldToolsR.string.snapshot_preview_capturing),
                 )
             } else {
                 SnapshotPreviewBeforeAfterImage(

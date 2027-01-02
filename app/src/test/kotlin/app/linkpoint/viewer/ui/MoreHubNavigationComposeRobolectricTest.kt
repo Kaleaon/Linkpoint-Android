@@ -66,6 +66,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class MoreHubNavigationComposeRobolectricTest {
@@ -128,8 +129,8 @@ class MoreHubNavigationComposeRobolectricTest {
             }
         }
 
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val sysToggle = "more_section_toggle_system_and_account"
 
         // World and Assets starts expanded; System and Account starts collapsed.
@@ -239,8 +240,8 @@ class MoreHubNavigationComposeRobolectricTest {
         }
 
         // Section headers expose localized expandable state and remain toggleable.
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         MoreSection.entries.forEach { section ->
             val toggleTag = "more_section_toggle_${section.name.lowercase()}"
             val expectedStateLabel = if (section == MoreSection.SYSTEM_AND_ACCOUNT) collapsedLabel else expandedLabel

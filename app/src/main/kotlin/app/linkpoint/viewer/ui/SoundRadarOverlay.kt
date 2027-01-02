@@ -105,6 +105,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
 internal const val SOUND_RADAR_HINGE_PANE_TEST_TAG = "world_sound_radar_hinge_pane"
@@ -642,9 +643,9 @@ internal fun SoundRadarQuickMutePopover(
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
     val categoryLabel = when (blip.kind) {
-        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(R.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(FeatureWorldToolsR.string.world_sound_explorer_category_avatar)
         SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
-        SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.VOICE -> stringResource(FeatureWorldToolsR.string.world_sound_explorer_category_avatar)
     }
     val modeLabel = stringResource(
         if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,

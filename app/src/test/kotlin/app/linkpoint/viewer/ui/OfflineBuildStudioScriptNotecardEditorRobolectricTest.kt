@@ -45,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioScriptNotecardEditorRobolectricTest {
@@ -123,7 +124,7 @@ class OfflineBuildStudioScriptNotecardEditorRobolectricTest {
         composeRule.onNodeWithTag("contents_script_reset").assertIsNotEnabled()
         composeRule.onNodeWithTag("contents_edit_script")
             .assertIsEnabled()
-            .assertTextContains(app.getString(R.string.world_build_studio_edit))
+            .assertTextContains(app.getString(FeatureWorldToolsR.string.world_build_studio_edit))
             .performClick()
         composeRule.waitForIdle()
 

@@ -55,7 +55,6 @@ const val SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY = "settings_navigation_layout_pan
 const val SETTINGS_LANGUAGE_PANEL_KEY = "settings_language_panel"
 const val SETTINGS_DISPLAY_NAME_PANEL_KEY = "settings_display_name_panel"
 const val SETTINGS_CHAT_BEHAVIOR_PANEL_KEY = "settings_chat_behavior_panel"
-const val SETTINGS_MATURITY_PANEL_KEY = "settings_account_maturity_panel"
 const val SETTINGS_GRAPHICS_PANEL_KEY = "settings_graphics_panel"
 const val SETTINGS_CONTROLS_PANEL_KEY = "settings_controls_panel"
 const val SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY = "settings_hud_overlay_layout_panel"

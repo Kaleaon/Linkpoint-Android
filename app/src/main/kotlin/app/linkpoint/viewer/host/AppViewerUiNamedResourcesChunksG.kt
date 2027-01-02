@@ -3,6 +3,7 @@ package app.linkpoint.viewer.host
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
 import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -177,7 +178,7 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
     "settings_lovense_toy_item" -> FeatureSettingsR.string.settings_lovense_toy_item
     "settings_lovense_trusted_owners_header" -> FeatureSettingsR.string.settings_lovense_trusted_owners_header
     "settings_lovense_unreachable" -> FeatureSettingsR.string.settings_lovense_unreachable
-    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_parcel_admin_show_owner" -> FeatureWorldToolsR.string.settings_parcel_admin_show_owner
     "settings_reduce_motion_disabled_summary" -> FeatureSettingsR.string.settings_reduce_motion_disabled_summary
     "settings_reduce_motion_enabled_summary" -> FeatureSettingsR.string.settings_reduce_motion_enabled_summary
     "settings_rlva_disabled_summary" -> FeatureSettingsR.string.settings_rlva_disabled_summary
@@ -212,7 +213,7 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
     "social_recent_time_hours_ago" -> ViewerUiComponentsR.string.social_recent_time_hours_ago
     "social_recent_time_just_now" -> ViewerUiComponentsR.string.social_recent_time_just_now
     "social_recent_time_minutes_ago" -> ViewerUiComponentsR.string.social_recent_time_minutes_ago
-    "try_on_notice_crowd_diet_active" -> R.string.try_on_notice_crowd_diet_active
+    "try_on_notice_crowd_diet_active" -> FeatureInventoryR.string.try_on_notice_crowd_diet_active
     "world_build_rez_studio_plan_warning_retry_reconcile" -> FeatureBuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile
     "world_build_studio_notecard_load_failed" -> FeatureBuildStudioR.string.world_build_studio_notecard_load_failed
     "world_build_studio_notecard_object_id_unavailable" -> FeatureBuildStudioR.string.world_build_studio_notecard_object_id_unavailable
@@ -226,12 +227,12 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "offline_build_outbox_conflict_skip" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_skip
     "settings_graphics_local_attached_lights_synced" -> R.string.settings_graphics_local_attached_lights_synced
     "settings_graphics_local_attached_lights_title" -> R.string.settings_graphics_local_attached_lights_title
-    "settings_graphics_max_local_lights_auto" -> R.string.settings_graphics_max_local_lights_auto
-    "settings_graphics_max_local_lights_label" -> R.string.settings_graphics_max_local_lights_label
-    "settings_graphics_max_local_lights_off" -> R.string.settings_graphics_max_local_lights_off
-    "settings_graphics_max_local_lights_summary" -> R.string.settings_graphics_max_local_lights_summary
-    "settings_graphics_render_attached_lights_summary" -> R.string.settings_graphics_render_attached_lights_summary
-    "settings_graphics_render_attached_lights_title" -> R.string.settings_graphics_render_attached_lights_title
+    "settings_graphics_max_local_lights_auto" -> FeatureWorldToolsR.string.settings_graphics_max_local_lights_auto
+    "settings_graphics_max_local_lights_label" -> FeatureWorldToolsR.string.settings_graphics_max_local_lights_label
+    "settings_graphics_max_local_lights_off" -> FeatureWorldToolsR.string.settings_graphics_max_local_lights_off
+    "settings_graphics_max_local_lights_summary" -> FeatureWorldToolsR.string.settings_graphics_max_local_lights_summary
+    "settings_graphics_render_attached_lights_summary" -> FeatureWorldToolsR.string.settings_graphics_render_attached_lights_summary
+    "settings_graphics_render_attached_lights_title" -> FeatureWorldToolsR.string.settings_graphics_render_attached_lights_title
     "social_voice_status_connected" -> FeatureSettingsR.string.social_voice_status_connected
     "social_voice_status_connecting" -> R.string.social_voice_status_connecting
     "social_voice_status_idle" -> FeatureSettingsR.string.social_voice_status_idle

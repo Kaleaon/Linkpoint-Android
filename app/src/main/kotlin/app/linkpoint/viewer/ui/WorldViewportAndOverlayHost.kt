@@ -27,6 +27,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.ui.components.HapticEffect
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun shouldCancelActiveTouchGestures(
     isActive: Boolean,
@@ -118,7 +119,7 @@ internal fun RegisterWorldViewportSoftKeys(
 ) {
     val worldSoftKeyHudLabel = stringResource(R.string.world_soft_key_hud)
     val worldSoftKeyMoveLabel = stringResource(R.string.world_soft_key_move)
-    val worldSoftKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val worldSoftKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val worldSoftKeyBackLabel = stringResource(R.string.shell_soft_key_back)
 
     RegisterSoftKeys(

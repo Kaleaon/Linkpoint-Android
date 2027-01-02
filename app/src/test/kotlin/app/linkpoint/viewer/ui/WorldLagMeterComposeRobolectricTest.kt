@@ -70,6 +70,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose tests for [WorldLagMeterOverlay] on compact 360dp phone
@@ -155,8 +156,8 @@ class WorldLagMeterComposeRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val normalLabel = context.getString(R.string.world_lag_meter_severity_normal)
         val warningLabel = context.getString(R.string.world_lag_meter_severity_warning)
-        val expandedLabel = context.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = context.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = context.getString(UiComponentsR.string.a11y_state_collapsed)
         val bottleneckBadge = context.getString(R.string.world_lag_meter_bottleneck_badge)
         val bottleneckState = context.getString(R.string.world_lag_meter_bottleneck_state)
 

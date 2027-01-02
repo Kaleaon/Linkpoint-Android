@@ -46,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class FormDiscardGuardsAndSaveableComposeRobolectricTest {
@@ -177,7 +178,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         }
 
         // Clean dismiss closes immediately.
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
 
@@ -191,7 +192,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
             .assertTextContains("Senior", substring = true)
 
         // Dismiss while dirty triggers confirmation.
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
         val _ = composeRule.onNodeWithTag("group_role_discard_confirm").assertIsDisplayed()
@@ -200,7 +201,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_role_discard_confirm").assertDoesNotExist()
 
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_role_discard_confirm").performClick()
         composeRule.waitForIdle()
@@ -249,7 +250,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_edit_charter_input")
             .assertTextContains("v2", substring = true)
 
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(0, editDismissCount)
         composeRule.onNodeWithTag("group_edit_info_discard_confirm").performClick()
@@ -273,7 +274,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         }
 
         // Clean dismiss closes immediately.
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
 
@@ -284,7 +285,7 @@ class FormDiscardGuardsAndSaveableComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_create_name_input")
             .assertTextContains("Starship Crew", substring = true)
 
-        composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
         composeRule.onNodeWithTag("group_create_discard_confirm").performClick()

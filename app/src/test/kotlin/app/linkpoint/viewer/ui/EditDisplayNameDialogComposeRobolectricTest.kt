@@ -16,7 +16,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SetDisplayNameResult
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -31,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
@@ -82,8 +82,8 @@ class EditDisplayNameDialogComposeRobolectricTest {
 
         val saveLabel = app.getString(UiComponentsR.string.social_profile_display_name_save)
         val savingLabel = app.getString(UiComponentsR.string.social_profile_display_name_saving)
-        val cancelLabel = app.getString(R.string.social_info_cancel)
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val cancelLabel = app.getString(FeatureSocialR.string.social_info_cancel)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         // 1) IllegalStateException (disconnect race during save) routes to disconnected message
         //    and clears submitting so Save/Cancel remain enabled and dialog is dismissible.

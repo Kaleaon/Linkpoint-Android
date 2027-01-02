@@ -17,7 +17,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -32,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,7 +69,7 @@ class WayfindingHapticsUiSyncComposeRobolectricTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
             .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
+            .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_compass_guidance_chip_cd_off))
             .performClick()
         composeRule.waitForIdle()
 

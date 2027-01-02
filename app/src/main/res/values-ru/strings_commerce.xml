@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">Куплено: %1$s за %2$s</string>
-    <string name="commerce_area_search_buy_price">Купить за %1$s</string>
-    <string name="commerce_area_search_filter_max_price">Макс. L$</string>
-    <string name="commerce_area_search_filter_min_price">Мин. L$</string>
-    <string name="commerce_area_search_filter_sale_header">Продажа</string>
-    <string name="commerce_area_search_sale_badge">Продаётся · %1$s (%2$s)</string>
     <string name="commerce_balance_dialog_open_transactions">Открыть транзакции</string>
     <string name="commerce_balance_dialog_subtitle">Текущий баланс в регионе и переводы за сеанс</string>
     <string name="commerce_balance_dialog_title">Баланс L$ и платежи</string>
@@ -23,11 +18,9 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s м²</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">Перед покупкой необходимо принять устав поместья.</string>
     <string name="commerce_buy_land_validation_insufficient_balance">Недостаточно средств L$ (не хватает %1$s).</string>
-    <string name="commerce_grid_search_badge_offered">Отправлено</string>
     <string name="commerce_grid_search_cancel">Отмена</string>
     <string name="commerce_grid_search_event_day_next">Следующий день</string>
     <string name="commerce_grid_search_event_day_previous">Предыдущий день</string>
-    <string name="commerce_grid_search_filters">Фильтры</string>
     <string name="commerce_grid_search_group_chat">Чат группы</string>
     <string name="commerce_grid_search_group_chat_started">Групповой чат запущен: %1$s</string>
     <string name="commerce_grid_search_host_profile">Профиль организатора</string>
@@ -52,7 +45,6 @@
     <string name="commerce_grid_search_page_number">Страница %1$d</string>
     <string name="commerce_grid_search_region_chip">Регион: %1$s</string>
     <string name="commerce_grid_search_region_coords">Регион %1$s, %2$s</string>
-    <string name="commerce_grid_search_reset_filters">Сбросить</string>
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
     <string name="commerce_grid_search_teleport">Телепорт</string>
     <string name="commerce_grid_search_traffic">Трафик: %1$s</string>
@@ -67,16 +59,9 @@
     <string name="commerce_guardrail_single_limit_exceeded">Этот платеж (L$ %1$d) достигает или превышает порог разового платежа L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Предупреждение о лимите расходов</string>
     <string name="commerce_guardrail_weekly_cap_exceeded">Этот платёж увеличит расходы за неделю до %1$s, превысив недельный лимит %2$s.</string>
-    <string name="commerce_inv_dismiss_unpack_cd">Скрыть статус распаковки</string>
-    <string name="commerce_inv_grid_sent_no_inventory">Грид не отправил инвентарь.</string>
-    <string name="commerce_inv_share_tab_friends">Друзья</string>
-    <string name="commerce_inv_share_tab_nearby">Рядом</string>
-    <string name="commerce_inv_share_tab_search">Поиск</string>
     <string name="commerce_inv_texture_full_perms_badge">Копир. · Изм. · Перед.</string>
     <string name="commerce_inv_texture_zoom_panned_state">Масштаб %1$s, смещено</string>
     <string name="commerce_inv_texture_zoom_state">Масштаб %1$s</string>
-    <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
-    <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>
@@ -85,8 +70,6 @@
     </plurals>
     <string name="commerce_inventory_shopping_too_close">Закрыть</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Текст заметки</string>
-    <string name="commerce_ledger_amount">Сумма</string>
-    <string name="commerce_ledger_projected_balance">Ожидаемый баланс</string>
     <string name="commerce_linden_payment_biometric_cancelled">Биометрическое подтверждение отменено. Платёж не отправлен.</string>
     <string name="commerce_linden_payment_biometric_failed">Ошибка биометрического подтверждения: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Перед отправкой L$ %1$d потребуется подтверждение биометрией или учётными данными устройства.</string>
@@ -114,12 +97,10 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Подтвердите плату за пакетную загрузку</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">Элементы</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Пакетная загрузка ресурсов</string>
-    <string name="commerce_linden_payment_modal_buy_l">Купить L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Подтвердить оплату L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Подтвердите платёж L$</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">Подтвердить плату за загрузку</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">Подтвердить загрузку (L$ %1$s)</string>
-    <string name="commerce_linden_payment_modal_current_balance">Текущий баланс</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Своя сумма L$</string>
     <string name="commerce_linden_payment_modal_exact_amount">Точная сумма</string>
     <string name="commerce_linden_payment_modal_note">Примечание</string>
@@ -134,7 +115,6 @@
     <string name="commerce_linden_payment_modal_quick_amounts">Быстрые суммы</string>
     <string name="commerce_linden_payment_modal_recipient">Получатель</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">UUID получателя</string>
-    <string name="commerce_linden_payment_modal_refresh">Обновить</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Перевод резиденту</string>
     <string name="commerce_linden_payment_modal_review_amount">Проверить %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">Проверить платёж</string>
@@ -151,38 +131,8 @@
     <string name="commerce_notecard_discard_body">Ваши правки в \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_notecard_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_notecard_edit_title">Изменить: %1$s</string>
-    <string name="commerce_notecard_loading_label">Загрузка заметки…</string>
     <string name="commerce_notecard_save_action">Сохранить</string>
     <string name="commerce_notecard_unsaved_changes">Несохранённые изменения</string>
-    <string name="commerce_object_buy_cancel">Отмена</string>
-    <string name="commerce_object_buy_close_preview">Закрыть предпросмотр покупки</string>
-    <string name="commerce_object_buy_confirm">Подтвердить покупку %1$s</string>
-    <plurals name="commerce_object_buy_contents_count">
-        <item quantity="one">Содержимое (%1$d предмет)</item>
-        <item quantity="few">Содержимое (%1$d предмета)</item>
-        <item quantity="many">Содержимое (%1$d предметов)</item>
-        <item quantity="other">Содержимое (%1$d предмета)</item>
-    </plurals>
-    <string name="commerce_object_buy_contents_loading">Содержимое (загрузка…)</string>
-    <string name="commerce_object_buy_contents_unavailable">Содержимое (недоступно)</string>
-    <string name="commerce_object_buy_delivery_contents">Доставляется в папку \"%1$s\"</string>
-    <string name="commerce_object_buy_delivery_original">Передаёт оригинальный объект в мире</string>
-    <string name="commerce_object_buy_delivery_received_items">Доставляется в папку «Полученные предметы»</string>
-    <string name="commerce_object_buy_disconnected">Нет подключения к симулятору.</string>
-    <string name="commerce_object_buy_err_verify_balance">Проверка баланса L$ перед покупкой…</string>
-    <string name="commerce_object_buy_err_waiting_balance">Ожидание синхронизации баланса L$…</string>
-    <string name="commerce_object_buy_err_waiting_contents">Ожидание загрузки содержимого объекта…</string>
-    <string name="commerce_object_buy_failed">Покупка не удалась.</string>
-    <string name="commerce_object_buy_insufficient_balance">Недостаточно средств: нужно %1$s, у вас %2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">Недостаточно средств (есть L$%1$d, нужно L$%2$d).</string>
-    <string name="commerce_object_buy_loading_contents">Загрузка содержимого объекта…</string>
-    <string name="commerce_object_buy_no_contained_items">Для этого объекта не указано вложенных предметов.</string>
-    <string name="commerce_object_buy_no_extra_items">Внутри нет дополнительных предметов; покупается сам объект.</string>
-    <string name="commerce_object_buy_perm_no_transfer">Без передачи</string>
-    <string name="commerce_object_buy_processing">Обработка…</string>
-    <string name="commerce_object_buy_purchased">Куплено: %1$s (%2$s)</string>
-    <string name="commerce_object_buy_purchased_contents_folder">Купленное содержимое</string>
-    <string name="commerce_object_buy_sale_type">"Тип продажи: %1$s · "</string>
     <string name="commerce_payment_notice_balance_prefix">Баланс: %1$s</string>
     <string name="commerce_payment_notice_owner_prefix">Владелец: %1$s</string>
     <string name="commerce_payment_status_confirmed">Подтверждён</string>
@@ -191,8 +141,6 @@
     <string name="commerce_payment_status_sent">Отправлен</string>
     <string name="commerce_refresh_linden_balance_cd">Обновить баланс L$</string>
     <string name="commerce_session_payment_notices_section">Недавние переводы (%1$d)</string>
-    <string name="commerce_spend_today_summary">Расход сегодня: L$ %1$d</string>
-    <string name="commerce_spend_today_with_cap">Расход сегодня: L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$d пикс. · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">Моно (1)</string>
     <string name="commerce_upload_audio_channels_stereo">Стерео (2)</string>
@@ -246,7 +194,6 @@
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + многоуровневый LOD LLMesh (%2$s) преобразовано за %3$d мс.</string>
     <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) преобразовано в многоуровневый LOD LLMesh.</string>
     <string name="commerce_upload_notice_conversion_options_updated">Параметры конвертации обновлены — нажмите «Конвертировать .dae → glTF 2.0» перед запросом цены.</string>
-    <string name="commerce_upload_notice_copied_uuid">UUID %1$s скопирован в буфер обмена.</string>
     <string name="commerce_upload_notice_encoded_j2c">Закодировано в JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Собран многоуровневый LLMesh (%1$d треугольник, %2$d вершин оболочки).</item>
@@ -276,8 +223,6 @@
     <string name="commerce_wishlist_chip">Список желаний</string>
     <string name="commerce_wishlist_demo_picker_empty">В инвентаре не найдено папок демо.</string>
     <string name="commerce_wishlist_item_removed_undo">«%1$s» удалено из списка желаний</string>
-    <string name="commerce_wishlist_pin_action">В список желаний</string>
-    <string name="commerce_wishlist_pinned_feedback">%1$s (%2$s) добавлено в список</string>
     <string name="commerce_wishlist_teleport_unavailable">Не удалось телепортироваться к «%1$s» — нет корректного адреса магазина.</string>
     <plurals name="commerce_wishlist_trash_complete">
         <item quantity="one">Перемещено %1$d пропущенное демо в Корзину</item>
@@ -487,9 +432,6 @@
     <string name="upload_pbr_channel_occlusion">Окклюзия</string>
     <string name="upload_pbr_pack_banner">Локальный PBR-пакет: %1$s</string>
     <string name="upload_pbr_stage_material">Материал</string>
-    <string name="upload_perm_copy">Копировать</string>
-    <string name="upload_perm_modify">Изменять</string>
-    <string name="upload_perm_transfer">Передавать</string>
     <string name="upload_section_details">3. Сведения инвентаря и права</string>
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="one">В очередь оценки комиссии добавлен %1$d звуковой фрагмент.</item>

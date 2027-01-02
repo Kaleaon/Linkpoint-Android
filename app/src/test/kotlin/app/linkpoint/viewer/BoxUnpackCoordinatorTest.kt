@@ -29,6 +29,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoxUnpackCoordinatorTest {
@@ -3639,18 +3641,18 @@ class BoxUnpackCoordinatorTest {
         advanceUntilIdle()
         val boxInvErr = invBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
         assertNotNull("Expected Error state for unpackBoxItem under @showinv=n", boxInvErr)
-        assertEquals(UiText.StringResource(R.string.world_rlva_inventory_locked_message), boxInvErr!!.reason)
+        assertEquals(UiText.StringResource(FeatureInventoryR.string.world_rlva_inventory_locked_message), boxInvErr!!.reason)
 
         invBlockedCoordinator.unpackRezzedObject(rezzedObj, displayName = "RLVa Guarded Box")
         advanceUntilIdle()
         val rezzedInvErr = invBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
         assertNotNull("Expected Error state for unpackRezzedObject under @showinv=n", rezzedInvErr)
-        assertEquals(UiText.StringResource(R.string.world_rlva_inventory_locked_message), rezzedInvErr!!.reason)
+        assertEquals(UiText.StringResource(FeatureInventoryR.string.world_rlva_inventory_locked_message), rezzedInvErr!!.reason)
 
         val singleInvResult = invBlockedCoordinator.copySingleTaskItem(rezzedObj, taskItems.first(), destFolderId)
         assertTrue("Expected PermissionDenied under @showinv=n, got $singleInvResult", singleInvResult is TaskItemCopyResult.PermissionDenied)
         assertEquals(
-            UiText.StringResource(R.string.world_rlva_inventory_locked_message),
+            UiText.StringResource(FeatureInventoryR.string.world_rlva_inventory_locked_message),
             (singleInvResult as TaskItemCopyResult.PermissionDenied).reason,
         )
         assertTrue("Expected zero rez calls under @showinv=n", invBlockedGateway.rezCalls.isEmpty())
@@ -3677,18 +3679,18 @@ class BoxUnpackCoordinatorTest {
         advanceUntilIdle()
         val boxEditErr = editBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
         assertNotNull("Expected Error state for unpackBoxItem under @edit=n", boxEditErr)
-        assertEquals(UiText.StringResource(R.string.core_notice_rlva_edit_restricted), boxEditErr!!.reason)
+        assertEquals(UiText.StringResource(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted), boxEditErr!!.reason)
 
         editBlockedCoordinator.unpackRezzedObject(rezzedObj, displayName = "RLVa Guarded Box")
         advanceUntilIdle()
         val rezzedEditErr = editBlockedCoordinator.unpackProgress.value as? UnpackProgressState.Error
         assertNotNull("Expected Error state for unpackRezzedObject under @edit=n", rezzedEditErr)
-        assertEquals(UiText.StringResource(R.string.core_notice_rlva_edit_restricted), rezzedEditErr!!.reason)
+        assertEquals(UiText.StringResource(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted), rezzedEditErr!!.reason)
 
         val singleEditResult = editBlockedCoordinator.copySingleTaskItem(rezzedObj, taskItems.first(), destFolderId)
         assertTrue("Expected PermissionDenied under @edit=n, got $singleEditResult", singleEditResult is TaskItemCopyResult.PermissionDenied)
         assertEquals(
-            UiText.StringResource(R.string.core_notice_rlva_edit_restricted),
+            UiText.StringResource(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted),
             (singleEditResult as TaskItemCopyResult.PermissionDenied).reason,
         )
         assertTrue("Expected zero rez calls under @edit=n", editBlockedGateway.rezCalls.isEmpty())

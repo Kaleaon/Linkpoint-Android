@@ -70,6 +70,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import android.text.format.DateFormat as AndroidDateFormat
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 class LocaleFormattersTest {
     @get:Rule
@@ -1000,7 +1001,7 @@ class LocaleFormattersRtlRobolectricTest {
         assertTrue(duplicateWarning.contains("\u206614:30:00\u2069"))
 
         val pendingTpChip = arResources.getString(
-            R.string.social_chat_im_chip_pending_tp,
+            FeatureSocialR.string.social_chat_im_chip_pending_tp,
             LocaleFormatters.isolateBidi("Alice Resident", ar),
         )
         assertTrue(pendingTpChip.contains("\u2068Alice Resident\u2069"))

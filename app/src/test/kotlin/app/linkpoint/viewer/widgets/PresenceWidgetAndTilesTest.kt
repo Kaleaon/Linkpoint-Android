@@ -31,6 +31,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 class PresenceWidgetAndTilesTest {
     private class InMemorySharedPreferences : SharedPreferences {
@@ -396,8 +397,8 @@ class PresenceWidgetAndTilesTest {
         val presentation = mapWidgetPresentation(hydrated)
         assertFalse(presentation.isConnected)
         assertNull(presentation.regionName)
-        assertEquals(R.string.presence_status_offline, presentation.regionFallbackRes)
-        assertEquals(R.string.presence_status_offline, presentation.statusBadgeRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, presentation.regionFallbackRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, presentation.statusBadgeRes)
         assertNull(presentation.unreadImBadge)
     }
 
@@ -478,8 +479,8 @@ class PresenceWidgetAndTilesTest {
         val offline = mapWidgetPresentation(SessionPresenceSnapshot.OFFLINE)
         assertFalse(offline.isConnected)
         assertNull(offline.regionName)
-        assertEquals(R.string.presence_status_offline, offline.regionFallbackRes)
-        assertEquals(R.string.presence_status_offline, offline.statusBadgeRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.regionFallbackRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.statusBadgeRes)
         assertNull(offline.onlineFriendsCount)
         assertNull(offline.unreadImBadge)
 
@@ -494,7 +495,7 @@ class PresenceWidgetAndTilesTest {
         assertTrue(unknownRegionZeroFriends.isConnected)
         assertNull(unknownRegionZeroFriends.regionName)
         assertNull(unknownRegionZeroFriends.regionFallbackRes)
-        assertEquals(R.string.presence_status_online, unknownRegionZeroFriends.statusBadgeRes)
+        assertEquals(FeatureSocialR.string.presence_status_online, unknownRegionZeroFriends.statusBadgeRes)
         assertEquals(0, unknownRegionZeroFriends.onlineFriendsCount)
         assertNull(unknownRegionZeroFriends.unreadImBadge)
 
@@ -535,7 +536,7 @@ class PresenceWidgetAndTilesTest {
     fun `PresenceWidgetDestination binds localized shell tab string resources`() {
         assertEquals(R.string.tab_world, PresenceWidgetDestination.WORLD.labelRes)
         assertEquals(R.string.tab_chat, PresenceWidgetDestination.CHAT.labelRes)
-        assertEquals(R.string.tab_people, PresenceWidgetDestination.PEOPLE.labelRes)
+        assertEquals(FeatureSocialR.string.tab_people, PresenceWidgetDestination.PEOPLE.labelRes)
     }
 
     @Test
@@ -671,7 +672,7 @@ class PresenceWidgetAndTilesTest {
         val awayOnline = mapWidgetAwayToggle(micLive)
         assertFalse(awayOnline.isActive)
         assertEquals(R.string.presence_status_away, awayOnline.labelRes)
-        assertEquals(R.string.presence_status_online, awayOnline.accessibilityStateRes)
+        assertEquals(FeatureSocialR.string.presence_status_online, awayOnline.accessibilityStateRes)
 
         val awayActive = mapWidgetAwayToggle(
             mapWidgetPresentation(SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.AWAY)),
@@ -912,8 +913,8 @@ class PresenceWidgetAndTilesTest {
         val offline = mapVoiceMuteTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals(R.string.qs_tile_voice_mute_label, offline.labelRes)
-        assertEquals(R.string.presence_status_offline, offline.subtitleRes)
-        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.stateDescriptionRes)
         assertEquals(R.drawable.ic_qs_voice_mic_off, offline.iconRes)
 
         val voiceOff = mapVoiceMuteTileState(
@@ -948,16 +949,16 @@ class PresenceWidgetAndTilesTest {
         val offline = mapAwayTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
         assertEquals(R.string.qs_tile_away_label, offline.labelRes)
-        assertEquals(R.string.presence_status_offline, offline.subtitleRes)
-        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(FeatureSocialR.string.presence_status_offline, offline.stateDescriptionRes)
 
         val online = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
         )
         assertEquals(Tile.STATE_INACTIVE, online.state)
         assertEquals(R.string.qs_tile_away_label, online.labelRes)
-        assertEquals(R.string.presence_status_online, online.subtitleRes)
-        assertEquals(R.string.presence_status_online, online.stateDescriptionRes)
+        assertEquals(FeatureSocialR.string.presence_status_online, online.subtitleRes)
+        assertEquals(FeatureSocialR.string.presence_status_online, online.stateDescriptionRes)
         assertEquals(R.drawable.ic_qs_presence_online, online.iconRes)
 
         val away = mapAwayTileState(

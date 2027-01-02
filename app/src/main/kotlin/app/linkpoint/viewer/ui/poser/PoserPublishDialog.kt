@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.toUserFacingErrorUiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Hand pose presets supported by Second Life `.anim` v1.0 headers (`handPose`). */
 data class HandPoseOption(
@@ -370,7 +371,7 @@ fun PoserPublishDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("poser_publish_cancel_button"),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {

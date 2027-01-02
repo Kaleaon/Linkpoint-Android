@@ -1,14 +1,14 @@
 package app.linkpoint.feature.social
 
-import android.app.Application
 import app.linkpoint.core.TestResetRegistry
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 /**
- * Robolectric test [Application] for `:feature-social` unit tests.
+ * Robolectric test [android.app.Application] for `:feature-social` unit tests.
  */
-class TestFeatureSocialApp : Application() {
+class TestFeatureSocialApp : BaseTestViewerHostApp() {
     init {
         CrystalLoaderDefaults.defaultBounded = true
     }

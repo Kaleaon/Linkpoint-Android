@@ -4,9 +4,12 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 import app.linkpoint.viewer.uistate.R as ViewerUiStateR
 
@@ -83,9 +86,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
         ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
-        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
+        ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> FeatureWorldToolsR.string.core_notice_rlva_edit_restricted
         ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
-        ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
+        ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> FeatureInventoryR.string.core_notice_rlva_share_restricted
         ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
         ViewerHostStringKey.ENUM_ACTION_CATEGORY_CAMERA -> R.string.enum_action_category_camera
         ViewerHostStringKey.ENUM_ACTION_CATEGORY_INTERACTION -> R.string.enum_action_category_interaction
@@ -139,12 +142,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_MOTION_PROFILE_REDUCED -> R.string.enum_motion_profile_reduced
         ViewerHostStringKey.ENUM_MOTION_PROFILE_STANDARD -> R.string.enum_motion_profile_standard
         ViewerHostStringKey.ENUM_MUTE_TYPE_OBJECT -> R.string.enum_mute_type_object
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> R.string.enum_parcel_admin_tab_environment
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> R.string.enum_parcel_admin_tab_experiences
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> R.string.enum_parcel_admin_tab_general
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> R.string.enum_parcel_admin_tab_media
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_OBJECTS -> R.string.enum_parcel_admin_tab_objects
-        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_TERRAFORM -> R.string.enum_parcel_admin_tab_terraform
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> FeatureWorldToolsR.string.enum_parcel_admin_tab_environment
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> FeatureWorldToolsR.string.enum_parcel_admin_tab_experiences
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> FeatureWorldToolsR.string.enum_parcel_admin_tab_general
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> FeatureWorldToolsR.string.enum_parcel_admin_tab_media
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_OBJECTS -> FeatureWorldToolsR.string.enum_parcel_admin_tab_objects
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_TERRAFORM -> FeatureWorldToolsR.string.enum_parcel_admin_tab_terraform
         ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_24H -> ViewerHostR.string.enum_recent_time_window_last_24h
         ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_30D -> ViewerHostR.string.enum_recent_time_window_last_30d
         ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_7D -> ViewerHostR.string.enum_recent_time_window_last_7d
@@ -251,12 +254,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_ITEM -> ViewerHostR.string.inventory_share_blocked_trash_item
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_USER_PROTECTED_FOLDER -> ViewerHostR.string.inventory_share_blocked_user_protected_folder
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM -> R.string.inventory_share_blocked_worn_no_copy_item
-        ViewerHostStringKey.INVENTORY_TAB_ALL -> R.string.inventory_tab_all
-        ViewerHostStringKey.INVENTORY_TAB_INBOX -> R.string.inventory_tab_inbox
-        ViewerHostStringKey.INVENTORY_TAB_LIBRARY -> R.string.inventory_tab_library
-        ViewerHostStringKey.INVENTORY_TAB_MARKETPLACE -> R.string.inventory_tab_marketplace
-        ViewerHostStringKey.INVENTORY_TAB_RECENT -> R.string.inventory_tab_recent
-        ViewerHostStringKey.INVENTORY_TAB_WORN -> R.string.inventory_tab_worn
+        ViewerHostStringKey.INVENTORY_TAB_ALL -> FeatureInventoryR.string.inventory_tab_all
+        ViewerHostStringKey.INVENTORY_TAB_INBOX -> FeatureInventoryR.string.inventory_tab_inbox
+        ViewerHostStringKey.INVENTORY_TAB_LIBRARY -> FeatureInventoryR.string.inventory_tab_library
+        ViewerHostStringKey.INVENTORY_TAB_MARKETPLACE -> FeatureInventoryR.string.inventory_tab_marketplace
+        ViewerHostStringKey.INVENTORY_TAB_RECENT -> FeatureInventoryR.string.inventory_tab_recent
+        ViewerHostStringKey.INVENTORY_TAB_WORN -> FeatureInventoryR.string.inventory_tab_worn
         ViewerHostStringKey.LOCAL_GRID_ERROR_NO_LAN_ADDRESS -> ViewerHostR.string.local_grid_error_no_lan_address
         ViewerHostStringKey.LOCAL_GRID_ERROR_NO_NETWORK_INTERFACE -> ViewerHostR.string.local_grid_error_no_network_interface
         ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED -> ViewerHostR.string.local_grid_error_start_failed
@@ -333,7 +336,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_BODY_PART -> R.string.notecard_asset_type_body_part
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD -> R.string.notecard_asset_type_calling_card
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING -> R.string.notecard_asset_type_clothing
-        ViewerHostStringKey.NOTECARD_ASSET_TYPE_FOLDER -> R.string.notecard_asset_type_folder
+        ViewerHostStringKey.NOTECARD_ASSET_TYPE_FOLDER -> FeatureInventoryR.string.notecard_asset_type_folder
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_GESTURE -> R.string.notecard_asset_type_gesture
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK -> R.string.notecard_asset_type_landmark
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_MATERIAL -> R.string.notecard_asset_type_material
@@ -345,7 +348,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_SOUND -> R.string.notecard_asset_type_sound
         ViewerHostStringKey.NOTECARD_ASSET_TYPE_TEXTURE -> R.string.notecard_asset_type_texture
         ViewerHostStringKey.NOTIF_ACTION_MARK_AS_READ -> ViewerHostR.string.notif_action_mark_as_read
-        ViewerHostStringKey.NOTIF_ACTION_REPLY -> R.string.notif_action_reply
+        ViewerHostStringKey.NOTIF_ACTION_REPLY -> FeatureSocialR.string.notif_action_reply
         ViewerHostStringKey.NOTIF_CATCH_UP_SENDER_LABEL -> ViewerHostR.string.notif_catch_up_sender_label
         ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_DESC -> R.string.notif_channel_app_updates_desc
         ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_NAME -> R.string.notif_channel_app_updates_name
@@ -366,11 +369,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS -> R.string.notif_direct_reply_queued_status
         ViewerHostStringKey.NOTIF_DIRECT_REPLY_SESSION_CHANGED_TEXT -> R.string.notif_direct_reply_session_changed_text
         ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU -> R.string.notif_direct_reply_you
-        ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE -> R.string.notif_fallback_conference
-        ViewerHostStringKey.NOTIF_FALLBACK_GROUP -> R.string.notif_fallback_group
+        ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE -> FeatureSocialR.string.notif_fallback_conference
+        ViewerHostStringKey.NOTIF_FALLBACK_GROUP -> FeatureSocialR.string.notif_fallback_group
         ViewerHostStringKey.NOTIF_FALLBACK_MEMBER -> ViewerHostR.string.notif_fallback_member
         ViewerHostStringKey.NOTIF_FALLBACK_NEARBY -> ViewerHostR.string.notif_fallback_nearby
-        ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT -> R.string.notif_fallback_resident
+        ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT -> UiComponentsR.string.notif_fallback_resident
         ViewerHostStringKey.NOTIF_FALLBACK_SCRIPTED_OBJECT -> ViewerHostR.string.notif_fallback_scripted_object
         ViewerHostStringKey.NOTIF_GROUP_NOTICE_EMPTY -> ViewerHostR.string.notif_group_notice_empty
         ViewerHostStringKey.NOTIF_GROUP_NOTICE_SUBJECT -> R.string.notif_group_notice_subject
@@ -406,8 +409,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OUTFITS_ACTION_UNSUPPORTED_ITEM -> R.string.outfits_action_unsupported_item
         ViewerHostStringKey.OUTFITS_ITEM_ADDED -> R.string.outfits_item_added
         ViewerHostStringKey.OUTFITS_ITEM_WEARING -> R.string.outfits_item_wearing
-        ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> R.string.parcel_action_landmark
-        ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP -> R.string.parcel_prim_breakdown_temp
+        ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> FeatureWorldToolsR.string.parcel_action_landmark
+        ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP -> FeatureWorldToolsR.string.parcel_prim_breakdown_temp
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_LABEL -> R.string.performance_deck_cue_next_dj_label
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_NEXT_DJ_MESSAGE -> R.string.performance_deck_cue_next_dj_message
         ViewerHostStringKey.PERFORMANCE_DECK_CUE_REQUESTS_LABEL -> R.string.performance_deck_cue_requests_label
@@ -424,8 +427,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.PERFORMANCE_DECK_RESIDENT_FALLBACK -> R.string.performance_deck_resident_fallback
         ViewerHostStringKey.PRESENCE_STATUS_AWAY -> R.string.presence_status_away
         ViewerHostStringKey.PRESENCE_STATUS_BUSY -> R.string.presence_status_busy
-        ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> R.string.presence_status_offline
-        ViewerHostStringKey.PRESENCE_STATUS_ONLINE -> R.string.presence_status_online
+        ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> FeatureSocialR.string.presence_status_offline
+        ViewerHostStringKey.PRESENCE_STATUS_ONLINE -> FeatureSocialR.string.presence_status_online
         ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY -> R.string.privacy_shield_redacted_chat_body
         ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER -> R.string.privacy_shield_redacted_chat_sender
         ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY -> R.string.privacy_shield_redacted_notification_body
@@ -674,8 +677,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_DESKTOP_PANEL_TEXT_MODE -> R.string.shell_desktop_panel_text_mode
         ViewerHostStringKey.SHELL_LOGIN_MODE_OFFLINE -> R.string.shell_login_mode_offline
         ViewerHostStringKey.SHELL_LOGIN_SETTINGS -> R.string.shell_login_settings
-        ViewerHostStringKey.SHELL_MORE_MUTE_FLAG_SOUNDS -> R.string.shell_more_mute_flag_sounds
-        ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH -> R.string.shell_split_cockpit_pane_search
+        ViewerHostStringKey.SHELL_MORE_MUTE_FLAG_SOUNDS -> FeatureSocialR.string.shell_more_mute_flag_sounds
+        ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH -> FeatureSocialR.string.shell_split_cockpit_pane_search
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE -> R.string.shell_split_cockpit_pane_voice
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND -> R.string.shell_split_cockpit_pane_sound
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT -> ViewerHostR.string.shell_subview_build_align_short
@@ -762,11 +765,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE -> R.string.social_chat_translation_error_language_detection_unavailable
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED -> ViewerHostR.string.social_chat_translation_error_offline_pack_required
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
-        ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> R.string.social_group_tab_notices
-        ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> R.string.social_group_tab_roles
+        ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> FeatureSocialR.string.social_group_tab_notices
+        ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> FeatureSocialR.string.social_group_tab_roles
         ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES -> R.string.social_group_tab_titles
         ViewerHostStringKey.SOCIAL_INVENTORY_BULK_NONE_CHANGED -> R.string.social_inventory_bulk_none_changed
-        ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> R.string.social_people_badge_blocked
+        ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> FeatureSocialR.string.social_people_badge_blocked
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_FRIENDS -> ViewerHostR.string.social_people_hub_tab_friends
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_GROUPS -> ViewerHostR.string.social_people_hub_tab_groups
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_NEARBY -> R.string.social_people_hub_tab_nearby
@@ -780,14 +783,14 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_RESTORE_ONLINE -> R.string.social_presence_notice_auto_restore_online
         ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_STATUS_SET -> R.string.social_presence_notice_status_set
         ViewerHostStringKey.SOCIAL_PRESENCE_STATUS_BUSY_DND -> R.string.social_presence_status_busy_dnd
-        ViewerHostStringKey.SOCIAL_PROFILE_ACTION_IM -> R.string.social_profile_action_im
-        ViewerHostStringKey.SOCIAL_PROFILE_CARD_SECOND_LIFE -> R.string.social_profile_card_second_life
+        ViewerHostStringKey.SOCIAL_PROFILE_ACTION_IM -> FeatureSocialR.string.social_profile_action_im
+        ViewerHostStringKey.SOCIAL_PROFILE_CARD_SECOND_LIFE -> FeatureSocialR.string.social_profile_card_second_life
         ViewerHostStringKey.SOCIAL_PROFILE_TAB_PICKS -> R.string.social_profile_tab_picks
         ViewerHostStringKey.SOUND_TAB_ALERTS -> R.string.sound_tab_alerts
         ViewerHostStringKey.SOUND_TAB_MIXER -> R.string.sound_tab_mixer
         ViewerHostStringKey.SOUND_TAB_UI_SOUNDS -> R.string.sound_tab_ui_sounds
         ViewerHostStringKey.TAB_CHAT -> R.string.tab_chat
-        ViewerHostStringKey.TAB_FRIENDS -> R.string.tab_friends
+        ViewerHostStringKey.TAB_FRIENDS -> FeatureSocialR.string.tab_friends
         ViewerHostStringKey.TAB_INVENTORY -> R.string.tab_inventory
         ViewerHostStringKey.TAB_MAP -> R.string.tab_map
         ViewerHostStringKey.TAB_MUTE_LIST -> R.string.tab_mute_list
@@ -808,7 +811,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.THEME_STUDIO_TOKEN_ONERR -> R.string.theme_studio_token_onerr
         ViewerHostStringKey.THEME_STUDIO_TOKEN_ONOK -> R.string.theme_studio_token_onok
         ViewerHostStringKey.THEME_STUDIO_TOKEN_ONWARN -> R.string.theme_studio_token_onwarn
-        ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI -> R.string.theme_studio_token_pri
+        ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI -> FeatureWorldToolsR.string.theme_studio_token_pri
         ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC -> R.string.theme_studio_token_sec
         ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC2 -> R.string.theme_studio_token_sec2
         ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF -> R.string.theme_studio_token_surf
@@ -842,7 +845,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.VOICE_ACTION_EARPIECE -> ViewerHostR.string.voice_action_earpiece
         ViewerHostStringKey.VOICE_ACTION_MUTE -> R.string.voice_action_mute
         ViewerHostStringKey.VOICE_ACTION_SPEAKER -> ViewerHostR.string.voice_action_speaker
-        ViewerHostStringKey.VOICE_ACTION_UNMUTE -> R.string.voice_action_unmute
+        ViewerHostStringKey.VOICE_ACTION_UNMUTE -> FeatureSocialR.string.voice_action_unmute
         ViewerHostStringKey.VOICE_ACTIVE_CALL_DEFAULT_TITLE -> ViewerHostR.string.voice_active_call_default_title
         ViewerHostStringKey.VOICE_CALL_DEFAULT_LABEL -> R.string.voice_call_default_label
         ViewerHostStringKey.VOICE_ERROR_LISTEN_ONLY_FALLBACK -> R.string.voice_error_listen_only_fallback
@@ -858,18 +861,18 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.VOICE_STATUS_CONNECTING -> ViewerHostR.string.voice_status_connecting
         ViewerHostStringKey.VOICE_STATUS_LISTEN_ONLY -> R.string.voice_status_listen_only
         ViewerHostStringKey.VOICE_STATUS_MUTED -> R.string.voice_status_muted
-        ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED -> R.string.world_action_error_request_failed
-        ViewerHostStringKey.WORLD_AREA_SEARCH_ACTION_INSPECT_SHORT -> R.string.world_area_search_action_inspect_short
-        ViewerHostStringKey.WORLD_AREA_SEARCH_FILTER_PERMISSIONS_HEADER -> R.string.world_area_search_filter_permissions_header
+        ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED -> FeatureInventoryR.string.world_action_error_request_failed
+        ViewerHostStringKey.WORLD_AREA_SEARCH_ACTION_INSPECT_SHORT -> FeatureWorldToolsR.string.world_area_search_action_inspect_short
+        ViewerHostStringKey.WORLD_AREA_SEARCH_FILTER_PERMISSIONS_HEADER -> FeatureWorldToolsR.string.world_area_search_filter_permissions_header
         ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_FOLDER_CREATE_FAILED -> R.string.world_build_studio_copy_folder_create_failed
         ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_FOLDER_REFRESH_FAILED -> R.string.world_build_studio_copy_folder_refresh_failed
         ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_WEAR_FAILED -> R.string.world_build_studio_copy_wear_failed
-        ViewerHostStringKey.WORLD_MAP_ITEM_TYPE_RESIDENTS -> R.string.world_map_item_type_residents
+        ViewerHostStringKey.WORLD_MAP_ITEM_TYPE_RESIDENTS -> FeatureWorldToolsR.string.world_map_item_type_residents
         ViewerHostStringKey.WORLD_PLACES_TAB_DESTINATIONS -> R.string.world_places_tab_destinations
         ViewerHostStringKey.WORLD_PLACES_TAB_HISTORY -> R.string.world_places_tab_history
-        ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE -> R.string.world_rlva_inventory_locked_message
+        ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE -> FeatureInventoryR.string.world_rlva_inventory_locked_message
         ViewerHostStringKey.WORLD_TRAVELLER_FALLBACK_NAME -> ViewerHostR.string.world_traveller_fallback_name
-        ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_RECENT -> R.string.social_people_hub_tab_recent
+        ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_RECENT -> FeatureSocialR.string.social_people_hub_tab_recent
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_CONTACTS -> R.string.social_people_hub_tab_contacts
         ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_INSUFFICIENT_STORAGE -> ViewerHostR.string.shell_update_download_detail_insufficient_storage
         ViewerHostStringKey.MCP_BRIDGE_RELAY_STATUS_WAITING_FOR_NETWORK -> ViewerHostR.string.mcp_bridge_relay_status_waiting_for_network
@@ -883,7 +886,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> ViewerHostR.string.relative_age_months_ago
-        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
+        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> FeatureInventoryR.string.try_on_notice_crowd_diet_active
         ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
@@ -919,9 +922,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_ZERO_CHANNEL -> ViewerHostR.string.roleplay_persona_switch_error_titler_zero_channel
         ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL -> ViewerHostR.string.roleplay_persona_switch_partial
         ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK -> R.string.shortcut_fallback_favorite_landmark
-        ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> R.string.social_info_my_inventory
-        ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> R.string.social_info_notice_copied_item
-        ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> R.string.social_info_notice_created_link
+        ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> FeatureInventoryR.string.social_info_my_inventory
+        ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> FeatureInventoryR.string.social_info_notice_copied_item
+        ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> FeatureInventoryR.string.social_info_notice_created_link
         ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_INTO_FOLDER -> R.string.unpack_copied_and_moved_into_folder
         ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_RETURNED -> R.string.unpack_copied_and_moved_returned
         ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_WEARING -> ViewerHostR.string.unpack_copied_and_moved_wearing
@@ -1036,7 +1039,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_OVERRIDE -> ViewerHostR.string.world_build_studio_pbr_state_override
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_HIGH -> ViewerHostR.string.world_build_studio_shininess_high
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_LOW -> ViewerHostR.string.world_build_studio_shininess_low
-        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM -> R.string.world_build_studio_shininess_medium
+        ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM -> FeatureWorldToolsR.string.world_build_studio_shininess_medium
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_NONE -> ViewerHostR.string.world_build_studio_shininess_none
         ViewerHostStringKey.BOM_LAYER_ATTACHMENT_POINT_ATTACHED -> R.string.bom_layer_attachment_point_attached
         ViewerHostStringKey.BOM_WARDROBE_TYPE_BODY_PART -> R.string.bom_wardrobe_type_body_part
@@ -1045,7 +1048,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.BOM_WARDROBE_TYPE_MESH -> R.string.bom_wardrobe_type_mesh
         ViewerHostStringKey.BOM_WARDROBE_TYPE_OBJECT -> R.string.bom_wardrobe_type_object
         ViewerHostStringKey.COMMERCE_AREA_SEARCH_BULK_STATUS_PURCHASED -> R.string.commerce_area_search_bulk_status_purchased
-        ViewerHostStringKey.COMMERCE_OBJECT_BUY_INSUFFICIENT_BALANCE -> R.string.commerce_object_buy_insufficient_balance
+        ViewerHostStringKey.COMMERCE_OBJECT_BUY_INSUFFICIENT_BALANCE -> FeatureWorldToolsR.string.commerce_object_buy_insufficient_balance
         ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_ALL -> R.string.enum_layer_manager_category_all
         ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_ATTACHMENTS -> R.string.enum_layer_manager_category_attachments
         ViewerHostStringKey.ENUM_LAYER_MANAGER_CATEGORY_BODY_PARTS -> R.string.enum_layer_manager_category_body_parts
@@ -1223,13 +1226,13 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_LOGIN_HOME -> R.string.shell_login_home
         ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION -> R.string.shell_login_last_location
         ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER -> ViewerUiStateR.string.shell_login_start_custom_placeholder
-        ViewerHostStringKey.SHELL_REDO_ACTION -> R.string.shell_redo_action
+        ViewerHostStringKey.SHELL_REDO_ACTION -> FeatureInventoryR.string.shell_redo_action
         ViewerHostStringKey.SHELL_ROOT_LOG_OUT -> R.string.shell_root_log_out
-        ViewerHostStringKey.SHELL_UNDO_ACTION -> R.string.shell_undo_action
+        ViewerHostStringKey.SHELL_UNDO_ACTION -> ViewerUiComponentsR.string.shell_undo_action
         ViewerHostStringKey.SOCIAL_PROFILE_TAB_ABOUT -> R.string.social_profile_tab_about
-        ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS -> R.string.social_profile_tab_classifieds
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS -> FeatureSocialR.string.social_profile_tab_classifieds
         ViewerHostStringKey.SOCIAL_PROFILE_TAB_GROUPS -> R.string.social_profile_tab_groups
-        ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES -> R.string.social_profile_tab_notes
+        ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES -> FeatureSocialR.string.social_profile_tab_notes
         ViewerHostStringKey.SOCIAL_RADAR_COMPASS_EAST -> R.string.social_radar_compass_east
         ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH -> R.string.social_radar_compass_north
         ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH_EAST -> R.string.social_radar_compass_north_east
@@ -1252,8 +1255,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SPLIT_DETAIL_INVENTORY_TRASH_FAILED -> R.string.split_detail_inventory_trash_failed
         ViewerHostStringKey.TAB_CHAT_COMPACT -> R.string.tab_chat_compact
         ViewerHostStringKey.TAB_INVENTORY_COMPACT -> R.string.tab_inventory_compact
-        ViewerHostStringKey.TAB_MORE -> R.string.tab_more
-        ViewerHostStringKey.TAB_PEOPLE -> R.string.tab_people
+        ViewerHostStringKey.TAB_MORE -> FeatureSocialR.string.tab_more
+        ViewerHostStringKey.TAB_PEOPLE -> FeatureSocialR.string.tab_people
         ViewerHostStringKey.TAB_PEOPLE_COMPACT -> R.string.tab_people_compact
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_COMPLETED -> R.string.teleport_milestone_state_completed
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_FAILED -> R.string.teleport_milestone_state_failed
@@ -1261,7 +1264,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.TELEPORT_MILESTONE_STATE_PENDING -> R.string.teleport_milestone_state_pending
         ViewerHostStringKey.WORLD_ACTION_SHEET_SIT_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_sit_blocked_rlva_max
         ViewerHostStringKey.WORLD_ACTION_SHEET_TOUCH_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_touch_blocked_rlva_max
-        ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA -> R.string.world_action_sit_blocked_rlva
+        ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA -> FeatureWorldToolsR.string.world_action_sit_blocked_rlva
         ViewerHostStringKey.WORLD_ATTACHMENT_POINT_FALLBACK -> R.string.world_attachment_point_fallback
         ViewerHostStringKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED -> R.string.world_build_align_already_aligned
         ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND -> R.string.world_build_align_edit_kind
@@ -1273,9 +1276,9 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM -> R.string.world_build_edit_kind_transform
         ViewerHostStringKey.WORLD_BUILD_REDO_KIND_CD -> R.string.world_build_redo_kind_cd
         ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD -> R.string.world_build_undo_kind_cd
-        ViewerHostStringKey.WORLD_DROP_REZZED_IN_WORLD -> R.string.world_drop_rezzed_in_world
+        ViewerHostStringKey.WORLD_DROP_REZZED_IN_WORLD -> FeatureInventoryR.string.world_drop_rezzed_in_world
         ViewerHostStringKey.WORLD_DROP_TARGET_OUT_OF_RANGE -> R.string.world_drop_target_out_of_range
-        ViewerHostStringKey.WORLD_DROP_WEARING_ITEM -> R.string.world_drop_wearing_item
+        ViewerHostStringKey.WORLD_DROP_WEARING_ITEM -> FeatureInventoryR.string.world_drop_wearing_item
         ViewerHostStringKey.WORLD_INSPECTOR_STATUS_DERENDERED -> R.string.world_inspector_status_derendered
         ViewerHostStringKey.WORLD_INSPECTOR_STATUS_NO_SCRIPTS -> R.string.world_inspector_status_no_scripts
         ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE -> R.string.world_shared_media_error_touch_rlva_unknown_distance
@@ -1284,7 +1287,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
         ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
         ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
-        ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
+        ViewerHostStringKey.TAB_GROUPS -> FeatureSocialR.string.tab_groups
         ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED -> R.string.hud_layout_edit_2d_nudge_moved
         ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_LEFT -> R.string.hud_layout_edit_2d_nudge_blocked_left
         ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_BLOCKED_RIGHT -> ViewerUiStateR.string.hud_layout_edit_2d_nudge_blocked_right
@@ -1334,7 +1337,7 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.NOTIF_CONVERSATIONS_COUNT -> R.plurals.notif_conversations_count
         ViewerHostPluralKey.NOTIF_PENDING_ALERTS_COUNT -> R.plurals.notif_pending_alerts_count
         ViewerHostPluralKey.NOTIF_PENDING_OFFERS_COUNT -> R.plurals.notif_pending_offers_count
-        ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT -> R.plurals.notif_unread_messages_count
+        ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT -> FeatureSocialR.plurals.notif_unread_messages_count
         ViewerHostPluralKey.NOTIF_UNREAD_NOTIFICATIONS_COUNT -> R.plurals.notif_unread_notifications_count
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_FAILED -> R.plurals.offline_outbox_sync_notice_failed
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED -> R.plurals.offline_outbox_sync_notice_partial_failed

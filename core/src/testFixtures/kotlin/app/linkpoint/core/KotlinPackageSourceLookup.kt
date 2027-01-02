@@ -124,6 +124,14 @@ object KotlinPackageSourceLookup {
         if (symbolName != null) {
             return readSymbolSource(moduleDir, packageName, symbolName, includeSubpackages, sourceSet, repoRoot)
         }
+        if (moduleDir == "app" && sourceSet == "main" && packageName.startsWith("app.linkpoint.viewer.ui")) {
+            return readPackageSourceAcrossModules(
+                packageName = packageName,
+                includeSubpackages = includeSubpackages,
+                sourceSet = sourceSet,
+                repoRoot = repoRoot,
+            )
+        }
         val files = listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
         check(files.isNotEmpty()) {
             "No Kotlin source files found in $moduleDir ($packageName)"
@@ -164,14 +172,32 @@ object KotlinPackageSourceLookup {
         repoRoot: File = findRepoRoot(),
     ): String {
         val declRegex = declarationRegex(symbolName)
-        val files = listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+        val packageRel = packageName.trim().replace('.', File.separatorChar)
+        val primaryExists = File(repoRoot, "$moduleDir/src/$sourceSet/kotlin/$packageRel").isDirectory
+        val files = if (primaryExists) {
+            listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+        } else {
+            emptyList()
+        }
         val matches = files.filter { file ->
             declRegex.containsMatchIn(readMaskedCached(file))
         }
-        check(matches.isNotEmpty()) {
-            "Symbol '$symbolName' not declared in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)"
+        if (matches.isNotEmpty()) {
+            return joinSources(matches.map { readFileCached(it) })
         }
-        return joinSources(matches.map { readFileCached(it) })
+        if (moduleDir == "app" && sourceSet == "main") {
+            return readSymbolSourceAcrossModules(
+                packageName = packageName,
+                symbolName = symbolName,
+                includeSubpackages = includeSubpackages,
+                sourceSet = sourceSet,
+                repoRoot = repoRoot,
+            )
+        }
+        if (!primaryExists) {
+            val _ = resolvePackageDir(moduleDir, packageName, sourceSet, repoRoot)
+        }
+        error("Symbol '$symbolName' not declared in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)")
     }
 
     /**
@@ -187,12 +213,35 @@ object KotlinPackageSourceLookup {
         repoRoot: File = findRepoRoot(),
     ): String {
         val declRegex = declarationRegex(symbolName)
-        val files = listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+        val packageRel = packageName.trim().replace('.', File.separatorChar)
+        val primaryExists = File(repoRoot, "$moduleDir/src/$sourceSet/kotlin/$packageRel").isDirectory
+        val files = if (primaryExists) {
+            listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+        } else {
+            emptyList()
+        }
         for (file in files) {
             val masked = readMaskedCached(file)
             val match = declRegex.find(masked) ?: continue
             val raw = readFileCached(file)
             return extractBlockFrom(raw, masked, match.range.first)
+        }
+        if (moduleDir == "app" && sourceSet == "main") {
+            val acrossFiles = listPackageFilesAcrossModules(
+                packageName = packageName,
+                includeSubpackages = includeSubpackages,
+                sourceSet = sourceSet,
+                repoRoot = repoRoot,
+            )
+            for (file in acrossFiles) {
+                val masked = readMaskedCached(file)
+                val match = declRegex.find(masked) ?: continue
+                val raw = readFileCached(file)
+                return extractBlockFrom(raw, masked, match.range.first)
+            }
+        }
+        if (!primaryExists) {
+            val _ = resolvePackageDir(moduleDir, packageName, sourceSet, repoRoot)
         }
         error("Declaration '$symbolName' not found in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)")
     }

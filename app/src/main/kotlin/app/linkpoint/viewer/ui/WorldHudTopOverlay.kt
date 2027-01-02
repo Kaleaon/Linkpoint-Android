@@ -59,7 +59,6 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ParcelVenueUiState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.Hud2dClusterId
@@ -95,19 +94,20 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
 
 /** Injectable clock for the World HUD live SLT clock chip so tests can drive deterministic time. */
-internal val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
+val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
 
 /**
  * Tracks the current [Instant] for a visible clock surface and suspends until the next minute
  * boundary so background CPU wakeups occur only while a clock composable is actually visible.
  */
 @Composable
-internal fun rememberLiveWorldHudClockInstant(hudClock: Clock): Instant {
+fun rememberLiveWorldHudClockInstant(hudClock: Clock): Instant {
     var clockNow by remember(hudClock) { mutableStateOf(hudClock.instant()) }
     LaunchedEffect(hudClock) {
         while (true) {
@@ -118,7 +118,7 @@ internal fun rememberLiveWorldHudClockInstant(hudClock: Clock): Instant {
     return clockNow
 }
 
-internal class WorldHudTopEssentialsPerfProbe {
+class WorldHudTopEssentialsPerfProbe {
     var chipsContentCompositions: Int = 0
     var quickPrefsChipCompositions: Int = 0
     var toolsMenuChipCompositions: Int = 0
@@ -126,10 +126,10 @@ internal class WorldHudTopEssentialsPerfProbe {
     var compassGuidanceChipCompositions: Int = 0
 }
 
-internal val LocalWorldHudTopEssentialsPerfProbe =
+val LocalWorldHudTopEssentialsPerfProbe =
     staticCompositionLocalOf<WorldHudTopEssentialsPerfProbe?> { null }
 
-internal fun formatWorldHudClockChipLabel(
+fun formatWorldHudClockChipLabel(
     instant: Instant,
     clockDisplayMode: ClockDisplayMode,
     localZone: ZoneId = ZoneId.systemDefault(),
@@ -156,7 +156,7 @@ internal fun formatWorldHudClockChipLabel(
     }
 }
 
-internal fun shouldShowVenueProfileHudChip(
+fun shouldShowVenueProfileHudChip(
     venueProfileState: ParcelVenueUiState,
     activeTool: ActiveWorldTool,
 ): Boolean = venueProfileState.savedProfile != null ||
@@ -186,7 +186,7 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
 )
 
 @Composable
-internal fun WorldHudRestoreControls(
+fun WorldHudRestoreControls(
     quickPrefsOpen: Boolean,
     quickPrefsTriggerFocusRequester: FocusRequester,
     onToggleQuickPrefs: () -> Unit,
@@ -195,8 +195,8 @@ internal fun WorldHudRestoreControls(
 ) {
     val cs = MaterialTheme.colorScheme
     val effectiveMinSize = minSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
-    val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
+    val quickPrefsRestoreCd = stringResource(FeatureWorldToolsR.string.world_hud_quick_prefs_restore_cd)
+    val restoreHudCd = stringResource(FeatureWorldToolsR.string.world_hud_restore_chip_cd)
     ThemedHudIconButton(
         onClick = onToggleQuickPrefs,
         active = quickPrefsOpen,
@@ -213,7 +213,7 @@ internal fun WorldHudRestoreControls(
         )
     }
     ThemedHudChip(
-        label = stringResource(R.string.world_hud_restore_chip),
+        label = stringResource(FeatureWorldToolsR.string.world_hud_restore_chip),
         icon = LinkpointIcons.Action.VisibilityOn,
         active = true,
         accent = cs.primary,
@@ -285,7 +285,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
         // the regular HUD actions to the opposite end of the strip.
         val pinReleaseKeys = !vertical && singleRowTopEssentials && shouldShowReleaseKeysChip(scriptControls)
         val releaseKeysControl: @Composable (Boolean) -> Unit = { compact ->
-            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+            val releaseKeysCd = stringResource(FeatureWorldToolsR.string.world_release_keys_cd)
             val onReleaseKeys: () -> Unit = {
                 releaseScriptControlsWithHaptic()
             }
@@ -307,7 +307,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             } else {
                 ThemedHudChip(
-                    label = stringResource(R.string.world_release_keys_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_release_keys_chip),
                     icon = WORLD_RELEASE_KEYS_ICON,
                     active = true,
                     accent = cs.primary,
@@ -339,7 +339,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 localZone = hudClock.zone,
                 locale = activeLocale,
             )
-            val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
+            val clockCd = stringResource(FeatureWorldToolsR.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
             ThemedHudChip(
                 label = clockLabel,
                 checked = clockDisplayMode != ClockDisplayMode.LOCAL,
@@ -368,7 +368,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             HeaderSoundState.IDLE -> cs.primary
                         }
                         ThemedHudChip(
-                            label = stringResource(R.string.shell_login_sound),
+                            label = stringResource(FeatureWorldToolsR.string.shell_login_sound),
                             icon = soundIndicator.icon,
                             active = soundIndicator.state != HeaderSoundState.IDLE,
                             checked = activeTool == ActiveWorldTool.VOICE_MIXER,
@@ -387,7 +387,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     DefaultTopEssentialsChip.QUICK_PREFS -> {
                         LocalWorldHudTopEssentialsPerfProbe.current?.let { it.quickPrefsChipCompositions++ }
                         ThemedHudChip(
-                            label = stringResource(R.string.world_hud_quick_chip),
+                            label = stringResource(FeatureWorldToolsR.string.world_hud_quick_chip),
                             icon = LinkpointIcons.System.Sliders,
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
@@ -407,7 +407,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     DefaultTopEssentialsChip.TOOLS_MENU -> {
                         LocalWorldHudTopEssentialsPerfProbe.current?.let { it.toolsMenuChipCompositions++ }
                         ThemedHudChip(
-                            label = stringResource(R.string.shell_root_split_cockpit_tools),
+                            label = stringResource(FeatureWorldToolsR.string.shell_root_split_cockpit_tools),
                             icon = WORLD_TOOLS_MENU_ICON,
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
@@ -433,9 +433,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
                     venueProfileState.isProfileApplied ||
                     (venueProfileState.savedProfile != null && venueProfileState.savedProfile?.paused != true)
-                val venueChipCd = stringResource(R.string.world_hud_venue_chip_cd)
+                val venueChipCd = stringResource(FeatureWorldToolsR.string.world_hud_venue_chip_cd)
                 ThemedHudChip(
-                    label = stringResource(R.string.world_hud_venue_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_hud_venue_chip),
                     icon = LinkpointIcons.World.LandmarkPin,
                     checked = venueActive,
                     accent = cs.primary,
@@ -474,7 +474,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
             if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
                 ThemedHudChip(
-                    label = stringResource(R.string.world_command_palette_chip_label),
+                    label = stringResource(FeatureWorldToolsR.string.world_command_palette_chip_label),
                     icon = LinkpointIcons.Action.Search,
                     checked = true,
                     accent = cs.primary,
@@ -492,9 +492,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 )
             }
             if (activeTool == ActiveWorldTool.TARGET_PICKER) {
-                val targetsChipCd = stringResource(R.string.world_hud_targets_chip_cd)
+                val targetsChipCd = stringResource(FeatureWorldToolsR.string.world_hud_targets_chip_cd)
                 ThemedHudChip(
-                    label = stringResource(R.string.world_hud_targets_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_hud_targets_chip),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     checked = true,
                     accent = cs.primary,
@@ -559,9 +559,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 )
             }
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
-                val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
+                val theaterModeCd = stringResource(FeatureWorldToolsR.string.world_theater_mode_cd)
                 ThemedHudChip(
-                    label = stringResource(R.string.world_theater_mode_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_theater_mode_chip),
                     icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
@@ -579,7 +579,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
             if (stereoEnabled) {
                 ThemedHudChip(
-                    label = stringResource(R.string.world_hud_recenter_xr_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_hud_recenter_xr_chip),
                     active = true,
                     accent = cs.tertiary,
                     scale = topEssentialsScale,
@@ -591,9 +591,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 ThemedHudChip(
                     label = stringResource(
                         if (stereoHeadTrackingPaused) {
-                            R.string.world_xr_head_track_off
+                            FeatureWorldToolsR.string.world_xr_head_track_off
                         } else {
-                            R.string.world_xr_head_track_on
+                            FeatureWorldToolsR.string.world_xr_head_track_on
                         },
                     ),
                     checked = stereoHeadTrackingPaused,
@@ -608,7 +608,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         .testTag("world_xr_head_tracking_toggle"),
                 )
                 ThemedHudChip(
-                    label = stringResource(R.string.world_hud_exit_stereo_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_hud_exit_stereo_chip),
                     active = false,
                     scale = topEssentialsScale,
                     onClick = { host.setStereoPreviewEnabled(false) },
@@ -622,7 +622,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 gyroViewfinderState.enabled
             if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
                 ThemedHudChip(
-                    label = stringResource(R.string.world_gyro_recenter_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_gyro_recenter_chip),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     active = true,
                     accent = cs.primary,
@@ -638,7 +638,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
                 ThemedHudChip(
-                    label = stringResource(R.string.phototools_gyro_viewfinder),
+                    label = stringResource(FeatureWorldToolsR.string.phototools_gyro_viewfinder),
                     icon = LinkpointIcons.Action.Refresh,
                     checked = gyroViewfinderState.enabled,
                     accent = cs.secondary,
@@ -659,7 +659,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 )
                 if (gyroViewfinderState.enabled) {
                     ThemedHudChip(
-                        label = stringResource(R.string.phototools_gyro_recenter),
+                        label = stringResource(FeatureWorldToolsR.string.phototools_gyro_recenter),
                         icon = LinkpointIcons.World.FocusCamera,
                         enabled = !gyroViewfinderState.locked,
                         scale = topEssentialsScale,
@@ -674,9 +674,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     ThemedHudChip(
                         label = stringResource(
                             if (gyroViewfinderState.locked) {
-                                R.string.phototools_gyro_locked
+                                FeatureWorldToolsR.string.phototools_gyro_locked
                             } else {
-                                R.string.phototools_gyro_lock_framing
+                                FeatureWorldToolsR.string.phototools_gyro_lock_framing
                             },
                         ),
                         icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
@@ -698,9 +698,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     ThemedHudChip(
                         label = stringResource(
                             if (capturingPhoto) {
-                                R.string.phototools_action_saving
+                                FeatureWorldToolsR.string.phototools_action_saving
                             } else {
-                                R.string.phototools_gyro_shutter
+                                FeatureWorldToolsR.string.phototools_gyro_shutter
                             },
                         ),
                         icon = LinkpointIcons.Media.CameraSnapshot,
@@ -744,9 +744,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 onPerformHaptic = performHaptic,
             )
             if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-                val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
+                val clearOverlaysCd = stringResource(FeatureWorldToolsR.string.world_clear_overlays_cd)
                 ThemedHudChip(
-                    label = stringResource(R.string.world_clear_overlays_chip),
+                    label = stringResource(FeatureWorldToolsR.string.world_clear_overlays_chip),
                     icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.error,
@@ -1265,13 +1265,13 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     )
                     val oneHandedToolsActive = secondaryToolActive || demotedToolActive
                     val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-                    val quickChipCd = stringResource(R.string.world_hud_quick_chip)
-                    val toolsChipCd = stringResource(R.string.shell_root_split_cockpit_tools)
+                    val quickChipCd = stringResource(FeatureWorldToolsR.string.world_hud_quick_chip)
+                    val toolsChipCd = stringResource(FeatureWorldToolsR.string.shell_root_split_cockpit_tools)
                     val swapCd = stringResource(
                         if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
-                            R.string.world_one_handed_swap_to_left_cd
+                            FeatureWorldToolsR.string.world_one_handed_swap_to_left_cd
                         } else {
-                            R.string.world_one_handed_swap_to_right_cd
+                            FeatureWorldToolsR.string.world_one_handed_swap_to_right_cd
                         },
                     )
                     Column(
@@ -1363,7 +1363,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             }
                         }
                         if (railSpec.showReleaseKeys) {
-                            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+                            val releaseKeysCd = stringResource(FeatureWorldToolsR.string.world_release_keys_cd)
                             ThemedHudIconButton(
                                 onClick = { releaseScriptControlsWithHaptic() },
                                 active = true,
@@ -1821,16 +1821,16 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 }
 
 @Composable
-internal fun WorldComplexityXRayHudChip(
+fun WorldComplexityXRayHudChip(
     checked: Boolean,
     minHeight: Dp,
     onToggle: () -> Unit,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
-    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+    val xrayCd = stringResource(FeatureWorldToolsR.string.world_hud_complexity_xray_cd)
     ThemedHudChip(
-        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        label = stringResource(FeatureWorldToolsR.string.world_hud_complexity_xray_chip),
         icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
@@ -1848,7 +1848,7 @@ internal fun WorldComplexityXRayHudChip(
 }
 
 @Composable
-internal fun WorldObjectBudgetXRayHudChip(
+fun WorldObjectBudgetXRayHudChip(
     metric: ParcelBudgetMetric,
     minHeight: Dp,
     onCycleMetric: () -> Unit,
@@ -1864,8 +1864,8 @@ internal fun WorldObjectBudgetXRayHudChip(
         minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
     )
     val metricLabel = parcelBudgetMetricLabel(metric)
-    val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
-    val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
+    val chipCd = stringResource(FeatureWorldToolsR.string.world_parcel_budget_xray_chip_cd, metricLabel)
+    val offCd = stringResource(FeatureWorldToolsR.string.world_parcel_budget_xray_off_cd)
     val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     Row(
         modifier = modifier,
@@ -1873,7 +1873,7 @@ internal fun WorldObjectBudgetXRayHudChip(
         horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         ThemedHudChip(
-            label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
+            label = stringResource(FeatureWorldToolsR.string.world_parcel_budget_xray_chip_label, metricLabel),
             icon = LinkpointIcons.System.PerformanceFps,
             checked = true,
             accent = cs.tertiary,
@@ -1903,16 +1903,16 @@ internal fun WorldObjectBudgetXRayHudChip(
     }
 }
 
-internal val ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT: Dp = 200.dp
-internal val ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD: Dp = 240.dp
+val ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT: Dp = 200.dp
+val ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD: Dp = 240.dp
 
-internal data class ActiveBeaconChipDisplay(
+data class ActiveBeaconChipDisplay(
     val label: String,
     val distanceMeters: Int?,
     val isFallbackLabel: Boolean,
 )
 
-internal fun computeActiveBeaconDistanceMeters(
+fun computeActiveBeaconDistanceMeters(
     agentPosition: Vec3?,
     beaconPosition: Vec3,
 ): Int? {
@@ -1931,7 +1931,7 @@ internal fun computeActiveBeaconDistanceMeters(
     return distance.roundToInt().coerceAtLeast(0)
 }
 
-internal fun formatActiveBeaconChipDisplay(
+fun formatActiveBeaconChipDisplay(
     beacon: WorldBeacon,
     distanceMeters: Int?,
     fallbackLabel: String,

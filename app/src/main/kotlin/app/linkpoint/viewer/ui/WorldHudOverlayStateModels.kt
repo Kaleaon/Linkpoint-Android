@@ -12,7 +12,7 @@ import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.world.HudTapMacro
 
-internal data class WorldHudBaseMetrics(
+data class WorldHudBaseMetrics(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val windowClass: LinkpointWindowClass,
@@ -73,7 +73,7 @@ internal data class WorldHudBaseMetrics(
     val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
 )
 
-internal data class WorldHudMacroAndDesktopState(
+data class WorldHudMacroAndDesktopState(
     val measuredMacroStripHeightDp: Dp,
     val effectiveMacroStripHeightDp: Dp,
     val showMovementPadForMode: Boolean,

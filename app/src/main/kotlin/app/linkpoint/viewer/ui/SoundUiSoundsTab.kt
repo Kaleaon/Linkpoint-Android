@@ -89,6 +89,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
@@ -790,7 +792,7 @@ private fun UiSoundEventCard(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(density.compactSpacing))
-                        Text(stringResource(R.string.sound_ui_pick_from_inventory))
+                        Text(stringResource(FeatureSocialR.string.sound_ui_pick_from_inventory))
                     }
                     ThemedButton(
                         onClick = onPreview,
@@ -911,7 +913,7 @@ internal fun UiSoundInventoryPickerDialog(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.TEXT,
             ) {
-                Text(stringResource(R.string.action_close))
+                Text(stringResource(UiComponentsR.string.action_close))
             }
         },
         content = {

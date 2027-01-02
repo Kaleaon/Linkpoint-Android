@@ -116,6 +116,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -2004,7 +2005,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyTerminalCompactBarNoVisualOverflow(
             expectedTalkBackDescriptions = mapOf(
-                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.FRIENDS to context.getString(FeatureSocialR.string.tab_people),
                 NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
             ),
         )
@@ -2018,7 +2019,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         verifyTerminalCompactBarNoVisualOverflow(
             expectedTalkBackDescriptions = mapOf(
-                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.FRIENDS to context.getString(FeatureSocialR.string.tab_people),
                 NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
             ),
         )
@@ -2033,7 +2034,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         verifyTerminalCompactBarNoVisualOverflow(
             expectedTalkBackDescriptions = mapOf(
                 NavDestination.CHAT to context.getString(R.string.tab_chat),
-                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.FRIENDS to context.getString(FeatureSocialR.string.tab_people),
                 NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
             ),
         )
@@ -2048,7 +2049,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         verifyTerminalCompactBarNoVisualOverflow(
             expectedTalkBackDescriptions = mapOf(
                 NavDestination.CHAT to context.getString(R.string.tab_chat),
-                NavDestination.FRIENDS to context.getString(R.string.tab_people),
+                NavDestination.FRIENDS to context.getString(FeatureSocialR.string.tab_people),
                 NavDestination.INVENTORY to context.getString(R.string.tab_inventory),
             ),
         )
@@ -6045,7 +6046,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val friendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_friends).uppercase()),
+                listOf(app.getString(FeatureSocialR.string.tab_friends).uppercase()),
                 friendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
@@ -6093,7 +6094,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_friends).uppercase()),
+                listOf(app.getString(FeatureSocialR.string.tab_friends).uppercase()),
                 badgedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))

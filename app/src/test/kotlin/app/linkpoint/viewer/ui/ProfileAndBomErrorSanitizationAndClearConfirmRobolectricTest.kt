@@ -65,6 +65,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
@@ -200,7 +201,7 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
         try {
             val _ = Result.failure<Unit>(CancellationException("coroutine cancelled")).toProfileUserFacingError(
                 context = context,
-                fallbackResId = R.string.social_profile_error_send_friend_request,
+                fallbackResId = FeatureSocialR.string.social_profile_error_send_friend_request,
             )
         } catch (_: CancellationException) {
             caughtCancellation = true
@@ -210,17 +211,17 @@ class ProfileAndBomErrorSanitizationAndClearConfirmRobolectricTest {
         val secretToken = "internal-session-secret-7731"
         val illegalStateMsg = Result.failure<Unit>(IllegalStateException(secretToken)).toProfileUserFacingError(
             context = context,
-            fallbackResId = R.string.social_profile_error_save_profile,
+            fallbackResId = FeatureSocialR.string.social_profile_error_save_profile,
         )
-        assertEquals(context.getString(R.string.social_profile_error_save_profile), illegalStateMsg)
+        assertEquals(context.getString(FeatureSocialR.string.social_profile_error_save_profile), illegalStateMsg)
         assertFalse("Raw exception message must never leak", illegalStateMsg.contains(secretToken))
 
         val hostLeak = "sim-internal-node-42.grid.local"
         val offlineMsg = Result.failure<Unit>(UnknownHostException(hostLeak)).toProfileUserFacingError(
             context = context,
-            fallbackResId = R.string.social_profile_error_save_notes,
+            fallbackResId = FeatureSocialR.string.social_profile_error_save_notes,
         )
-        assertEquals(context.getString(R.string.core_error_offline), offlineMsg)
+        assertEquals(context.getString(FeatureInventoryR.string.core_error_offline), offlineMsg)
         assertFalse("Raw host exception message must never leak", offlineMsg.contains(hostLeak))
     }
 

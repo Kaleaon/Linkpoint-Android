@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryUndoFeedbackRobolectricTest {
@@ -100,7 +101,7 @@ class InventoryUndoFeedbackRobolectricTest {
 
     @Test
     fun resolveUndoFailureFeedbackSurfacesBulkErrorsInsteadOfMissingTargetMessage() {
-        val redoMissingMsg = context.getString(R.string.inventory_redo_target_missing)
+        val redoMissingMsg = context.getString(FeatureInventoryR.string.inventory_redo_target_missing)
         val feedback = resolveUndoFailureFeedback(
             context = context,
             outcome = InventoryUndoOutcome.Failed(

@@ -101,6 +101,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioComposeRobolectricTest {
@@ -305,9 +307,9 @@ class OfflineBuildStudioComposeRobolectricTest {
         val undoButton = composeRule.onNodeWithTag("offline_build_undo_button")
         val redoButton = composeRule.onNodeWithTag("offline_build_redo_button")
         val _ = undoButton.assertIsNotEnabled()
-        val _ = undoButton.assertContentDescriptionEquals(app.getString(R.string.shell_undo_action))
+        val _ = undoButton.assertContentDescriptionEquals(app.getString(UiComponentsR.string.shell_undo_action))
         val _ = redoButton.assertIsNotEnabled()
-        val _ = redoButton.assertContentDescriptionEquals(app.getString(R.string.shell_redo_action))
+        val _ = redoButton.assertContentDescriptionEquals(app.getString(FeatureInventoryR.string.shell_redo_action))
 
         val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
         val createdId = state.primsSnapshot().single().localId
@@ -810,7 +812,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals("Workshop Bench", state.inspectInfoFor(prim.localId)!!.name)
 
         // Set sale settings (Copy for L$25) -> persists in inspectInfo
-        val copySaleChip = composeRule.onAllNodesWithText(app.getString(R.string.inventory_properties_sale_copy)).onLast()
+        val copySaleChip = composeRule.onAllNodesWithText(app.getString(UiComponentsR.string.inventory_properties_sale_copy)).onLast()
         val _ = copySaleChip.performScrollTo()
         val _ = copySaleChip.performClick()
         val priceField = composeRule.onNodeWithText(app.getString(R.string.world_build_studio_price_l))

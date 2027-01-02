@@ -11,6 +11,7 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.ui.isDesktopFreeformEnvironment
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * `:app`-side implementation of [ViewerDataHostBridge], binding `:viewer-data` callbacks and
@@ -65,7 +66,7 @@ object AppViewerDataHostBridge {
         ViewerDataStringKey.ENUM_DOUBLE_TAP_LAND_ACTION_NONE_SHORT_LABEL -> R.string.enum_double_tap_land_action_none_short_label
         ViewerDataStringKey.ENUM_JOYSTICK_HORIZONTAL_MODE_STRAFE -> R.string.enum_joystick_horizontal_mode_strafe
         ViewerDataStringKey.ENUM_JOYSTICK_HORIZONTAL_MODE_TURN -> R.string.enum_joystick_horizontal_mode_turn
-        ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD -> R.string.enum_movement_control_style_dpad
+        ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD -> FeatureWorldToolsR.string.enum_movement_control_style_dpad
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_DPAD_SHORT_LABEL -> R.string.enum_movement_control_style_dpad_short_label
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_JOYSTICK -> R.string.enum_movement_control_style_joystick
         ViewerDataStringKey.ENUM_MOVEMENT_CONTROL_STYLE_JOYSTICK_SHORT_LABEL -> R.string.enum_movement_control_style_joystick_short_label

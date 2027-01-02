@@ -18,7 +18,6 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -34,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose tests verifying that [BuildStudioSheet] displays the localized
@@ -119,7 +119,7 @@ class BuildStudioRlvaEditComposeRobolectricTest {
         val objId = UUID.fromString("22222222-2222-4222-8222-222222222224")
         val controllerId = UUID.fromString("33333333-3333-4333-8333-333333333335")
         val selected = configureConnectedSession(app.host.session, selfId, objId)
-        val expectedBanner = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val expectedBanner = app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted)
 
         app.host.setRlvaEnabled(true)
 

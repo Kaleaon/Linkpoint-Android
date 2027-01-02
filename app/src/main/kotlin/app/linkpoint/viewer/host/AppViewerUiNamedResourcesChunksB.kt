@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "enum_prim_preset_ring" -> R.string.enum_prim_preset_ring
@@ -50,22 +54,22 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_visibility_inline_cam_gfx_summary" -> R.string.hud_visibility_inline_cam_gfx_summary
     "hud_visibility_inline_cam_gfx_title" -> R.string.hud_visibility_inline_cam_gfx_title
     "hud_visibility_show_all_button" -> R.string.hud_visibility_show_all_button
-    "inventory_bulk_move" -> R.string.inventory_bulk_move
+    "inventory_bulk_move" -> FeatureInventoryR.string.inventory_bulk_move
     "inventory_marketplace_error_missing_capability" -> R.string.inventory_marketplace_error_missing_capability
     "inventory_marketplace_error_missing_stock_folder" -> R.string.inventory_marketplace_error_missing_stock_folder
     "inventory_marketplace_error_stock_folder_fetch_failed" -> R.string.inventory_marketplace_error_stock_folder_fetch_failed
-    "inventory_picker_root_my_inventory" -> R.string.inventory_picker_root_my_inventory
-    "inventory_preview_more_actions" -> R.string.inventory_preview_more_actions
-    "inventory_properties_for_sale" -> R.string.inventory_properties_for_sale
-    "inventory_properties_perm_copy" -> R.string.inventory_properties_perm_copy
-    "inventory_properties_perm_modify" -> R.string.inventory_properties_perm_modify
-    "inventory_properties_perm_transfer" -> R.string.inventory_properties_perm_transfer
-    "inventory_properties_sale_contents" -> R.string.inventory_properties_sale_contents
-    "inventory_properties_sale_copy" -> R.string.inventory_properties_sale_copy
-    "inventory_properties_sale_none" -> R.string.inventory_properties_sale_none
-    "inventory_properties_sale_original" -> R.string.inventory_properties_sale_original
+    "inventory_picker_root_my_inventory" -> FeatureInventoryR.string.inventory_picker_root_my_inventory
+    "inventory_preview_more_actions" -> FeatureInventoryR.string.inventory_preview_more_actions
+    "inventory_properties_for_sale" -> UiComponentsR.string.inventory_properties_for_sale
+    "inventory_properties_perm_copy" -> FeatureInventoryR.string.inventory_properties_perm_copy
+    "inventory_properties_perm_modify" -> FeatureInventoryR.string.inventory_properties_perm_modify
+    "inventory_properties_perm_transfer" -> FeatureInventoryR.string.inventory_properties_perm_transfer
+    "inventory_properties_sale_contents" -> UiComponentsR.string.inventory_properties_sale_contents
+    "inventory_properties_sale_copy" -> UiComponentsR.string.inventory_properties_sale_copy
+    "inventory_properties_sale_none" -> FeatureInventoryR.string.inventory_properties_sale_none
+    "inventory_properties_sale_original" -> UiComponentsR.string.inventory_properties_sale_original
     "inventory_share_picker_folder_load_failed" -> R.string.inventory_share_picker_folder_load_failed
-    "loading_state_default" -> R.string.loading_state_default
+    "loading_state_default" -> FeatureInventoryR.string.loading_state_default
     "login_disconnect_acknowledge" -> R.string.login_disconnect_acknowledge
     "login_disconnect_dismiss_cd" -> R.string.login_disconnect_dismiss_cd
     "login_disconnect_view_chat" -> R.string.login_disconnect_view_chat
@@ -98,7 +102,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "mic_permission_recovery_voice_title" -> R.string.mic_permission_recovery_voice_title
     "more_destinations_label" -> R.string.more_destinations_label
     "more_destinations_subtitle" -> R.string.more_destinations_subtitle
-    "more_inventory_label" -> R.string.more_inventory_label
+    "more_inventory_label" -> FeatureInventoryR.string.more_inventory_label
     "more_mcp_agent_label" -> R.string.more_mcp_agent_label
     "notif_channel_event_reminders_desc" -> R.string.notif_channel_event_reminders_desc
     "notif_channel_event_reminders_name" -> R.string.notif_channel_event_reminders_name
@@ -161,14 +165,14 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "parcel_audio_bar_badge_buffering" -> R.string.parcel_audio_bar_badge_buffering
     "parcel_audio_bar_badge_error" -> R.string.parcel_audio_bar_badge_error
     "parcel_audio_bar_badge_live" -> R.string.parcel_audio_bar_badge_live
-    "parcel_audio_no_stream" -> R.string.parcel_audio_no_stream
-    "parcel_audio_play" -> R.string.parcel_audio_play
-    "parcel_audio_stop" -> R.string.parcel_audio_stop
-    "parcel_audio_stream_card_title" -> R.string.parcel_audio_stream_card_title
-    "parcel_audio_volume_label" -> R.string.parcel_audio_volume_label
-    "phototools_turnaround_preset_4" -> R.string.phototools_turnaround_preset_4
-    "phototools_turnaround_preset_6" -> R.string.phototools_turnaround_preset_6
-    "phototools_turnaround_preset_8" -> R.string.phototools_turnaround_preset_8
+    "parcel_audio_no_stream" -> FeatureWorldToolsR.string.parcel_audio_no_stream
+    "parcel_audio_play" -> FeatureWorldToolsR.string.parcel_audio_play
+    "parcel_audio_stop" -> FeatureWorldToolsR.string.parcel_audio_stop
+    "parcel_audio_stream_card_title" -> FeatureWorldToolsR.string.parcel_audio_stream_card_title
+    "parcel_audio_volume_label" -> FeatureWorldToolsR.string.parcel_audio_volume_label
+    "phototools_turnaround_preset_4" -> FeatureWorldToolsR.string.phototools_turnaround_preset_4
+    "phototools_turnaround_preset_6" -> FeatureWorldToolsR.string.phototools_turnaround_preset_6
+    "phototools_turnaround_preset_8" -> FeatureWorldToolsR.string.phototools_turnaround_preset_8
     "phototools_video_block_battery_saver" -> R.string.phototools_video_block_battery_saver
     "phototools_video_block_conserve_budget" -> R.string.phototools_video_block_conserve_budget
     "phototools_video_block_constrained_device" -> R.string.phototools_video_block_constrained_device
@@ -176,16 +180,16 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "phototools_video_block_insufficient_storage" -> R.string.phototools_video_block_insufficient_storage
     "phototools_video_block_low_graphics_preset" -> R.string.phototools_video_block_low_graphics_preset
     "phototools_video_block_thermal_throttling" -> R.string.phototools_video_block_thermal_throttling
-    "picker_file_unavailable" -> R.string.picker_file_unavailable
+    "picker_file_unavailable" -> FeatureWorldToolsR.string.picker_file_unavailable
     "picker_photo_unavailable" -> R.string.picker_photo_unavailable
-    "qr_action_scan" -> R.string.qr_action_scan
-    "qr_action_show" -> R.string.qr_action_show
+    "qr_action_scan" -> FeatureWorldToolsR.string.qr_action_scan
+    "qr_action_show" -> FeatureWorldToolsR.string.qr_action_show
     "qr_copy_invite" -> R.string.qr_copy_invite
     "qr_scan_error_unrecognized" -> R.string.qr_scan_error_unrecognized
     "qr_sheet_title_local_region" -> R.string.qr_sheet_title_local_region
     "qr_summary_invite_code" -> R.string.qr_summary_invite_code
     "qr_summary_login_url" -> R.string.qr_summary_login_url
-    "quick_reply_channel_conference_im" -> R.string.quick_reply_channel_conference_im
+    "quick_reply_channel_conference_im" -> FeatureSocialR.string.quick_reply_channel_conference_im
     "quick_reply_error_offline" -> R.string.quick_reply_error_offline
     "radar_alert_background_desc" -> R.string.radar_alert_background_desc
     "radar_alert_background_title" -> R.string.radar_alert_background_title
@@ -251,8 +255,8 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_cache_clear_only" -> R.string.settings_cache_clear_only
     "settings_cache_confirm_clear_bucket_message" -> R.string.settings_cache_confirm_clear_bucket_message
     "settings_cache_confirm_clear_bucket_title" -> R.string.settings_cache_confirm_clear_bucket_title
-    "settings_cache_settings_apply" -> R.string.settings_cache_settings_apply
-    "settings_cache_settings_cancel" -> R.string.settings_cache_settings_cancel
+    "settings_cache_settings_apply" -> FeatureWorldToolsR.string.settings_cache_settings_apply
+    "settings_cache_settings_cancel" -> FeatureWorldToolsR.string.settings_cache_settings_cancel
     "settings_cache_settings_clear" -> R.string.settings_cache_settings_clear
     "settings_cache_settings_clear_all_grids_body" -> R.string.settings_cache_settings_clear_all_grids_body
     "settings_cache_settings_clear_current_grid_body" -> R.string.settings_cache_settings_clear_current_grid_body
@@ -408,16 +412,16 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2" -> R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2
     "settings_graphics_badge_battery_saver" -> R.string.settings_graphics_badge_battery_saver
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
-    "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
-    "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
-    "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
-    "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal
+    "settings_graphics_bloom_strength_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_battery_saver
+    "settings_graphics_bloom_strength_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_needs_glow" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_needs_glow
+    "settings_graphics_bloom_strength_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_thermal
     "settings_graphics_bounce_light_off" -> R.string.settings_graphics_bounce_light_off
     "settings_graphics_bounce_light_strong" -> R.string.settings_graphics_bounce_light_strong
     "settings_graphics_bounce_light_summary" -> R.string.settings_graphics_bounce_light_summary
     "settings_graphics_bounce_light_tint" -> R.string.settings_graphics_bounce_light_tint
     "settings_graphics_bounce_light_title" -> R.string.settings_graphics_bounce_light_title
-    "settings_graphics_draw_distance_label" -> R.string.settings_graphics_draw_distance_label
+    "settings_graphics_draw_distance_label" -> FeatureWorldToolsR.string.settings_graphics_draw_distance_label
     "settings_graphics_effects_budget_high" -> R.string.settings_graphics_effects_budget_high
     "settings_graphics_effects_budget_low" -> R.string.settings_graphics_effects_budget_low
     "settings_graphics_effects_budget_medium" -> R.string.settings_graphics_effects_budget_medium
@@ -429,9 +433,9 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_game_mode_battery" -> R.string.settings_graphics_game_mode_battery
     "settings_graphics_game_mode_standard" -> R.string.settings_graphics_game_mode_standard
     "settings_graphics_glow_bloom" -> R.string.settings_graphics_glow_bloom
-    "settings_graphics_god_rays_summary_battery_saver" -> R.string.settings_graphics_god_rays_summary_battery_saver
-    "settings_graphics_god_rays_summary_constrained" -> R.string.settings_graphics_god_rays_summary_constrained
-    "settings_graphics_god_rays_summary_thermal" -> R.string.settings_graphics_god_rays_summary_thermal
+    "settings_graphics_god_rays_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_god_rays_summary_battery_saver
+    "settings_graphics_god_rays_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_god_rays_summary_constrained
+    "settings_graphics_god_rays_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_god_rays_summary_thermal
     "settings_graphics_governor_priority_title" -> R.string.settings_graphics_governor_priority_title
     "settings_graphics_max_attachments_per_avatar_label" -> R.string.settings_graphics_max_attachments_per_avatar_label
     "settings_graphics_max_non_impostor_avatars_label" -> R.string.settings_graphics_max_non_impostor_avatars_label

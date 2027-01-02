@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun ScriptDialogSheetContent(
@@ -118,7 +119,7 @@ internal fun ScriptDialogSheetContent(
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
     val objectFallback = stringResource(R.string.system_dialog_object_fallback)
-    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val residentFallback = stringResource(UiComponentsR.string.notif_fallback_resident)
     val mutedHistoryMessage = stringResource(R.string.script_dialog_history_muted_notice)
     val stalenessNotice = if (dialog.isReopenedFromHistory) {
         stringResource(R.string.script_dialog_history_staleness_notice)

@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s을(를) %2$s에 구매했습니다</string>
-    <string name="commerce_area_search_buy_price">%1$s 구매</string>
-    <string name="commerce_area_search_filter_max_price">최대 L$</string>
-    <string name="commerce_area_search_filter_min_price">최소 L$</string>
-    <string name="commerce_area_search_filter_sale_header">판매</string>
-    <string name="commerce_area_search_sale_badge">판매 중 · %1$s (%2$s)</string>
     <string name="commerce_balance_dialog_open_transactions">거래 내역 열기</string>
     <string name="commerce_balance_dialog_subtitle">실시간 지역 잔액 및 세션 송금</string>
     <string name="commerce_balance_dialog_title">L$ 잔액 및 결제</string>
@@ -23,11 +18,9 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s 제곱미터</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">구매 전에 에스테이트 약관에 동의해야 합니다.</string>
     <string name="commerce_buy_land_validation_insufficient_balance">L$ 잔액이 부족합니다(%1$s 부족).</string>
-    <string name="commerce_grid_search_badge_offered">요청됨</string>
     <string name="commerce_grid_search_cancel">취소</string>
     <string name="commerce_grid_search_event_day_next">다음 날짜</string>
     <string name="commerce_grid_search_event_day_previous">이전 날짜</string>
-    <string name="commerce_grid_search_filters">필터</string>
     <string name="commerce_grid_search_group_chat">그룹 채팅</string>
     <string name="commerce_grid_search_group_chat_started">%1$s의 그룹 채팅을 시작했습니다</string>
     <string name="commerce_grid_search_host_profile">호스트 프로필</string>
@@ -49,7 +42,6 @@
     <string name="commerce_grid_search_page_number">%1$d페이지</string>
     <string name="commerce_grid_search_region_chip">지역: %1$s</string>
     <string name="commerce_grid_search_region_coords">지역 %1$s, %2$s</string>
-    <string name="commerce_grid_search_reset_filters">초기화</string>
     <string name="commerce_grid_search_show_on_map">지도에서 보기</string>
     <string name="commerce_grid_search_teleport">텔레포트</string>
     <string name="commerce_grid_search_traffic">트래픽: %1$s</string>
@@ -64,23 +56,14 @@
     <string name="commerce_guardrail_single_limit_exceeded">이 결제(L$ %1$d)는 단일 결제 경고 기준(L$ %2$d) 이상입니다.</string>
     <string name="commerce_guardrail_warning_title">지출 가드레일 경고</string>
     <string name="commerce_guardrail_weekly_cap_exceeded">이 결제로 이번 주 지출이 %1$s가 되어 주간 한도 %2$s를 초과합니다.</string>
-    <string name="commerce_inv_dismiss_unpack_cd">압축 풀기 상태 닫기</string>
-    <string name="commerce_inv_grid_sent_no_inventory">그리드에서 인벤토리를 보내지 않았습니다.</string>
-    <string name="commerce_inv_share_tab_friends">친구</string>
-    <string name="commerce_inv_share_tab_nearby">주변</string>
-    <string name="commerce_inv_share_tab_search">검색</string>
     <string name="commerce_inv_texture_full_perms_badge">복사 · 수정 · 양도</string>
     <string name="commerce_inv_texture_zoom_panned_state">확대 %1$s, 이동됨</string>
     <string name="commerce_inv_texture_zoom_state">확대 %1$s</string>
-    <string name="commerce_inventory_properties_discard_body">\"%1$s\"의 속성 변경 사항이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
-    <string name="commerce_inventory_properties_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="other">%1$d / %2$d 바이트</item>
     </plurals>
     <string name="commerce_inventory_shopping_too_close">닫기</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">노트카드 본문</string>
-    <string name="commerce_ledger_amount">금액</string>
-    <string name="commerce_ledger_projected_balance">예상 잔액</string>
     <string name="commerce_linden_payment_biometric_cancelled">생체 인식 확인이 취소되었습니다. 결제가 전송되지 않았습니다.</string>
     <string name="commerce_linden_payment_biometric_failed">생체 인식 확인 실패: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">L$ %1$d을(를) 보내기 전에 생체 인식 또는 기기 인증 확인이 요청됩니다.</string>
@@ -108,12 +91,10 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">일괄 업로드 수수료 확인</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">항목</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">에셋 일괄 업로드</string>
-    <string name="commerce_linden_payment_modal_buy_l">L$ 구매</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">지불 L$ %1$s를 확인하십시오</string>
     <string name="commerce_linden_payment_modal_confirm_title">L$ 결제 확인</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">공지사항</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">업로드 (L$ %1$s)</string>
-    <string name="commerce_linden_payment_modal_current_balance">현재 균형</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">관례 L$ 총계</string>
     <string name="commerce_linden_payment_modal_exact_amount">정확한 금액</string>
     <string name="commerce_linden_payment_modal_note">메모</string>
@@ -128,7 +109,6 @@
     <string name="commerce_linden_payment_modal_quick_amounts">빠른 금액</string>
     <string name="commerce_linden_payment_modal_recipient">의논하기</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">수신자 UUID</string>
-    <string name="commerce_linden_payment_modal_refresh">지원하다</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">주민 송금</string>
     <string name="commerce_linden_payment_modal_review_amount">%1$s 검토</string>
     <string name="commerce_linden_payment_modal_review_payment">결제 검토</string>
@@ -145,35 +125,8 @@
     <string name="commerce_notecard_discard_body">\"%1$s\"에 대한 편집 내용이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_notecard_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
     <string name="commerce_notecard_edit_title">편집: %1$s</string>
-    <string name="commerce_notecard_loading_label">노트카드 불러오는 중…</string>
     <string name="commerce_notecard_save_action">저장</string>
     <string name="commerce_notecard_unsaved_changes">저장되지 않은 변경 사항</string>
-    <string name="commerce_object_buy_cancel">취소</string>
-    <string name="commerce_object_buy_close_preview">닫기 구매 미리보기</string>
-    <string name="commerce_object_buy_confirm">%1$s 구매 확인</string>
-    <plurals name="commerce_object_buy_contents_count">
-        <item quantity="other">내용 (%1$d 항목)</item>
-    </plurals>
-    <string name="commerce_object_buy_contents_loading">내용 (loading…)</string>
-    <string name="commerce_object_buy_contents_unavailable">내용 (사용할 수 없음)</string>
-    <string name="commerce_object_buy_delivery_contents">\"%1$s\"폴더로 라이브 전달</string>
-    <string name="commerce_object_buy_delivery_original">원래 객체를 in-world로 전송</string>
-    <string name="commerce_object_buy_delivery_received_items">수신 된 항목 폴더에 살고 제공</string>
-    <string name="commerce_object_buy_disconnected">시뮬레이터에 연결하지 마십시오.</string>
-    <string name="commerce_object_buy_err_verify_balance">구매 전 L$ 잔액을 확인하는 중…</string>
-    <string name="commerce_object_buy_err_waiting_balance">L$ 잔액 동기화를 기다리는 중…</string>
-    <string name="commerce_object_buy_err_waiting_contents">오브젝트 콘텐츠 로딩을 기다리는 중…</string>
-    <string name="commerce_object_buy_failed">구매 실패.</string>
-    <string name="commerce_object_buy_insufficient_balance">충분한 균형: 당신은 %1$s를 필요로 하지만 %2$s가.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">충분한 균형 (L$%1$d의 필요 L$%2$d).</string>
-    <string name="commerce_object_buy_loading_contents">로딩중…</string>
-    <string name="commerce_object_buy_no_contained_items">이 객체에 대한 포함 된 항목이 없습니다.</string>
-    <string name="commerce_object_buy_no_extra_items">추가 항목 없음 내부; 개체 자체를 구입.</string>
-    <string name="commerce_object_buy_perm_no_transfer">양도 불가</string>
-    <string name="commerce_object_buy_processing">기타…</string>
-    <string name="commerce_object_buy_purchased">%1$s (%2$s) 구매</string>
-    <string name="commerce_object_buy_purchased_contents_folder">구매된 내용</string>
-    <string name="commerce_object_buy_sale_type">\"판매 유형 : %1$s · \"</string>
     <string name="commerce_payment_notice_balance_prefix">잔액: %1$s</string>
     <string name="commerce_payment_notice_owner_prefix">소유자: %1$s</string>
     <string name="commerce_payment_status_confirmed">확인됨</string>
@@ -182,8 +135,6 @@
     <string name="commerce_payment_status_sent">전송됨</string>
     <string name="commerce_refresh_linden_balance_cd">L$ 잔액 새로고침</string>
     <string name="commerce_session_payment_notices_section">최근 거래 (%1$d)</string>
-    <string name="commerce_spend_today_summary">오늘 지출: L$ %1$d</string>
-    <string name="commerce_spend_today_with_cap">오늘 지출: L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">모노 (1)</string>
     <string name="commerce_upload_audio_channels_stereo">스테레오 (2)</string>
@@ -231,7 +182,6 @@
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + 다중 LOD LLMesh(%2$s)를 %3$d ms 만에 변환했습니다.</string>
     <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae)를 다중 LOD LLMesh로 변환했습니다.</string>
     <string name="commerce_upload_notice_conversion_options_updated">변환 옵션이 업데이트되었습니다. 견적을 요청하기 전에 .dae → glTF 2.0 변환을 탭하세요.</string>
-    <string name="commerce_upload_notice_copied_uuid">UUID %1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c 인코딩 완료(%1$d×%2$d, %3$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">다중 LOD LLMesh 패키징 완료(높음 삼각형 %1$d개, 물리 헐 정점 %2$d개).</item>
@@ -258,8 +208,6 @@
     <string name="commerce_wishlist_chip">위시리스트</string>
     <string name="commerce_wishlist_demo_picker_empty">인벤토리에서 데모 폴더를 찾을 수 없습니다.</string>
     <string name="commerce_wishlist_item_removed_undo">위시리스트에서 %1$s 항목을 제거했습니다</string>
-    <string name="commerce_wishlist_pin_action">위시리스트 고정</string>
-    <string name="commerce_wishlist_pinned_feedback">%1$s (%2$s) 항목을 위시리스트에 고정했습니다</string>
     <string name="commerce_wishlist_teleport_unavailable">%1$s(으)로 텔레포트할 수 없습니다. 유효한 상점 위치가 없습니다.</string>
     <plurals name="commerce_wishlist_trash_complete">
         <item quantity="other">건너뛴 데모 %1$d개를 휴지통으로 이동했습니다</item>
@@ -445,9 +393,6 @@
     <string name="upload_pbr_channel_occlusion">오클루전</string>
     <string name="upload_pbr_pack_banner">로컬 PBR 팩: %1$s</string>
     <string name="upload_pbr_stage_material">머티리얼</string>
-    <string name="upload_perm_copy">복사</string>
-    <string name="upload_perm_modify">수정하기</string>
-    <string name="upload_perm_transfer">전송</string>
     <string name="upload_section_details">3. Inventory 세부사항 &amp; 권한</string>
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">항목별 수수료 견적을 위해 사운드 청크 %1$d개를 대기열에 추가했습니다.</item>

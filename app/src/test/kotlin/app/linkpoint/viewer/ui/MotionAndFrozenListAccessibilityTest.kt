@@ -131,7 +131,7 @@ class MotionAndFrozenListAccessibilityTest {
         assertTrue(settingsStrings.contains(">Reduce motion<"))
 
         val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        assertTrue(areaSearchSrc.contains("R.string.world_area_search_freeze_order"))
+        assertTrue(areaSearchSrc.contains("FeatureWorldToolsR.string.world_area_search_freeze_order"))
         assertTrue(areaSearchSrc.contains("area_filter_freeze_order"))
         assertTrue(areaSearchSrc.contains("onFocusChanged"))
         assertTrue(areaSearchSrc.contains("isScrollInProgress"))

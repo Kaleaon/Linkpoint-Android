@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun isTeleportRequestBlockedByRlva(
     rlvaEnabled: Boolean,
@@ -122,7 +123,7 @@ internal fun OfferSheetContent(
     val displaySender = resolveOfferDisplaySender(
         offer = offer,
         hideNames = hideNames,
-        anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident),
+        anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident),
     )
 
     SystemDialogSheetContainer(

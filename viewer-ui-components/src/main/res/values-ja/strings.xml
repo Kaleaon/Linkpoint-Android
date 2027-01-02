@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
+    <string name="a11y_state_collapsed">折りたたみ</string>
+    <string name="a11y_state_expanded">展開中</string>
     <string name="account_scope_grid_subtitle">%1$s · 変更はこのアカウントにのみ適用されます</string>
     <string name="account_scope_reset_action">このアカウントをリセット</string>
     <string name="account_scope_saved_for">%1$s 用に保存</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_retry">再試行</string>
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
     <string name="alpha_body_map_action_toggle_zone">%1$sを切り替え</string>
@@ -557,6 +562,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="chat_action_back_cd">バックナンバー</string>
+    <string name="chat_action_unblock">ブロック解除</string>
     <string name="chat_im_inbox_filter_all">すべて</string>
     <string name="chat_im_inbox_filter_clear_cd">会話フィルターをクリア</string>
     <string name="chat_im_inbox_filter_empty">\"%1$s\" に一致する会話はありません。</string>
@@ -861,6 +868,7 @@
     <string name="commerce_grid_search_fallback_event">イベント #%1$s</string>
     <string name="commerce_grid_search_fallback_group">グループ</string>
     <string name="commerce_grid_search_fallback_parcel">区画</string>
+    <string name="commerce_grid_search_filters">フィルター</string>
     <string name="commerce_grid_search_filters_count">フィルター (%1$d)</string>
     <string name="commerce_grid_search_find">探す</string>
     <string name="commerce_grid_search_invite_only">招待状のみ</string>
@@ -1128,6 +1136,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">RLVa 制限が有効です：テレポート要求はブロックされています</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 制限が有効です：座っている間はテレポートできません</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 制限が有効です：オブジェクトがタッチ可能距離 (%1$s) を超えています</string>
+    <string name="core_notice_rlva_viewscript_restricted">スクリプトの閲覧および編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_save_new_shape_failed">新しいシェイプを保存できませんでした。</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="other">%1$s を部分的に保存しました（%2$d 件保存、%3$d 件失敗）。</item>
@@ -1977,6 +1986,7 @@
     <string name="group_ability_session_join">グループチャットに参加</string>
     <string name="group_ability_session_moderate">グループチャットを管理</string>
     <string name="group_ability_session_voice">グループボイスチャットに参加</string>
+    <string name="group_mute_chip_label">ミュート</string>
     <string name="hud_toolbar_action_ao">アニメーション上書き</string>
     <string name="hud_toolbar_action_build_studio">ビルドスタジオ</string>
     <string name="hud_toolbar_action_cam">カメラ</string>
@@ -2121,6 +2131,14 @@
     <string name="inventory_marketplace_error_invalid_response">Marketplace から無効な応答を受信しました。</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace の出品を読み込めませんでした。</string>
     <string name="inventory_marketplace_error_unsupported_grid">このグリッドではマーケットプレイスの直接配信に対応していません。</string>
+    <string name="inventory_multi_select_select_all">全て選択</string>
+    <string name="inventory_properties_creator">クリエーター</string>
+    <string name="inventory_properties_description">説明:</string>
+    <string name="inventory_properties_for_sale">販売のため</string>
+    <string name="inventory_properties_owner">スタッフ</string>
+    <string name="inventory_properties_sale_contents">コンテンツ</string>
+    <string name="inventory_properties_sale_copy">コピー</string>
+    <string name="inventory_properties_sale_original">オリジナル</string>
     <string name="inventory_redo_applied">%1$sをやり直しました</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗）。</item>
@@ -2132,6 +2150,9 @@
         <item quantity="other">%1$sを%2$d件やり直しました（%3$d件見つかりません）。</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">グループ通知の添付ファイルにはコピーおよび譲渡の権限が必要です。</string>
+    <string name="inventory_share_nocopy_body">「%1$s」はコピー不可です。%2$sに渡すと、インベントリから永久に削除されます。</string>
+    <string name="inventory_share_nocopy_confirm">アイテムを贈る</string>
+    <string name="inventory_share_nocopy_title">コピーなしの項目を記述しますか。</string>
     <string name="inventory_share_picker_empty">ここにインベントリアイテムやフォルダはありません。</string>
     <string name="inventory_share_picker_folder_confirm_action">フォルダを共有</string>
     <string name="inventory_share_picker_folder_confirm_body">フォルダ「%1$s」とその内容を%2$sに送信しますか？</string>
@@ -2143,6 +2164,7 @@
     <string name="inventory_share_picker_item_share_cd">アイテム %1$s を共有</string>
     <string name="inventory_share_picker_search_hint">インベントリアイテムやフォルダを検索…</string>
     <string name="inventory_share_picker_sending">「%1$s」を%2$sに送信しています…</string>
+    <string name="inventory_share_tab_nearby">周辺エリア</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗）。</item>
     </plurals>
@@ -2193,6 +2215,7 @@
     <string name="notecard_replace_action">置換</string>
     <string name="notecard_replace_all_action">すべて置換</string>
     <string name="notecard_replace_placeholder">置換後</string>
+    <string name="notif_fallback_resident">住人</string>
     <string name="outfits_action_add_count">追加 (%1$d)</string>
     <string name="outfits_action_more">その他</string>
     <string name="outfits_action_wear_count">着用 (%1$d)</string>
@@ -2365,6 +2388,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">%1$sをジェリードールとして簡略化</string>
     <string name="radar_jellydoll_toggle_restore">復元</string>
     <string name="radar_jellydoll_toggle_restore_cd">%1$sの通常表示を復元</string>
+    <string name="radar_search_clear_cd">検索をクリア</string>
     <string name="region_restart_countdown_cd">リージョン再起動まで残り %1$s</string>
     <string name="region_restart_evacuate_landmark_label">保存済みランドマークへ避難</string>
     <string name="region_restart_from_favorites">お気に入りから</string>
@@ -2383,6 +2407,7 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkanは、このGPU(%1$s)で初期化できませんでした。 FilamentはOpenGL ESに自動的に切り替えます。</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ ハードウェアのサポートは、このデバイスで利用できなくなります。 Filament は自動的に OpenGL ES に切り替えます。</string>
     <string name="render_fallback_vulkan_unsupported">Linkpoint が Vulkan 1.1+ を要求している間、この装置は Vulkan %1$d.%2$d を、報告します。 Filament は OpenGL ES に自動的に転換しました。</string>
+    <string name="report_abuse_title">レポート 虐待</string>
     <string name="roleplay_dice_private_result">（非公開）%1$s</string>
     <string name="script_dialog_delete_macro_cd">マクロ %1$s を削除</string>
     <string name="script_dialog_history_close_preview">非表示</string>
@@ -2580,6 +2605,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">このグリッドはレーティング設定の更新機能を提供していません。</string>
     <string name="settings_maturity_error_update_failed">アカウントのレーティング更新に失敗しました。</string>
     <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
+    <string name="settings_maturity_option_adult">アダルト (A)</string>
+    <string name="settings_maturity_option_general">一般 (G)</string>
+    <string name="settings_maturity_option_moderate">モデレート (M)</string>
     <string name="settings_notification_drawer_settings_cd">通知設定</string>
     <string name="settings_outfit_bom_adds_alongside">選択した装着箇所の既存アタッチメントと併用して追加します。</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -2887,6 +2915,7 @@
     <string name="shell_desktop_window_state_open">開いています</string>
     <string name="shell_logo_full_content_description">Linkpoint、SecondLifeコミュニケーター</string>
     <string name="shell_master_audio_mute_label">ワールドの音声をミュート</string>
+    <string name="shell_more_block">ブロック</string>
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
@@ -2919,6 +2948,8 @@
     <string name="shell_reader_dyslexia_state_off">ディスレクシア読書モードオフ</string>
     <string name="shell_reader_dyslexia_state_on">ディスレクシア読書モードオン</string>
     <string name="shell_reader_dyslexia_toggle_cd">ディスレクシア読書モード</string>
+    <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
+    <string name="shell_root_location_hidden">ロケーション 非表示</string>
     <string name="shell_slider_decrease_cd">%1$sを減らす</string>
     <string name="shell_slider_increase_cd">%1$sを増やす</string>
     <string name="shell_slider_numeric_dialog_label">値</string>
@@ -2937,6 +2968,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">最近のレポート</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">ここからまたは到着する地域はここに表示されます。</string>
     <string name="shell_teleport_history_dropd_show_all">すべて表示 (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">ダメージ有効</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">販売中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">建築禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">飛行禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_push">プッシュ禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">スクリプト禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">ボイス禁止</string>
+    <string name="shell_undo_action">ユダ</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="other">選択したフレンド%1$d人はオフラインです。代わりにSLURL IMを送信するには下のトグルを有効にしてください。</item>
     </plurals>
@@ -3030,6 +3069,8 @@
     <string name="social_identity_unlink_alt_action">リンク解除</string>
     <string name="social_identity_unlink_alt_cd">%1$s のリンクを解除</string>
     <string name="social_identity_unlinked_alt_notice">%1$s をサブアカウントグループから解除しました</string>
+    <string name="social_info_by_sender">によって %1$s</string>
+    <string name="social_info_close">閉じる</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="other">警告：「%1$s」を保存しました（リンク%2$d件、失敗%3$d件）。現在のアウトフィットは変更されていません</item>
     </plurals>
@@ -3043,6 +3084,8 @@
     <string name="social_notifications_close_cd">通知を閉じる</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
     <string name="social_outfits_status_discarded">未保存の変更を破棄しました</string>
+    <string name="social_people_pay_l">L$を支払って下さい</string>
+    <string name="social_people_profile">プロフィール</string>
     <string name="social_profile_display_name_cooldown_hint">Second Lifeは、7日ごとに表示名を変更できます。</string>
     <string name="social_profile_display_name_cooldown_until">%1$s 以降は、次の変更が可能です。</string>
     <string name="social_profile_display_name_dialog_title">表示名を編集する</string>
@@ -3053,6 +3096,8 @@
     <string name="social_profile_display_name_saving">更新する…</string>
     <string name="social_profile_display_name_too_long_error">表示名は31文字以下です。</string>
     <string name="social_profile_display_name_unavailable">このグリッドはカスタム表示名をサポートしていません。</string>
+    <string name="social_profile_extras_add_friend">フレンドを追加</string>
+    <string name="social_profile_extras_offer_tp">TP の提供</string>
     <string name="social_profile_group_charter_empty">グループチャーターは提供されていません。</string>
     <string name="social_profile_group_fee">料金:L$%1$d</string>
     <string name="social_profile_group_free">無料</string>
@@ -3327,6 +3372,9 @@
     <string name="social_texture_picker_search_label">インベントリのテクスチャを検索</string>
     <string name="social_texture_picker_title_fl">ファーストライフフォトを選ぶ</string>
     <string name="social_texture_picker_title_sl">Second Life ポートレート</string>
+    <string name="split_detail_label_region">リージョン</string>
+    <string name="split_detail_label_type">種類</string>
+    <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="technical_details_hide">技術詳細を隠す</string>
     <string name="technical_details_missing_capability">不足している機能: %1$s</string>
     <string name="technical_details_show">技術詳細</string>
@@ -3335,6 +3383,22 @@
     <string name="telemetry_resume_live_cd">ライブテレメトリを再開</string>
     <string name="telemetry_state_live">ライブ</string>
     <string name="telemetry_state_paused">一時停止</string>
+    <string name="teleport_error_access_denied">テレポート先へのアクセスが制限されています。</string>
+    <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
+    <string name="teleport_error_couldnt_start">テレポートを開始できませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="teleport_error_in_progress">別のテレポートがすでに進行中です。</string>
+    <string name="teleport_error_invalid_tport">テレポート要求の処理中に問題が発生しました。もう一度お試しいただくか、問題が解決しない場合はログアウトして再ログインしてください。</string>
+    <string name="teleport_error_landmark_not_found">ランドマークの目的地が見つかりませんでした。</string>
+    <string name="teleport_error_maturity_restricted">アカウントのレーティング設定により、この目的地にアクセスできません。</string>
+    <string name="teleport_error_no_home">ホームの場所が設定されていません。</string>
+    <string name="teleport_error_no_host">テレポート先が見つかりません。リージョンがオフラインか、存在しない可能性があります。</string>
+    <string name="teleport_error_no_response">目的地のリージョンからテレポート要求への応答がありませんでした。</string>
+    <string name="teleport_error_parcel_full">目的地の区画が満員です。</string>
+    <string name="teleport_error_payment_info_required">この目的地には支払い情報の登録が必要です。</string>
+    <string name="teleport_error_region_full">目的地のリージョンが満員です。</string>
+    <string name="teleport_error_region_restarting">目的地のリージョンが再起動中です。数分後にもう一度お試しください。</string>
+    <string name="teleport_error_sitting">座っている間はテレポートできません。立ち上がってからもう一度お試しください。</string>
+    <string name="teleport_error_too_many_requests">テレポート要求が多すぎます。しばらく待ってからもう一度お試しください。</string>
     <string name="teleport_keypad_backspace_cd">バックスペース</string>
     <string name="teleport_keypad_bounds_error">座標は%1$d–%2$dの範囲で入力してください</string>
     <string name="teleport_keypad_clear_cd">座標をクリア</string>
@@ -3407,6 +3471,7 @@
     <string name="world_ao_sit_mode_off_summary">家具の座りポーズを上書きせず、着席時は AO を一時停止します</string>
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
+    <string name="world_area_search_action_more">その他の操作</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="other">%1$d 個の植生オブジェクトに樹木や草へシミュレーターが適用できないプリム専用プロパティまたはリンクセット親子関係が含まれており、省略されます。</item>
     </plurals>
@@ -3660,6 +3725,12 @@
     <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
         <item quantity="other">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">アダルト</string>
+    <string name="world_map_sim_rating_general">一般</string>
+    <string name="world_map_sim_rating_moderate">モデレート</string>
+    <string name="world_map_sim_rating_unknown">不明</string>
+    <string name="world_map_sim_status_offline">オフライン</string>
+    <string name="world_map_sim_status_water">水域</string>
     <string name="world_minimap_autopilot_announce_arrived">%1$s に到着しました</string>
     <string name="world_minimap_autopilot_announce_following">%1$s を追従中</string>
     <string name="world_minimap_autopilot_announce_stopped">オートパイロットを停止しました</string>
@@ -3697,6 +3768,7 @@
     <string name="world_outfit_lookbook_unpin_action">ピン留めを解除</string>
     <string name="world_outfit_lookbook_wear">着用</string>
     <string name="world_outfit_replace_chip">置換</string>
+    <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
     <string name="world_physics_legend_convex_hull">凸包</string>
     <string name="world_physics_legend_none">なし</string>
     <string name="world_physics_legend_prim">プリム</string>
@@ -3707,6 +3779,7 @@
     <string name="world_places_history_copy_slurl_cd">%1$s のSLurlをコピー</string>
     <string name="world_places_history_save_landmark">ランドマークとして保存</string>
     <string name="world_places_history_save_landmark_cd">%1$s をランドマークとして保存</string>
+    <string name="world_places_landmark_unresolved">ランドマークの座標はまだ取得できていません。</string>
     <string name="world_places_unpin_from_favorites">お気に入りからピン留め解除</string>
     <string name="world_pose_stand_ao_paused">AO一時停止中</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD用AO</string>
@@ -3736,6 +3809,8 @@
     <string name="world_tp_history_clear_recent_cd">最近のテレポート履歴を消去</string>
     <string name="world_tp_history_close_recent_cd">最近のテレポート履歴を閉じる</string>
     <string name="world_tp_history_teleport_to_cd">%1$s へテレポート</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">音声入力にはマイクの権限が必要です。</string>
+    <string name="world_world_up">アップスカート</string>
     <string name="world_zen_mode_enter_cd">Zen 3Dモードに入る</string>
     <string name="world_zen_mode_exit_cd">Zen 3Dモードを終了</string>
 </resources>

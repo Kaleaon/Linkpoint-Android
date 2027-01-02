@@ -22,7 +22,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelInfo
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 /**
  * Behavioral Robolectric Compose tests verifying RLVa `@setenv=n` enforcement across:
@@ -257,7 +257,7 @@ class RlvaEnvironmentParcelLockComposeRobolectricTest {
 
         assertNull(uiState.confirmApplySettingsParcel)
         assertEquals(
-            app.getString(R.string.social_info_notice_env_restricted_rlva),
+            app.getString(FeatureInventoryR.string.social_info_notice_env_restricted_rlva),
             uiState.outfitNotice,
         )
     }
@@ -337,7 +337,7 @@ class RlvaEnvironmentParcelLockComposeRobolectricTest {
         assertTrue(recordedMutations.isEmpty())
         assertNull(uiState.confirmApplySettingsParcel)
         assertEquals(
-            app.getString(R.string.social_info_notice_env_restricted_rlva),
+            app.getString(FeatureInventoryR.string.social_info_notice_env_restricted_rlva),
             uiState.outfitNotice,
         )
         assertEquals("Custom Sunset", host.phototoolsSkyState.value.activePreset)

@@ -51,6 +51,8 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class SnapshotJournalMapAndHubTest {
@@ -407,8 +409,8 @@ class SnapshotJournalMapAndHubTest {
             thumbnailWebpBytes = null,
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
-        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(FeatureWorldToolsR.string.world_map_photo_memory_teleport_rejected)
 
         setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
         try {
@@ -482,8 +484,8 @@ class SnapshotJournalMapAndHubTest {
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
         assertEquals(0L, pin.regionHandle)
-        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
-        val rejectedMsg = app.getString(R.string.world_map_photo_memory_teleport_rejected)
+        val disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
+        val rejectedMsg = app.getString(FeatureWorldToolsR.string.world_map_photo_memory_teleport_rejected)
 
         lateinit var snackRef: SnackbarHostState
         setSessionConnectionState(host.session, ConnectionState.CONNECTED)
@@ -560,7 +562,7 @@ class SnapshotJournalMapAndHubTest {
         )
         val pin = WorldMapPhotoMemoryLogic.groupByRegion(listOf(entry)).single()
         val expectedSlurl = requireNotNull(entry.slurl)
-        val expectedSnack = app.getString(R.string.world_map_copied_slurl, expectedSlurl)
+        val expectedSnack = app.getString(FeatureWorldToolsR.string.world_map_copied_slurl, expectedSlurl)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -576,8 +578,8 @@ class SnapshotJournalMapAndHubTest {
                         onCopySlurl = { slurl ->
                             copyPhotoMemorySlurl(
                                 slurl = slurl,
-                                clipLabel = app.getString(R.string.world_map_photo_memory_slurl_label),
-                                copiedMessage = app.getString(R.string.world_map_copied_slurl, slurl),
+                                clipLabel = app.getString(FeatureWorldToolsR.string.world_map_photo_memory_slurl_label),
+                                copiedMessage = app.getString(FeatureWorldToolsR.string.world_map_copied_slurl, slurl),
                                 clipboard = clipboard,
                                 scope = coroutineScope,
                                 snack = snack,

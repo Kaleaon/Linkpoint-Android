@@ -197,8 +197,8 @@ class ScriptControlHudTest {
             "Release Keys chip must call host.session.releaseScriptControls() and expose testTag",
             world.contains("host.session.releaseScriptControls()") &&
                 world.contains("testTag(\"world_release_keys_chip\")") &&
-                world.contains("stringResource(R.string.world_release_keys_chip)") &&
-                world.contains("stringResource(R.string.world_release_keys_cd)"),
+                world.contains("stringResource(FeatureWorldToolsR.string.world_release_keys_chip)") &&
+                world.contains("stringResource(FeatureWorldToolsR.string.world_release_keys_cd)"),
         )
         assertTrue(
             "Hardware RELEASE_CONTROLS action must route to releaseScriptControls()",

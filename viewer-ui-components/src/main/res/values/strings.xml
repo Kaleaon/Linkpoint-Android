@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
+    <string name="a11y_state_collapsed">Collapsed</string>
+    <string name="a11y_state_expanded">Expanded</string>
     <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
     <string name="account_scope_reset_action">Reset for this account</string>
     <string name="account_scope_saved_for">Saved for %1$s</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_retry">Retry</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
     <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>
@@ -563,6 +568,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
+    <string name="chat_action_back_cd">Back</string>
+    <string name="chat_action_unblock">Unblock</string>
     <string name="chat_im_inbox_filter_all">All</string>
     <string name="chat_im_inbox_filter_clear_cd">Clear conversation filter</string>
     <string name="chat_im_inbox_filter_empty">No conversations match \"%1$s\".</string>
@@ -870,6 +877,7 @@
     <string name="commerce_grid_search_fallback_event">Event #%1$s</string>
     <string name="commerce_grid_search_fallback_group">Group</string>
     <string name="commerce_grid_search_fallback_parcel">Parcel</string>
+    <string name="commerce_grid_search_filters">Filters</string>
     <string name="commerce_grid_search_filters_count">Filters (%1$d)</string>
     <string name="commerce_grid_search_find">Find</string>
     <string name="commerce_grid_search_invite_only">Invite Only</string>
@@ -1148,6 +1156,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">RLVa restriction active: teleport requests are blocked</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa restriction active: cannot teleport while seated</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa restriction active: object is beyond the %1$s touch range</string>
+    <string name="core_notice_rlva_viewscript_restricted">Viewing or editing scripts is blocked by RLVa restrictions.</string>
     <string name="core_notice_save_new_shape_failed">Could not save new shape.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="one">Saved %1$s partially (%2$d saved, %3$d failed).</item>
@@ -2033,6 +2042,7 @@
     <string name="group_ability_session_join">Join group chat</string>
     <string name="group_ability_session_moderate">Moderate group chat</string>
     <string name="group_ability_session_voice">Join group voice chat</string>
+    <string name="group_mute_chip_label">Mute</string>
     <string name="hud_toolbar_action_ao">Animation Override</string>
     <string name="hud_toolbar_action_build_studio">Build Studio</string>
     <string name="hud_toolbar_action_cam">Camera</string>
@@ -2199,6 +2209,14 @@
     <string name="inventory_marketplace_error_invalid_response">Received an invalid response from Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Failed to load Marketplace listings.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace is not supported on this grid.</string>
+    <string name="inventory_multi_select_select_all">Select All</string>
+    <string name="inventory_properties_creator">Creator</string>
+    <string name="inventory_properties_description">Description</string>
+    <string name="inventory_properties_for_sale">For Sale</string>
+    <string name="inventory_properties_owner">Owner</string>
+    <string name="inventory_properties_sale_contents">Contents</string>
+    <string name="inventory_properties_sale_copy">Copy</string>
+    <string name="inventory_properties_sale_original">Original</string>
     <string name="inventory_redo_applied">Redid %1$s</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="one">Redid %1$s for %2$d item (%3$d failed).</item>
@@ -2213,6 +2231,9 @@
         <item quantity="other">Redid %1$s for %2$d items (%3$d missing).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">Group notice attachments require Copy and Transfer permissions.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
+    <string name="inventory_share_nocopy_confirm">Give Item</string>
+    <string name="inventory_share_nocopy_title">Give no-copy item?</string>
     <string name="inventory_share_picker_empty">No inventory items or folders here.</string>
     <string name="inventory_share_picker_folder_confirm_action">Share Folder</string>
     <string name="inventory_share_picker_folder_confirm_body">Send folder \"%1$s\" and its contents to %2$s?</string>
@@ -2224,6 +2245,7 @@
     <string name="inventory_share_picker_item_share_cd">Share item %1$s</string>
     <string name="inventory_share_picker_search_hint">Search inventory items or folders…</string>
     <string name="inventory_share_picker_sending">Sending \"%1$s\" to %2$s…</string>
+    <string name="inventory_share_tab_nearby">Nearby</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Undid %1$s for %2$d item (%3$d failed).</item>
         <item quantity="other">Undid %1$s for %2$d items (%3$d failed).</item>
@@ -2280,6 +2302,7 @@
     <string name="notecard_replace_action">Replace</string>
     <string name="notecard_replace_all_action">Replace all</string>
     <string name="notecard_replace_placeholder">Replace with</string>
+    <string name="notif_fallback_resident">Resident</string>
     <string name="outfits_action_add_count">Add (%1$d)</string>
     <string name="outfits_action_more">More</string>
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
@@ -2465,6 +2488,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">Simplify %1$s as JellyDoll</string>
     <string name="radar_jellydoll_toggle_restore">Restore</string>
     <string name="radar_jellydoll_toggle_restore_cd">Restore full rendering for %1$s</string>
+    <string name="radar_search_clear_cd">Clear search</string>
     <string name="region_restart_countdown_cd">%1$s remaining before region restart</string>
     <string name="region_restart_evacuate_landmark_label">Evacuate to a saved landmark</string>
     <string name="region_restart_from_favorites">From Favorites</string>
@@ -2483,6 +2507,7 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan could not initialize on this GPU (%1$s). Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ hardware support is unavailable on this device. Filament automatically switched to OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
+    <string name="report_abuse_title">Report Abuse</string>
     <string name="roleplay_dice_private_result">(Private) %1$s</string>
     <string name="script_dialog_delete_macro_cd">Delete macro %1$s</string>
     <string name="script_dialog_history_close_preview">Hide</string>
@@ -2686,6 +2711,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">This grid does not advertise maturity preference updates.</string>
     <string name="settings_maturity_error_update_failed">Failed to update account maturity.</string>
     <string name="settings_maturity_error_update_failed_detail">Failed to update account maturity: %1$s</string>
+    <string name="settings_maturity_option_adult">Adult</string>
+    <string name="settings_maturity_option_general">General</string>
+    <string name="settings_maturity_option_moderate">Moderate</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_outfit_bom_adds_alongside">Adds alongside existing attachments on the chosen point.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -2999,6 +3027,7 @@
     <string name="shell_desktop_window_state_open">Open</string>
     <string name="shell_logo_full_content_description">Linkpoint, SecondLife Communicator</string>
     <string name="shell_master_audio_mute_label">Mute world audio</string>
+    <string name="shell_more_block">Block</string>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
@@ -3034,6 +3063,8 @@
     <string name="shell_reader_dyslexia_state_off">Dyslexia reading mode off</string>
     <string name="shell_reader_dyslexia_state_on">Dyslexia reading mode on</string>
     <string name="shell_reader_dyslexia_toggle_cd">Dyslexia reading mode</string>
+    <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
+    <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_slider_decrease_cd">Decrease %1$s</string>
     <string name="shell_slider_increase_cd">Increase %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Value</string>
@@ -3052,6 +3083,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">Recent Teleports</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">Damage</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">For Sale</string>
+    <string name="shell_topbar_parcel_restriction_no_build">No Build</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">No Fly</string>
+    <string name="shell_topbar_parcel_restriction_no_push">No Push</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">No Scripts</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">No Voice</string>
+    <string name="shell_undo_action">Undo</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="one">%1$d selected friend is offline. Enable the toggle below to send a SLURL IM instead.</item>
         <item quantity="other">%1$d selected friends are offline. Enable the toggle below to send SLURL IMs instead.</item>
@@ -3156,6 +3195,8 @@
     <string name="social_identity_unlink_alt_action">Unlink</string>
     <string name="social_identity_unlink_alt_cd">Unlink %1$s</string>
     <string name="social_identity_unlinked_alt_notice">Unlinked %1$s from alt group</string>
+    <string name="social_info_by_sender">By %1$s</string>
+    <string name="social_info_close">Close</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="one">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged</item>
         <item quantity="other">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged</item>
@@ -3170,6 +3211,8 @@
     <string name="social_notifications_close_cd">Close notifications</string>
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
     <string name="social_outfits_status_discarded">Discarded unsaved changes</string>
+    <string name="social_people_pay_l">Pay L$</string>
+    <string name="social_people_profile">Profile</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>
@@ -3180,6 +3223,8 @@
     <string name="social_profile_display_name_saving">Updating…</string>
     <string name="social_profile_display_name_too_long_error">Display name must be 31 characters or fewer.</string>
     <string name="social_profile_display_name_unavailable">This grid does not support custom display names.</string>
+    <string name="social_profile_extras_add_friend">Add Friend</string>
+    <string name="social_profile_extras_offer_tp">Offer TP</string>
     <string name="social_profile_group_charter_empty">No group charter provided.</string>
     <string name="social_profile_group_fee">Fee: L$%1$d</string>
     <string name="social_profile_group_free">Free</string>
@@ -3467,6 +3512,9 @@
     <string name="social_texture_picker_search_label">Search inventory textures</string>
     <string name="social_texture_picker_title_fl">Pick First Life Photo</string>
     <string name="social_texture_picker_title_sl">Pick Second Life Portrait</string>
+    <string name="split_detail_label_region">Region</string>
+    <string name="split_detail_label_type">Type</string>
+    <string name="system_dialog_anonymous_resident">A resident</string>
     <string name="technical_details_hide">Hide technical details</string>
     <string name="technical_details_missing_capability">Missing capability: %1$s</string>
     <string name="technical_details_show">Technical details</string>
@@ -3475,6 +3523,22 @@
     <string name="telemetry_resume_live_cd">Resume live telemetry</string>
     <string name="telemetry_state_live">Live</string>
     <string name="telemetry_state_paused">Paused</string>
+    <string name="teleport_error_access_denied">Access to the teleport destination is restricted.</string>
+    <string name="teleport_error_cancelled">Teleport was cancelled.</string>
+    <string name="teleport_error_couldnt_start">Unable to start teleport. Please try again in a moment.</string>
+    <string name="teleport_error_in_progress">Another teleport is already in progress.</string>
+    <string name="teleport_error_invalid_tport">Problem encountered processing your teleport request. Please try again, or log out and back in if the issue persists.</string>
+    <string name="teleport_error_landmark_not_found">The landmark destination could not be found.</string>
+    <string name="teleport_error_maturity_restricted">Your account maturity settings do not allow access to this destination.</string>
+    <string name="teleport_error_no_home">You do not have a home location set.</string>
+    <string name="teleport_error_no_host">Unable to locate teleport destination. The region may be offline or no longer exists.</string>
+    <string name="teleport_error_no_response">The destination region did not respond to the teleport request.</string>
+    <string name="teleport_error_parcel_full">The destination parcel is full.</string>
+    <string name="teleport_error_payment_info_required">The destination requires payment information on file.</string>
+    <string name="teleport_error_region_full">The destination region is full.</string>
+    <string name="teleport_error_region_restarting">The destination region is restarting. Please try again in a few minutes.</string>
+    <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
+    <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_keypad_axis_x" translatable="false">X</string>
     <string name="teleport_keypad_axis_y" translatable="false">Y</string>
     <string name="teleport_keypad_axis_z" translatable="false">Z</string>
@@ -3552,6 +3616,7 @@
     <string name="world_ao_sit_mode_off_summary">Never overrides furniture sits; pauses AO when seated</string>
     <string name="world_ao_sit_mode_smart">Smart</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
+    <string name="world_area_search_action_more">More actions</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="one">%1$d foliage object has prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
         <item quantity="other">%1$d foliage objects have prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
@@ -3817,6 +3882,12 @@
         <item quantity="one">\'%1$s\' expects %2$d argument, got %3$d: %4$s</item>
         <item quantity="other">\'%1$s\' expects %2$d arguments, got %3$d: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">Adult</string>
+    <string name="world_map_sim_rating_general">General</string>
+    <string name="world_map_sim_rating_moderate">Moderate</string>
+    <string name="world_map_sim_rating_unknown">Unknown</string>
+    <string name="world_map_sim_status_offline">Offline</string>
+    <string name="world_map_sim_status_water">Water</string>
     <string name="world_minimap_autopilot_announce_arrived">Arrived at %1$s</string>
     <string name="world_minimap_autopilot_announce_following">Following %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">Auto-Pilot stopped</string>
@@ -3854,6 +3925,7 @@
     <string name="world_outfit_lookbook_unpin_action">Unpin outfit</string>
     <string name="world_outfit_lookbook_wear">Wear</string>
     <string name="world_outfit_replace_chip">Replace</string>
+    <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
     <string name="world_physics_legend_convex_hull">Convex Hull</string>
     <string name="world_physics_legend_none">None</string>
     <string name="world_physics_legend_prim">Prim</string>
@@ -3864,6 +3936,7 @@
     <string name="world_places_history_copy_slurl_cd">Copy SLurl for %1$s</string>
     <string name="world_places_history_save_landmark">Save as Landmark</string>
     <string name="world_places_history_save_landmark_cd">Save %1$s as landmark</string>
+    <string name="world_places_landmark_unresolved">Landmark coordinates are not available yet.</string>
     <string name="world_places_unpin_from_favorites">Unpin from Favorites</string>
     <string name="world_pose_stand_ao_paused">AO Paused</string>
     <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
@@ -3896,6 +3969,8 @@
     <string name="world_tp_history_clear_recent_cd">Clear recent teleport history</string>
     <string name="world_tp_history_close_recent_cd">Close recent teleport history</string>
     <string name="world_tp_history_teleport_to_cd">Teleport to %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
+    <string name="world_world_up">Up</string>
     <string name="world_zen_mode_enter_cd">Enter Zen 3D mode</string>
     <string name="world_zen_mode_exit_cd">Exit Zen 3D mode</string>
 </resources>

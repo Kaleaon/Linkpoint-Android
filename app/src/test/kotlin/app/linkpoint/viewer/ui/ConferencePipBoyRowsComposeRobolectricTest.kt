@@ -25,7 +25,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -46,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ConferenceConversationView] branches on
@@ -183,7 +183,7 @@ class ConferencePipBoyRowsComposeRobolectricTest {
 
         val incomingNode = incomingRow.fetchSemanticsNode()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(FeatureSocialR.string.chat_keyword_alert_state_a11y),
             incomingNode.config[SemanticsProperties.StateDescription],
         )
 
@@ -527,7 +527,7 @@ class ConferencePipBoyRowsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("conference_set_badge_901", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("conference_keyword_alert_badge_901", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(
-            app.getString(R.string.chat_keyword_alert_state_a11y),
+            app.getString(FeatureSocialR.string.chat_keyword_alert_state_a11y),
             rowNode.config[SemanticsProperties.StateDescription],
         )
 

@@ -177,6 +177,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         }
 
         FeatureModuleBoundaryGuard.install(target)
+        UiAndFeatureCoreApiGuard.install(target)
     }
 
     internal companion object {

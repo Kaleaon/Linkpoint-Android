@@ -64,7 +64,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.ChatNavigationStateStore
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.TestLinkpointApp
@@ -110,6 +109,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PressChromeAlignmentRobolectricTest {
@@ -1463,7 +1464,7 @@ class PressChromeAlignmentRobolectricTest {
             "Expected migrated InventoryFilterSheet section titles to render DOUBLE_EDITORIAL dividers under Press, got ${sectionDividers.size}",
             sectionDividers.size >= 4,
         )
-        val sheetTitle = app.getString(R.string.commerce_grid_search_filters)
+        val sheetTitle = app.getString(UiComponentsR.string.commerce_grid_search_filters)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(
@@ -1490,7 +1491,7 @@ class PressChromeAlignmentRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_map_legend_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
-        val sheetTitle = app.getString(R.string.world_map_legend_title)
+        val sheetTitle = app.getString(FeatureWorldToolsR.string.world_map_legend_title)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(

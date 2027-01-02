@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun ReportAbuseMoreRoute(host: ViewerHost) {
@@ -113,7 +114,7 @@ internal fun ReportAbuseMoreRoute(host: ViewerHost) {
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(stringResource(R.string.report_abuse_title))
+                Text(stringResource(UiComponentsR.string.report_abuse_title))
             }
         }
     }

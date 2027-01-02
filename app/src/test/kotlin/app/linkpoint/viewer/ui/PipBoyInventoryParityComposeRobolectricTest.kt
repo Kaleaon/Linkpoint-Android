@@ -80,6 +80,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyInventoryParityComposeRobolectricTest {
@@ -370,7 +373,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
                 syncRlvaRestrictions(host)
             }
             composeRule.waitForIdle()
-            val expectedLockedDesc = app.getString(R.string.world_phototools_sky_env_locked_rlva)
+            val expectedLockedDesc = app.getString(UiComponentsR.string.world_phototools_sky_env_locked_rlva)
             val _ = composeRule.onNodeWithTag("inventory_pipboy_action_apply_settings")
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
@@ -590,7 +593,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
         assertTrue("Item subtitle should wrap to 2 lines at 1.5x font scale", lineCountOf(longSubtitle) >= 2)
 
         // Wide inspector header heading and target name both have non-zero width via Modifier.weight.
-        val headingText = app.getString(R.string.inventory_pipboy_inspector_heading)
+        val headingText = app.getString(FeatureInventoryR.string.inventory_pipboy_inspector_heading)
         val headingBounds = composeRule.onNodeWithText(headingText).getBoundsInRoot()
         val targetBounds = composeRule.onNodeWithText(longItem.name.uppercase(Locale.getDefault())).getBoundsInRoot()
         assertTrue("Inspector heading must keep positive width", headingBounds.width > 40.dp)
@@ -632,7 +635,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val linkLabel = app.getString(R.string.shell_design_pack_link)
-        val onlineLabel = app.getString(R.string.presence_status_online).uppercase(Locale.getDefault())
+        val onlineLabel = app.getString(FeatureSocialR.string.presence_status_online).uppercase(Locale.getDefault())
         val inStartRail = hasAnyAncestor(hasTestTag("shell_pipboy_start_rail"))
         val linkBounds = composeRule.onNode(inStartRail and hasText(linkLabel), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -732,7 +735,7 @@ class PipBoyInventoryParityComposeRobolectricTest {
 
         val inPrimary = hasAnyAncestor(hasTestTag("pipboy_primary_pane"))
         val inSecondary = hasAnyAncestor(hasTestTag("pipboy_secondary_pane"))
-        val expectedSecondaryBannerText = app.getString(R.string.inventory_target_folder_banner, "Vault Stash")
+        val expectedSecondaryBannerText = app.getString(FeatureInventoryR.string.inventory_target_folder_banner, "Vault Stash")
 
         // Both mounted Pip-Boy panes initially display target folder banners.
         composeRule.onAllNodesWithTag("inventory_target_folder_banner").assertCountEquals(2)

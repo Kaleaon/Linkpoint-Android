@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">已以 %2$s 购买 %1$s</string>
-    <string name="commerce_area_search_buy_price">购买 %1$s</string>
-    <string name="commerce_area_search_filter_max_price">最高 L$</string>
-    <string name="commerce_area_search_filter_min_price">最低 L$</string>
-    <string name="commerce_area_search_filter_sale_header">出售</string>
-    <string name="commerce_area_search_sale_badge">出售中 · %1$s (%2$s)</string>
     <string name="commerce_balance_dialog_open_transactions">打开交易记录</string>
     <string name="commerce_balance_dialog_subtitle">实时区域余额与本次会话转账</string>
     <string name="commerce_balance_dialog_title">L$ 余额与付款</string>
@@ -23,11 +18,9 @@
     <string name="commerce_buy_land_subtitle">%1$s − %2$s平米2</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">购买前必须接受地产契约。</string>
     <string name="commerce_buy_land_validation_insufficient_balance">L$ 余额不足（还差 %1$s）。</string>
-    <string name="commerce_grid_search_badge_offered">已发送</string>
     <string name="commerce_grid_search_cancel">取消</string>
     <string name="commerce_grid_search_event_day_next">后一天</string>
     <string name="commerce_grid_search_event_day_previous">前一天</string>
-    <string name="commerce_grid_search_filters">筛选</string>
     <string name="commerce_grid_search_group_chat">分组聊天</string>
     <string name="commerce_grid_search_group_chat_started">已开启 %1$s 的群组聊天</string>
     <string name="commerce_grid_search_host_profile">主机配置文件</string>
@@ -49,7 +42,6 @@
     <string name="commerce_grid_search_page_number">第 %1$d 页</string>
     <string name="commerce_grid_search_region_chip">区域：%1$s</string>
     <string name="commerce_grid_search_region_coords">区域 %1$s, %2$s</string>
-    <string name="commerce_grid_search_reset_filters">重置</string>
     <string name="commerce_grid_search_show_on_map">在地图上显示</string>
     <string name="commerce_grid_search_teleport">远程传送</string>
     <string name="commerce_grid_search_traffic">流量：%1$s</string>
@@ -64,23 +56,14 @@
     <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
     <string name="commerce_guardrail_warning_title">消费护栏警告</string>
     <string name="commerce_guardrail_weekly_cap_exceeded">此笔付款将使本周支出达到 %1$s，超出您的每周上限 %2$s。</string>
-    <string name="commerce_inv_dismiss_unpack_cd">关闭解包状态</string>
-    <string name="commerce_inv_grid_sent_no_inventory">网格未发送任何库存。</string>
-    <string name="commerce_inv_share_tab_friends">好友</string>
-    <string name="commerce_inv_share_tab_nearby">附近</string>
-    <string name="commerce_inv_share_tab_search">搜索</string>
     <string name="commerce_inv_texture_full_perms_badge">复制 · 修改 · 转移</string>
     <string name="commerce_inv_texture_zoom_panned_state">缩放 %1$s，已平移</string>
     <string name="commerce_inv_texture_zoom_state">缩放 %1$s</string>
-    <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
-    <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
     <string name="commerce_inventory_shopping_too_close">关闭</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">记事卡正文</string>
-    <string name="commerce_ledger_amount">金额</string>
-    <string name="commerce_ledger_projected_balance">预计余额</string>
     <string name="commerce_linden_payment_biometric_cancelled">已取消生物识别确认。未发送支付。</string>
     <string name="commerce_linden_payment_biometric_failed">生物识别确认失败：%1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">发送 L$ %1$d 前将请求生物识别或设备凭据确认。</string>
@@ -108,12 +91,10 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">确认批量上传费用</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">项目</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">批量资源上传</string>
-    <string name="commerce_linden_payment_modal_buy_l">购买 L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">确认支付 L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">确认 L$ 付款</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">确认上传费</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">确认上传( L$ %1$s)</string>
-    <string name="commerce_linden_payment_modal_current_balance">当前余额</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">自定义 L$ 数量</string>
     <string name="commerce_linden_payment_modal_exact_amount">确切金额</string>
     <string name="commerce_linden_payment_modal_note">备注</string>
@@ -128,7 +109,6 @@
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
-    <string name="commerce_linden_payment_modal_refresh">刷新</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">居民转账</string>
     <string name="commerce_linden_payment_modal_review_amount">核对 %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">核对付款</string>
@@ -145,35 +125,8 @@
     <string name="commerce_notecard_discard_body">您对“%1$s”的编辑尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_notecard_discard_title">放弃未保存的更改？</string>
     <string name="commerce_notecard_edit_title">编辑：%1$s</string>
-    <string name="commerce_notecard_loading_label">正在加载记事卡…</string>
     <string name="commerce_notecard_save_action">保存</string>
     <string name="commerce_notecard_unsaved_changes">未保存的更改</string>
-    <string name="commerce_object_buy_cancel">取消</string>
-    <string name="commerce_object_buy_close_preview">关闭购买预览</string>
-    <string name="commerce_object_buy_confirm">确认购买 %1$s</string>
-    <plurals name="commerce_object_buy_contents_count">
-        <item quantity="other">目录(%1$d项目)</item>
-    </plurals>
-    <string name="commerce_object_buy_contents_loading">内容( 装入. )</string>
-    <string name="commerce_object_buy_contents_unavailable">内容( 不详)</string>
-    <string name="commerce_object_buy_delivery_contents">发送到“ %1$s” 文件夹</string>
-    <string name="commerce_object_buy_delivery_original">在世界上转让原始对象</string>
-    <string name="commerce_object_buy_delivery_received_items">向接收项目文件夹交付活性</string>
-    <string name="commerce_object_buy_disconnected">未连接到模拟器 。</string>
-    <string name="commerce_object_buy_err_verify_balance">购买前正在确认你的 L$ 余额…</string>
-    <string name="commerce_object_buy_err_waiting_balance">正在等待 L$ 余额同步…</string>
-    <string name="commerce_object_buy_err_waiting_contents">正在等待加载对象内容…</string>
-    <string name="commerce_object_buy_failed">采购失败。</string>
-    <string name="commerce_object_buy_insufficient_balance">余额不足:需要%1$s,但有%2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">余额不足(有%1$d美元,需要%2$d美元)。</string>
-    <string name="commerce_object_buy_loading_contents">正在装入对象内容…</string>
-    <string name="commerce_object_buy_no_contained_items">未为此天体报告任何项目。</string>
-    <string name="commerce_object_buy_no_extra_items">内部没有额外项目; 购买对象本身 。</string>
-    <string name="commerce_object_buy_perm_no_transfer">不可转让</string>
-    <string name="commerce_object_buy_processing">正在处理…</string>
-    <string name="commerce_object_buy_purchased">购买的%1$s(%2$s)</string>
-    <string name="commerce_object_buy_purchased_contents_folder">购买的内容</string>
-    <string name="commerce_object_buy_sale_type">\"销售类型:%1$s-\"</string>
     <string name="commerce_payment_notice_balance_prefix">余额：%1$s</string>
     <string name="commerce_payment_notice_owner_prefix">所有者：%1$s</string>
     <string name="commerce_payment_status_confirmed">已确认</string>
@@ -182,8 +135,6 @@
     <string name="commerce_payment_status_sent">已发送</string>
     <string name="commerce_refresh_linden_balance_cd">刷新 L$ 余额</string>
     <string name="commerce_session_payment_notices_section">最近转账 (%1$d)</string>
-    <string name="commerce_spend_today_summary">今日已消费：L$ %1$d</string>
-    <string name="commerce_spend_today_with_cap">今日已消费：L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$d 像素 · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">单声道 (1)</string>
     <string name="commerce_upload_audio_channels_stereo">立体声 (2)</string>
@@ -231,7 +182,6 @@
     <string name="commerce_upload_notice_collada_converted">已将 Collada (.dae) %1$s glTF 2.0 + 多级 LOD LLMesh (%2$s) 转换完成，用时 %3$d 毫秒。</string>
     <string name="commerce_upload_notice_collada_converted_simple">已将 Collada (.dae) 转换为多级 LOD LLMesh。</string>
     <string name="commerce_upload_notice_conversion_options_updated">转换选项已更新 — 请求报价前请点击“转换 .dae → glTF 2.0”。</string>
-    <string name="commerce_upload_notice_copied_uuid">已将 UUID %1$s 复制到剪贴板。</string>
     <string name="commerce_upload_notice_encoded_j2c">已编码为 JPEG2000 .j2c（%1$d×%2$d，%3$s）。</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">已打包多级 LOD LLMesh（高模 %1$d 三角面，物理外壳 %2$d 顶点）。</item>
@@ -258,8 +208,6 @@
     <string name="commerce_wishlist_chip">心愿单</string>
     <string name="commerce_wishlist_demo_picker_empty">物品栏中未找到试穿文件夹。</string>
     <string name="commerce_wishlist_item_removed_undo">已从心愿单移除 %1$s</string>
-    <string name="commerce_wishlist_pin_action">加入心愿单</string>
-    <string name="commerce_wishlist_pinned_feedback">已将 %1$s (%2$s) 加入心愿单</string>
     <string name="commerce_wishlist_teleport_unavailable">无法传送至 %1$s：没有有效的商店位置。</string>
     <plurals name="commerce_wishlist_trash_complete">
         <item quantity="other">已将 %1$d 个跳过的试穿移至回收站</item>
@@ -445,9 +393,6 @@
     <string name="upload_pbr_channel_occlusion">遮蔽</string>
     <string name="upload_pbr_pack_banner">本地 PBR 材质包：%1$s</string>
     <string name="upload_pbr_stage_material">材质</string>
-    <string name="upload_perm_copy">复制</string>
-    <string name="upload_perm_modify">修改</string>
-    <string name="upload_perm_transfer">转让</string>
     <string name="upload_section_details">3. 清单细节和权限</string>
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">已将 %1$d 个音频分段加入分项费用报价队列。</item>

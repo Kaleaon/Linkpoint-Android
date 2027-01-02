@@ -104,6 +104,8 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact, theme-adapted in-world **Quick-Prefs** sheet (inspired by Firestorm Quick Preferences),
@@ -216,7 +218,7 @@ fun QuickPrefsDrawer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("quick_prefs_edit_reset_button"),
                 ) {
-                    Text(stringResource(R.string.world_quick_prefs_edit_reset))
+                    Text(stringResource(FeatureWorldToolsR.string.world_quick_prefs_edit_reset))
                 }
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
@@ -413,7 +415,7 @@ fun QuickPrefsDrawer(
                             ) {
                                 if (envLockedByRlva) {
                                     Text(
-                                        text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                                        text = stringResource(UiComponentsR.string.world_phototools_sky_env_locked_rlva),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.tertiary,
                                         modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
@@ -496,7 +498,7 @@ fun QuickPrefsDrawer(
                                 null
                             }
                             ThemedLabeledSlider(
-                                label = stringResource(R.string.settings_graphics_draw_distance_label),
+                                label = stringResource(FeatureWorldToolsR.string.settings_graphics_draw_distance_label),
                                 value = drawDistance,
                                 onValueChange = { host.setDrawDistanceMeters(it) },
                                 valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -748,7 +750,7 @@ fun QuickPrefsDrawer(
                                                 modifier = Modifier.size(18.dp),
                                             )
                                         },
-                                        label = { Text(stringResource(R.string.world_gyro_recenter_chip)) },
+                                        label = { Text(stringResource(FeatureWorldToolsR.string.world_gyro_recenter_chip)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("quick_prefs_gyro_recenter"),
@@ -917,7 +919,7 @@ private fun QuickPrefsAudioSection(
             contentDescription = null,
         )
         Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-        Text(stringResource(R.string.shell_login_sound))
+        Text(stringResource(FeatureWorldToolsR.string.shell_login_sound))
     }
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_audio_master_mute),
@@ -1227,7 +1229,7 @@ private fun QuickPrefsBeaconsSection(
     if (renderDebugFilter.hasActiveDiagnosticOverlays) {
         ThemedActionChip(
             onClick = { host.clearDiagnosticOverlays() },
-            label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
+            label = { Text(stringResource(FeatureWorldToolsR.string.world_clear_overlays_chip)) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("quick_prefs_clear_overlays"),
@@ -1334,7 +1336,7 @@ private fun QuickPrefsPhoneClockControl(
         locale = activeLocale,
     )
     val modeLabel = clockDisplayModeLabel(clockDisplayMode)
-    val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
+    val clockCd = stringResource(FeatureWorldToolsR.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     ThemedClickableSurface(

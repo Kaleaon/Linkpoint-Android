@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,65 +34,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.ParcelRestrictionFlag
 import app.linkpoint.viewer.ui.ParcelStatusSnapshot
-
-@StringRes
-internal fun ParcelRestrictionFlag.labelRes(): Int = when (this) {
-    ParcelRestrictionFlag.NO_FLY -> R.string.shell_topbar_parcel_restriction_no_fly
-    ParcelRestrictionFlag.NO_BUILD -> R.string.shell_topbar_parcel_restriction_no_build
-    ParcelRestrictionFlag.NO_SCRIPTS -> R.string.shell_topbar_parcel_restriction_no_scripts
-    ParcelRestrictionFlag.NO_VOICE -> R.string.shell_topbar_parcel_restriction_no_voice
-    ParcelRestrictionFlag.NO_PUSH -> R.string.shell_topbar_parcel_restriction_no_push
-    ParcelRestrictionFlag.DAMAGE -> R.string.shell_topbar_parcel_restriction_damage
-    ParcelRestrictionFlag.FOR_SALE -> R.string.shell_topbar_parcel_restriction_for_sale
-}
-
-internal fun ParcelRestrictionFlag.icon(): ImageVector = when (this) {
-    ParcelRestrictionFlag.NO_FLY -> LinkpointIcons.Avatar.Fly
-    ParcelRestrictionFlag.NO_BUILD -> LinkpointIcons.Action.BuildTools
-    ParcelRestrictionFlag.NO_SCRIPTS -> LinkpointIcons.Status.ScriptsDisabled
-    ParcelRestrictionFlag.NO_VOICE -> LinkpointIcons.Media.VoiceMicOff
-    ParcelRestrictionFlag.NO_PUSH -> LinkpointIcons.Action.BlockBan
-    ParcelRestrictionFlag.DAMAGE -> LinkpointIcons.Status.Dangerous
-    ParcelRestrictionFlag.FOR_SALE -> LinkpointIcons.World.ForSale
-}
-
-@Composable
-internal fun localizedMaturityLabel(kind: RegionRatingKind): String? = when (kind) {
-    RegionRatingKind.GENERAL -> stringResource(R.string.settings_maturity_option_general)
-
-    RegionRatingKind.MODERATE -> stringResource(R.string.settings_maturity_option_moderate)
-
-    RegionRatingKind.ADULT -> stringResource(R.string.settings_maturity_option_adult)
-
-    RegionRatingKind.OFFLINE,
-    RegionRatingKind.WATER,
-    RegionRatingKind.UNKNOWN,
-    -> null
-}
-
-@Composable
-internal fun maturityBadgeColors(kind: RegionRatingKind): Pair<Color, Color> {
-    val cs = MaterialTheme.colorScheme
-    return when (kind) {
-        RegionRatingKind.GENERAL -> cs.tertiaryContainer to cs.onTertiaryContainer
-
-        RegionRatingKind.MODERATE -> cs.primaryContainer to cs.onPrimaryContainer
-
-        RegionRatingKind.ADULT -> cs.errorContainer to cs.onErrorContainer
-
-        RegionRatingKind.OFFLINE,
-        RegionRatingKind.WATER,
-        RegionRatingKind.UNKNOWN,
-        -> cs.surfaceContainerHigh to cs.onSurfaceVariant
-    }
-}
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Tappable two-line top bar location cluster showing the region maturity badge, region name,
@@ -162,7 +108,7 @@ fun TopBarLocationCluster(
             if (!snapshot.hideLocation && badgeText != null) {
                 val (badgeBg, badgeFg) = maturityBadgeColors(snapshot.maturityKind)
                 val badgeCd = stringResource(
-                    R.string.shell_topbar_maturity_badge_cd,
+                    FeatureWorldToolsR.string.shell_topbar_maturity_badge_cd,
                     maturityLabel ?: badgeText,
                 )
                 ThemedSurface(

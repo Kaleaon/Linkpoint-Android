@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun ColumnScope.PlacesLandmarksTabContent(
@@ -349,7 +350,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     item(key = "places_landmarks_empty_filter", span = { GridItemSpan(maxLineSpan) }) {
                         LinkpointStateBlock(
                             message = stringResource(R.string.world_places_landmarks_empty_filter),
-                            actionLabel = stringResource(R.string.world_places_clear_filter),
+                            actionLabel = stringResource(FeatureWorldToolsR.string.world_places_clear_filter),
                             onAction = { onLandmarkFilterChange("") },
                             scrollable = false,
                             modifier = Modifier
@@ -419,7 +420,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
                     item(key = "places_landmarks_empty_filter") {
                         LinkpointStateBlock(
                             message = stringResource(R.string.world_places_landmarks_empty_filter),
-                            actionLabel = stringResource(R.string.world_places_clear_filter),
+                            actionLabel = stringResource(FeatureWorldToolsR.string.world_places_clear_filter),
                             onAction = { onLandmarkFilterChange("") },
                             scrollable = false,
                             modifier = Modifier

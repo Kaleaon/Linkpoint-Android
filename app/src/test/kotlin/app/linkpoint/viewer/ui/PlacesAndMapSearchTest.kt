@@ -194,15 +194,15 @@ class PlacesAndMapSearchTest {
         assertEquals(MapTiles.regionHandle(1000, 1001), target.regionHandle)
 
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 0, 0),
+            UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_map_resident_count, 0, 0),
             MapScreenAccessibility.formatResidentCount(0),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 1, 1),
+            UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_map_resident_count, 1, 1),
             MapScreenAccessibility.formatResidentCount(1),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_map_resident_count, 18, 18),
+            UiText.PluralResource(app.linkpoint.feature.worldtools.R.plurals.world_map_resident_count, 18, 18),
             MapScreenAccessibility.formatResidentCount(18),
         )
     }

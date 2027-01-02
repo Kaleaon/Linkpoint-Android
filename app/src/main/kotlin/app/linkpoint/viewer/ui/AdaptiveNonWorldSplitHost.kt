@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -776,8 +777,8 @@ internal fun NonWorldSplitHost(
                 .themedAudioClickable(drawBorder = false, role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                 )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
@@ -890,8 +891,8 @@ internal fun NonWorldSplitHost(
                 .themedAudioClickable(drawBorder = false, role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                    expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                    collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                 )
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
@@ -1121,7 +1122,7 @@ internal fun SidePaneCollapseButton(
     ThemedIconButton(
         onClick = onCollapse,
         sound = UiInteractionSound.DRAWER_CLOSE,
-        stateDescription = stringResource(R.string.a11y_state_expanded),
+        stateDescription = stringResource(UiComponentsR.string.a11y_state_expanded),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),

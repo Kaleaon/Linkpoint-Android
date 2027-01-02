@@ -86,6 +86,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldUseCompactQuickTeleportIconButton(
     isCompactBar: Boolean,
@@ -119,7 +122,7 @@ fun PlacesDrawer(
     val cs = MaterialTheme.colorScheme
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by host.session.allLandmarks.collectAsStateWithLifecycle()
     val placesSnapshot by host.session.placesInventorySnapshot.collectAsStateWithLifecycle()
@@ -199,13 +202,13 @@ fun PlacesDrawer(
     val hasTrashFolder = placesSnapshot.hasTrashFolder
     val landmarkTree = placesSnapshot.landmarkTree
 
-    val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
-    val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
-    val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
+    val homeSetSuccessMsg = stringResource(FeatureWorldToolsR.string.world_map_home_set_success)
+    val homeSetFailedMsg = stringResource(FeatureWorldToolsR.string.world_map_home_set_failed)
+    val slurlCopiedMsg = stringResource(FeatureInventoryR.string.world_places_slurl_copied)
     val invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl)
     val pendingMsg = stringResource(R.string.world_places_landmark_pending)
-    val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
-    val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
+    val unresolvedMsg = stringResource(UiComponentsR.string.world_places_landmark_unresolved)
+    val readOnlyMsg = stringResource(FeatureWorldToolsR.string.world_places_landmark_readonly)
     val otherFoldersLabel = stringResource(R.string.world_places_folder_other)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val defaultTourName = stringResource(R.string.hop_itinerary_default_name)
@@ -537,7 +540,7 @@ fun PlacesDrawer(
         else -> PanelContentWidthPolicy.READING
     }
 
-    val placesTitle = stringResource(R.string.world_map_places)
+    val placesTitle = stringResource(FeatureWorldToolsR.string.world_map_places)
     val placesPanelFocusController = rememberMovableFocusController(embeddedInSheet)
     val currentPlacesPanelContent = rememberUpdatedState<
         @Composable (
@@ -1099,7 +1102,7 @@ private fun PlacesQuickHeaderContent(
                                     true,
                                     failure.toUserFacingError(
                                         context = context,
-                                        fallbackResId = R.string.world_map_teleport_failed,
+                                        fallbackResId = FeatureWorldToolsR.string.world_map_teleport_failed,
                                         logTag = "PlacesQuickTeleport",
                                     ),
                                 )
@@ -1318,7 +1321,7 @@ internal fun clearRecentTeleportHistoryWithUndo(
         snapshot.size,
         snapshot.size,
     )
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     host.scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             host.restoreRecentTeleportLocations(gridKey, snapshot)
@@ -1335,7 +1338,7 @@ internal fun deleteHopItineraryWithUndo(
 ) {
     val deleted = controller.deleteItineraryWithUndo(itineraryId) ?: return
     val msg = context.getString(R.string.hop_itinerary_deleted_undo_message, deleted.itinerary.name)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreItinerary(deleted)
@@ -1353,7 +1356,7 @@ internal fun removeHopStopWithUndo(
 ) {
     val deleted = controller.removeStopWithUndo(itineraryId, stopId) ?: return
     val msg = context.getString(R.string.hop_itinerary_stop_removed_undo_message, deleted.stop.title)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreStop(deleted)

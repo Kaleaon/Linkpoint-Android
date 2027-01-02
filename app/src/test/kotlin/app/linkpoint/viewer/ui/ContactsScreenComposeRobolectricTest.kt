@@ -52,6 +52,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ContactsScreenComposeRobolectricTest {
@@ -153,7 +155,7 @@ class ContactsScreenComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_empty_hint)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_empty_hint)).assertIsDisplayed()
         val addBtn = composeRule.onNodeWithTag("contacts_add_button")
         val _ = addBtn.assertIsDisplayed()
         val addBounds = addBtn.getUnclippedBoundsInRoot()
@@ -401,7 +403,7 @@ class ContactsScreenComposeRobolectricTest {
             // Verify Edit action opens ContactEditor and saves
             val _ = composeRule.onNodeWithTag("contact_edit_${aria.id}").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_login_cancel)).performClick()
             composeRule.waitForIdle()
 
             // Verify Delete removes contact and Undo restores it
@@ -409,7 +411,7 @@ class ContactsScreenComposeRobolectricTest {
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.none { it.id == aria.id })
 
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.any { it.id == aria.id })
         } finally {
@@ -457,8 +459,8 @@ class ContactsScreenComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("contact_edit_${aria.id}").performClick()
             composeRule.waitForIdle()
 
-            val saveNode = composeRule.onNodeWithText(app.getString(R.string.shell_bug_report_save))
-            val cancelNode = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel))
+            val saveNode = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_bug_report_save))
+            val cancelNode = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_login_cancel))
             val _ = saveNode.performScrollTo()
             repeat(3) {
                 val _ = composeRule.onNodeWithTag("contacts_screen_content").performTouchInput { swipeUp() }

@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">Comprado %1$s por %2$s</string>
-    <string name="commerce_area_search_buy_price">Comprar %1$s</string>
-    <string name="commerce_area_search_filter_max_price">Máx. L$</string>
-    <string name="commerce_area_search_filter_min_price">Mín. L$</string>
-    <string name="commerce_area_search_filter_sale_header">Venda</string>
-    <string name="commerce_area_search_sale_badge">À venda · %1$s (%2$s)</string>
     <string name="commerce_balance_dialog_open_transactions">Abrir transações</string>
     <string name="commerce_balance_dialog_subtitle">Saldo ao vivo da região e transferências da sessão</string>
     <string name="commerce_balance_dialog_title">Saldo de L$ e pagamentos</string>
@@ -23,11 +18,9 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_validation_covenant_not_accepted">Você deve aceitar o pacto da propriedade antes de comprar.</string>
     <string name="commerce_buy_land_validation_insufficient_balance">Saldo L$ insuficiente (faltam %1$s).</string>
-    <string name="commerce_grid_search_badge_offered">Enviado</string>
     <string name="commerce_grid_search_cancel">Cancelar</string>
     <string name="commerce_grid_search_event_day_next">Dia seguinte</string>
     <string name="commerce_grid_search_event_day_previous">Dia anterior</string>
-    <string name="commerce_grid_search_filters">Filtros</string>
     <string name="commerce_grid_search_group_chat">Conversa de grupo.</string>
     <string name="commerce_grid_search_group_chat_started">Chat de grupo iniciado para %1$s</string>
     <string name="commerce_grid_search_host_profile">Perfil de Host</string>
@@ -51,7 +44,6 @@
     <string name="commerce_grid_search_page_number">Página %1$d</string>
     <string name="commerce_grid_search_region_chip">Região: %1$s</string>
     <string name="commerce_grid_search_region_coords">Região %1$s, %2$s</string>
-    <string name="commerce_grid_search_reset_filters">Redefinir</string>
     <string name="commerce_grid_search_show_on_map">Mostrar no mapa</string>
     <string name="commerce_grid_search_teleport">Teletransporte</string>
     <string name="commerce_grid_search_traffic">Tráfego: %1$s</string>
@@ -66,16 +58,9 @@
     <string name="commerce_guardrail_single_limit_exceeded">Este pagamento (L$ %1$d) atinge ou excede seu limite único de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Aviso de limite de gasto</string>
     <string name="commerce_guardrail_weekly_cap_exceeded">Este pagamento eleva o gasto desta semana para %1$s, excedendo seu limite semanal de %2$s.</string>
-    <string name="commerce_inv_dismiss_unpack_cd">Dispensar status de desempacotamento</string>
-    <string name="commerce_inv_grid_sent_no_inventory">A grade não enviou nenhum inventário.</string>
-    <string name="commerce_inv_share_tab_friends">Amigos</string>
-    <string name="commerce_inv_share_tab_nearby">Próximos</string>
-    <string name="commerce_inv_share_tab_search">Pesquisar</string>
     <string name="commerce_inv_texture_full_perms_badge">Copiar · Mod · Transf</string>
     <string name="commerce_inv_texture_zoom_panned_state">Nível de zoom %1$s, deslocado</string>
     <string name="commerce_inv_texture_zoom_state">Nível de zoom %1$s</string>
-    <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
-    <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="many">%1$d / %2$d bytes</item>
@@ -83,8 +68,6 @@
     </plurals>
     <string name="commerce_inventory_shopping_too_close">Fechar</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Conteúdo da nota</string>
-    <string name="commerce_ledger_amount">Valor</string>
-    <string name="commerce_ledger_projected_balance">Saldo projetado</string>
     <string name="commerce_linden_payment_biometric_cancelled">Confirmação biométrica cancelada. O pagamento não foi enviado.</string>
     <string name="commerce_linden_payment_biometric_failed">Falha na confirmação biométrica: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Será solicitada confirmação biométrica ou credencial do dispositivo antes de enviar L$ %1$d.</string>
@@ -112,12 +95,10 @@
     <string name="commerce_linden_payment_modal_bulk_upload_confirm_title">Confirmar taxa de envio em lote</string>
     <string name="commerce_linden_payment_modal_bulk_upload_items_label">Itens</string>
     <string name="commerce_linden_payment_modal_bulk_upload_subtitle">Envio de ativos em lote</string>
-    <string name="commerce_linden_payment_modal_buy_l">Compre L$</string>
     <string name="commerce_linden_payment_modal_confirm_pay_l">Confirmar pagamento L$ %1$s</string>
     <string name="commerce_linden_payment_modal_confirm_title">Confirmar pagamento em L$</string>
     <string name="commerce_linden_payment_modal_confirm_upload_fee">Confirmar taxa de envio</string>
     <string name="commerce_linden_payment_modal_confirm_upload_l">Confirmar envio (L$ %1$s)</string>
-    <string name="commerce_linden_payment_modal_current_balance">Balanço atual</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Quantidade L$ personalizada.</string>
     <string name="commerce_linden_payment_modal_exact_amount">Valor exato</string>
     <string name="commerce_linden_payment_modal_note">Nota</string>
@@ -132,7 +113,6 @@
     <string name="commerce_linden_payment_modal_quick_amounts">Valores rápidos</string>
     <string name="commerce_linden_payment_modal_recipient">Destinatário</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">UUID do destinatário</string>
-    <string name="commerce_linden_payment_modal_refresh">Atualizar</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Transferência para residente</string>
     <string name="commerce_linden_payment_modal_review_amount">Revisar %1$s</string>
     <string name="commerce_linden_payment_modal_review_payment">Revisar pagamento</string>
@@ -149,37 +129,8 @@
     <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_notecard_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_notecard_edit_title">Editar: %1$s</string>
-    <string name="commerce_notecard_loading_label">Carregando nota…</string>
     <string name="commerce_notecard_save_action">Salvar</string>
     <string name="commerce_notecard_unsaved_changes">Alterações não salvas</string>
-    <string name="commerce_object_buy_cancel">Cancelar</string>
-    <string name="commerce_object_buy_close_preview">Fechar a pré-visualização da compra.</string>
-    <string name="commerce_object_buy_confirm">Confirmar Comprar %1$s</string>
-    <plurals name="commerce_object_buy_contents_count">
-        <item quantity="one">Conteúdo (imagem %1$d)</item>
-        <item quantity="many">Conteúdo (itens %1$d)</item>
-        <item quantity="other">Conteúdo (itens %1$d)</item>
-    </plurals>
-    <string name="commerce_object_buy_contents_loading">Conteúdo (carregando…)</string>
-    <string name="commerce_object_buy_contents_unavailable">Conteúdo (indisponível)</string>
-    <string name="commerce_object_buy_delivery_contents">Entrega ao vivo na pasta \"%1$s\"</string>
-    <string name="commerce_object_buy_delivery_original">Transfere o objeto original no mundo.</string>
-    <string name="commerce_object_buy_delivery_received_items">Entrega ao vivo para a pasta de itens recebidos.</string>
-    <string name="commerce_object_buy_disconnected">Não conectado ao simulador.</string>
-    <string name="commerce_object_buy_err_verify_balance">Confirmando seu saldo de L$ antes de comprar…</string>
-    <string name="commerce_object_buy_err_waiting_balance">Aguardando a sincronização do seu saldo de L$…</string>
-    <string name="commerce_object_buy_err_waiting_contents">Aguardando o carregamento do conteúdo do objeto…</string>
-    <string name="commerce_object_buy_failed">A compra falhou.</string>
-    <string name="commerce_object_buy_insufficient_balance">Saldo insuficiente: você precisa de %1$s, mas tem %2$s.</string>
-    <string name="commerce_object_buy_insufficient_balance_short">Saldo insuficiente (tem L$%1$d, precisa de L$%2$d).</string>
-    <string name="commerce_object_buy_loading_contents">Carregando o conteúdo do objeto…</string>
-    <string name="commerce_object_buy_no_contained_items">Nenhum item contido relatado para este objeto.</string>
-    <string name="commerce_object_buy_no_extra_items">Não há itens extras dentro, compra o objeto em si.</string>
-    <string name="commerce_object_buy_perm_no_transfer">Sem transferência</string>
-    <string name="commerce_object_buy_processing">Processando…</string>
-    <string name="commerce_object_buy_purchased">Comprado %1$s (%2$s)</string>
-    <string name="commerce_object_buy_purchased_contents_folder">Conteúdo Comprado</string>
-    <string name="commerce_object_buy_sale_type">\"Tipo de venda: %1$s ·\"</string>
     <string name="commerce_payment_notice_balance_prefix">Saldo: %1$s</string>
     <string name="commerce_payment_notice_owner_prefix">Proprietário: %1$s</string>
     <string name="commerce_payment_status_confirmed">Confirmado</string>
@@ -188,8 +139,6 @@
     <string name="commerce_payment_status_sent">Enviado</string>
     <string name="commerce_refresh_linden_balance_cd">Atualizar saldo de L$</string>
     <string name="commerce_session_payment_notices_section">Transferências recentes (%1$d)</string>
-    <string name="commerce_spend_today_summary">Gasto hoje: L$ %1$d</string>
-    <string name="commerce_spend_today_with_cap">Gasto hoje: L$ %1$d / L$ %2$d</string>
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">Mono (1)</string>
     <string name="commerce_upload_audio_channels_stereo">Estéreo (2)</string>
@@ -241,7 +190,6 @@
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) convertido em %3$d ms.</string>
     <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) convertido para Multi-LOD LLMesh.</string>
     <string name="commerce_upload_notice_conversion_options_updated">Opções de conversão atualizadas — toque em Converter .dae → glTF 2.0 antes de pedir uma cotação.</string>
-    <string name="commerce_upload_notice_copied_uuid">UUID %1$s copiado para a área de transferência.</string>
     <string name="commerce_upload_notice_encoded_j2c">Codificado para JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">LLMesh Multi-LOD empacotado (%1$d triângulo alto, %2$d vértices do casco).</item>
@@ -270,8 +218,6 @@
     <string name="commerce_wishlist_chip">Lista de desejos</string>
     <string name="commerce_wishlist_demo_picker_empty">Nenhuma pasta de demo encontrada no inventário.</string>
     <string name="commerce_wishlist_item_removed_undo">%1$s removido da lista de desejos</string>
-    <string name="commerce_wishlist_pin_action">Fixar na lista</string>
-    <string name="commerce_wishlist_pinned_feedback">%1$s (%2$s) fixado na lista</string>
     <string name="commerce_wishlist_teleport_unavailable">Não foi possível teleportar para %1$s — nenhum local de loja válido.</string>
     <plurals name="commerce_wishlist_trash_complete">
         <item quantity="one">%1$d demo pulada movida para a Lixeira</item>
@@ -473,9 +419,6 @@
     <string name="upload_pbr_channel_occlusion">Oclusão</string>
     <string name="upload_pbr_pack_banner">Pacote PBR local: %1$s</string>
     <string name="upload_pbr_stage_material">Material</string>
-    <string name="upload_perm_copy">Entendido.</string>
-    <string name="upload_perm_modify">Modificar</string>
-    <string name="upload_perm_transfer">Transferência</string>
     <string name="upload_section_details">3. Detalhes do inventário e Permissões</string>
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="one">%1$d parte de som enfileirada para cotação detalhada de taxas.</item>

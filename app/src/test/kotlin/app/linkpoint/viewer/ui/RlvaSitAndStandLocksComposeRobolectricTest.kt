@@ -33,7 +33,6 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -62,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose UI tests verifying that RLVa `@unsit=n` locks disable
@@ -176,7 +176,7 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val lockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
         val standNode = composeRule.onNodeWithTag("world_action_stand")
         val _ = standNode.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         assertEquals(
@@ -246,7 +246,7 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val lockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
         val standNode = composeRule.onNodeWithTag("object_dialog_stand")
         val _ = standNode.assertIsNotEnabled()
         assertEquals(
@@ -314,7 +314,7 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         val sitSlice = composeRule.onNodeWithTag("world_radial_slice_sit")
         val _ = sitSlice.assertIsNotEnabled()
         assertEquals(
-            app.getString(R.string.world_action_stand_blocked_rlva),
+            app.getString(FeatureWorldToolsR.string.world_action_stand_blocked_rlva),
             sitSlice.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
 
@@ -538,7 +538,7 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         assertFalse(worldState.anyOverlayOpen)
         val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
         assertEquals(
-            app.getString(R.string.world_rlva_locked_state),
+            app.getString(FeatureWorldToolsR.string.world_rlva_locked_state),
             standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
 

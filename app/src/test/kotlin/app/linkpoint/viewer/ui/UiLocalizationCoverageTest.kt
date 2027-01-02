@@ -123,6 +123,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.labelRes as presenceLabelRes
 import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
 
@@ -904,7 +905,7 @@ class UiLocalizationCoverageTest {
 
         val localizedFallbackSrc = """
             val a = name.ifBlank { residentFallback }
-            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val b = dest.name.ifBlank { ctx.getString(FeatureInventoryR.string.inventory_picker_root_my_inventory) }
             val c = label ?: folderFallback
         """.trimIndent()
         assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
@@ -1473,7 +1474,7 @@ class UiLocalizationCoverageTest {
         }
 
         val subViewShortLabelHits = findWrapperAndAccessibilityHardcodedLiterals(
-            """SubViewEntry(id = "marketplace", labelRes = R.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
+            """SubViewEntry(id = "marketplace", labelRes = FeatureInventoryR.string.inventory_tab_marketplace, shortLabel = "Marketplace")""",
         )
         assertTrue(
             "Expected hardcoded SubViewEntry shortLabel to be flagged, got $subViewShortLabelHits",
@@ -4753,6 +4754,8 @@ class UiLocalizationCoverageTest {
                 import java.time.format.DateTimeFormatter
                 import java.time.format.FormatStyle
                 import java.util.Locale
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
                 fun badDefaultFmt(v: Float): String = String.format(Locale.getDefault(), "%.1f", v)
                 fun badLocalizedDate(ms: Long): String =
                     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -5673,7 +5676,7 @@ class UiLocalizationCoverageTest {
 
         val goodPluralSource = """
             // if (count == 1) "commented out"
-            fun label(count: Int): UiText = UiText.PluralResource(R.plurals.world_map_resident_count, count, count)
+            fun label(count: Int): UiText = UiText.PluralResource(FeatureWorldToolsR.plurals.world_map_resident_count, count, count)
         """.trimIndent()
         assertTrue(findManualEnglishPluralViolations("GoodSample.kt", goodPluralSource).isEmpty())
 
@@ -6462,7 +6465,7 @@ class UiLocalizationCoverageTest {
     @Test
     fun centralizedSkyAndRoutineLabelMappersCoverAllKeysAndSixScreensAvoidRawLiterals() {
         val skyCases = listOf(
-            "Region" to R.string.world_quick_prefs_sky_preset_region,
+            "Region" to FeatureWorldToolsR.string.world_quick_prefs_sky_preset_region,
             "Sunrise" to R.string.world_quick_prefs_sky_preset_sunrise,
             "Midday" to R.string.world_quick_prefs_sky_preset_midday,
             "Golden Hour" to R.string.world_quick_prefs_sky_preset_golden_hour,
@@ -6482,7 +6485,7 @@ class UiLocalizationCoverageTest {
         }
         assertEquals(skyCases.size, skyCases.map { it.second }.toSet().size)
         assertNull(skyPresetLabelResOrNull("unknown_sky"))
-        assertEquals(R.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
+        assertEquals(FeatureWorldToolsR.string.world_quick_prefs_sky_preset_region, skyPresetLabelRes("unknown_sky"))
 
         val presenceCases = listOf(
             "online" to (PresenceStatus.ONLINE to PresenceStatus.ONLINE.presenceShortLabelRes()),
@@ -7158,8 +7161,8 @@ class UiLocalizationCoverageTest {
             "\"Parcel #\${liveParcel.localId}\"" in parcelAdminSrc,
         )
         assertTrue(
-            "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
-            "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
+            "ParcelAdminScreen.kt should use FeatureWorldToolsR.string.settings_parcel_admin_parcel_fallback_with_id",
+            "FeatureWorldToolsR.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
         )
         val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
         Assume.assumeTrue(

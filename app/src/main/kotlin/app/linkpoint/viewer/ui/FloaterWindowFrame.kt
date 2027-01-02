@@ -113,6 +113,8 @@ import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Overlapping desktop floating window frame matching `FloatersDesktop.jsx` and `FloaterWindow.jsx`.
@@ -317,9 +319,9 @@ internal fun FloaterWindowFrame(
 
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
-    val moreActionsCd = stringResource(R.string.inventory_preview_more_actions)
-    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
-    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+    val moreActionsCd = stringResource(FeatureInventoryR.string.inventory_preview_more_actions)
+    val expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)
     val geometryStateDescription = if (geometryPopoverOpen) expandedStateLabel else collapsedStateLabel
     val overflowStateDescription = if (overflowMenuOpen) expandedStateLabel else collapsedStateLabel
     val shadeCd = stringResource(

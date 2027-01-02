@@ -1,17 +1,21 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveStringResChunk0(name: String): Int = when (name) {
-    "a11y_state_collapsed" -> R.string.a11y_state_collapsed
-    "a11y_state_expanded" -> R.string.a11y_state_expanded
+    "a11y_state_collapsed" -> UiComponentsR.string.a11y_state_collapsed
+    "a11y_state_expanded" -> UiComponentsR.string.a11y_state_expanded
     "a11y_state_not_selected" -> R.string.a11y_state_not_selected
     "a11y_state_off" -> R.string.a11y_state_off
     "a11y_state_on" -> R.string.a11y_state_on
     "a11y_state_selected" -> R.string.a11y_state_selected
-    "action_cancel" -> R.string.action_cancel
-    "action_retry" -> R.string.action_retry
-    "action_undo" -> R.string.action_undo
+    "action_cancel" -> UiComponentsR.string.action_cancel
+    "action_retry" -> UiComponentsR.string.action_retry
+    "action_undo" -> FeatureInventoryR.string.action_undo
     "appearance_wearable_shape_hover_label" -> R.string.appearance_wearable_shape_hover_label
     "async_state_empty_default" -> R.string.async_state_empty_default
     "async_state_error_default" -> R.string.async_state_error_default
@@ -50,14 +54,14 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "chat_im_snooze_notification_default_body" -> R.string.chat_im_snooze_notification_default_body
     "chat_im_snooze_notification_redacted_body" -> R.string.chat_im_snooze_notification_redacted_body
     "chat_im_snooze_notification_title" -> R.string.chat_im_snooze_notification_title
-    "chat_inline_search_close_cd" -> R.string.chat_inline_search_close_cd
-    "chat_inline_search_open_cd" -> R.string.chat_inline_search_open_cd
+    "chat_inline_search_close_cd" -> FeatureSocialR.string.chat_inline_search_close_cd
+    "chat_inline_search_open_cd" -> FeatureSocialR.string.chat_inline_search_open_cd
     "chat_inline_search_placeholder" -> R.string.chat_inline_search_placeholder
-    "chat_keyword_alert_state_a11y" -> R.string.chat_keyword_alert_state_a11y
-    "chat_link_clipboard_link_label" -> R.string.chat_link_clipboard_link_label
-    "chat_link_clipboard_message_label" -> R.string.chat_link_clipboard_message_label
+    "chat_keyword_alert_state_a11y" -> FeatureSocialR.string.chat_keyword_alert_state_a11y
+    "chat_link_clipboard_link_label" -> FeatureSocialR.string.chat_link_clipboard_link_label
+    "chat_link_clipboard_message_label" -> FeatureSocialR.string.chat_link_clipboard_message_label
     "chat_link_copy_link" -> R.string.chat_link_copy_link
-    "chat_link_copy_message" -> R.string.chat_link_copy_message
+    "chat_link_copy_message" -> FeatureSocialR.string.chat_link_copy_message
     "chat_link_copy_specific_link" -> R.string.chat_link_copy_specific_link
     "chat_link_open_copy_menu_a11y" -> R.string.chat_link_open_copy_menu_a11y
     "chat_link_open_link" -> R.string.chat_link_open_link
@@ -74,9 +78,9 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "cmd_palette_slot_wear_or_detach_inventory_query_label" -> R.string.cmd_palette_slot_wear_or_detach_inventory_query_label
     "commerce_inventory_shopping_too_close" -> R.string.commerce_inventory_shopping_too_close
     "commerce_inventory_shopping_too_notecard_body_utf_8" -> R.string.commerce_inventory_shopping_too_notecard_body_utf_8
-    "commerce_ledger_amount" -> R.string.commerce_ledger_amount
-    "commerce_ledger_projected_balance" -> R.string.commerce_ledger_projected_balance
-    "commerce_linden_payment_modal_current_balance" -> R.string.commerce_linden_payment_modal_current_balance
+    "commerce_ledger_amount" -> FeatureWorldToolsR.string.commerce_ledger_amount
+    "commerce_ledger_projected_balance" -> FeatureWorldToolsR.string.commerce_ledger_projected_balance
+    "commerce_linden_payment_modal_current_balance" -> FeatureWorldToolsR.string.commerce_linden_payment_modal_current_balance
     "commerce_notecard_discard_body" -> R.string.commerce_notecard_discard_body
     "commerce_notecard_discard_title" -> R.string.commerce_notecard_discard_title
     "commerce_notecard_edit_title" -> R.string.commerce_notecard_edit_title
@@ -151,25 +155,25 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "core_error_capability_unavailable" -> R.string.core_error_capability_unavailable
     "core_error_generic" -> R.string.core_error_generic
     "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
-    "core_error_offline" -> R.string.core_error_offline
+    "core_error_offline" -> FeatureInventoryR.string.core_error_offline
     "core_error_server_request_failed" -> R.string.core_error_server_request_failed
     "core_error_timeout" -> R.string.core_error_timeout
     "core_notice_cannot_create_in_cof" -> R.string.core_notice_cannot_create_in_cof
     "core_notice_cannot_remove_required_body_part_named" -> R.string.core_notice_cannot_remove_required_body_part_named
     "core_notice_inv_create_folder_failed" -> R.string.core_notice_inv_create_folder_failed
-    "core_notice_inv_move_folder_failed" -> R.string.core_notice_inv_move_folder_failed
+    "core_notice_inv_move_folder_failed" -> FeatureInventoryR.string.core_notice_inv_move_folder_failed
     "core_notice_item_in_trash_attach" -> R.string.core_notice_item_in_trash_attach
     "core_notice_no_modify_object" -> R.string.core_notice_no_modify_object
     "core_notice_outfit_op_in_progress" -> R.string.core_notice_outfit_op_in_progress
-    "core_notice_rlva_buy_restricted" -> R.string.core_notice_rlva_buy_restricted
+    "core_notice_rlva_buy_restricted" -> FeatureWorldToolsR.string.core_notice_rlva_buy_restricted
     "core_notice_rlva_detach_locked_restricted" -> R.string.core_notice_rlva_detach_locked_restricted
-    "core_notice_rlva_im_restricted" -> R.string.core_notice_rlva_im_restricted
+    "core_notice_rlva_im_restricted" -> FeatureSocialR.string.core_notice_rlva_im_restricted
     "core_notice_rlva_interact_restricted" -> R.string.core_notice_rlva_interact_restricted
-    "core_notice_rlva_pay_restricted" -> R.string.core_notice_rlva_pay_restricted
+    "core_notice_rlva_pay_restricted" -> FeatureWorldToolsR.string.core_notice_rlva_pay_restricted
     "core_notice_rlva_remove_wearable_restricted" -> R.string.core_notice_rlva_remove_wearable_restricted
     "core_notice_rlva_setgroup_restricted" -> R.string.core_notice_rlva_setgroup_restricted
-    "core_notice_rlva_viewnote_restricted" -> R.string.core_notice_rlva_viewnote_restricted
-    "core_notice_rlva_viewscript_restricted" -> R.string.core_notice_rlva_viewscript_restricted
+    "core_notice_rlva_viewnote_restricted" -> FeatureInventoryR.string.core_notice_rlva_viewnote_restricted
+    "core_notice_rlva_viewscript_restricted" -> UiComponentsR.string.core_notice_rlva_viewscript_restricted
     "core_notice_rlva_viewtexture_restricted" -> R.string.core_notice_rlva_viewtexture_restricted
     "custom_grid_accounts_intact_note" -> R.string.custom_grid_accounts_intact_note
     "custom_grid_allow_cleartext_detail" -> R.string.custom_grid_allow_cleartext_detail

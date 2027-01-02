@@ -26,8 +26,8 @@ android {
 }
 
 dependencies {
-    api(project(":viewer-contracts"))
-    api(project(":viewer-theme"))
+    implementation(project(":viewer-contracts"))
+    implementation(project(":viewer-theme"))
     implementation(project(":core"))
     implementation(project(":viewer-data"))
     implementation(libs.androidx.annotation)
@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     if (hasViewerUiStateTestFixtures) {
         testFixturesImplementation(project(":viewer-data"))
+        testFixturesImplementation(project(":viewer-theme"))
     }
     if (hasViewerUiStateTestSources) {
         if (hasCoreTestFixtures) {

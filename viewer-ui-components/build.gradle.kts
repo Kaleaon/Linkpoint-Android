@@ -24,9 +24,9 @@ android {
 }
 
 dependencies {
-    api(project(":viewer-contracts"))
-    api(project(":viewer-theme"))
-    api(project(":viewer-ui-state"))
+    implementation(project(":viewer-contracts"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
     implementation(project(":core"))
     implementation(project(":viewer-data"))
     api(platform(libs.compose.bom))

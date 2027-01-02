@@ -29,6 +29,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.configureSharedMediaWebView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Installs `:app`'s resource, Activity, service, haptic, and shared-media bindings into
@@ -137,7 +138,7 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_NO_MATCH -> R.string.world_world_chat_bar_dictate_error_no_match
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_SERVER -> R.string.world_world_chat_bar_dictate_error_server
             MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_ERROR_SPEECH_TIMEOUT -> R.string.world_world_chat_bar_dictate_error_speech_timeout
-            MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_PERMISSION_DENIED -> R.string.world_world_chat_bar_dictate_permission_denied
+            MediaAudioStringKey.WORLD_WORLD_CHAT_BAR_DICTATE_PERMISSION_DENIED -> UiComponentsR.string.world_world_chat_bar_dictate_permission_denied
         }
 
         override fun pluralsResId(key: MediaAudioPluralsKey): Int = when (key) {

@@ -83,6 +83,8 @@ import java.nio.file.Files
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelBudgetInspectorComposeRobolectricTest {
@@ -627,7 +629,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Tapping Retry increments scanGeneration and clears the error banner.
         composeRule.onNode(
-            hasText(context.getString(R.string.action_retry)) and
+            hasText(context.getString(UiComponentsR.string.action_retry)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -705,7 +707,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Retry on LandResources banner increments scanGeneration and clears the banner.
         composeRule.onNode(
-            hasText(context.getString(R.string.action_retry)) and
+            hasText(context.getString(UiComponentsR.string.action_retry)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_land_resources_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -714,7 +716,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
 
         // Dismiss on cost scan banner clears it without incrementing scanGeneration.
         composeRule.onNode(
-            hasText(context.getString(R.string.social_info_dismiss)) and
+            hasText(context.getString(FeatureInventoryR.string.social_info_dismiss)) and
                 hasAnyAncestor(hasTestTag("parcel_budget_cost_scan_banner")),
         ).performScrollTo().performClick()
         assertEquals(1, scanGeneration)
@@ -816,7 +818,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 objectLabel = "Crystal Fountain",
             ) {}
             assertEquals(
-                AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                AsyncActionFeedback.Error(context.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)),
                 disconnectedFeedback,
             )
 
@@ -863,7 +865,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                     context.getString(R.string.world_parcel_budget_return_sent, "Crystal Fountain"),
                 ).performScrollTo().assertIsDisplayed()
                 composeRule.onNode(
-                    hasText(context.getString(R.string.social_info_dismiss)) and
+                    hasText(context.getString(FeatureInventoryR.string.social_info_dismiss)) and
                         hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
                 ).performScrollTo().performClick()
                 assertEquals(AsyncActionFeedback.Idle, returnFeedback)
@@ -888,7 +890,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("parcel_budget_return_feedback_banner").performScrollTo().assertIsDisplayed()
                 composeRule.onNode(
-                    hasText(context.getString(R.string.social_info_dismiss)) and
+                    hasText(context.getString(FeatureInventoryR.string.social_info_dismiss)) and
                         hasAnyAncestor(hasTestTag("parcel_budget_return_feedback_banner")),
                 ).performScrollTo().performClick()
                 assertEquals(AsyncActionFeedback.Idle, returnFeedback)
@@ -903,7 +905,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
                     throw IllegalStateException("Not connected")
                 }
                 assertEquals(
-                    AsyncActionFeedback.Error(context.getString(R.string.shell_reconnecting_action_unavailable)),
+                    AsyncActionFeedback.Error(context.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)),
                     raceFeedback,
                 )
 

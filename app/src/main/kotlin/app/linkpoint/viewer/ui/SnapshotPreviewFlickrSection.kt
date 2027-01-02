@@ -100,6 +100,8 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Test-overridable bridge for Flickr OAuth and upload operations in [SnapshotPreviewFlickrSection]. */
 internal interface SnapshotFlickrBridge {
@@ -344,7 +346,7 @@ internal fun SnapshotPreviewFlickrSection(
             } catch (e: Exception) {
                 val reason = e.toUserFacingError(
                     context = ctx,
-                    fallbackResId = R.string.phototools_error_unknown,
+                    fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                     logTag = "SnapshotPreviewFlickr",
                 )
                 val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
@@ -455,7 +457,7 @@ internal fun SnapshotPreviewFlickrSection(
                         } catch (e: Exception) {
                             val reason = e.toUserFacingError(
                                 context = ctx,
-                                fallbackResId = R.string.phototools_error_unknown,
+                                fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                 logTag = "SnapshotPreviewFlickr",
                             )
                             val msg = ctx.getString(R.string.snapshot_preview_flickr_auth_failed, reason)
@@ -606,7 +608,7 @@ internal fun SnapshotPreviewFlickrSection(
                                     testTag = "snapshot_preview_flickr_verify_button",
                                 ),
                                 AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.action_cancel),
+                                    label = stringResource(UiComponentsR.string.action_cancel),
                                     onClick = {
                                         FlickrAccountStore.clearPendingRequestToken(host.prefs)
                                         pendingRequestToken = null
@@ -976,7 +978,7 @@ internal fun SnapshotPreviewFlickrSection(
                     } catch (e: Exception) {
                         val reason = e.toUserFacingError(
                             context = ctx,
-                            fallbackResId = R.string.phototools_error_unknown,
+                            fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                             logTag = "SnapshotPreviewFlickr",
                         )
                         val msg = ctx.getString(R.string.snapshot_preview_flickr_failed, reason)

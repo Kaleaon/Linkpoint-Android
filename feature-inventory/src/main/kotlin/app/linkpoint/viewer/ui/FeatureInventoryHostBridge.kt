@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import java.util.UUID
 
 /**
@@ -47,6 +51,59 @@ object FeatureInventoryHostBridge {
             targetSubtitle: String? = null,
             onBoundLocalTexture: (LocalTextureEntry) -> Unit,
             onPromoteToUpload: (UUID) -> Unit,
+            onDismiss: () -> Unit,
+        ) {
+        }
+
+        @Composable
+        fun AssetUploadScreen(
+            host: ViewerHost,
+            initialFolderId: UUID?,
+            launchBulkPickerOnOpen: Boolean = false,
+            onClose: () -> Unit,
+        ) {
+        }
+
+        @Composable
+        fun LslScriptEditorDialog(
+            host: ViewerHost,
+            inventoryItem: InventoryItem,
+            onDismiss: () -> Unit,
+            readOnly: Boolean = false,
+            isNewScript: Boolean = false,
+        ) {
+        }
+
+        @Composable
+        fun SidePaneCollapseButton(
+            onCollapse: () -> Unit,
+            modifier: Modifier = Modifier,
+            icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
+        ) {
+        }
+
+        @Composable
+        fun CreateMaterialEditorDialog(
+            host: ViewerHost,
+            folderId: UUID,
+            onSaved: (savedName: String, isCopy: Boolean) -> Unit,
+            onDismiss: () -> Unit,
+        ) {
+        }
+
+        @Composable
+        fun EditMaterialEditorDialog(
+            host: ViewerHost,
+            item: InventoryItem,
+            onSaved: (savedName: String, isCopy: Boolean) -> Unit,
+            onDismiss: () -> Unit,
+        ) {
+        }
+
+        @Composable
+        fun AddAnimationToAoDialog(
+            host: ViewerHost,
+            item: InventoryItem,
             onDismiss: () -> Unit,
         ) {
         }

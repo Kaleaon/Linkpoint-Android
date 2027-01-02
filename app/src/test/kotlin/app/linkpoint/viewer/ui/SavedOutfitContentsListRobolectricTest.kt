@@ -44,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class SavedOutfitContentsListRobolectricTest {
@@ -682,7 +683,7 @@ class SavedOutfitContentsListRobolectricTest {
     fun failedUnloadedFolderShowsInlineErrorAndRetryButtonWith48dpTarget() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val failedMsg = context.getString(R.string.outfits_load_contents_failed)
-        val retryLabel = context.getString(R.string.action_retry)
+        val retryLabel = context.getString(UiComponentsR.string.action_retry)
         val unloadedInv = sampleInventory().copy(
             items = sampleInventory().items - outfitFolderId,
             loaded = sampleInventory().loaded - outfitFolderId,

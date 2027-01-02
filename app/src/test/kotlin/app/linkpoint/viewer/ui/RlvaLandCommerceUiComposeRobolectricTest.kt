@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class RlvaLandCommerceUiComposeRobolectricTest {
@@ -122,8 +123,8 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         composeRule.onNodeWithTag("buy_land_rlva_warning_banner").assertDoesNotExist()
 
         val cases = listOf(
-            "@buy=n" to R.string.core_notice_rlva_buy_restricted,
-            "@pay=n" to R.string.core_notice_rlva_pay_restricted,
+            "@buy=n" to FeatureWorldToolsR.string.core_notice_rlva_buy_restricted,
+            "@pay=n" to FeatureWorldToolsR.string.core_notice_rlva_pay_restricted,
             "@interact=n" to R.string.core_notice_rlva_interact_restricted,
         )
         for ((command, expectedStringRes) in cases) {
@@ -184,7 +185,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("buy_land_confirm_btn").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
-        val expectedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val expectedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
         val _ = composeRule.onNodeWithTag("buy_land_submission_error")
             .assertIsDisplayed()
             .assertTextContains(expectedMsg, substring = true)
@@ -224,8 +225,8 @@ class RlvaLandCommerceUiComposeRobolectricTest {
         composeRule.onNodeWithTag("estate_buy_pass_rlva_warning_banner").assertDoesNotExist()
 
         val cases = listOf(
-            "@buy=n" to R.string.core_notice_rlva_buy_restricted,
-            "@pay=n" to R.string.core_notice_rlva_pay_restricted,
+            "@buy=n" to FeatureWorldToolsR.string.core_notice_rlva_buy_restricted,
+            "@pay=n" to FeatureWorldToolsR.string.core_notice_rlva_pay_restricted,
             "@interact=n" to R.string.core_notice_rlva_interact_restricted,
         )
         for ((command, expectedStringRes) in cases) {
@@ -254,7 +255,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
             ParcelPurchaseSubmissionResult.BlockedByRlva(SessionNoticeReason.RlvaPayRestricted),
             host.session.buyParcelPass(),
         )
-        val expectedPayMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
+        val expectedPayMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_pay_restricted)
         assertEquals(listOf(AsyncActionFeedback.Error(expectedPayMsg)), feedbackEvents)
     }
 }

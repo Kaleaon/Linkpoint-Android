@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 internal const val WIN95_LARGE_FONT_COMPACT_HEADER_THRESHOLD: Float = 1.5f
 internal val WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP: Dp = 120.dp
@@ -697,7 +698,7 @@ private fun Win95MenuBarStrip(
                                 modifier = Modifier.testTag("win95_menu_item_radar"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_friends)) },
+                                text = { Text(stringResource(FeatureSocialR.string.tab_friends)) },
                                 selected = state.isDestinationActive(NavDestination.FRIENDS),
                                 playInteractionSound = false,
                                 onClick = {

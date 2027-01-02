@@ -402,7 +402,7 @@ class AreaSearchCoroutineOffloadTest {
         )
         assertTrue(
             "AreaSearchPanel must preserve Inspect Nearest button",
-            areaSearchSrc.contains("Text(stringResource(R.string.world_area_search_inspect_nearest))"),
+            areaSearchSrc.contains("Text(stringResource(FeatureWorldToolsR.string.world_area_search_inspect_nearest))"),
         )
 
         // 3. AddBlockDialog (BlockedListScreen.kt)

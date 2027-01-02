@@ -235,7 +235,7 @@ class AttachmentUiControlsTest {
         )
         assertTrue(
             "world_action_attach must keep world_action_attached_object success string",
-            attachSuffix.contains("R.string.world_action_attached_object"),
+            attachSuffix.contains("FeatureWorldToolsR.string.world_action_attached_object"),
         )
 
         assertFalse(sectionSrc.contains("session.detachSceneObject("))

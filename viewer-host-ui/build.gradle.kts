@@ -30,7 +30,10 @@ android {
 }
 
 dependencies {
-    api(project(":viewer-ui-components"))
+    implementation(project(":viewer-contracts"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
+    implementation(project(":viewer-ui-components"))
     implementation(project(":viewer-host"))
     implementation(project(":world"))
     implementation(project(":media-audio"))

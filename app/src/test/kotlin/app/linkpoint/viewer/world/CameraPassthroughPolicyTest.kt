@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -681,13 +682,13 @@ class CameraPassthroughPolicyTest {
         val requiredStringIds = listOf(
             R.string.enum_studio_backdrop_mode_camera_passthrough,
             R.string.world_phototools_passthrough_camera_error,
-            R.string.world_phototools_passthrough_hint,
+            FeatureWorldToolsR.string.world_phototools_passthrough_hint,
             R.string.world_phototools_passthrough_paused_battery_saver,
             R.string.world_phototools_passthrough_paused_memory,
             R.string.world_phototools_passthrough_paused_thermal,
-            R.string.world_phototools_passthrough_recenter,
-            R.string.world_phototools_passthrough_switch_camera_front,
-            R.string.world_phototools_passthrough_switch_camera_rear,
+            FeatureWorldToolsR.string.world_phototools_passthrough_recenter,
+            FeatureWorldToolsR.string.world_phototools_passthrough_switch_camera_front,
+            FeatureWorldToolsR.string.world_phototools_passthrough_switch_camera_rear,
             R.string.world_phototools_passthrough_unavailable_backend,
             R.string.world_phototools_passthrough_unavailable_no_camera,
             R.string.world_phototools_passthrough_unavailable_permission,
@@ -697,16 +698,16 @@ class CameraPassthroughPolicyTest {
             R.string.world_phototools_arcore_status_scanning,
             R.string.world_phototools_arcore_status_tracking_lost,
             R.string.world_phototools_arcore_status_fallback_2d,
-            R.string.world_phototools_arcore_reset_anchor,
-            R.string.world_phototools_arcore_live_light_match,
-            R.string.world_phototools_arcore_live_light_match_summary,
+            FeatureWorldToolsR.string.world_phototools_arcore_reset_anchor,
+            FeatureWorldToolsR.string.world_phototools_arcore_live_light_match,
+            FeatureWorldToolsR.string.world_phototools_arcore_live_light_match_summary,
             R.string.world_phototools_arcore_phototools,
             R.string.world_phototools_arcore_mode_photo,
             R.string.world_phototools_arcore_mode_video,
             R.string.world_phototools_arcore_shutter_photo_cd,
             R.string.world_phototools_arcore_shutter_video_start_cd,
             R.string.world_phototools_arcore_shutter_video_stop_cd,
-            R.string.world_phototools_arcore_hint,
+            FeatureWorldToolsR.string.world_phototools_arcore_hint,
             R.string.world_phototools_arcore_fallback_constrained_tier,
             R.string.world_phototools_arcore_fallback_front_camera,
             R.string.world_phototools_arcore_fallback_performance_budget,

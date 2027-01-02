@@ -66,6 +66,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h800dp-land")
@@ -363,10 +365,10 @@ class InventoryDualPaneAndMultiWindowUiTest {
 
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
         val showLabel = app.getString(R.string.shell_side_pane_show)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val enableDualPaneLabel = app.getString(R.string.inventory_dual_pane_enable_cd)
-        val disableDualPaneLabel = app.getString(R.string.inventory_dual_pane_disable_cd)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val enableDualPaneLabel = app.getString(FeatureInventoryR.string.inventory_dual_pane_enable_cd)
+        val disableDualPaneLabel = app.getString(FeatureInventoryR.string.inventory_dual_pane_disable_cd)
         val selectionState = NonWorldSplitSelectionState()
         var currentSplitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
         var currentPosture by mutableStateOf(WindowPostureState.FLAT)
@@ -460,8 +462,8 @@ class InventoryDualPaneAndMultiWindowUiTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
         host.inventoryPaneCoordinator.setDualPaneEnabled(true)
 
-        val enableDualPaneLabel = app.getString(R.string.inventory_dual_pane_enable_cd)
-        val disableDualPaneLabel = app.getString(R.string.inventory_dual_pane_disable_cd)
+        val enableDualPaneLabel = app.getString(FeatureInventoryR.string.inventory_dual_pane_enable_cd)
+        val disableDualPaneLabel = app.getString(FeatureInventoryR.string.inventory_dual_pane_disable_cd)
         val selectionState = NonWorldSplitSelectionState()
         var currentDestination by mutableStateOf(NavDestination.INVENTORY)
         var sidePaneVisible by mutableStateOf(true)

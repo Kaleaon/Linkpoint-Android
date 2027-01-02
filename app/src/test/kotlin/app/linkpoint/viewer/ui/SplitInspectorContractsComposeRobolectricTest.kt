@@ -61,6 +61,8 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -151,7 +153,7 @@ class SplitInspectorContractsComposeRobolectricTest {
 
             assertEquals(ChatDetailSelection.ImList, selectionState.selectedChatThread)
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title")
-                .assertTextContains(app.getString(R.string.chat_im_inbox_heading))
+                .assertTextContains(app.getString(FeatureSocialR.string.chat_im_inbox_heading))
             val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
             composeRule.runOnUiThread {
@@ -161,7 +163,7 @@ class SplitInspectorContractsComposeRobolectricTest {
 
             assertEquals(ChatDetailSelection.GroupList, selectionState.selectedChatThread)
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title")
-                .assertTextContains(app.getString(R.string.inbound_share_dest_group_chat))
+                .assertTextContains(app.getString(FeatureSocialR.string.inbound_share_dest_group_chat))
             val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
         } finally {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
@@ -458,13 +460,13 @@ class SplitInspectorContractsComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("detail_parcel_active_tab").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_general)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureWorldToolsR.string.enum_parcel_admin_tab_general)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerA)
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_objects)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureWorldToolsR.string.enum_parcel_admin_tab_objects)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerB)
@@ -962,7 +964,7 @@ class SplitInspectorContractsComposeRobolectricTest {
         val expectedNotConnectedError =
             AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected, retryable = true)
                 .formatLocalized(app)
-        val rebakeSentText = app.getString(R.string.phototools_avatar_rebake_sent)
+        val rebakeSentText = app.getString(FeatureWorldToolsR.string.phototools_avatar_rebake_sent)
 
         try {
             composeRule.setContent {

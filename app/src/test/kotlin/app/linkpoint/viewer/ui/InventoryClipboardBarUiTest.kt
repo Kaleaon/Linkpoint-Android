@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -394,7 +395,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
@@ -408,7 +409,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_link_only_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
@@ -432,7 +433,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
     }

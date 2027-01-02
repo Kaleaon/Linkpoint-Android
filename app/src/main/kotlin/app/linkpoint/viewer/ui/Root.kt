@@ -99,6 +99,9 @@ import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.update.UpdateGate
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun LinkpointApp(
@@ -454,8 +457,8 @@ internal fun ConnectingScreen(
     state: ConnectionState,
 ) {
     val region by host.session.region.collectAsStateWithLifecycle()
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val cancelSoftKeyLabel = stringResource(R.string.shell_login_cancel)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val cancelSoftKeyLabel = stringResource(FeatureSocialR.string.shell_login_cancel)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -523,7 +526,7 @@ internal fun ConnectingScreen(
                     .testTag("connecting_cancel_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(FeatureSocialR.string.shell_login_cancel))
             }
         }
     }
@@ -741,7 +744,7 @@ internal fun Main(
     val hideLocation = LocalDisplayPrivacyPolicy.current.hideLocation
     val regionTitle =
         if (hideLocation) {
-            stringResource(R.string.shell_root_location_hidden)
+            stringResource(UiComponentsR.string.shell_root_location_hidden)
         } else {
             region?.name ?: when (state) {
                 ConnectionState.CONNECTED -> "—"

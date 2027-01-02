@@ -93,6 +93,8 @@ import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ChatImComposeAndCloseRobolectricTest {
@@ -1039,7 +1041,7 @@ class ChatImComposeAndCloseRobolectricTest {
 
         assertEquals(false, host.session.gridSearch.value.searching)
         val _ = composeRule.onNodeWithTag("im_compose_status_message").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
     }
 
     @Test
@@ -1107,7 +1109,7 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.onNodeWithTag("im_compose_search_timeout").assertDoesNotExist()
         composeRule.onNodeWithTag("skeleton_card_list").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_compose_search_empty").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)).assertIsDisplayed()
 
         // Stale loading from a non-PEOPLE tab (EVENTS) does not render skeleton loading.
         composeRule.runOnUiThread {
@@ -1320,7 +1322,7 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_thread_presence_online_$lureOnlyId", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("im_thread_lure_badge_$lureOnlyId", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.social_chat_teleport_offer))
+            .assertContentDescriptionEquals(app.getString(FeatureSocialR.string.social_chat_teleport_offer))
         composeRule.onNodeWithTag("im_thread_timestamp_$lureOnlyId", useUnmergedTree = true).assertDoesNotExist()
 
         // Online friend shows online presence and real short timestamp.
@@ -1441,7 +1443,7 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = composeRule.onNodeWithTag("conference_thread_chip_unread_$confId")
             .assertIsDisplayed()
             .assertTextContains("3")
-            .assertContentDescriptionEquals(app.resources.getQuantityString(R.plurals.notif_unread_messages_count, 3, 3))
+            .assertContentDescriptionEquals(app.resources.getQuantityString(FeatureSocialR.plurals.notif_unread_messages_count, 3, 3))
 
         // Online friend chip shows leading online dot, trailing unread badge, and separate close sibling.
         val onlineChip = composeRule.onNodeWithTag("im_thread_chip_$onlineFriendId")
@@ -1451,7 +1453,7 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_thread_chip_unread_$onlineFriendId")
             .assertIsDisplayed()
             .assertTextContains("2")
-            .assertContentDescriptionEquals(app.resources.getQuantityString(R.plurals.notif_unread_messages_count, 2, 2))
+            .assertContentDescriptionEquals(app.resources.getQuantityString(FeatureSocialR.plurals.notif_unread_messages_count, 2, 2))
         val closeOnlineChip = composeRule.onNodeWithTag("im_thread_close_chip_$onlineFriendId")
         val _ = closeOnlineChip.assertIsDisplayed()
         val _ = closeOnlineChip.assertWidthIsAtLeast(48.dp)

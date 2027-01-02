@@ -80,6 +80,9 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -242,8 +245,8 @@ internal enum class MoreScreen(
     val requiresDeveloperMode: Boolean = false,
 ) {
     INVENTORY(
-        labelRes = R.string.more_inventory_label,
-        shortTitleRes = R.string.more_inventory_label,
+        labelRes = FeatureInventoryR.string.more_inventory_label,
+        shortTitleRes = FeatureInventoryR.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
         section = MoreSection.WORLD_AND_ASSETS,
@@ -1155,8 +1158,8 @@ private fun MoreSectionToggleHeader(
             .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1182,9 +1185,9 @@ private fun MoreSectionToggleHeader(
             },
             contentDescription = stringResource(
                 if (expanded) {
-                    R.string.settings_panel_collapse_cd
+                    FeatureWorldToolsR.string.settings_panel_collapse_cd
                 } else {
-                    R.string.settings_panel_expand_cd
+                    FeatureWorldToolsR.string.settings_panel_expand_cd
                 },
                 stringResource(section.titleRes),
             ),

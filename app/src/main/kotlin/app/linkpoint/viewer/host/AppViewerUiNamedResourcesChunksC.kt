@@ -1,22 +1,26 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_preset_high" -> R.string.settings_graphics_preset_high
     "settings_graphics_preset_low" -> R.string.settings_graphics_preset_low
     "settings_graphics_preset_mid" -> R.string.settings_graphics_preset_mid
-    "settings_graphics_sky_aurora_summary_battery_saver" -> R.string.settings_graphics_sky_aurora_summary_battery_saver
-    "settings_graphics_sky_aurora_summary_constrained" -> R.string.settings_graphics_sky_aurora_summary_constrained
-    "settings_graphics_sky_aurora_summary_thermal" -> R.string.settings_graphics_sky_aurora_summary_thermal
+    "settings_graphics_sky_aurora_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_battery_saver
+    "settings_graphics_sky_aurora_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_constrained
+    "settings_graphics_sky_aurora_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_thermal
     "settings_graphics_slider_effective_value" -> R.string.settings_graphics_slider_effective_value
     "settings_graphics_soft_shadow_pcss_summary" -> R.string.settings_graphics_soft_shadow_pcss_summary
     "settings_graphics_soft_shadow_pcss_summary_gles" -> R.string.settings_graphics_soft_shadow_pcss_summary_gles
     "settings_graphics_soft_shadow_pcss_title" -> R.string.settings_graphics_soft_shadow_pcss_title
-    "settings_graphics_ssr_summary_battery_saver" -> R.string.settings_graphics_ssr_summary_battery_saver
-    "settings_graphics_ssr_summary_constrained" -> R.string.settings_graphics_ssr_summary_constrained
-    "settings_graphics_ssr_summary_gles" -> R.string.settings_graphics_ssr_summary_gles
-    "settings_graphics_ssr_summary_thermal" -> R.string.settings_graphics_ssr_summary_thermal
+    "settings_graphics_ssr_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_battery_saver
+    "settings_graphics_ssr_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_constrained
+    "settings_graphics_ssr_summary_gles" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_gles
+    "settings_graphics_ssr_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_thermal
     "settings_graphics_status_custom" -> R.string.settings_graphics_status_custom
     "settings_graphics_terrain_triplanar_summary" -> R.string.settings_graphics_terrain_triplanar_summary
     "settings_graphics_terrain_triplanar_title" -> R.string.settings_graphics_terrain_triplanar_title
@@ -56,9 +60,9 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_lovense_status_online" -> R.string.settings_lovense_status_online
     "settings_lsl_preproc_local_folder_permission_revoked" -> R.string.settings_lsl_preproc_local_folder_permission_revoked
     "settings_lsl_preproc_local_folder_persist_failed" -> R.string.settings_lsl_preproc_local_folder_persist_failed
-    "settings_maturity_option_adult" -> R.string.settings_maturity_option_adult
-    "settings_maturity_option_general" -> R.string.settings_maturity_option_general
-    "settings_maturity_option_moderate" -> R.string.settings_maturity_option_moderate
+    "settings_maturity_option_adult" -> UiComponentsR.string.settings_maturity_option_adult
+    "settings_maturity_option_general" -> UiComponentsR.string.settings_maturity_option_general
+    "settings_maturity_option_moderate" -> UiComponentsR.string.settings_maturity_option_moderate
     "settings_maturity_subtitle_current_only" -> R.string.settings_maturity_subtitle_current_only
     "settings_maturity_syncing" -> R.string.settings_maturity_syncing
     "settings_nav_layout_announce_reset_restored" -> R.string.settings_nav_layout_announce_reset_restored
@@ -98,8 +102,8 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_nav_layout_wide_rail_preview_title" -> R.string.settings_nav_layout_wide_rail_preview_title
     "settings_notifications_panel_subtitle_blocked" -> R.string.settings_notifications_panel_subtitle_blocked
     "settings_panel_category_appearance" -> R.string.settings_panel_category_appearance
-    "settings_panel_collapse_cd" -> R.string.settings_panel_collapse_cd
-    "settings_panel_expand_cd" -> R.string.settings_panel_expand_cd
+    "settings_panel_collapse_cd" -> FeatureWorldToolsR.string.settings_panel_collapse_cd
+    "settings_panel_expand_cd" -> FeatureWorldToolsR.string.settings_panel_expand_cd
     "settings_panel_state_collapsed" -> R.string.settings_panel_state_collapsed
     "settings_panel_state_expanded" -> R.string.settings_panel_state_expanded
     "settings_proxy_error_http_port_invalid" -> R.string.settings_proxy_error_http_port_invalid
@@ -184,7 +188,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_bug_report_manual_general" -> R.string.shell_bug_report_manual_general
     "shell_bug_report_mobile_shaders_subtitle" -> R.string.shell_bug_report_mobile_shaders_subtitle
     "shell_bug_report_preview_of_cd" -> R.string.shell_bug_report_preview_of_cd
-    "shell_bug_report_save" -> R.string.shell_bug_report_save
+    "shell_bug_report_save" -> FeatureSocialR.string.shell_bug_report_save
     "shell_bug_report_saved_to" -> R.string.shell_bug_report_saved_to
     "shell_bug_report_send_to_endpoint" -> R.string.shell_bug_report_send_to_endpoint
     "shell_bug_report_sending_to_endpoint" -> R.string.shell_bug_report_sending_to_endpoint
@@ -225,7 +229,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_login_add_custom_grid_2" -> R.string.shell_login_add_custom_grid_2
     "shell_login_aero_glass_grid_access" -> R.string.shell_login_aero_glass_grid_access
     "shell_login_brutalist_grid_access" -> R.string.shell_login_brutalist_grid_access
-    "shell_login_cancel" -> R.string.shell_login_cancel
+    "shell_login_cancel" -> FeatureSocialR.string.shell_login_cancel
     "shell_login_confirm_delete_grid_message_no_accounts" -> R.string.shell_login_confirm_delete_grid_message_no_accounts
     "shell_login_confirm_delete_grid_title" -> R.string.shell_login_confirm_delete_grid_title
     "shell_login_connecting" -> R.string.shell_login_connecting
@@ -248,7 +252,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_login_save_profile_saved" -> R.string.shell_login_save_profile_saved
     "shell_login_settings" -> R.string.shell_login_settings
     "shell_login_sgc_dialing_console_grid_link" -> R.string.shell_login_sgc_dialing_console_grid_link
-    "shell_login_sound" -> R.string.shell_login_sound
+    "shell_login_sound" -> FeatureWorldToolsR.string.shell_login_sound
     "shell_login_start_region_prefix" -> R.string.shell_login_start_region_prefix
     "shell_login_tab_sign_in" -> R.string.shell_login_tab_sign_in
     "shell_login_winamp_linkpoint_deck" -> R.string.shell_login_winamp_linkpoint_deck
@@ -262,7 +266,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_more_add_this_login_url_as" -> R.string.shell_more_add_this_login_url_as
     "shell_more_copy" -> R.string.shell_more_copy
     "shell_more_invite_code" -> R.string.shell_more_invite_code
-    "shell_more_remove" -> R.string.shell_more_remove
+    "shell_more_remove" -> FeatureSocialR.string.shell_more_remove
     "shell_notification_center_dismiss" -> R.string.shell_notification_center_dismiss
     "shell_notification_center_ok" -> R.string.shell_notification_center_ok
     "shell_reader_typography_large" -> R.string.shell_reader_typography_large
@@ -270,7 +274,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_reader_typography_state_large" -> R.string.shell_reader_typography_state_large
     "shell_reader_typography_state_normal" -> R.string.shell_reader_typography_state_normal
     "shell_reader_typography_toggle_cd" -> R.string.shell_reader_typography_toggle_cd
-    "shell_reconnecting_action_unavailable" -> R.string.shell_reconnecting_action_unavailable
+    "shell_reconnecting_action_unavailable" -> UiComponentsR.string.shell_reconnecting_action_unavailable
     "shell_reconnecting_simulator_notice" -> R.string.shell_reconnecting_simulator_notice
     "shell_root_logging_out" -> R.string.shell_root_logging_out
     "shell_root_reconnecting" -> R.string.shell_root_reconnecting
@@ -283,15 +287,15 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_skin_switch_terminal_on" -> R.string.shell_skin_switch_terminal_on
     "shell_slurl_webview_back_cd" -> R.string.shell_slurl_webview_back_cd
     "shell_soft_key_back" -> R.string.shell_soft_key_back
-    "shell_soft_key_close" -> R.string.shell_soft_key_close
-    "shell_soft_key_options" -> R.string.shell_soft_key_options
-    "shell_soft_key_select" -> R.string.shell_soft_key_select
+    "shell_soft_key_close" -> FeatureWorldToolsR.string.shell_soft_key_close
+    "shell_soft_key_options" -> FeatureWorldToolsR.string.shell_soft_key_options
+    "shell_soft_key_select" -> FeatureWorldToolsR.string.shell_soft_key_select
     "shell_stargate_chevron_strip_state" -> R.string.shell_stargate_chevron_strip_state
     "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
     "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
     "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     "shell_teleport_history_dropd_search_region_or_coords" -> R.string.shell_teleport_history_dropd_search_region_or_coords
-    "shell_undo_action" -> R.string.shell_undo_action
+    "shell_undo_action" -> UiComponentsR.string.shell_undo_action
     "shortcut_mute_voice_long" -> R.string.shortcut_mute_voice_long
     "shortcut_mute_voice_short" -> R.string.shortcut_mute_voice_short
     "shortcut_online_friends_long" -> R.string.shortcut_online_friends_long
@@ -327,11 +331,11 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "social_alt_monitor_tos_required" -> R.string.social_alt_monitor_tos_required
     "social_alt_switch_biometric_subtitle" -> R.string.social_alt_switch_biometric_subtitle
     "social_alt_switch_biometric_title" -> R.string.social_alt_switch_biometric_title
-    "social_info_close" -> R.string.social_info_close
-    "social_info_dismiss" -> R.string.social_info_dismiss
+    "social_info_close" -> UiComponentsR.string.social_info_close
+    "social_info_dismiss" -> FeatureInventoryR.string.social_info_dismiss
     "social_inventory_save_outfit_not_connected" -> R.string.social_inventory_save_outfit_not_connected
     "social_inventory_saved_outfit_with_note" -> R.string.social_inventory_saved_outfit_with_note
-    "social_profile_portrait_clear" -> R.string.social_profile_portrait_clear
+    "social_profile_portrait_clear" -> FeatureSocialR.string.social_profile_portrait_clear
     "social_texture_picker_search_placeholder" -> R.string.social_texture_picker_search_placeholder
     "social_voice_ptt_label" -> R.string.social_voice_ptt_label
     "sound_metered_audio_paused_notice" -> R.string.sound_metered_audio_paused_notice
@@ -360,7 +364,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "sound_ui_source_silent_notification_tone" -> R.string.sound_ui_source_silent_notification_tone
     "state_block_loading_progress_cd" -> R.string.state_block_loading_progress_cd
     "theme_studio_color_picker_brightness" -> R.string.theme_studio_color_picker_brightness
-    "theme_studio_color_picker_done" -> R.string.theme_studio_color_picker_done
+    "theme_studio_color_picker_done" -> FeatureInventoryR.string.theme_studio_color_picker_done
     "theme_studio_color_picker_hue" -> R.string.theme_studio_color_picker_hue
     "theme_studio_color_picker_saturation" -> R.string.theme_studio_color_picker_saturation
     "theme_studio_low_contrast_adjusted_note" -> R.string.theme_studio_low_contrast_adjusted_note

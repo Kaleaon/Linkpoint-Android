@@ -54,6 +54,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
@@ -175,7 +176,7 @@ object QuickPrefsCatalog {
         // ---- Graphics & Phototools ----
         catalogEntry(
             prefKey = "draw_distance_meters",
-            titleRes = R.string.settings_graphics_draw_distance_label,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_draw_distance_label,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
                 defaultMax = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -541,7 +542,7 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "max_local_lights",
-            titleRes = R.string.settings_graphics_max_local_lights_label,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_max_local_lights_label,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat(),
                 defaultMax = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
@@ -573,8 +574,8 @@ object QuickPrefsCatalog {
                         localLightScale = budget.localLightScale,
                     )
                     val targetLabel = when (clampedTarget) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(R.string.settings_graphics_max_local_lights_auto)
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(R.string.settings_graphics_max_local_lights_off)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(FeatureWorldToolsR.string.settings_graphics_max_local_lights_auto)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(FeatureWorldToolsR.string.settings_graphics_max_local_lights_off)
                         else -> LocaleFormatters.formatInteger(clampedTarget, locale)
                     }
                     QuickPrefsControlPolicyState(
@@ -707,7 +708,7 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "mesh_lod_factor",
-            titleRes = R.string.world_quick_prefs_catalog_item_mesh_lod_factor,
+            titleRes = FeatureWorldToolsR.string.world_quick_prefs_catalog_item_mesh_lod_factor,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MIN_LOD_FACTOR,
                 defaultMax = RenderSettingBounds.MAX_LOD_FACTOR,
@@ -1143,13 +1144,13 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "render_attached_lights",
-            titleRes = R.string.settings_graphics_render_attached_lights_title,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_render_attached_lights_title,
             control = QuickPrefsControlSpec.Toggle(
                 readState = { host ->
                     val enabled by host.renderAttachedLights.collectAsStateWithLifecycle()
                     QuickPrefsToggleState(
                         checked = enabled,
-                        summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
+                        summary = stringResource(FeatureWorldToolsR.string.settings_graphics_render_attached_lights_summary),
                     )
                 },
                 write = { host, v -> host.setRenderAttachedLights(v) },
@@ -1475,9 +1476,9 @@ object QuickPrefsCatalog {
                     QuickPrefsChoiceOption(
                         id = mode.name.lowercase(),
                         labelRes = if (mode == JoystickHorizontalMode.STRAFE) {
-                            R.string.world_joystick_mode_strafe
+                            FeatureWorldToolsR.string.world_joystick_mode_strafe
                         } else {
-                            R.string.world_joystick_mode_turn
+                            FeatureWorldToolsR.string.world_joystick_mode_turn
                         },
                     )
                 },

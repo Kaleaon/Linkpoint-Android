@@ -78,6 +78,8 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
 enum class DesktopScreenMode {
@@ -489,7 +491,7 @@ internal fun DesktopFloatersHost(
                                                 FloaterCaptionButton(
                                                     chrome = extraChrome,
                                                     icon = LinkpointIcons.Action.Add,
-                                                    contentDescription = stringResource(R.string.inventory_menu_new_window),
+                                                    contentDescription = stringResource(FeatureInventoryR.string.inventory_menu_new_window),
                                                     enabled = canOpenMoreInventoryWindows,
                                                     onClick = {
                                                         host.focusLayoutPanel(panelId)
@@ -786,10 +788,10 @@ internal fun DesktopOverlayModalContainer(
 private fun desktopFloaterTitle(panelDef: LpPanelDef): String {
     val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(panelDef.id)?.takeIf { it >= 2 }
     if (secondaryNumber != null) {
-        return stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+        return stringResource(FeatureInventoryR.string.inventory_window_numbered_title, secondaryNumber)
     }
     return when (panelDef.id) {
-        "friends" -> stringResource(R.string.tab_people)
+        "friends" -> stringResource(FeatureSocialR.string.tab_people)
         else -> stringResource(panelDef.titleRes)
     }
 }

@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class LauncherShortcutTrampolineRobolectricTest {
@@ -625,7 +626,7 @@ class LauncherShortcutTrampolineRobolectricTest {
             val friendController = Robolectric.buildActivity(LauncherShortcutActivity::class.java, friendIntent)
             try {
                 val _ = friendController.create().get()
-                val expectedResident = jaContext.getString(R.string.notif_fallback_resident)
+                val expectedResident = jaContext.getString(UiComponentsR.string.notif_fallback_resident)
                 assertEquals(
                     PendingShortcutAction.OpenFriendIm(
                         agentId = friendId,

@@ -51,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Behavioral Robolectric Compose tests for [ThemedToolPanelCollapseButton] and the world tool
@@ -71,8 +72,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val collapseLabel = app.getString(R.string.world_tool_dock_collapse)
         val expandLabel = app.getString(R.string.world_tool_dock_expand)
-        val expandedState = app.getString(R.string.a11y_state_expanded)
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
         val captured = mutableListOf<UiInteractionSound>()
@@ -291,8 +292,8 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val collapseLabel = app.getString(collapseLabelRes)
         val expandLabel = app.getString(expandLabelRes)
-        val expandedState = app.getString(R.string.a11y_state_expanded)
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val expandedState = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = app.getString(UiComponentsR.string.a11y_state_collapsed)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
         val captured = mutableListOf<UiInteractionSound>()

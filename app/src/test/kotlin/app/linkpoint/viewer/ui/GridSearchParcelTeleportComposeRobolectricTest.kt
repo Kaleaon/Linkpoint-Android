@@ -66,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class GridSearchParcelTeleportComposeRobolectricTest {
@@ -124,7 +125,7 @@ class GridSearchParcelTeleportComposeRobolectricTest {
         regionDraftState = mutableStateOf(""),
         initialTab = GridSearchTab.PLACES,
     ).apply {
-        disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        disconnectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
         searchFailedMsg = app.getString(R.string.grid_search_failed)
         teleportFailedMsg = app.getString(FeatureWorldToolsR.string.my_land_teleport_failed)
         parcelTeleportAction = teleportAction

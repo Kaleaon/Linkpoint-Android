@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Pure validation and formatting helpers for [ReportAbuseDialog]. */
 object ReportAbuseValidation {
@@ -182,7 +183,7 @@ fun ReportAbuseDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.report_abuse_title),
+        title = stringResource(UiComponentsR.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
         onDismissRequest = onDismiss,
         canDismiss = !isSubmitting && !hasUnsavedDraft,

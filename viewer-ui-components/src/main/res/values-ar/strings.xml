@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
+    <string name="a11y_state_collapsed">مطوي</string>
+    <string name="a11y_state_expanded">موسّع</string>
     <string name="account_scope_grid_subtitle">%1$s · تنطبق التغييرات على هذا الحساب فقط</string>
     <string name="account_scope_reset_action">إعادة تعيين لهذا الحساب</string>
     <string name="account_scope_saved_for">محفوظ لحساب %1$s</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_retry">إعادة المحاولة</string>
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
     <string name="alpha_body_map_action_toggle_zone">تبديل %1$s</string>
@@ -587,6 +592,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
     <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
+    <string name="chat_action_back_cd">العودة</string>
+    <string name="chat_action_unblock">القفل</string>
     <string name="chat_im_inbox_filter_all">الكل</string>
     <string name="chat_im_inbox_filter_clear_cd">مسح تصفية المحادثات</string>
     <string name="chat_im_inbox_filter_empty">لا توجد محادثات تطابق \"%1$s\".</string>
@@ -906,6 +913,7 @@
     <string name="commerce_grid_search_fallback_event">الفعالية #%1$s</string>
     <string name="commerce_grid_search_fallback_group">مجموعة</string>
     <string name="commerce_grid_search_fallback_parcel">قطعة أرض</string>
+    <string name="commerce_grid_search_filters">الفلاتر</string>
     <string name="commerce_grid_search_filters_count">الفلاتر (%1$d)</string>
     <string name="commerce_grid_search_find">اعثروا على</string>
     <string name="commerce_grid_search_invite_only">دعوة فقط</string>
@@ -1213,6 +1221,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">قيود RLVa نشطة: طلبات الانتقال الفوري محظورة</string>
     <string name="core_notice_rlva_teleport_seated_restricted">قيود RLVa نشطة: لا يمكن الانتقال الفوري أثناء الجلوس</string>
     <string name="core_notice_rlva_touch_distance_exceeded">قيود RLVa نشطة: الكائن أبعد من مسافة اللمس المسموحة (%1$s)</string>
+    <string name="core_notice_rlva_viewscript_restricted">عرض النصوص البرمجية أو تعديلها محظور بقيود RLVa.</string>
     <string name="core_notice_save_new_shape_failed">تعذر حفظ الشكل الجديد.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="zero">تم حفظ %1$s جزئيًا (لم يُحفظ أي عنصر: %2$d، وفشل %3$d).</item>
@@ -2232,6 +2241,7 @@
     <string name="group_ability_session_join">الانضمام إلى دردشة المجموعة</string>
     <string name="group_ability_session_moderate">إدارة دردشة المجموعة</string>
     <string name="group_ability_session_voice">الانضمام إلى الدردشة الصوتية للمجموعة</string>
+    <string name="group_mute_chip_label">كتم</string>
     <string name="hud_toolbar_action_ao">تجاوز الحركة</string>
     <string name="hud_toolbar_action_build_studio">استوديو البناء</string>
     <string name="hud_toolbar_action_cam">الكاميرا</string>
@@ -2486,6 +2496,14 @@
     <string name="inventory_marketplace_error_invalid_response">تم تلقي استجابة غير صالحة من Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">فشل تحميل قوائم Marketplace.</string>
     <string name="inventory_marketplace_error_unsupported_grid">خدمة Direct Delivery في Marketplace غير مدعومة على هذه الشبكة.</string>
+    <string name="inventory_multi_select_select_all">اختيار جميع</string>
+    <string name="inventory_properties_creator">المنشئ</string>
+    <string name="inventory_properties_description">الوصف</string>
+    <string name="inventory_properties_for_sale">للبيع</string>
+    <string name="inventory_properties_owner">المالك</string>
+    <string name="inventory_properties_sale_contents">المحتويات</string>
+    <string name="inventory_properties_sale_copy">نسخ</string>
+    <string name="inventory_properties_sale_original">الأصلي</string>
     <string name="inventory_redo_applied">تمت إعادة %1$s</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="zero">تمت إعادة %1$s لـ %2$d عنصر (فشل %3$d).</item>
@@ -2512,6 +2530,9 @@
         <item quantity="other">تمت إعادة %1$s لـ %2$d عنصر (مفقود %3$d).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">تتطلب مرفقات إشعارات المجموعة صلاحيتي النسخ والنقل.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
+    <string name="inventory_share_nocopy_confirm">البند</string>
+    <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
     <string name="inventory_share_picker_empty">لا توجد عناصر أو مجلدات مخزون هنا.</string>
     <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
     <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
@@ -2523,6 +2544,7 @@
     <string name="inventory_share_picker_item_share_cd">مشاركة العنصر %1$s</string>
     <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
     <string name="inventory_share_picker_sending">جارٍ إرسال \"%1$s\" إلى %2$s…</string>
+    <string name="inventory_share_tab_nearby">بالقرب من</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="zero">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d).</item>
         <item quantity="one">تم التراجع عن %1$s لعنصر واحد (%2$d) (فشل %3$d).</item>
@@ -2598,6 +2620,7 @@
     <string name="notecard_replace_action">استبدال</string>
     <string name="notecard_replace_all_action">استبدال الكل</string>
     <string name="notecard_replace_placeholder">استبدال بـ</string>
+    <string name="notif_fallback_resident">مقيم</string>
     <string name="outfits_action_add_count">إضافة (%1$d)</string>
     <string name="outfits_action_more">المزيد</string>
     <string name="outfits_action_wear_count">ارتداء (%1$d)</string>
@@ -2835,6 +2858,7 @@
     <string name="radar_jellydoll_toggle_enable_cd">تبسيط %1$s كجيلي دول</string>
     <string name="radar_jellydoll_toggle_restore">استعادة</string>
     <string name="radar_jellydoll_toggle_restore_cd">استعادة العرض الكامل لـ %1$s</string>
+    <string name="radar_search_clear_cd">مسح البحث</string>
     <string name="region_restart_countdown_cd">متبقٍ %1$s قبل إعادة تشغيل المنطقة</string>
     <string name="region_restart_evacuate_landmark_label">الإخلاء إلى معلم محفوظ</string>
     <string name="region_restart_from_favorites">من المفضلة</string>
@@ -2853,6 +2877,7 @@
     <string name="render_fallback_vulkan_init_failed">تعذر تهيئة Filament Vulkan على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">دعم أجهزة Vulkan 1.1+ غير متوفر على هذا الجهاز. تم تبديل Filament تلقائيًا إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">ويفيد هذا الجهاز بـ Vulkan %1$d.%2$d، في حين أن Linkpoint تتطلب Vulkan.1+. Filament، التي تحول تلقائيا إلى OpenGL ES.</string>
+    <string name="report_abuse_title">الإساءات</string>
     <string name="roleplay_dice_private_result">(خاص) %1$s</string>
     <string name="script_dialog_delete_macro_cd">حذف الماكرو %1$s</string>
     <string name="script_dialog_history_close_preview">إخفاء</string>
@@ -3080,6 +3105,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">لا تعلن هذه الشبكة عن تحديثات تفضيل تصنيف النضج.</string>
     <string name="settings_maturity_error_update_failed">فشل تحديث تصنيف نضج الحساب.</string>
     <string name="settings_maturity_error_update_failed_detail">فشل تحديث تصنيف نضج الحساب: %1$s</string>
+    <string name="settings_maturity_option_adult">للبالغين</string>
+    <string name="settings_maturity_option_general">عام</string>
+    <string name="settings_maturity_option_moderate">متوسط</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
     <string name="settings_outfit_bom_adds_alongside">يُضاف بجانب الملحقات الحالية في نفس نقطة التثبيت.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -3417,6 +3445,7 @@
     <string name="shell_desktop_window_state_open">مفتوحة</string>
     <string name="shell_logo_full_content_description">Linkpoint، أداة التواصل SecondLife</string>
     <string name="shell_master_audio_mute_label">كتم صوت العالم</string>
+    <string name="shell_more_block">حظر</string>
     <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
@@ -3464,6 +3493,8 @@
     <string name="shell_reader_dyslexia_state_off">وضع قراءة عسر القراءة متوقف</string>
     <string name="shell_reader_dyslexia_state_on">وضع قراءة عسر القراءة مفعل</string>
     <string name="shell_reader_dyslexia_toggle_cd">وضع قراءة عسر القراءة</string>
+    <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
+    <string name="shell_root_location_hidden">مكان الاحتجاز</string>
     <string name="shell_slider_decrease_cd">تقليل %1$s</string>
     <string name="shell_slider_increase_cd">زيادة %1$s</string>
     <string name="shell_slider_numeric_dialog_label">القيمة</string>
@@ -3482,6 +3513,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">أحدث التقارير عن بعد</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">تُرسلُك عن بعد من أَو تصل إلى هنا.</string>
     <string name="shell_teleport_history_dropd_show_all">عرض الكل (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">ضرر مفعل</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">للبيع</string>
+    <string name="shell_topbar_parcel_restriction_no_build">ممنوع البناء</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">ممنوع الطيران</string>
+    <string name="shell_topbar_parcel_restriction_no_push">ممنوع الدفع</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">ممنوع السكربتات</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">ممنوع الصوت</string>
+    <string name="shell_undo_action">تراجع</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="zero">%1$d صديق محدد غير متصل. فعّل الخيار أدناه لإرسال رسالة SLURL بدلاً من ذلك.</item>
         <item quantity="one">صديق واحد محدد (%1$d) غير متصل. فعّل الخيار أدناه لإرسال رسالة SLURL بدلاً من ذلك.</item>
@@ -3630,6 +3669,8 @@
     <string name="social_identity_unlink_alt_action">إلغاء الربط</string>
     <string name="social_identity_unlink_alt_cd">إلغاء ربط %1$s</string>
     <string name="social_identity_unlinked_alt_notice">تم فك ارتباط %1$s من مجموعة الحسابات البديلة</string>
+    <string name="social_info_by_sender">بواسطة %1$s</string>
+    <string name="social_info_close">إغلاق</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="zero">تحذير: تم حفظ \"%1$s\" دون ربط أي عنصر (%2$d) وفشل %3$d؛ لم يتغير الزي النشط</item>
         <item quantity="one">تحذير: تم حفظ \"%1$s\" مع ربط عنصر واحد (%2$d) وفشل %3$d؛ لم يتغير الزي النشط</item>
@@ -3648,6 +3689,8 @@
     <string name="social_notifications_close_cd">إغلاق الإشعارات</string>
     <string name="social_outfit_attach_item_title">إرفاق %1$s</string>
     <string name="social_outfits_status_discarded">تم تجاهل التغييرات غير المحفوظة</string>
+    <string name="social_people_pay_l">دفع &#x2066;L$&#x2069;</string>
+    <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_profile_display_name_cooldown_hint">الحياة الثانية تسمح بتغيير إسم عرضك مرة كل 7 أيام</string>
     <string name="social_profile_display_name_cooldown_until">التغيير التالي متاح بعد %1$s.</string>
     <string name="social_profile_display_name_dialog_title">\"إيديت\" \"اسمها\"</string>
@@ -3658,6 +3701,8 @@
     <string name="social_profile_display_name_saving">جارٍ التحديث…</string>
     <string name="social_profile_display_name_too_long_error">يجب أن يكون اسم التلاعب 31 شخصية أو أقل.</string>
     <string name="social_profile_display_name_unavailable">هذه الشبكة لا تدعم أسماء العرض العرفية</string>
+    <string name="social_profile_extras_add_friend">أضف صديق</string>
+    <string name="social_profile_extras_offer_tp">عرض TP</string>
     <string name="social_profile_group_charter_empty">لم يُنص على ميثاق جماعي.</string>
     <string name="social_profile_group_fee">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="social_profile_group_free">مجاناً</string>
@@ -3957,6 +4002,9 @@
     <string name="social_texture_picker_search_label">أصناف المخزون البحثي</string>
     <string name="social_texture_picker_title_fl">اختر الصورة الأولى للحياة</string>
     <string name="social_texture_picker_title_sl">اختر بوابة الحياة الثانية</string>
+    <string name="split_detail_label_region">المنطقة</string>
+    <string name="split_detail_label_type">النوع</string>
+    <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="technical_details_hide">إخفاء التفاصيل التقنية</string>
     <string name="technical_details_missing_capability">القدرة المفقودة: %1$s</string>
     <string name="technical_details_show">التفاصيل التقنية</string>
@@ -3965,6 +4013,22 @@
     <string name="telemetry_resume_live_cd">استئناف القياس عن بُعد المباشر</string>
     <string name="telemetry_state_live">مباشر</string>
     <string name="telemetry_state_paused">متوقف مؤقتًا</string>
+    <string name="teleport_error_access_denied">الوصول إلى وجهة الانتقال الفوري مقيد.</string>
+    <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
+    <string name="teleport_error_couldnt_start">تعذر بدء الانتقال الفوري. يرجى المحاولة مرة أخرى بعد قليل.</string>
+    <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
+    <string name="teleport_error_invalid_tport">حدثت مشكلة أثناء معالجة طلب الانتقال الفوري. يرجى المحاولة مرة أخرى، أو تسجيل الخروج ثم الدخول مجددًا إذا استمرت المشكلة.</string>
+    <string name="teleport_error_landmark_not_found">تعذر العثور على وجهة المعلم.</string>
+    <string name="teleport_error_maturity_restricted">لا تسمح إعدادات تصنيف العمر لحسابك بالوصول إلى هذه الوجهة.</string>
+    <string name="teleport_error_no_home">لم يتم تعيين موقع منزل لحسابك.</string>
+    <string name="teleport_error_no_host">تعذر العثور على وجهة الانتقال الفوري. قد تكون المنطقة غير متصلة أو لم تعد موجودة.</string>
+    <string name="teleport_error_no_response">لم تستجب المنطقة الوجهة لطلب الانتقال الفوري.</string>
+    <string name="teleport_error_parcel_full">قطعة الأرض الوجهة ممتلئة.</string>
+    <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
+    <string name="teleport_error_region_full">المنطقة الوجهة ممتلئة.</string>
+    <string name="teleport_error_region_restarting">جاري إعادة تشغيل المنطقة الوجهة. يرجى المحاولة مرة أخرى بعد بضع دقائق.</string>
+    <string name="teleport_error_sitting">لا يمكنك الانتقال الفوري أثناء الجلوس. قف ثم حاول مرة أخرى.</string>
+    <string name="teleport_error_too_many_requests">طلبات انتقال فوري كثيرة جدًا. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى.</string>
     <string name="teleport_keypad_backspace_cd">حذف للخلف</string>
     <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين &#x2066;%1$d–%2$d&#x2069;</string>
     <string name="teleport_keypad_clear_cd">مسح الإحداثي</string>
@@ -4042,6 +4106,7 @@
     <string name="world_ao_sit_mode_off_summary">لا يتجاوز وضعيات جلوس الأثاث أبداً؛ يوقف AO مؤقتاً عند الجلوس</string>
     <string name="world_ao_sit_mode_smart">ذكي</string>
     <string name="world_ao_sit_mode_smart_summary">يستخدم جلوس AO على المقاعد غير البرمجية؛ يترك التحكم للأثاث البرمجي</string>
+    <string name="world_area_search_action_more">مزيد من الإجراءات</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="zero">لا توجد كائنات نباتية (%1$d) تحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
         <item quantity="one">كائن نباتي واحد (%1$d) يحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
@@ -4355,6 +4420,12 @@
         <item quantity="many">تتوقع \'%1$s\' %2$d وسيطاً، لكن تم تمرير %3$d: %4$s</item>
         <item quantity="other">تتوقع \'%1$s\' %2$d وسيط، لكن تم تمرير %3$d: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">للبالغين</string>
+    <string name="world_map_sim_rating_general">عام</string>
+    <string name="world_map_sim_rating_moderate">معتدل</string>
+    <string name="world_map_sim_rating_unknown">غير معروف</string>
+    <string name="world_map_sim_status_offline">غير متصل</string>
+    <string name="world_map_sim_status_water">مياه</string>
     <string name="world_minimap_autopilot_announce_arrived">وصلت إلى %1$s</string>
     <string name="world_minimap_autopilot_announce_following">جارٍ اتباع %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">توقف الطيار الآلي</string>
@@ -4392,6 +4463,7 @@
     <string name="world_outfit_lookbook_unpin_action">إلغاء تثبيت الزي</string>
     <string name="world_outfit_lookbook_wear">ارتداء</string>
     <string name="world_outfit_replace_chip">استبدال</string>
+    <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
     <string name="world_physics_legend_convex_hull">غلاف محدب</string>
     <string name="world_physics_legend_none">بلا</string>
     <string name="world_physics_legend_prim">مجسم أساسي</string>
@@ -4402,6 +4474,7 @@
     <string name="world_places_history_copy_slurl_cd">نسخ SLurl لـ %1$s</string>
     <string name="world_places_history_save_landmark">حفظ كمعلم</string>
     <string name="world_places_history_save_landmark_cd">حفظ %1$s كمعلم</string>
+    <string name="world_places_landmark_unresolved">إحداثيات المعلم غير متاحة بعد.</string>
     <string name="world_places_unpin_from_favorites">إلغاء التثبيت من المفضلة</string>
     <string name="world_pose_stand_ao_paused">تم إيقاف AO مؤقتًا</string>
     <string name="world_pose_stand_hud_ao_default_name">AO لواجهة HUD</string>
@@ -4446,6 +4519,8 @@
     <string name="world_tp_history_clear_recent_cd">مسح سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_close_recent_cd">إغلاق سجل الانتقالات الأخيرة</string>
     <string name="world_tp_history_teleport_to_cd">الانتقال إلى %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">مطلوب إذن الميكروفون للإملاء الصوتي.</string>
+    <string name="world_world_up">فوق</string>
     <string name="world_zen_mode_enter_cd">الدخول إلى وضع Zen ثلاثي الأبعاد</string>
     <string name="world_zen_mode_exit_cd">الخروج من وضع Zen ثلاثي الأبعاد</string>
 </resources>

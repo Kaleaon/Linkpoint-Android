@@ -5,6 +5,9 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
 import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Chunked compile-time `R.*` lookup table for extracted Compose UI library modules
@@ -249,25 +252,25 @@ internal object AppViewerUiNamedResources {
         "commerce_upload_materials_count" -> R.plurals.commerce_upload_materials_count
         "commerce_upload_notice_packaged_mesh" -> R.plurals.commerce_upload_notice_packaged_mesh
         "commerce_wishlist_trash_complete" -> R.plurals.commerce_wishlist_trash_complete
-        "group_bulk_protected_skipped_warning" -> R.plurals.group_bulk_protected_skipped_warning
-        "group_member_count" -> R.plurals.group_member_count
+        "group_bulk_protected_skipped_warning" -> FeatureSocialR.plurals.group_bulk_protected_skipped_warning
+        "group_member_count" -> FeatureSocialR.plurals.group_member_count
         "group_role_abilities_count" -> R.plurals.group_role_abilities_count
         "group_role_abilities_overflow_chip" -> R.plurals.group_role_abilities_overflow_chip
         "group_role_abilities_search_placeholder" -> R.plurals.group_role_abilities_search_placeholder
-        "group_role_count_badge" -> R.plurals.group_role_count_badge
+        "group_role_count_badge" -> FeatureSocialR.plurals.group_role_count_badge
         "inventory_clipboard_copied_link_only_many" -> R.plurals.inventory_clipboard_copied_link_only_many
         "inventory_clipboard_copied_many" -> R.plurals.inventory_clipboard_copied_many
         "inventory_clipboard_count" -> R.plurals.inventory_clipboard_count
         "inventory_clipboard_pasted_link_many" -> R.plurals.inventory_clipboard_pasted_link_many
         "inventory_clipboard_pasted_link_partial" -> R.plurals.inventory_clipboard_pasted_link_partial
         "inventory_clipboard_pasted_many" -> R.plurals.inventory_clipboard_pasted_many
-        "inventory_demo_trash_dialog_body" -> R.plurals.inventory_demo_trash_dialog_body
-        "inventory_demo_trash_dialog_skipped_worn" -> R.plurals.inventory_demo_trash_dialog_skipped_worn
-        "inventory_filters_active_cd" -> R.plurals.inventory_filters_active_cd
-        "inventory_folder_item_count" -> R.plurals.inventory_folder_item_count
-        "inventory_indexed_count" -> R.plurals.inventory_indexed_count
+        "inventory_demo_trash_dialog_body" -> FeatureInventoryR.plurals.inventory_demo_trash_dialog_body
+        "inventory_demo_trash_dialog_skipped_worn" -> FeatureInventoryR.plurals.inventory_demo_trash_dialog_skipped_worn
+        "inventory_filters_active_cd" -> FeatureInventoryR.plurals.inventory_filters_active_cd
+        "inventory_folder_item_count" -> FeatureInventoryR.plurals.inventory_folder_item_count
+        "inventory_indexed_count" -> FeatureInventoryR.plurals.inventory_indexed_count
         "link_manager_picker_cap_notice" -> R.plurals.link_manager_picker_cap_notice
-        "notif_unread_messages_count" -> R.plurals.notif_unread_messages_count
+        "notif_unread_messages_count" -> FeatureSocialR.plurals.notif_unread_messages_count
         "offline_hub_field_notes_pin_count_format" -> R.plurals.offline_hub_field_notes_pin_count_format
         "offline_hub_journal_photo_count" -> R.plurals.offline_hub_journal_photo_count
         "offline_outbox_banner_subtitle" -> R.plurals.offline_outbox_banner_subtitle
@@ -293,7 +296,7 @@ internal object AppViewerUiNamedResources {
         "world_lsl_script_editor_local_lint_banner_title" -> R.plurals.world_lsl_script_editor_local_lint_banner_title
         "world_minimap_blocked_count" -> R.plurals.world_minimap_blocked_count
         "world_minimap_friend_count" -> R.plurals.world_minimap_friend_count
-        "world_minimap_nearby_avatars" -> R.plurals.world_minimap_nearby_avatars
+        "world_minimap_nearby_avatars" -> FeatureWorldToolsR.plurals.world_minimap_nearby_avatars
         "world_outfit_lookbook_item_count" -> R.plurals.world_outfit_lookbook_item_count
         "world_world_ao_animation_count" -> R.plurals.world_world_ao_animation_count
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count

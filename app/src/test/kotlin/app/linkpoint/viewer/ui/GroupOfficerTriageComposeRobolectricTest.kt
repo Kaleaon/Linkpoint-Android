@@ -593,7 +593,7 @@ class GroupOfficerTriageComposeRobolectricTest {
             FeatureSocialR.string.group_scheduled_notice_status_failed_detail,
             app.getString(R.string.group_notice_attachment_blocked_library_item),
         )
-        val expectedGenericStatus = app.getString(R.string.group_scheduled_notice_status_failed)
+        val expectedGenericStatus = app.getString(FeatureSocialR.string.group_scheduled_notice_status_failed)
 
         val _ = composeRule.onNodeWithText(expectedTypedStatus).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(expectedGenericStatus).assertIsDisplayed()

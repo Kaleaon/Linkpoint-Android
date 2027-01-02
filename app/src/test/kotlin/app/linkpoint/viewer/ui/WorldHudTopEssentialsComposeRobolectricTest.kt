@@ -59,7 +59,6 @@ import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ParcelVenueLocation
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SpatialTargetSource
 import app.linkpoint.viewer.SpatialWayfindingTarget
 import app.linkpoint.viewer.ViewerHost
@@ -107,6 +106,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Compose Robolectric layout contract tests for [WorldHudTopEssentialsChips].
@@ -1070,7 +1070,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                     .assertIsDisplayed()
                     .assertHasClickAction()
                     .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-                    .assertContentDescriptionEquals(app.getString(R.string.world_release_keys_cd))
+                    .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_release_keys_cd))
                     .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
                     .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
                     .getUnclippedBoundsInRoot()
@@ -1959,7 +1959,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val expectedCd = app.getString(R.string.world_hud_slt_clock_cd, "12:30", "15:30")
+            val expectedCd = app.getString(FeatureWorldToolsR.string.world_hud_slt_clock_cd, "12:30", "15:30")
             val clockControl = composeRule.onNodeWithTag("quick_prefs_slt_clock_control")
                 .assertIsDisplayed()
                 .assertHasClickAction()
@@ -2110,7 +2110,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             .assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3, 12 meters")
         val compassChip = composeRule.onNodeWithTag("world_compass_guidance_chip")
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
+            .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_compass_guidance_chip_cd_off))
         val _ = composeRule.onNodeWithTag("world_quick_prefs_chip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsDisplayed()
 
@@ -2196,7 +2196,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             host.haptics.setWayfindingHapticsEnabled(true)
         }
         composeRule.waitForIdle()
-        val _ = compassChip.assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_on))
+        val _ = compassChip.assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_compass_guidance_chip_cd_on))
         assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
         assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
         assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
@@ -2221,7 +2221,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         val _ = compassChip
             .assertIsDisplayed()
             .assertIsOn()
-            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_locked))
+            .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_compass_guidance_chip_cd_locked))
         assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
         assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
         assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
@@ -2283,7 +2283,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         composeRule.onNodeWithTag("world_clear_beacon_chip").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_compass_guidance_chip")
             .assertIsDisplayed()
-            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
+            .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_compass_guidance_chip_cd_off))
 
         val initialChipsContent = probe.chipsContentCompositions
         val initialQuickPrefs = probe.quickPrefsChipCompositions

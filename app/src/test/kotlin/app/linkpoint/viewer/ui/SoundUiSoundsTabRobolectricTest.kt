@@ -58,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class SoundUiSoundsTabRobolectricTest {
@@ -566,8 +567,8 @@ class SoundUiSoundsTabRobolectricTest {
     fun uiSoundEventHeaderExposesButtonRoleExpandableStateAndKeepsSiblingControlsUnnested() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val originalSettings = app.host.audioSettings.value
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
 
         try {
             app.host.setAudio {

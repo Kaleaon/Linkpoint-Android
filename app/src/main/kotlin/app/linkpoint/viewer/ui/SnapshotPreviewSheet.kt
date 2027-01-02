@@ -58,9 +58,7 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-/** Optional test-only hook for counting top-level recompositions in Compose tests (null in production). */
-internal val LocalRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /** Optional test-only hook for observing preview bitmap framing and postcard badge runs (null in production). */
 internal interface SnapshotPreviewRenderObserver {
@@ -593,7 +591,7 @@ fun SnapshotPreviewSheet(
                                 } catch (e: Exception) {
                                     val reason = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                     val msg = ctx.getString(R.string.snapshot_preview_profile_failed, reason)
@@ -686,7 +684,7 @@ fun SnapshotPreviewSheet(
                                 } catch (e: Exception) {
                                     val reason = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                     val msg = ctx.getString(R.string.snapshot_preview_postcard_failed, reason)

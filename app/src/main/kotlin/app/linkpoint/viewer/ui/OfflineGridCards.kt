@@ -123,6 +123,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Metadata displayed in the dashed OAR Archive Preview card. */
 internal data class OfflineGridOarPreview(
@@ -569,7 +571,7 @@ internal fun OfflineGridServerHeroCard(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        Text(stringResource(R.string.qr_action_show))
+                        Text(stringResource(FeatureWorldToolsR.string.qr_action_show))
                     }
                     if (showLocalRegionQr) {
                         QrPairingSheet(
@@ -1303,7 +1305,7 @@ internal fun OfflineGridAssetUploadFeeDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("offline_grid_asset_fee_cancel"),
                 ) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(UiComponentsR.string.action_cancel))
                 }
                 ThemedButton(
                     onClick = onConfirm,
@@ -1617,7 +1619,7 @@ internal fun OfflineGridPfsProjectPanel(
                 enabled = !pfsWorking,
                 onClick = {
                     val _ = openPfsLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) {
-                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                         pfsNoticeIsError = true
                     }
                 },
@@ -1633,7 +1635,7 @@ internal fun OfflineGridPfsProjectPanel(
                 enabled = !pfsWorking,
                 onClick = {
                     val _ = savePfsLauncher.safeLaunch("linkpoint-studio-project.pfs") {
-                        pfsNotice = ctx.getString(R.string.picker_file_unavailable)
+                        pfsNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                         pfsNoticeIsError = true
                     }
                 },

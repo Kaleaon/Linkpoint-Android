@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
@@ -23,16 +26,16 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "voice_status_listen_only" -> R.string.voice_status_listen_only
     "voice_vip_incoming_channel" -> R.string.voice_vip_incoming_channel
     "voice_vip_missed_channel" -> R.string.voice_vip_missed_channel
-    "world_action_backup_object_chip" -> R.string.world_action_backup_object_chip
+    "world_action_backup_object_chip" -> FeatureWorldToolsR.string.world_action_backup_object_chip
     "world_action_render_override_always_render" -> R.string.world_action_render_override_always_render
     "world_action_render_override_auto" -> R.string.world_action_render_override_auto
     "world_action_render_override_jellydoll" -> R.string.world_action_render_override_jellydoll
-    "world_always_run_state_off" -> R.string.world_always_run_state_off
-    "world_always_run_state_on" -> R.string.world_always_run_state_on
+    "world_always_run_state_off" -> FeatureWorldToolsR.string.world_always_run_state_off
+    "world_always_run_state_on" -> FeatureWorldToolsR.string.world_always_run_state_on
     "world_ao_body_attachment_fallback" -> R.string.world_ao_body_attachment_fallback
     "world_ao_server_override_fallback" -> R.string.world_ao_server_override_fallback
-    "world_area_search_filter_all" -> R.string.world_area_search_filter_all
-    "world_area_search_scripted" -> R.string.world_area_search_scripted
+    "world_area_search_filter_all" -> FeatureWorldToolsR.string.world_area_search_filter_all
+    "world_area_search_scripted" -> FeatureWorldToolsR.string.world_area_search_scripted
     "world_beacons_highlights_section" -> R.string.world_beacons_highlights_section
     "world_build_array_status_commit_failed" -> R.string.world_build_array_status_commit_failed
     "world_build_copy_to_inventory_cd" -> R.string.world_build_copy_to_inventory_cd
@@ -85,36 +88,36 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_rez_studio_plan_queue_quota_exceeded" -> R.string.world_build_rez_studio_plan_queue_quota_exceeded
     "world_build_rez_studio_plan_resume_button" -> R.string.world_build_rez_studio_plan_resume_button
     "world_build_studio_all_faces_count" -> R.string.world_build_studio_all_faces_count
-    "world_build_studio_clear_selection" -> R.string.world_build_studio_clear_selection
-    "world_build_studio_click_action_buy" -> R.string.world_build_studio_click_action_buy
-    "world_build_studio_click_action_ignore" -> R.string.world_build_studio_click_action_ignore
-    "world_build_studio_click_action_none" -> R.string.world_build_studio_click_action_none
-    "world_build_studio_click_action_open" -> R.string.world_build_studio_click_action_open
-    "world_build_studio_click_action_open_media" -> R.string.world_build_studio_click_action_open_media
-    "world_build_studio_click_action_pay" -> R.string.world_build_studio_click_action_pay
-    "world_build_studio_click_action_play_media" -> R.string.world_build_studio_click_action_play_media
-    "world_build_studio_click_action_section" -> R.string.world_build_studio_click_action_section
-    "world_build_studio_click_action_sit" -> R.string.world_build_studio_click_action_sit
-    "world_build_studio_click_action_touch" -> R.string.world_build_studio_click_action_touch
-    "world_build_studio_click_action_zoom" -> R.string.world_build_studio_click_action_zoom
-    "world_build_studio_close" -> R.string.world_build_studio_close
+    "world_build_studio_clear_selection" -> FeatureWorldToolsR.string.world_build_studio_clear_selection
+    "world_build_studio_click_action_buy" -> FeatureWorldToolsR.string.world_build_studio_click_action_buy
+    "world_build_studio_click_action_ignore" -> FeatureWorldToolsR.string.world_build_studio_click_action_ignore
+    "world_build_studio_click_action_none" -> FeatureWorldToolsR.string.world_build_studio_click_action_none
+    "world_build_studio_click_action_open" -> FeatureWorldToolsR.string.world_build_studio_click_action_open
+    "world_build_studio_click_action_open_media" -> FeatureWorldToolsR.string.world_build_studio_click_action_open_media
+    "world_build_studio_click_action_pay" -> FeatureWorldToolsR.string.world_build_studio_click_action_pay
+    "world_build_studio_click_action_play_media" -> FeatureWorldToolsR.string.world_build_studio_click_action_play_media
+    "world_build_studio_click_action_section" -> FeatureWorldToolsR.string.world_build_studio_click_action_section
+    "world_build_studio_click_action_sit" -> FeatureWorldToolsR.string.world_build_studio_click_action_sit
+    "world_build_studio_click_action_touch" -> FeatureWorldToolsR.string.world_build_studio_click_action_touch
+    "world_build_studio_click_action_zoom" -> FeatureWorldToolsR.string.world_build_studio_click_action_zoom
+    "world_build_studio_close" -> FeatureWorldToolsR.string.world_build_studio_close
     "world_build_studio_copy_all_to_inventory" -> R.string.world_build_studio_copy_all_to_inventory
     "world_build_studio_copying_and_moving_items" -> R.string.world_build_studio_copying_and_moving_items
     "world_build_studio_copying_contents" -> R.string.world_build_studio_copying_contents
-    "world_build_studio_description" -> R.string.world_build_studio_description
-    "world_build_studio_edit" -> R.string.world_build_studio_edit
+    "world_build_studio_description" -> FeatureWorldToolsR.string.world_build_studio_description
+    "world_build_studio_edit" -> FeatureWorldToolsR.string.world_build_studio_edit
     "world_build_studio_f" -> R.string.world_build_studio_f
     "world_build_studio_features_animesh_child_disabled" -> R.string.world_build_studio_features_animesh_child_disabled
     "world_build_studio_features_invalid_number" -> R.string.world_build_studio_features_invalid_number
     "world_build_studio_features_physics_material_metal" -> R.string.world_build_studio_features_physics_material_metal
     "world_build_studio_features_physics_material_updated" -> R.string.world_build_studio_features_physics_material_updated
     "world_build_studio_features_physics_material_wood" -> R.string.world_build_studio_features_physics_material_wood
-    "world_build_studio_features_read_only" -> R.string.world_build_studio_features_read_only
+    "world_build_studio_features_read_only" -> FeatureWorldToolsR.string.world_build_studio_features_read_only
     "world_build_studio_filter_limit_distance_on_chip" -> R.string.world_build_studio_filter_limit_distance_on_chip
-    "world_build_studio_flag_locked" -> R.string.world_build_studio_flag_locked
-    "world_build_studio_flag_phantom" -> R.string.world_build_studio_flag_phantom
-    "world_build_studio_flag_physical" -> R.string.world_build_studio_flag_physical
-    "world_build_studio_flag_temporary" -> R.string.world_build_studio_flag_temporary
+    "world_build_studio_flag_locked" -> FeatureWorldToolsR.string.world_build_studio_flag_locked
+    "world_build_studio_flag_phantom" -> FeatureWorldToolsR.string.world_build_studio_flag_phantom
+    "world_build_studio_flag_physical" -> FeatureWorldToolsR.string.world_build_studio_flag_physical
+    "world_build_studio_flag_temporary" -> FeatureWorldToolsR.string.world_build_studio_flag_temporary
     "world_build_studio_hollow_shape_triangle" -> R.string.world_build_studio_hollow_shape_triangle
     "world_build_studio_inspect" -> R.string.world_build_studio_inspect
     "world_build_studio_loading_object_contents_from_simulator" -> R.string.world_build_studio_loading_object_contents_from_simulator
@@ -139,10 +142,10 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_studio_pbr_alpha_rendering" -> R.string.world_build_studio_pbr_alpha_rendering
     "world_build_studio_pbr_blank_material" -> R.string.world_build_studio_pbr_blank_material
     "world_build_studio_pbr_tex_normal_short" -> R.string.world_build_studio_pbr_tex_normal_short
-    "world_build_studio_perm_copy" -> R.string.world_build_studio_perm_copy
-    "world_build_studio_perm_modify" -> R.string.world_build_studio_perm_modify
-    "world_build_studio_perm_transfer" -> R.string.world_build_studio_perm_transfer
-    "world_build_studio_perms_group" -> R.string.world_build_studio_perms_group
+    "world_build_studio_perm_copy" -> FeatureWorldToolsR.string.world_build_studio_perm_copy
+    "world_build_studio_perm_modify" -> FeatureWorldToolsR.string.world_build_studio_perm_modify
+    "world_build_studio_perm_transfer" -> FeatureWorldToolsR.string.world_build_studio_perm_transfer
+    "world_build_studio_perms_group" -> FeatureWorldToolsR.string.world_build_studio_perms_group
     "world_build_studio_picker_loading" -> R.string.world_build_studio_picker_loading
     "world_build_studio_preflight_fix_item_status" -> R.string.world_build_studio_preflight_fix_item_status
     "world_build_studio_price_l" -> R.string.world_build_studio_price_l
@@ -163,64 +166,64 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_studio_status_copied_to_inventory" -> R.string.world_build_studio_status_copied_to_inventory
     "world_build_studio_status_moved_to_inventory" -> R.string.world_build_studio_status_moved_to_inventory
     "world_build_studio_status_rezzed_platform" -> R.string.world_build_studio_status_rezzed_platform
-    "world_build_studio_tab_contents" -> R.string.world_build_studio_tab_contents
+    "world_build_studio_tab_contents" -> FeatureWorldToolsR.string.world_build_studio_tab_contents
     "world_build_studio_tab_texture" -> R.string.world_build_studio_tab_texture
-    "world_clear_overlays_cd" -> R.string.world_clear_overlays_cd
-    "world_clear_overlays_chip" -> R.string.world_clear_overlays_chip
+    "world_clear_overlays_cd" -> FeatureWorldToolsR.string.world_clear_overlays_cd
+    "world_clear_overlays_chip" -> FeatureWorldToolsR.string.world_clear_overlays_chip
     "world_combat_log_detail_collision" -> R.string.world_combat_log_detail_collision
     "world_combat_log_detail_damage" -> R.string.world_combat_log_detail_damage
     "world_combat_log_detail_death" -> R.string.world_combat_log_detail_death
     "world_combat_log_detail_heal" -> R.string.world_combat_log_detail_heal
     "world_combat_log_detail_reset" -> R.string.world_combat_log_detail_reset
-    "world_confirm_delete_action" -> R.string.world_confirm_delete_action
+    "world_confirm_delete_action" -> FeatureWorldToolsR.string.world_confirm_delete_action
     "world_confirm_delete_object_message" -> R.string.world_confirm_delete_object_message
     "world_confirm_delete_object_title" -> R.string.world_confirm_delete_object_title
     "world_drop_err_rlva_edit" -> R.string.world_drop_err_rlva_edit
     "world_highlight_transparent_summary" -> R.string.world_highlight_transparent_summary
     "world_highlight_transparent_title" -> R.string.world_highlight_transparent_title
-    "world_inline_gfx_draw_label" -> R.string.world_inline_gfx_draw_label
+    "world_inline_gfx_draw_label" -> FeatureWorldToolsR.string.world_inline_gfx_draw_label
     "world_inline_gfx_draw_label_simple" -> R.string.world_inline_gfx_draw_label_simple
     "world_inline_gfx_fps_label" -> R.string.world_inline_gfx_fps_label
     "world_inline_gfx_fps_label_simple" -> R.string.world_inline_gfx_fps_label_simple
     "world_inline_gfx_quality_label" -> R.string.world_inline_gfx_quality_label
     "world_inline_gfx_quality_label_simple" -> R.string.world_inline_gfx_quality_label_simple
-    "world_inspector_linkset_root_badge" -> R.string.world_inspector_linkset_root_badge
-    "world_inspector_linkset_toggle_collapse_cd" -> R.string.world_inspector_linkset_toggle_collapse_cd
-    "world_inspector_linkset_toggle_expand_cd" -> R.string.world_inspector_linkset_toggle_expand_cd
+    "world_inspector_linkset_root_badge" -> FeatureWorldToolsR.string.world_inspector_linkset_root_badge
+    "world_inspector_linkset_toggle_collapse_cd" -> FeatureWorldToolsR.string.world_inspector_linkset_toggle_collapse_cd
+    "world_inspector_linkset_toggle_expand_cd" -> FeatureWorldToolsR.string.world_inspector_linkset_toggle_expand_cd
     "world_local_mesh_file_too_large" -> R.string.world_local_mesh_file_too_large
     "world_local_mesh_load_failed" -> R.string.world_local_mesh_load_failed
     "world_local_mesh_open_action" -> R.string.world_local_mesh_open_action
     "world_lsl_preproc_diag_invalid_define_directive" -> R.string.world_lsl_preproc_diag_invalid_define_directive
     "world_lsl_preproc_severity_error" -> R.string.world_lsl_preproc_severity_error
     "world_lsl_preproc_severity_warning" -> R.string.world_lsl_preproc_severity_warning
-    "world_lsl_script_editor_discard_confirm" -> R.string.world_lsl_script_editor_discard_confirm
-    "world_lsl_script_editor_discard_keep" -> R.string.world_lsl_script_editor_discard_keep
+    "world_lsl_script_editor_discard_confirm" -> FeatureInventoryR.string.world_lsl_script_editor_discard_confirm
+    "world_lsl_script_editor_discard_keep" -> FeatureInventoryR.string.world_lsl_script_editor_discard_keep
     "world_lsl_script_editor_discard_title" -> R.string.world_lsl_script_editor_discard_title
     "world_lsl_script_editor_find_next" -> R.string.world_lsl_script_editor_find_next
     "world_lsl_script_editor_find_placeholder" -> R.string.world_lsl_script_editor_find_placeholder
     "world_lsl_script_editor_find_prev" -> R.string.world_lsl_script_editor_find_prev
     "world_lsl_script_editor_find_toggle" -> R.string.world_lsl_script_editor_find_toggle
     "world_lsl_script_editor_match_case_short" -> R.string.world_lsl_script_editor_match_case_short
-    "world_lsl_script_editor_mono" -> R.string.world_lsl_script_editor_mono
-    "world_lsl_script_editor_read_only_badge" -> R.string.world_lsl_script_editor_read_only_badge
+    "world_lsl_script_editor_mono" -> FeatureWorldToolsR.string.world_lsl_script_editor_mono
+    "world_lsl_script_editor_read_only_badge" -> FeatureWorldToolsR.string.world_lsl_script_editor_read_only_badge
     "world_lsl_script_editor_redo" -> R.string.world_lsl_script_editor_redo
     "world_lsl_script_editor_replace_action" -> R.string.world_lsl_script_editor_replace_action
     "world_lsl_script_editor_replace_all_action" -> R.string.world_lsl_script_editor_replace_all_action
     "world_lsl_script_editor_replace_placeholder" -> R.string.world_lsl_script_editor_replace_placeholder
-    "world_lsl_script_editor_slua" -> R.string.world_lsl_script_editor_slua
+    "world_lsl_script_editor_slua" -> FeatureWorldToolsR.string.world_lsl_script_editor_slua
     "world_lsl_script_editor_snippets" -> R.string.world_lsl_script_editor_snippets
-    "world_lsl_script_editor_status_save_failed" -> R.string.world_lsl_script_editor_status_save_failed
+    "world_lsl_script_editor_status_save_failed" -> FeatureWorldToolsR.string.world_lsl_script_editor_status_save_failed
     "world_lsl_script_editor_undo" -> R.string.world_lsl_script_editor_undo
-    "world_lsl_script_editor_unsaved_changes" -> R.string.world_lsl_script_editor_unsaved_changes
+    "world_lsl_script_editor_unsaved_changes" -> FeatureWorldToolsR.string.world_lsl_script_editor_unsaved_changes
     "world_map_double_tap_teleport_summary" -> R.string.world_map_double_tap_teleport_summary
     "world_map_double_tap_teleport_title" -> R.string.world_map_double_tap_teleport_title
-    "world_map_sim_status_offline" -> R.string.world_map_sim_status_offline
-    "world_map_sim_status_online" -> R.string.world_map_sim_status_online
+    "world_map_sim_status_offline" -> UiComponentsR.string.world_map_sim_status_offline
+    "world_map_sim_status_online" -> FeatureWorldToolsR.string.world_map_sim_status_online
     "world_object_fallback_name" -> R.string.world_object_fallback_name
-    "world_object_perm_none" -> R.string.world_object_perm_none
-    "world_object_weights_land_impact" -> R.string.world_object_weights_land_impact
-    "world_object_weights_less_info" -> R.string.world_object_weights_less_info
-    "world_object_weights_more_info" -> R.string.world_object_weights_more_info
+    "world_object_perm_none" -> FeatureWorldToolsR.string.world_object_perm_none
+    "world_object_weights_land_impact" -> FeatureWorldToolsR.string.world_object_weights_land_impact
+    "world_object_weights_less_info" -> FeatureWorldToolsR.string.world_object_weights_less_info
+    "world_object_weights_more_info" -> FeatureWorldToolsR.string.world_object_weights_more_info
     "world_oxp_backup_badge_blocked" -> R.string.world_oxp_backup_badge_blocked
     "world_oxp_backup_badge_full" -> R.string.world_oxp_backup_badge_full
     "world_oxp_backup_badge_partial" -> R.string.world_oxp_backup_badge_partial
@@ -244,7 +247,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_physics_range_label" -> R.string.world_physics_range_label
     "world_physics_shapes_summary" -> R.string.world_physics_shapes_summary
     "world_physics_shapes_title" -> R.string.world_physics_shapes_title
-    "world_places_action_delete" -> R.string.world_places_action_delete
+    "world_places_action_delete" -> FeatureWorldToolsR.string.world_places_action_delete
     "world_pose_stand_auto_stand" -> R.string.world_pose_stand_auto_stand
     "world_poser_modified_badge_legend" -> R.string.world_poser_modified_badge_legend
     "world_posture_controls_cd" -> R.string.world_posture_controls_cd
@@ -277,7 +280,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_quick_prefs_sky_preset_midday" -> R.string.world_quick_prefs_sky_preset_midday
     "world_quick_prefs_sky_preset_midnight" -> R.string.world_quick_prefs_sky_preset_midnight
     "world_quick_prefs_sky_preset_portrait" -> R.string.world_quick_prefs_sky_preset_portrait
-    "world_quick_prefs_sky_preset_region" -> R.string.world_quick_prefs_sky_preset_region
+    "world_quick_prefs_sky_preset_region" -> FeatureWorldToolsR.string.world_quick_prefs_sky_preset_region
     "world_quick_prefs_sky_preset_sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
     "world_quick_prefs_sky_preset_sunset" -> R.string.world_quick_prefs_sky_preset_sunset
     "world_render_metadata_range_label" -> R.string.world_render_metadata_range_label
@@ -294,8 +297,8 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_sound_world_master_volume" -> R.string.world_sound_world_master_volume
     "world_studio_discard_edits_title" -> R.string.world_studio_discard_edits_title
     "world_teleport_history_search_cd" -> R.string.world_teleport_history_search_cd
-    "world_terrain_sculpt_blocked_parcel" -> R.string.world_terrain_sculpt_blocked_parcel
-    "world_terrain_sculpt_blocked_region" -> R.string.world_terrain_sculpt_blocked_region
+    "world_terrain_sculpt_blocked_parcel" -> FeatureWorldToolsR.string.world_terrain_sculpt_blocked_parcel
+    "world_terrain_sculpt_blocked_region" -> FeatureWorldToolsR.string.world_terrain_sculpt_blocked_region
     "world_tool_dock_collapse" -> R.string.world_tool_dock_collapse
     "world_tool_dock_expand" -> R.string.world_tool_dock_expand
     "world_tp_history_clear_search_cd" -> R.string.world_tp_history_clear_search_cd
@@ -326,10 +329,10 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "settings_parcel_admin_highlight_selected" -> R.string.settings_parcel_admin_highlight_selected
     "settings_parcel_admin_show_group" -> R.string.settings_parcel_admin_show_group
     "settings_parcel_admin_show_others" -> R.string.settings_parcel_admin_show_others
-    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_parcel_admin_show_owner" -> FeatureWorldToolsR.string.settings_parcel_admin_show_owner
     "settings_parcel_admin_show_owner_cd" -> R.string.settings_parcel_admin_show_owner_cd
     "shell_root_account_menu" -> R.string.shell_root_account_menu
-    "try_on_notice_crowd_diet_active" -> R.string.try_on_notice_crowd_diet_active
+    "try_on_notice_crowd_diet_active" -> FeatureInventoryR.string.try_on_notice_crowd_diet_active
     "world_cam_reset_pill_flycam" -> R.string.world_cam_reset_pill_flycam
     "world_cam_state_flycam" -> R.string.world_cam_state_flycam
     "world_chat_error_rez_platform_failed" -> R.string.world_chat_error_rez_platform_failed

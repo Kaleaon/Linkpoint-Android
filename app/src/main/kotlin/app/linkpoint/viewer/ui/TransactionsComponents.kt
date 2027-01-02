@@ -42,6 +42,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun TransactionsHeroCard(
@@ -93,7 +95,7 @@ internal fun TransactionsHeroCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                        text = stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_current_balance),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                         maxLines = 1,
@@ -152,7 +154,7 @@ internal fun TransactionsHeroCard(
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_refresh),
+                        text = stringResource(FeatureInventoryR.string.commerce_linden_payment_modal_refresh),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -83,6 +83,9 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class TeleportLandmarkMetadata(
     val health: MapTiles.RegionHealth,
@@ -183,12 +186,12 @@ internal fun resolveTeleportHistoryBlock(
 
 @StringRes
 private fun regionRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
-    RegionRatingKind.GENERAL -> R.string.settings_maturity_option_general
-    RegionRatingKind.MODERATE -> R.string.settings_maturity_option_moderate
-    RegionRatingKind.ADULT -> R.string.settings_maturity_option_adult
-    RegionRatingKind.OFFLINE -> R.string.world_map_sim_status_offline
-    RegionRatingKind.WATER -> R.string.world_map_sim_status_water
-    RegionRatingKind.UNKNOWN -> R.string.settings_maturity_option_general
+    RegionRatingKind.GENERAL -> UiComponentsR.string.settings_maturity_option_general
+    RegionRatingKind.MODERATE -> UiComponentsR.string.settings_maturity_option_moderate
+    RegionRatingKind.ADULT -> UiComponentsR.string.settings_maturity_option_adult
+    RegionRatingKind.OFFLINE -> UiComponentsR.string.world_map_sim_status_offline
+    RegionRatingKind.WATER -> UiComponentsR.string.world_map_sim_status_water
+    RegionRatingKind.UNKNOWN -> UiComponentsR.string.settings_maturity_option_general
 }
 
 private const val CATEGORY_ALL = "__all__"
@@ -274,15 +277,15 @@ internal fun TeleportScreen(
     var showKeypad by rememberSaveable { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf(CATEGORY_ALL) }
 
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val disconnectedUiText = UiText.StringResource(R.string.shell_reconnecting_action_unavailable)
-    val homeSetSuccessUiText = UiText.StringResource(R.string.world_map_home_set_success)
-    val homeSetFailedUiText = UiText.StringResource(R.string.world_map_home_set_failed)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
+    val disconnectedUiText = UiText.StringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
+    val homeSetSuccessUiText = UiText.StringResource(FeatureWorldToolsR.string.world_map_home_set_success)
+    val homeSetFailedUiText = UiText.StringResource(FeatureWorldToolsR.string.world_map_home_set_failed)
     val invalidSlurlUiText = UiText.StringResource(R.string.world_places_invalid_slurl)
-    val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
-    val slurlCopiedUiText = UiText.StringResource(R.string.world_places_slurl_copied)
+    val slurlCopiedMsg = stringResource(FeatureInventoryR.string.world_places_slurl_copied)
+    val slurlCopiedUiText = UiText.StringResource(FeatureInventoryR.string.world_places_slurl_copied)
     val pendingUiText = UiText.StringResource(R.string.world_places_landmark_pending)
-    val unresolvedUiText = UiText.StringResource(R.string.world_places_landmark_unresolved)
+    val unresolvedUiText = UiText.StringResource(UiComponentsR.string.world_places_landmark_unresolved)
 
     val favoriteTargetIds = placesSnapshot.favoriteTargetIds
     val landmarkTree = placesSnapshot.landmarkTree
@@ -787,7 +790,7 @@ private fun TeleportSlurlResolverCard(
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
     val regionDisplay = if (hideLocation) {
-        stringResource(R.string.teleport_screen_location_masked)
+        stringResource(FeatureWorldToolsR.string.teleport_screen_location_masked)
     } else {
         currentRegionName?.takeIf { it.isNotBlank() } ?: "—"
     }
@@ -831,7 +834,7 @@ private fun TeleportSlurlResolverCard(
             AdaptiveCardActionBar(
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = stringResource(R.string.world_map_teleport_home),
+                        label = stringResource(FeatureWorldToolsR.string.world_map_teleport_home),
                         onClick = onTeleportHome,
                         enabled = canTeleportHome,
                         variant = ThemedButtonVariant.TONAL,
@@ -933,7 +936,7 @@ internal fun TeleportLandmarkCard(
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
     val coordsLabel = when {
-        hideLocation -> stringResource(R.string.teleport_screen_location_masked)
+        hideLocation -> stringResource(FeatureWorldToolsR.string.teleport_screen_location_masked)
 
         resolvedDestination != null -> {
             val dest = resolvedDestination.destination
@@ -1053,7 +1056,7 @@ internal fun TeleportLandmarkCard(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("teleport_landmark_copy_${item.id}"),
                 ) {
-                    Text(stringResource(R.string.world_places_action_copy_slurl))
+                    Text(stringResource(FeatureWorldToolsR.string.world_places_action_copy_slurl))
                 }
             }
         }
@@ -1073,7 +1076,7 @@ private fun TeleportHistoryCard(
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
     val coordsLabel = if (hideLocation) {
-        stringResource(R.string.teleport_screen_location_masked)
+        stringResource(FeatureWorldToolsR.string.teleport_screen_location_masked)
     } else {
         "${entry.regionName} <${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()}>"
     }
@@ -1106,7 +1109,7 @@ private fun TeleportHistoryCard(
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 4),
                 ) {
                     Text(
-                        text = if (hideLocation) stringResource(R.string.teleport_screen_location_masked) else entry.regionName,
+                        text = if (hideLocation) stringResource(FeatureWorldToolsR.string.teleport_screen_location_masked) else entry.regionName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = contentCs.onSurface,

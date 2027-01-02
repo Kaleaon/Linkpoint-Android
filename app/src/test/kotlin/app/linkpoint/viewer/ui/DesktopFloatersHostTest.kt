@@ -142,6 +142,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -365,10 +367,10 @@ class DesktopFloatersHostTest {
     @Test
     fun floaterWindowFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
         val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
-        val peopleTitle = app.getString(R.string.tab_people)
+        val peopleTitle = app.getString(FeatureSocialR.string.tab_people)
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
         var showModal by mutableStateOf(false)
 

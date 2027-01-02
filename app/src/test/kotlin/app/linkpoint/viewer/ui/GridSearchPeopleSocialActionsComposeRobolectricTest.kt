@@ -37,7 +37,6 @@ import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -57,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class GridSearchPeopleSocialActionsComposeRobolectricTest {
@@ -244,7 +244,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         // Friend row: Friend pill, no Add Friend button, IM and Profile present
         val _ = composeRule.onNodeWithTag("grid_search_people_relationship_$friendId", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertContentDescriptionContains(app.getString(R.string.social_people_badge_friend))
+            .assertContentDescriptionContains(app.getString(FeatureSocialR.string.social_people_badge_friend))
         composeRule.onNodeWithTag("grid_search_people_add_friend_$friendId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("grid_search_people_im_$friendId")
             .assertIsDisplayed()
@@ -253,7 +253,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         // Offered row: Offered pill, no Add Friend button, IM and Profile present
         val _ = composeRule.onNodeWithTag("grid_search_people_relationship_$offeredId", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertContentDescriptionContains(app.getString(R.string.commerce_grid_search_badge_offered))
+            .assertContentDescriptionContains(app.getString(FeatureSocialR.string.commerce_grid_search_badge_offered))
         composeRule.onNodeWithTag("grid_search_people_add_friend_$offeredId").assertDoesNotExist()
 
         // Tapping IM opens resident conversation via host.imTarget
@@ -289,7 +289,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         composeRule.onNodeWithTag("grid_search_people_add_friend_$strangerId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("grid_search_people_relationship_$strangerId", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertContentDescriptionContains(app.getString(R.string.commerce_grid_search_badge_offered))
+            .assertContentDescriptionContains(app.getString(FeatureSocialR.string.commerce_grid_search_badge_offered))
 
         // Switch away to Places tab, return to People tab, and deliver repeat search results in the same session
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
@@ -302,7 +302,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         composeRule.onNodeWithTag("grid_search_people_add_friend_$strangerId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("grid_search_people_relationship_$strangerId", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertContentDescriptionContains(app.getString(R.string.commerce_grid_search_badge_offered))
+            .assertContentDescriptionContains(app.getString(FeatureSocialR.string.commerce_grid_search_badge_offered))
 
         // Tapping Profile routes to unified ProfileScreen via host.openProfile
         val _ = composeRule.onNodeWithTag("grid_search_people_profile_$strangerId").performClick()
@@ -337,7 +337,7 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_menu_add_friend")
             .assertIsDisplayed()
             .assertIsNotEnabled()
-            .assertTextContains(app.getString(R.string.commerce_grid_search_badge_offered))
+            .assertTextContains(app.getString(FeatureSocialR.string.commerce_grid_search_badge_offered))
     }
 
     @Test

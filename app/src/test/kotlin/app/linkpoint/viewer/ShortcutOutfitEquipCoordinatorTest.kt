@@ -30,6 +30,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -321,7 +322,7 @@ class ShortcutOutfitEquipCoordinatorTest {
     @Test
     fun viewerHostBlocksConnectedLauncherEquipOutfitShortcutUnderRlvaShowInvAndAllowsWhenRlvaDisabled() = runTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedLockedNotice = LocalizedContextProvider.wrap(app).getString(R.string.world_rlva_inventory_locked_message)
+        val expectedLockedNotice = LocalizedContextProvider.wrap(app).getString(FeatureInventoryR.string.world_rlva_inventory_locked_message)
         val host = createIsolatedHost("shortcut_rlva_showinv_test")
         try {
             val folderId = UUID.randomUUID()

@@ -42,6 +42,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun canShowObjectDetailMuteAction(
     targetId: UUID?,
@@ -145,7 +147,7 @@ internal fun ObjectsDetailActionRow(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("detail_object_action_touch"),
         ) {
-            Text(stringResource(R.string.world_action_touch_fallback))
+            Text(stringResource(FeatureWorldToolsR.string.world_action_touch_fallback))
         }
         if (selectedFullId != null && canSitSelected) {
             ThemedButton(
@@ -190,7 +192,7 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_sit"),
             ) {
-                Text(stringResource(R.string.world_area_search_action_sit))
+                Text(stringResource(FeatureWorldToolsR.string.world_area_search_action_sit))
             }
         }
         if (isOwnerSelf) {
@@ -200,16 +202,16 @@ internal fun ObjectsDetailActionRow(
                         actionCoordinator.requestConfirmation(
                             DetailInspectorConfirmation(
                                 title = ctx.resources.getQuantityString(
-                                    R.plurals.world_area_search_confirm_take_title,
+                                    FeatureWorldToolsR.plurals.world_area_search_confirm_take_title,
                                     1,
                                     1,
                                 ),
                                 message = ctx.resources.getQuantityString(
-                                    R.plurals.world_area_search_confirm_take_message,
+                                    FeatureWorldToolsR.plurals.world_area_search_confirm_take_message,
                                     1,
                                     1,
                                 ),
-                                confirmLabel = ctx.getString(R.string.world_action_take_chip),
+                                confirmLabel = ctx.getString(FeatureWorldToolsR.string.world_action_take_chip),
                                 onConfirm = {
                                     if (host.session.state.value != ConnectionState.CONNECTED) {
                                         actionCoordinator.showError(disconnectedMsg)
@@ -227,7 +229,7 @@ internal fun ObjectsDetailActionRow(
                                             )
                                         } else {
                                             actionCoordinator.showError(
-                                                ctx.getString(R.string.core_notice_rlva_edit_restricted),
+                                                ctx.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted),
                                             )
                                         }
                                     } catch (e: CancellationException) {
@@ -254,7 +256,7 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_take"),
             ) {
-                Text(stringResource(R.string.world_action_take_chip))
+                Text(stringResource(FeatureWorldToolsR.string.world_action_take_chip))
             }
         }
         if (targetFullId != null && !isSelfAvatar) {
@@ -274,15 +276,15 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_pay"),
             ) {
-                Text(stringResource(R.string.world_area_search_action_pay))
+                Text(stringResource(FeatureWorldToolsR.string.world_area_search_action_pay))
             }
         }
         if (isForSale) {
             val buyLabel = stringResource(
-                R.string.commerce_area_search_buy_price,
+                FeatureWorldToolsR.string.commerce_area_search_buy_price,
                 LocaleFormatters.formatLinden(salePrice),
             )
-            val rlvaBuyBlockedFallback = stringResource(R.string.core_notice_rlva_buy_restricted)
+            val rlvaBuyBlockedFallback = stringResource(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
             ThemedButton(
                 onClick = {
                     if (!isConnected) {
@@ -330,7 +332,7 @@ internal fun ObjectsDetailActionRow(
                                     displayName,
                                     scripts.size,
                                 ),
-                                confirmLabel = ctx.getString(R.string.world_inspector_action_reset_scripts),
+                                confirmLabel = ctx.getString(FeatureWorldToolsR.string.world_inspector_action_reset_scripts),
                                 onConfirm = runReset,
                             ),
                         )
@@ -342,7 +344,7 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_reset_scripts"),
             ) {
-                Text(stringResource(R.string.world_inspector_action_reset_scripts))
+                Text(stringResource(FeatureWorldToolsR.string.world_inspector_action_reset_scripts))
             }
         }
         if (targetFullId != null && !isSelfAvatar) {
@@ -354,7 +356,7 @@ internal fun ObjectsDetailActionRow(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_object_action_derender"),
                 ) {
-                    Text(stringResource(R.string.world_inspector_action_derender))
+                    Text(stringResource(FeatureWorldToolsR.string.world_inspector_action_derender))
                 }
                 ThemedDropdownMenu(
                     expanded = derenderMenuExpanded,
@@ -362,7 +364,7 @@ internal fun ObjectsDetailActionRow(
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_action_derender_temp)) },
+                        text = { Text(stringResource(FeatureWorldToolsR.string.world_action_derender_temp)) },
                         onClick = {
                             derenderMenuExpanded = false
                             ObjectInspectorActions.derenderTemporary(
@@ -383,17 +385,17 @@ internal fun ObjectsDetailActionRow(
                             .testTag("detail_object_action_derender_temp"),
                     )
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.world_action_derender_perm), color = contentCs.error) },
+                        text = { Text(stringResource(FeatureWorldToolsR.string.world_action_derender_perm), color = contentCs.error) },
                         onClick = {
                             derenderMenuExpanded = false
                             actionCoordinator.requestConfirmation(
                                 DetailInspectorConfirmation(
-                                    title = ctx.getString(R.string.world_confirm_derender_perm_title),
+                                    title = ctx.getString(FeatureWorldToolsR.string.world_confirm_derender_perm_title),
                                     message = ctx.getString(
-                                        R.string.world_confirm_derender_perm_message,
+                                        FeatureWorldToolsR.string.world_confirm_derender_perm_message,
                                         displayName,
                                     ),
-                                    confirmLabel = ctx.getString(R.string.world_confirm_derender_perm_action),
+                                    confirmLabel = ctx.getString(FeatureWorldToolsR.string.world_confirm_derender_perm_action),
                                     onConfirm = {
                                         ObjectInspectorActions.derenderPermanent(
                                             host = host,
@@ -433,7 +435,7 @@ internal fun ObjectsDetailActionRow(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("detail_object_action_focus"),
         ) {
-            Text(stringResource(R.string.world_area_search_action_focus))
+            Text(stringResource(FeatureWorldToolsR.string.world_area_search_action_focus))
         }
         if (ownerId != null) {
             ThemedButton(
@@ -445,7 +447,7 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_owner_profile"),
             ) {
-                Text(stringResource(R.string.world_area_search_action_owner_profile))
+                Text(stringResource(FeatureWorldToolsR.string.world_area_search_action_owner_profile))
             }
         }
         if (canShowObjectDetailMuteAction(selectedFullId, isSelfAvatar)) {
@@ -465,7 +467,7 @@ internal fun ObjectsDetailActionRow(
                                     R.string.split_detail_object_muted_notice,
                                     isolatedObjectName,
                                 ),
-                                undoLabel = ctx.getString(R.string.shell_undo_action),
+                                undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                             ) {
                                 if (!isConnectedState) return@showUndo
                                 try {
@@ -515,7 +517,7 @@ internal fun ObjectsDetailActionRow(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_object_action_mute"),
             ) {
-                Text(stringResource(R.string.group_mute_chip_label))
+                Text(stringResource(UiComponentsR.string.group_mute_chip_label))
             }
         }
     }
@@ -547,9 +549,9 @@ private fun ObjectsDetailObjectBuyHost(
 ) {
     val observedProps by rememberScopedValueState(host.session.objectProperties, targetFullId)
     val buyProps = liveProps ?: observedProps ?: host.session.objectPropertiesFor(localId, targetFullId)
-    val saleDetailsFailedMsg = stringResource(R.string.world_quick_buy_sale_details_failed, displayName)
-    val notForSaleMsg = stringResource(R.string.world_quick_buy_not_for_sale, displayName)
-    val rlvaBuyBlockedFallback = stringResource(R.string.core_notice_rlva_buy_restricted)
+    val saleDetailsFailedMsg = stringResource(FeatureWorldToolsR.string.world_quick_buy_sale_details_failed, displayName)
+    val notForSaleMsg = stringResource(FeatureWorldToolsR.string.world_quick_buy_not_for_sale, displayName)
+    val rlvaBuyBlockedFallback = stringResource(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
 
     LaunchedEffect(localId, targetFullId, buyProps, commerceRlva.buyBlockedByRlva) {
         if (commerceRlva.buyBlockedByRlva) {
@@ -667,7 +669,7 @@ internal fun ObjectsDetailTaskInventoryCard(
                             value = LocaleFormatters.formatInteger(taskItems.size),
                         )
                         DetailMetadataRow(
-                            label = stringResource(R.string.world_inspector_script_count_label),
+                            label = stringResource(FeatureWorldToolsR.string.world_inspector_script_count_label),
                             value = LocaleFormatters.formatInteger(scripts.size),
                         )
                         ThemedHorizontalDivider()
