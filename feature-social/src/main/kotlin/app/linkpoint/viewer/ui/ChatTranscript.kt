@@ -81,6 +81,45 @@ data class TranscriptMessage(
 
 private const val TRANSCRIPT_CHAT_TYPE_OWNER_SAY: Int = 8
 
+fun isObjectSourceMessage(
+    isObject: Boolean,
+    isSystem: Boolean,
+    chatType: Int,
+): Boolean = !isSystem && (isObject || chatType == TRANSCRIPT_CHAT_TYPE_OWNER_SAY)
+
+fun TranscriptMessage.isObjectSource(): Boolean = isObjectSourceMessage(
+    isObject = isObject,
+    isSystem = isSystem,
+    chatType = chatType,
+)
+
+fun ChatEntry.isObjectSource(): Boolean = isObjectSourceMessage(
+    isObject = kind == ChatKind.OBJECT_IM,
+    isSystem = kind == ChatKind.SYSTEM,
+    chatType = chatType,
+)
+
+fun LocalChatSourceFilter.matchesTranscriptMessage(message: TranscriptMessage): Boolean = when (this) {
+    LocalChatSourceFilter.ALL -> true
+    LocalChatSourceFilter.RESIDENTS -> !message.isObjectSource()
+    LocalChatSourceFilter.OBJECTS -> message.isObjectSource()
+}
+
+fun LocalChatSourceFilter.matchesChatEntry(entry: ChatEntry): Boolean = when (this) {
+    LocalChatSourceFilter.ALL -> true
+    LocalChatSourceFilter.RESIDENTS -> !entry.isObjectSource()
+    LocalChatSourceFilter.OBJECTS -> entry.isObjectSource()
+}
+
+fun filterTranscriptMessagesBySource(
+    messages: List<TranscriptMessage>,
+    sourceFilter: LocalChatSourceFilter,
+): List<TranscriptMessage> = if (sourceFilter == LocalChatSourceFilter.ALL) {
+    messages
+} else {
+    messages.filter { sourceFilter.matchesTranscriptMessage(it) }
+}
+
 fun classifyChatColorSource(
     outgoing: Boolean,
     isSystem: Boolean,
@@ -422,6 +461,7 @@ fun mergeLocalAndMirroredMessages(
     conferenceFallbackLabel: String = "Conference",
     canShowLocalName: ((UUID?) -> Boolean)? = null,
     canShowMirroredName: ((UUID?) -> Boolean)? = canShowLocalName,
+    sourceFilter: LocalChatSourceFilter = LocalChatSourceFilter.ALL,
 ): List<TranscriptMessage> {
     val localMessages = localLines.map {
         it.toTranscriptMessage(
@@ -433,7 +473,7 @@ fun mergeLocalAndMirroredMessages(
         )
     }
     if (!showImsInLocalChat && !showGroupChatInLocalChat) {
-        return localMessages
+        return filterTranscriptMessagesBySource(localMessages, sourceFilter)
     }
     val mirrored = mutableListOf<TranscriptMessage>()
     if (showImsInLocalChat) {
@@ -534,10 +574,43 @@ fun mergeLocalAndMirroredMessages(
         }
     }
     if (mirrored.isEmpty()) {
-        return localMessages
+        return filterTranscriptMessagesBySource(localMessages, sourceFilter)
     }
-    return (localMessages + mirrored).sortedWith(
+    val merged = (localMessages + mirrored).sortedWith(
         compareBy<TranscriptMessage> { it.timestampMs }.thenBy { it.id },
+    )
+    return filterTranscriptMessagesBySource(merged, sourceFilter)
+}
+
+fun buildSearchableTranscriptItems(
+    messages: List<TranscriptMessage>,
+    translationStates: Map<Long, MessageTranslationState>,
+    mutedIds: Set<UUID>,
+    resolveContactSet: ((id: UUID, isBlocked: Boolean) -> ResolvedContactSetInfo)?,
+): List<SearchableTranscriptItem> = messages.mapIndexed { idx, msg ->
+    val senderId = msg.senderId
+    val isMuted = senderId != null && senderId in mutedIds
+    val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
+        resolveContactSet?.invoke(senderId, isMuted)
+    } else {
+        null
+    }
+    val effectiveSenderHeader = if (msg.namesHidden) {
+        msg.senderHeader
+    } else {
+        senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
+    }
+    val translatedEntry = translationStates[msg.id] as? MessageTranslationState.Translated
+    val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
+        translatedEntry.translatedText
+    } else {
+        msg.bodyText
+    }
+    SearchableTranscriptItem(
+        messageIndex = idx,
+        messageId = msg.id,
+        senderHeader = effectiveSenderHeader,
+        displayBody = displayBody,
     )
 }
 
@@ -554,32 +627,12 @@ fun rememberTranscriptSearchMatchesForMessages(
     ChatDraftRecompositionHooks.onTranscriptSearchMatchesEvaluated?.invoke()
     val reducedMotion = rememberReducedMotionEnabled()
     val searchableItems = remember(messages, translationStates, mutedIds, resolveContactSet) {
-        messages.mapIndexed { idx, msg ->
-            val senderId = msg.senderId
-            val isMuted = senderId != null && senderId in mutedIds
-            val senderSetInfo = if (!msg.outgoing && !msg.isObject && !msg.isSystem && senderId != null) {
-                resolveContactSet?.invoke(senderId, isMuted)
-            } else {
-                null
-            }
-            val effectiveSenderHeader = if (msg.namesHidden) {
-                msg.senderHeader
-            } else {
-                senderSetInfo?.alias?.takeIf { it.isNotBlank() } ?: msg.senderHeader
-            }
-            val translatedEntry = translationStates[msg.id] as? MessageTranslationState.Translated
-            val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
-                translatedEntry.translatedText
-            } else {
-                msg.bodyText
-            }
-            SearchableTranscriptItem(
-                messageIndex = idx,
-                messageId = msg.id,
-                senderHeader = effectiveSenderHeader,
-                displayBody = displayBody,
-            )
-        }
+        buildSearchableTranscriptItems(
+            messages = messages,
+            translationStates = translationStates,
+            mutedIds = mutedIds,
+            resolveContactSet = resolveContactSet,
+        )
     }
     val matches = remember(searchableItems, searchState.query, searchState.isOpen) {
         if (searchState.isOpen) {

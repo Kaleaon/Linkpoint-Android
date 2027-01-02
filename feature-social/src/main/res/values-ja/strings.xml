@@ -535,6 +535,12 @@
     <string name="social_chat_group_roster_unblock_personally_cd">%1$sの個人ブロックを解除</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$sのグループテキストのミュートを解除</string>
     <string name="social_chat_group_roster_unmute_voice_cd">%1$sのグループボイスのミュートを解除</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="other">オブジェクトのメッセージ %1$d 件を非表示</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="other">その他のメッセージ %1$d 件を非表示</item>
+    </plurals>
     <string name="social_chat_history_next_cd">次の送信メッセージ</string>
     <string name="social_chat_history_recalling">送信メッセージを呼び出し中</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
@@ -546,9 +552,22 @@
     <string name="social_chat_open_profile">プロフィールを開く</string>
     <string name="social_chat_remove_bookmark">ブックマークを削除</string>
     <string name="social_chat_save_bookmark">ブックマークに保存</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="other">非表示のオブジェクトメッセージに %1$d 件一致</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="other">非表示のメッセージに %1$d 件一致</item>
+    </plurals>
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_slash_command_chip_cd">コマンド %1$s（%2$s）を挿入</string>
     <string name="social_chat_slash_command_hint_cd">コマンド構文 %1$s（%2$s）</string>
+    <string name="social_chat_source_filter_active_label">フィルター: %1$s</string>
+    <string name="social_chat_source_filter_all">すべて</string>
+    <string name="social_chat_source_filter_empty">このフィルターに一致するメッセージはありません。</string>
+    <string name="social_chat_source_filter_group_cd">近くのチャット送信元フィルター</string>
+    <string name="social_chat_source_filter_objects">オブジェクト</string>
+    <string name="social_chat_source_filter_residents">住人</string>
+    <string name="social_chat_source_filter_show_all">すべて表示</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_contact_set_color_swatch_cd">カラー見本 %1$d</string>
     <string name="social_contact_sets_alerts_muted">通知をミュート中</string>

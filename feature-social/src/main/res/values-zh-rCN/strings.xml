@@ -535,6 +535,12 @@
     <string name="social_chat_group_roster_unblock_personally_cd">取消个人屏蔽 %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">解除 %1$s 的群组文字禁言</string>
     <string name="social_chat_group_roster_unmute_voice_cd">解除 %1$s 的群组语音静音</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="other">已隐藏 %1$d 条物体消息</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="other">已隐藏 %1$d 条其他消息</item>
+    </plurals>
     <string name="social_chat_history_next_cd">下一条已发送消息</string>
     <string name="social_chat_history_recalling">正在调出已发送消息</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
@@ -546,9 +552,22 @@
     <string name="social_chat_open_profile">打开配置文件</string>
     <string name="social_chat_remove_bookmark">移除书签</string>
     <string name="social_chat_save_bookmark">保存书签</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="other">已隐藏的物体消息中有 %1$d 项匹配</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="other">已隐藏的消息中有 %1$d 项匹配</item>
+    </plurals>
     <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_slash_command_chip_cd">插入命令 %1$s（%2$s）</string>
     <string name="social_chat_slash_command_hint_cd">命令语法 %1$s（%2$s）</string>
+    <string name="social_chat_source_filter_active_label">筛选：%1$s</string>
+    <string name="social_chat_source_filter_all">全部</string>
+    <string name="social_chat_source_filter_empty">没有符合此筛选条件的消息。</string>
+    <string name="social_chat_source_filter_group_cd">附近聊天来源筛选</string>
+    <string name="social_chat_source_filter_objects">物体</string>
+    <string name="social_chat_source_filter_residents">居民</string>
+    <string name="social_chat_source_filter_show_all">显示全部</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_contact_set_color_swatch_cd">色块 %1$d</string>
     <string name="social_contact_sets_alerts_muted">已静音提醒</string>

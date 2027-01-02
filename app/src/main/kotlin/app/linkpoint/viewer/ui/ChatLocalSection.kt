@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,11 +44,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchState
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
+import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
@@ -55,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 @Composable
 internal fun LocalChat(
@@ -199,7 +204,9 @@ internal fun LocalChat(
     val groupNames = remember(mirroredGroups) {
         mirroredGroups.associate { it.id to it.name }
     }
-    val transcriptMessages = remember(
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val sourceFilter = chatNavState.localChatSourceFilter
+    val allTranscriptMessages = remember(
         lines,
         localChatDisplay.showImsInLocalChat,
         localChatDisplay.showGroupChatInLocalChat,
@@ -240,6 +247,20 @@ internal fun LocalChat(
             canShowMirroredName = canShowLocalName,
         )
     }
+    val transcriptMessages = remember(allTranscriptMessages, sourceFilter) {
+        filterTranscriptMessagesBySource(allTranscriptMessages, sourceFilter)
+    }
+    val hiddenTranscriptMessages = remember(allTranscriptMessages, sourceFilter) {
+        if (sourceFilter == LocalChatSourceFilter.ALL) {
+            emptyList()
+        } else {
+            allTranscriptMessages.filterNot { sourceFilter.matchesTranscriptMessage(it) }
+        }
+    }
+    val hiddenCount = hiddenTranscriptMessages.size
+    val resolveContactSet: (UUID, Boolean) -> app.linkpoint.core.tools.ResolvedContactSetInfo = remember(contactSetState) {
+        { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) }
+    }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -252,8 +273,43 @@ internal fun LocalChat(
         val effectiveFontScale = currentEffectiveFontScale()
         val foldLookAtIntoTranscript = compactHeaderContent != null ||
             shouldFoldSearchFilterHeaderIntoList(availableHeight = maxHeight, effectiveFontScale = effectiveFontScale)
+        val searchMatches = rememberTranscriptSearchMatchesForMessages(
+            messages = transcriptMessages,
+            translationStates = translationStates,
+            mutedIds = mutedIds,
+            resolveContactSet = resolveContactSet,
+            searchState = searchState,
+            listState = listState,
+            leadingLayoutItems = if (compactHeaderContent != null || foldLookAtIntoTranscript) 1 else 0,
+        )
+        val hiddenSearchMatchCount = remember(
+            hiddenTranscriptMessages,
+            translationStates,
+            mutedIds,
+            resolveContactSet,
+            searchState.isOpen,
+            searchState.query,
+            searchMatches.size,
+        ) {
+            if (!searchState.isOpen || searchState.query.trim().isEmpty() || searchMatches.isNotEmpty() || hiddenTranscriptMessages.isEmpty()) {
+                0
+            } else {
+                val hiddenSearchableItems = buildSearchableTranscriptItems(
+                    messages = hiddenTranscriptMessages,
+                    translationStates = translationStates,
+                    mutedIds = mutedIds,
+                    resolveContactSet = resolveContactSet,
+                )
+                computeTranscriptSearchMatches(hiddenSearchableItems, searchState.query).size
+            }
+        }
         val lookAtActionRow: @Composable () -> Unit = {
             LocalChatLookAtActionRow(
+                sourceFilter = sourceFilter,
+                onSelectSourceFilter = host.chatNavigationState::setLocalChatSourceFilter,
+                hiddenCount = hiddenCount,
+                hiddenSearchMatchCount = hiddenSearchMatchCount,
+                onShowAllSources = { host.chatNavigationState.setLocalChatSourceFilter(LocalChatSourceFilter.ALL) },
                 enabled = !privacyShield.isActive,
                 notice = lookAtNotice,
                 noticeIsError = lookAtNoticeIsError,
@@ -279,15 +335,6 @@ internal fun LocalChat(
         } else {
             null
         }
-        val searchMatches = rememberTranscriptSearchMatchesForMessages(
-            messages = transcriptMessages,
-            translationStates = translationStates,
-            mutedIds = mutedIds,
-            resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
-            searchState = searchState,
-            listState = listState,
-            leadingLayoutItems = if (effectiveHeaderContent != null) 1 else 0,
-        )
         val activeSearchMatch = searchMatches.getOrNull(searchState.activeMatchIndex)
         Column(Modifier.fillMaxSize()) {
             if (slashStatusAnnouncement.isNotBlank()) {
@@ -325,7 +372,11 @@ internal fun LocalChat(
             }
             TranscriptList(
                 messages = transcriptMessages,
-                emptyMessage = stringResource(R.string.social_chat_transcript_empty),
+                emptyMessage = if (sourceFilter != LocalChatSourceFilter.ALL && allTranscriptMessages.isNotEmpty()) {
+                    stringResource(SocialR.string.social_chat_source_filter_empty)
+                } else {
+                    stringResource(R.string.social_chat_transcript_empty)
+                },
                 clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
                 rowTestTagPrefix = "chat_message_row_",
                 modifier = Modifier.weight(1f),
@@ -456,6 +507,11 @@ internal fun LocalChat(
 
 @Composable
 private fun LocalChatLookAtActionRow(
+    sourceFilter: LocalChatSourceFilter,
+    onSelectSourceFilter: (LocalChatSourceFilter) -> Unit,
+    hiddenCount: Int,
+    hiddenSearchMatchCount: Int,
+    onShowAllSources: () -> Unit,
     enabled: Boolean,
     notice: String?,
     noticeIsError: Boolean,
@@ -464,7 +520,9 @@ private fun LocalChatLookAtActionRow(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
-    val label = stringResource(app.linkpoint.feature.social.R.string.social_chat_look_at_last_chatter)
+    val label = stringResource(SocialR.string.social_chat_look_at_last_chatter)
+    val filterGroupCd = stringResource(SocialR.string.social_chat_source_filter_group_cd)
+    val showAllLabel = stringResource(SocialR.string.social_chat_source_filter_show_all)
     ResponsiveReadingChromeContainer {
         Column(
             modifier = Modifier
@@ -472,11 +530,38 @@ private fun LocalChatLookAtActionRow(
                 .padding(horizontal = density.sectionSpacing, vertical = density.microSpacing),
             verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = density.compactSpacing,
+                verticalSpacing = density.microSpacing,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .semantics { contentDescription = filterGroupCd }
+                    .testTag("local_chat_source_filter_bar"),
             ) {
+                LocalChatSourceFilter.entries.forEach { filter ->
+                    val chipLabel = when (filter) {
+                        LocalChatSourceFilter.ALL -> stringResource(SocialR.string.social_chat_source_filter_all)
+                        LocalChatSourceFilter.RESIDENTS -> stringResource(SocialR.string.social_chat_source_filter_residents)
+                        LocalChatSourceFilter.OBJECTS -> stringResource(SocialR.string.social_chat_source_filter_objects)
+                    }
+                    ThemedChip(
+                        onClick = { onSelectSourceFilter(filter) },
+                        selected = sourceFilter == filter,
+                        role = Role.Tab,
+                        contentDescription = chipLabel,
+                        label = {
+                            Text(
+                                text = chipLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("local_chat_source_filter_chip_${filter.wireKey}"),
+                    )
+                }
                 ThemedSurface(
                     onClick = onLookAtLastChatter,
                     enabled = enabled,
@@ -517,6 +602,48 @@ private fun LocalChatLookAtActionRow(
                     }
                 }
             }
+            if (sourceFilter != LocalChatSourceFilter.ALL && hiddenCount > 0) {
+                val hiddenText = if (sourceFilter == LocalChatSourceFilter.RESIDENTS) {
+                    pluralStringResource(
+                        SocialR.plurals.social_chat_hidden_object_messages,
+                        hiddenCount,
+                        hiddenCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        SocialR.plurals.social_chat_hidden_other_messages,
+                        hiddenCount,
+                        hiddenCount,
+                    )
+                }
+                LocalChatSourceFilterResetPill(
+                    message = hiddenText,
+                    actionLabel = showAllLabel,
+                    onReset = onShowAllSources,
+                    testTag = "local_chat_hidden_messages_pill",
+                )
+            }
+            if (sourceFilter != LocalChatSourceFilter.ALL && hiddenSearchMatchCount > 0) {
+                val hiddenSearchText = if (sourceFilter == LocalChatSourceFilter.RESIDENTS) {
+                    pluralStringResource(
+                        SocialR.plurals.social_chat_search_hidden_object_matches,
+                        hiddenSearchMatchCount,
+                        hiddenSearchMatchCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        SocialR.plurals.social_chat_search_hidden_other_matches,
+                        hiddenSearchMatchCount,
+                        hiddenSearchMatchCount,
+                    )
+                }
+                LocalChatSourceFilterResetPill(
+                    message = hiddenSearchText,
+                    actionLabel = showAllLabel,
+                    onReset = onShowAllSources,
+                    testTag = "local_chat_hidden_search_matches_note",
+                )
+            }
             if (!notice.isNullOrBlank()) {
                 ThemedInlineStatusBanner(
                     message = notice,
@@ -527,6 +654,65 @@ private fun LocalChatLookAtActionRow(
                         .testTag("local_chat_look_at_notice"),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LocalChatSourceFilterResetPill(
+    message: String,
+    actionLabel: String,
+    onReset: () -> Unit,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    val combinedCd = "$message · $actionLabel"
+    ThemedSurface(
+        onClick = onReset,
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(look.badgeShape)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = combinedCd
+            }
+            .testTag(testTag),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = density.listSpacing,
+                    vertical = density.rowVerticalPadding,
+                ),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(density.compactSpacing))
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = contentCs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

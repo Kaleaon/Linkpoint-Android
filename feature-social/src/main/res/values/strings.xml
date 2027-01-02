@@ -561,6 +561,14 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Unblock %1$s personally</string>
     <string name="social_chat_group_roster_unmute_text_cd">Unmute group text for %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Unmute group voice for %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d object message hidden</item>
+        <item quantity="other">%1$d object messages hidden</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d other message hidden</item>
+        <item quantity="other">%1$d other messages hidden</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Next sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
@@ -573,9 +581,24 @@
     <string name="social_chat_open_profile">Open Profile</string>
     <string name="social_chat_remove_bookmark">Remove bookmark</string>
     <string name="social_chat_save_bookmark">Save bookmark</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d match in hidden object messages</item>
+        <item quantity="other">%1$d matches in hidden object messages</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d match in hidden messages</item>
+        <item quantity="other">%1$d matches in hidden messages</item>
+    </plurals>
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_slash_command_chip_cd">Insert command %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Command syntax %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filter: %1$s</string>
+    <string name="social_chat_source_filter_all">All</string>
+    <string name="social_chat_source_filter_empty">No messages match this filter.</string>
+    <string name="social_chat_source_filter_group_cd">Nearby chat source filters</string>
+    <string name="social_chat_source_filter_objects">Objects</string>
+    <string name="social_chat_source_filter_residents">Residents</string>
+    <string name="social_chat_source_filter_show_all">Show all</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_contact_set_color_swatch_cd">Color swatch %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alerts muted</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.viewer.ui.GroupListSortMode
+import app.linkpoint.viewer.ui.LocalChatSourceFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -81,17 +82,22 @@ class ChatNavigationStateStoreTest {
         assertEquals("", store.state.value.imInboxSearchQuery)
         assertEquals("", store.state.value.groupSearchQuery)
         assertEquals(GroupListSortMode.RECENT_ACTIVITY, store.state.value.groupSortMode)
+        assertEquals(LocalChatSourceFilter.ALL, store.state.value.localChatSourceFilter)
 
         store.setImInboxSearchQuery("Cordova")
         store.setGroupSearchQuery("Builders")
         store.setGroupSortMode(GroupListSortMode.ALPHABETICAL)
+        store.setLocalChatSourceFilter(LocalChatSourceFilter.RESIDENTS)
 
         assertEquals("Cordova", store.state.value.imInboxSearchQuery)
         assertEquals("Builders", store.state.value.groupSearchQuery)
         assertEquals(GroupListSortMode.ALPHABETICAL, store.state.value.groupSortMode)
+        assertEquals(LocalChatSourceFilter.RESIDENTS, store.state.value.localChatSourceFilter)
 
         store.setGroupSortMode(GroupListSortMode.UNREAD_FIRST)
+        store.setLocalChatSourceFilter(LocalChatSourceFilter.OBJECTS)
         assertEquals(GroupListSortMode.UNREAD_FIRST, store.state.value.groupSortMode)
+        assertEquals(LocalChatSourceFilter.OBJECTS, store.state.value.localChatSourceFilter)
     }
 
     @Test
@@ -192,6 +198,7 @@ class ChatNavigationStateStoreTest {
         store.setImInboxSearchQuery("Elena")
         store.setGroupSearchQuery("Builders")
         store.setGroupSortMode(GroupListSortMode.UNREAD_FIRST)
+        store.setLocalChatSourceFilter(LocalChatSourceFilter.RESIDENTS)
         store.setTranscriptSearch(ChatConversationKey.Local, isOpen = true, query = "Cordova", activeMatchIndex = 1)
         store.setScrollAnchor(ChatConversationKey.Local, firstVisibleItemIndex = 5, firstVisibleItemScrollOffset = 20, isAtBottom = false)
 
@@ -202,6 +209,7 @@ class ChatNavigationStateStoreTest {
         assertEquals("Elena", store.state.value.imInboxSearchQuery)
         assertEquals("Builders", store.state.value.groupSearchQuery)
         assertEquals(GroupListSortMode.UNREAD_FIRST, store.state.value.groupSortMode)
+        assertEquals(LocalChatSourceFilter.RESIDENTS, store.state.value.localChatSourceFilter)
         assertEquals("Cordova", store.transcriptSearchFor(ChatConversationKey.Local).query)
         assertEquals(5, store.scrollAnchorFor(ChatConversationKey.Local)?.firstVisibleItemIndex)
 
@@ -224,6 +232,7 @@ class ChatNavigationStateStoreTest {
         store.setImInboxSearchQuery("Skybox")
         store.setGroupSearchQuery("Music")
         store.setGroupSortMode(GroupListSortMode.ALPHABETICAL)
+        store.setLocalChatSourceFilter(LocalChatSourceFilter.OBJECTS)
         store.setTranscriptSearch(ChatConversationKey.Group(group), isOpen = true, query = "Live", activeMatchIndex = 0)
         store.setScrollAnchor(ChatConversationKey.Conference(conf), firstVisibleItemIndex = 4, firstVisibleItemScrollOffset = 8, isAtBottom = false)
 
@@ -236,6 +245,7 @@ class ChatNavigationStateStoreTest {
         assertEquals("", store.state.value.imInboxSearchQuery)
         assertEquals("", store.state.value.groupSearchQuery)
         assertEquals(GroupListSortMode.RECENT_ACTIVITY, store.state.value.groupSortMode)
+        assertEquals(LocalChatSourceFilter.ALL, store.state.value.localChatSourceFilter)
         assertTrue(store.state.value.transcriptSearchStates.isEmpty())
         assertTrue(store.state.value.scrollAnchors.isEmpty())
     }

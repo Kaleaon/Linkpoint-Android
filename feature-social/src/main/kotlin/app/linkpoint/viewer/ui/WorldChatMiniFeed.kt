@@ -26,10 +26,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +83,7 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 fun formatWorldChatMiniFeedLine(
     entry: ChatEntry,
@@ -321,6 +327,8 @@ fun WorldChatMiniFeed(
     friendIds: Set<UUID> = emptySet(),
     hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
     selfId: UUID? = null,
+    sourceFilter: LocalChatSourceFilter = LocalChatSourceFilter.ALL,
+    onResetSourceFilter: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -334,9 +342,17 @@ fun WorldChatMiniFeed(
     val pipBoyMonoFont = if (isPipBoy && !dyslexiaReadingModeEnabled) look.monoFontFamily else null
     val chatAnnounceLabels = chatAnnouncementLabels()
     val anonymousResidentLabel = stringResource(ViewerResourceBridge.stringResByName("system_dialog_anonymous_resident", "A resident"))
+    val visibleLines = remember(lines, sourceFilter) {
+        if (sourceFilter == LocalChatSourceFilter.ALL) {
+            lines
+        } else {
+            lines.filter { sourceFilter.matchesChatEntry(it) }
+        }
+    }
+    val hiddenCount = (lines.size - visibleLines.size).coerceAtLeast(0)
     val listState = rememberLazyListState()
-    val scrollItems = remember(lines) {
-        lines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
+    val scrollItems = remember(visibleLines) {
+        visibleLines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
     }
     val autoScroll = rememberTranscriptAutoScrollState(
         listState = listState,
@@ -509,9 +525,111 @@ fun WorldChatMiniFeed(
             } else {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             }
-            if (lines.isEmpty()) {
+            if (sourceFilter != LocalChatSourceFilter.ALL && (hiddenCount > 0 || lines.isEmpty())) {
+                val filterLabel = when (sourceFilter) {
+                    LocalChatSourceFilter.ALL -> stringResource(SocialR.string.social_chat_source_filter_all)
+                    LocalChatSourceFilter.RESIDENTS -> stringResource(SocialR.string.social_chat_source_filter_residents)
+                    LocalChatSourceFilter.OBJECTS -> stringResource(SocialR.string.social_chat_source_filter_objects)
+                }
+                val indicatorMessage = when {
+                    hiddenCount > 0 && sourceFilter == LocalChatSourceFilter.RESIDENTS -> pluralStringResource(
+                        SocialR.plurals.social_chat_hidden_object_messages,
+                        hiddenCount,
+                        hiddenCount,
+                    )
+
+                    hiddenCount > 0 -> pluralStringResource(
+                        SocialR.plurals.social_chat_hidden_other_messages,
+                        hiddenCount,
+                        hiddenCount,
+                    )
+
+                    else -> stringResource(SocialR.string.social_chat_source_filter_active_label, filterLabel)
+                }
+                val showAllLabel = stringResource(SocialR.string.social_chat_source_filter_show_all)
+                val indicatorContainerColor = pipBoyColors?.headerSurface ?: contentCs.surfaceContainerHigh
+                val indicatorTextColor = pipBoyColors?.emptyStateTextColor ?: contentCs.onSurfaceVariant
+                val indicatorActionColor = pipBoyColors?.headerTextColor ?: contentCs.primary
+                val indicatorCd = if (onResetSourceFilter != null) {
+                    "$indicatorMessage · $showAllLabel"
+                } else {
+                    indicatorMessage
+                }
+                if (onResetSourceFilter != null) {
+                    ThemedSurface(
+                        onClick = onResetSourceFilter,
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = indicatorContainerColor,
+                        contentColor = indicatorTextColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            )
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(look.badgeShape)
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = indicatorCd
+                            }
+                            .testTag("world_chat_source_filter_indicator"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.listSpacing,
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = indicatorMessage,
+                                style = emptyStateStyle,
+                                color = indicatorTextColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                            Text(
+                                text = showAllLabel,
+                                style = headerLabelStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = indicatorActionColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = indicatorMessage,
+                        style = emptyStateStyle,
+                        color = indicatorTextColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            )
+                            .testTag("world_chat_source_filter_indicator"),
+                    )
+                }
+            }
+            if (visibleLines.isEmpty()) {
+                val emptyText = if (lines.isEmpty()) {
+                    stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_no_nearby_chat_yet", "No nearby chat yet."))
+                } else {
+                    stringResource(SocialR.string.social_chat_source_filter_empty)
+                }
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_no_nearby_chat_yet", "No nearby chat yet.")),
+                    text = emptyText,
                     style = emptyStateStyle,
                     color = pipBoyColors?.emptyStateTextColor ?: contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(
@@ -532,7 +650,7 @@ fun WorldChatMiniFeed(
                             ),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        items(lines, key = { it.id }) { entry ->
+                        items(visibleLines, key = { it.id }) { entry ->
                             val translationState = translationStates[entry.id]
                             val translatedActive = translationState is MessageTranslationState.Translated &&
                                 !translationState.showingOriginal

@@ -558,6 +558,14 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Persönliche Blockierung für %1$s aufheben</string>
     <string name="social_chat_group_roster_unmute_text_cd">Gruppentext für %1$s wieder aktivieren</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Gruppensprache für %1$s wieder aktivieren</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d Objektnachricht ausgeblendet</item>
+        <item quantity="other">%1$d Objektnachrichten ausgeblendet</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d andere Nachricht ausgeblendet</item>
+        <item quantity="other">%1$d andere Nachrichten ausgeblendet</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Nächste gesendete Nachricht</string>
     <string name="social_chat_history_recalling">Gesendete Nachricht wird abgerufen</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
@@ -570,9 +578,24 @@
     <string name="social_chat_open_profile">Offenes Profil</string>
     <string name="social_chat_remove_bookmark">Lesezeichen entfernen</string>
     <string name="social_chat_save_bookmark">Lesezeichen speichern</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d Treffer in ausgeblendeter Objektnachricht</item>
+        <item quantity="other">%1$d Treffer in ausgeblendeten Objektnachrichten</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d Treffer in ausgeblendeter Nachricht</item>
+        <item quantity="other">%1$d Treffer in ausgeblendeten Nachrichten</item>
+    </plurals>
     <string name="social_chat_send_im">IM senden</string>
     <string name="social_chat_slash_command_chip_cd">Befehl %1$s einfügen (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Befehlssyntax %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Aktiver Filter: %1$s</string>
+    <string name="social_chat_source_filter_all">Alle</string>
+    <string name="social_chat_source_filter_empty">Keine Nachrichten entsprechen diesem Filter.</string>
+    <string name="social_chat_source_filter_group_cd">Quellenfilter für Chat in der Nähe</string>
+    <string name="social_chat_source_filter_objects">Objekte</string>
+    <string name="social_chat_source_filter_residents">Einwohner</string>
+    <string name="social_chat_source_filter_show_all">Alle anzeigen</string>
     <string name="social_chat_unblock_resident">Entsperren Resident</string>
     <string name="social_contact_set_color_swatch_cd">Farbmuster %1$d</string>
     <string name="social_contact_sets_alerts_muted">Benachrichtigungen stummgeschaltet</string>

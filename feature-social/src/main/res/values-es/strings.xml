@@ -581,6 +581,16 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear personalmente a %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reactivar texto de grupo para %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Reactivar voz de grupo para %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d mensaje de objeto oculto</item>
+        <item quantity="many">%1$d mensajes de objetos ocultos</item>
+        <item quantity="other">%1$d mensajes de objetos ocultos</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d otro mensaje oculto</item>
+        <item quantity="many">%1$d otros mensajes ocultos</item>
+        <item quantity="other">%1$d otros mensajes ocultos</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Siguiente mensaje enviado</string>
     <string name="social_chat_history_recalling">Recuperando mensaje enviado</string>
     <string name="social_chat_logs_loading">Cargando registros de chat…</string>
@@ -594,9 +604,26 @@
     <string name="social_chat_open_profile">Perfil abierto</string>
     <string name="social_chat_remove_bookmark">Quitar marcador</string>
     <string name="social_chat_save_bookmark">Guardar marcador</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d coincidencia en mensajes de objetos ocultos</item>
+        <item quantity="many">%1$d coincidencias en mensajes de objetos ocultos</item>
+        <item quantity="other">%1$d coincidencias en mensajes de objetos ocultos</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d coincidencia en mensajes ocultos</item>
+        <item quantity="many">%1$d coincidencias en mensajes ocultos</item>
+        <item quantity="other">%1$d coincidencias en mensajes ocultos</item>
+    </plurals>
     <string name="social_chat_send_im">Enviar MI</string>
     <string name="social_chat_slash_command_chip_cd">Insertar comando %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Sintaxis del comando %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filtro: %1$s</string>
+    <string name="social_chat_source_filter_all">Todo</string>
+    <string name="social_chat_source_filter_empty">Ningún mensaje coincide con este filtro.</string>
+    <string name="social_chat_source_filter_group_cd">Filtros de origen del chat cercano</string>
+    <string name="social_chat_source_filter_objects">Objetos</string>
+    <string name="social_chat_source_filter_residents">Residentes</string>
+    <string name="social_chat_source_filter_show_all">Mostrar todo</string>
     <string name="social_chat_unblock_resident">Desbloquear a residentes</string>
     <string name="social_contact_set_color_swatch_cd">Muestra de color %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alertas silenciadas</string>

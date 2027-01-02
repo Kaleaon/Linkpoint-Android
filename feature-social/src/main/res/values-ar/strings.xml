@@ -650,6 +650,22 @@
     <string name="social_chat_group_roster_unblock_personally_cd">إلغاء حظر %1$s شخصياً</string>
     <string name="social_chat_group_roster_unmute_text_cd">إلغاء كتم النص في المجموعة لـ %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">إلغاء كتم الصوت في المجموعة لـ %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="zero">%1$d رسالة كائن مخفية</item>
+        <item quantity="one">رسالة كائن واحدة مخفية (%1$d)</item>
+        <item quantity="two">رسالتا كائن مخفيتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل كائن مخفية</item>
+        <item quantity="many">%1$d رسالة كائن مخفية</item>
+        <item quantity="other">%1$d رسالة كائن مخفية</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="zero">%1$d رسالة أخرى مخفية</item>
+        <item quantity="one">رسالة أخرى مخفية (%1$d)</item>
+        <item quantity="two">رسالتان أخريان مخفيتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل أخرى مخفية</item>
+        <item quantity="many">%1$d رسالة أخرى مخفية</item>
+        <item quantity="other">%1$d رسالة أخرى مخفية</item>
+    </plurals>
     <string name="social_chat_history_next_cd">الرسالة المرسلة التالية</string>
     <string name="social_chat_history_recalling">استدعاء الرسالة المرسلة</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
@@ -666,9 +682,32 @@
     <string name="social_chat_open_profile">نبذة مفتوحة</string>
     <string name="social_chat_remove_bookmark">إزالة الإشارة المرجعية</string>
     <string name="social_chat_save_bookmark">حفظ الإشارة المرجعية</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="zero">%1$d نتيجة في رسائل الكائنات المخفية</item>
+        <item quantity="one">نتيجة واحدة في رسائل الكائنات المخفية (%1$d)</item>
+        <item quantity="two">نتيجتان في رسائل الكائنات المخفية (%1$d)</item>
+        <item quantity="few">%1$d نتائج في رسائل الكائنات المخفية</item>
+        <item quantity="many">%1$d نتيجة في رسائل الكائنات المخفية</item>
+        <item quantity="other">%1$d نتيجة في رسائل الكائنات المخفية</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="zero">%1$d نتيجة في الرسائل المخفية</item>
+        <item quantity="one">نتيجة واحدة في الرسائل المخفية (%1$d)</item>
+        <item quantity="two">نتيجتان في الرسائل المخفية (%1$d)</item>
+        <item quantity="few">%1$d نتائج في الرسائل المخفية</item>
+        <item quantity="many">%1$d نتيجة في الرسائل المخفية</item>
+        <item quantity="other">%1$d نتيجة في الرسائل المخفية</item>
+    </plurals>
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_slash_command_chip_cd">إدراج الأمر %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">صيغة الأمر %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">الفلتر: %1$s</string>
+    <string name="social_chat_source_filter_all">الكل</string>
+    <string name="social_chat_source_filter_empty">لا توجد رسائل تطابق هذا الفلتر.</string>
+    <string name="social_chat_source_filter_group_cd">فلاتر مصدر الدردشة القريبة</string>
+    <string name="social_chat_source_filter_objects">الكائنات</string>
+    <string name="social_chat_source_filter_residents">المقيمون</string>
+    <string name="social_chat_source_filter_show_all">عرض الكل</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>
     <string name="social_contact_set_color_swatch_cd">عينة اللون %1$d</string>
     <string name="social_contact_sets_alerts_muted">تم كتم التنبيهات</string>

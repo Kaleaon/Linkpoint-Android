@@ -604,6 +604,18 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Разблокировать %1$s лично</string>
     <string name="social_chat_group_roster_unmute_text_cd">Включить текст в группе для %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Включить голос в группе для %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">Скрыто %1$d сообщение объекта</item>
+        <item quantity="few">Скрыто %1$d сообщения объектов</item>
+        <item quantity="many">Скрыто %1$d сообщений объектов</item>
+        <item quantity="other">Скрыто %1$d сообщений объектов</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">Скрыто %1$d другое сообщение</item>
+        <item quantity="few">Скрыто %1$d других сообщения</item>
+        <item quantity="many">Скрыто %1$d других сообщений</item>
+        <item quantity="other">Скрыто %1$d других сообщений</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
@@ -618,9 +630,28 @@
     <string name="social_chat_open_profile">Открыть профиль</string>
     <string name="social_chat_remove_bookmark">Удалить закладку</string>
     <string name="social_chat_save_bookmark">Сохранить в закладки</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d совпадение в скрытых сообщениях объектов</item>
+        <item quantity="few">%1$d совпадения в скрытых сообщениях объектов</item>
+        <item quantity="many">%1$d совпадений в скрытых сообщениях объектов</item>
+        <item quantity="other">%1$d совпадений в скрытых сообщениях объектов</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d совпадение в скрытых сообщениях</item>
+        <item quantity="few">%1$d совпадения в скрытых сообщениях</item>
+        <item quantity="many">%1$d совпадений в скрытых сообщениях</item>
+        <item quantity="other">%1$d совпадений в скрытых сообщениях</item>
+    </plurals>
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_slash_command_chip_cd">Вставить команду %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Синтаксис команды %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Фильтр: %1$s</string>
+    <string name="social_chat_source_filter_all">Все</string>
+    <string name="social_chat_source_filter_empty">Нет сообщений, соответствующих этому фильтру.</string>
+    <string name="social_chat_source_filter_group_cd">Фильтры источников ближайшего чата</string>
+    <string name="social_chat_source_filter_objects">Объекты</string>
+    <string name="social_chat_source_filter_residents">Резиденты</string>
+    <string name="social_chat_source_filter_show_all">Показать все</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_contact_set_color_swatch_cd">Образец цвета %1$d</string>
     <string name="social_contact_sets_alerts_muted">Уведомления отключены</string>
