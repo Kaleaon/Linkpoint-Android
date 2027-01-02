@@ -182,7 +182,7 @@
         <item quantity="other">Se guardaron %1$d cuadros en Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Hoja de contactos guardada: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Conéctate a un grid con capacidad de subida para subir al álbum de fotos de SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Conéctate a una región que admita subidas para subir al Álbum de fotos de SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Hoja de contactos subida al álbum de fotos de SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Intercambiar</string>

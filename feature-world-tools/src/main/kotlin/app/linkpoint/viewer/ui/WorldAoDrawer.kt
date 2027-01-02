@@ -1160,6 +1160,8 @@ private fun WorldAoSecondaryAccordions(
         ) {
             ThemedIconButton(
                 onClick = onRenameSet,
+                // ui-audio-quiet: opens rename set dialog which emits DRAWER_OPEN
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("ao_rename_set_button"),
@@ -1172,6 +1174,8 @@ private fun WorldAoSecondaryAccordions(
             if (profile.sets.size > 1) {
                 ThemedIconButton(
                     onClick = onDeleteSet,
+                    // ui-audio-quiet: opens delete set confirmation dialog which emits DRAWER_OPEN
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("ao_delete_set_button"),
@@ -1206,12 +1210,16 @@ private fun WorldAoSecondaryAccordions(
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_ao_new_set_chip),
                 icon = LinkpointIcons.Action.Add,
+                // ui-audio-quiet: opens create set dialog which emits DRAWER_OPEN
+                playInteractionSound = false,
                 onClick = onCreateSet,
                 modifier = Modifier.testTag("ao_new_set_button"),
             )
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_world_ao_import_notecard),
                 icon = LinkpointIcons.Inventory.Notecard,
+                // ui-audio-quiet: opens notecard picker sheet which emits DRAWER_OPEN
+                playInteractionSound = false,
                 onClick = onImportNotecard,
                 modifier = Modifier.testTag("ao_import_notecard_button"),
             )
@@ -1402,6 +1410,8 @@ private fun AoSelectedSlotPane(
         ThemedChip(
             label = stringResource(FeatureWorldToolsR.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
+            // ui-audio-quiet: opens animation picker sheet which emits DRAWER_OPEN
+            playInteractionSound = false,
             onClick = onAddAnimation,
             modifier = Modifier.testTag("ao_add_animation_button"),
         )

@@ -625,6 +625,108 @@ fun Prefs.saveAssetBlacklist(
     }
 }
 
+/** Per-account/grid persistent safety watchlist entries. */
+fun Prefs.loadSafetyWatchlist(
+    accountKey: String,
+    legacyAccountKey: String? = null,
+): List<app.linkpoint.core.scene.SafetyWatchlistEntry> {
+    val canonicalScope = ChatLogStore.sanitizeKey(accountKey)
+    val canonicalKey = "safety_watchlist_v1_$canonicalScope"
+    val legacyScope = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { ChatLogStore.sanitizeKey(it) }
+    val legacyKey = legacyScope?.takeIf { it != canonicalScope }?.let { "safety_watchlist_v1_$it" }
+    if (blobStore.isFileBacked) {
+        val stored = blobStore.read(PrefsBlobNamespace.SAFETY_WATCHLIST, canonicalScope)
+        if (stored != null) {
+            if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null) remove(legacyKey)
+                }
+            }
+            return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(stored)
+        }
+        if (legacyScope != null && legacyScope != canonicalScope) {
+            val legacyBlob = blobStore.read(PrefsBlobNamespace.SAFETY_WATCHLIST, legacyScope)
+            if (legacyBlob != null) {
+                if (blobStore.write(PrefsBlobNamespace.SAFETY_WATCHLIST, canonicalScope, legacyBlob)) {
+                    val _ = blobStore.delete(PrefsBlobNamespace.SAFETY_WATCHLIST, legacyScope)
+                }
+                if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                    editPrefs {
+                        remove(canonicalKey)
+                        if (legacyKey != null) remove(legacyKey)
+                    }
+                }
+                return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(legacyBlob)
+            }
+        }
+        if (sp.contains(canonicalKey)) {
+            val raw = sp.getString(canonicalKey, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.SAFETY_WATCHLIST, canonicalScope, raw)) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null && sp.contains(legacyKey)) remove(legacyKey)
+                }
+            }
+            return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(raw)
+        }
+        if (legacyKey != null && sp.contains(legacyKey)) {
+            val raw = sp.getString(legacyKey, null)
+            if (raw != null && blobStore.write(PrefsBlobNamespace.SAFETY_WATCHLIST, canonicalScope, raw)) {
+                editPrefs {
+                    remove(legacyKey)
+                }
+            }
+            return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(raw)
+        }
+        return emptyList()
+    }
+    if (sp.contains(canonicalKey)) {
+        return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(sp.getString(canonicalKey, null))
+    }
+    if (legacyKey != null && sp.contains(legacyKey)) {
+        val raw = sp.getString(legacyKey, null)
+        editPrefs {
+            if (raw != null) putString(canonicalKey, raw)
+            remove(legacyKey)
+        }
+        return app.linkpoint.core.scene.SafetyWatchlistCodec.decode(raw)
+    }
+    return emptyList()
+}
+
+fun Prefs.saveSafetyWatchlist(
+    accountKey: String,
+    entries: List<app.linkpoint.core.scene.SafetyWatchlistEntry>,
+    legacyAccountKey: String? = null,
+) {
+    val canonicalScope = ChatLogStore.sanitizeKey(accountKey)
+    val canonicalKey = "safety_watchlist_v1_$canonicalScope"
+    val legacyScope = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { ChatLogStore.sanitizeKey(it) }
+    val legacyKey = legacyScope?.takeIf { it != canonicalScope }?.let { "safety_watchlist_v1_$it" }
+    val encoded = app.linkpoint.core.scene.SafetyWatchlistCodec.encode(entries)
+    if (blobStore.isFileBacked) {
+        if (blobStore.write(PrefsBlobNamespace.SAFETY_WATCHLIST, canonicalScope, encoded)) {
+            if (legacyScope != null && legacyScope != canonicalScope) {
+                val _ = blobStore.delete(PrefsBlobNamespace.SAFETY_WATCHLIST, legacyScope)
+            }
+            if (sp.contains(canonicalKey) || (legacyKey != null && sp.contains(legacyKey))) {
+                editPrefs {
+                    remove(canonicalKey)
+                    if (legacyKey != null) remove(legacyKey)
+                }
+            }
+        }
+        return
+    }
+    editPrefs {
+        putString(canonicalKey, encoded)
+        if (legacyKey != null && sp.contains(legacyKey)) {
+            remove(legacyKey)
+        }
+    }
+}
+
 /** Per-account/grid persistent media domain filter allowlist and blocklist. */
 fun Prefs.loadMediaFilterRules(
     accountKey: String,

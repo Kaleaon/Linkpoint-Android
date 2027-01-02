@@ -168,7 +168,7 @@
         <item quantity="other">已将 %1$d 帧保存到 Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的网格，以将其上传到 SL 相册。</string>
+    <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的区域以上传到 SL 相册。</string>
     <string name="contact_sheet_status_uploaded_sl">已将样片表上传到 SL 相册。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">交换</string>

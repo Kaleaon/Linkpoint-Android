@@ -18,7 +18,21 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 internal object AppViewerUiNamedResources {
     @StringRes
     fun resolveStringRes(name: String): Int {
-        if (name == "social_voice_title") return R.string.social_voice_title
+        val direct = when (name) {
+            "social_voice_title" -> R.string.social_voice_title
+            "social_voice_mic_input_title" -> FeatureSocialR.string.social_voice_mic_input_title
+            "world_visual_comfort_title" -> R.string.world_visual_comfort_title
+            "settings_chat_ai_wifi_only_title" -> FeatureSocialR.string.settings_chat_ai_wifi_only_title
+            "settings_chat_ai_smart_reply_autosend_title" -> FeatureSocialR.string.settings_chat_ai_smart_reply_autosend_title
+            "settings_chat_ai_smart_reply_title" -> FeatureSocialR.string.settings_chat_ai_smart_reply_title
+            "settings_chat_ai_digest_title" -> FeatureSocialR.string.settings_chat_ai_digest_title
+            "lsl_bridge_movelock_autorelease_title" -> FeatureWorldToolsR.string.lsl_bridge_movelock_autorelease_title
+            "lsl_bridge_movelock_title" -> FeatureWorldToolsR.string.lsl_bridge_movelock_title
+            "lsl_bridge_flight_assist_title" -> FeatureWorldToolsR.string.lsl_bridge_flight_assist_title
+            "lsl_bridge_enable_title" -> FeatureWorldToolsR.string.lsl_bridge_enable_title
+            else -> 0
+        }
+        if (direct != 0) return direct
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
         val c7 = resolveStringResChunk7(name)
