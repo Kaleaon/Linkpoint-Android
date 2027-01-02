@@ -701,6 +701,19 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
+                purgePriority = 34,
+                bytesUsedProvider = { runtime.explorationPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.explorationPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    runtime.explorationPassportStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        activeAccountScope = activeAccountKey(),
+                    ) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
