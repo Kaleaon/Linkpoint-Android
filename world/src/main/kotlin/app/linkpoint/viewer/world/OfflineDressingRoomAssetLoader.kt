@@ -164,6 +164,20 @@ fun resolveOfflineStaticAttachmentFaces(
 }
 
 /**
+ * Upload all non-degenerate static attachment faces for one attachment object through a single
+ * consolidated buffer upload call ([uploadConsolidated]) so multi-face attachments stay within
+ * `CONSTRAINED_DRESSING_ROOM` handle-arena budgets.
+ */
+internal fun <F> uploadOfflineStaticAttachmentFaces(
+    faces: List<MeshFace>,
+    uploadConsolidated: (List<MeshFace>) -> List<F>,
+): List<F> {
+    val validFaces = faces.filter { it.vertexCount > 0 && it.indices.isNotEmpty() }
+    if (validFaces.isEmpty()) return emptyList()
+    return uploadConsolidated(validFaces)
+}
+
+/**
  * Snapshot-aware texture UUID resolver for the offline dressing room.
  *
  * Maps Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels to concrete baked texture UUIDs using
@@ -470,7 +484,7 @@ object OfflineDressingRoomAssetLoader {
                     )
                     idBytes += entryBytes
                     val _ = preparedEntries.add(DressingRoomTextureKey.forUsage(id, usage) to prepared)
-                    if (usage == TextureUsage.SRGB_COLOR || metadataSource == null) {
+                    if (usage.isSrgbColor || metadataSource == null) {
                         metadataSource = base
                     }
                 }

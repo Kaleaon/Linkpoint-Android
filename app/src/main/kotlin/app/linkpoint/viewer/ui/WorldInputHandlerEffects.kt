@@ -544,11 +544,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
             val hwTurnPrecheck = analogTurnDirection(activeHwTurnAxis)
-            val dpadStrafeActive = !vehicleCockpitActive && resolveDpadStrafeActive(
-                theaterCockpitActive = theaterCockpitActive,
-                mode = activeCamMode,
-                preferredHorizontalMode = joystickHorizontalMode,
-            )
+            val dpadStrafeActive = !vehicleCockpitActive &&
+                resolveDpadStrafeActive(theaterCockpitActive, activeCamMode, joystickHorizontalMode)
             val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
                 mode = activeCamMode,
                 stick = stick,
@@ -556,6 +553,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 stepStrafe = stepStrafe,
                 stepTurn = stepTurn,
                 dpadStrafeActive = dpadStrafeActive,
+                preserveTurnInMouselook = vehicleCockpitActive,
             )
             val effectiveVehicleTurn = resolveEffectiveVehicleTurnInput(
                 controlState = vehicleCockpitState,

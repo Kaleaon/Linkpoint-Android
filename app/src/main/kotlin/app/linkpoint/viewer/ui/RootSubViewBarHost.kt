@@ -354,7 +354,7 @@ internal fun SubViewBarHost(
                 .distinctUntilChanged()
         }
         hasInventoryFlow.collectAsStateWithLifecycle(
-            initialValue = host.session.inventory.value.rootId != null,
+            initialValue = false,
         ).value
     } else {
         false

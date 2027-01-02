@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -372,6 +376,16 @@ private fun BulkUploadQueueRow(
     }
 }
 
+/** Resolves the thumbnail border for [BulkQueueItemThumbnail], suppressing it in normal-contrast tonal packs. */
+fun resolveBulkQueueItemThumbnailBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (shouldSuppressTonalSurfaceBorder(look = look, useDefaultBorder = true, border = null)) {
+    null
+} else {
+    look.borderStroke(borderColor, 1.dp)
+}
+
 @Composable
 private fun BulkQueueItemThumbnail(
     item: BulkUploadItem,
@@ -382,6 +396,7 @@ private fun BulkQueueItemThumbnail(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val borderColor = when {
         isSkipped -> cs.tertiary
         isFailed -> cs.error
@@ -396,7 +411,7 @@ private fun BulkQueueItemThumbnail(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = boxBg,
-        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
+        border = resolveBulkQueueItemThumbnailBorder(look = look, borderColor = borderColor),
         useDefaultBorder = false,
         applySurfaceTreatment = false,
         modifier = Modifier.size(44.dp),

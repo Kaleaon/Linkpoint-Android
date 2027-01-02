@@ -1222,6 +1222,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "      - name: Verify repository guardrails\n"
+            "        if: steps.changes.outputs.pr_closed != 'true'\n"
             "        env:\n"
             "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
             "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
@@ -1240,15 +1241,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job repo-guardrails", result.stderr)
-        self.assertIn('must not set an "if" condition', result.stderr)
+        self.assertIn("job detect-changes", result.stderr)
+        self.assertIn("steps.changes.outputs.pr_closed != 'true'", result.stderr)
 
-    def test_fails_when_repo_guardrails_omits_guardrail_step(self) -> None:
+    def test_fails_when_detect_changes_omits_guardrail_step(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
         guardrail_step = (
             "      - name: Verify repository guardrails\n"
+            "        if: steps.changes.outputs.pr_closed != 'true'\n"
             "        env:\n"
             "          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
             "          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}\n"
@@ -1261,8 +1263,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job repo-guardrails", result.stderr)
-        self.assertIn("must include an unconditional step running tools/ci/check_repo_guardrails.sh", result.stderr)
+        self.assertIn("job detect-changes", result.stderr)
+        self.assertIn("must include a step running tools/ci/check_repo_guardrails.sh", result.stderr)
 
     def test_fails_when_downstream_job_omits_detect_changes_need(self) -> None:
         downstream_jobs = (
@@ -1289,7 +1291,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -1306,7 +1308,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [detect-changes]", result.stderr)
 
-    def test_fails_when_downstream_job_depends_on_repo_guardrails_or_verify_gate_omits_it(self) -> None:
+    def test_fails_when_standalone_repo_guardrails_job_or_needs_reference_is_added(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
@@ -1328,29 +1330,29 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job app-checks): must not depend on repo-guardrails", result.stderr)
-        fixture_heavy = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_heavy = fixture_heavy / ".github/workflows/reusable-verify.yml"
-        content_heavy = workflow_heavy.read_text(encoding="utf-8")
-        heavy_target = (
-            "  app-build:\n"
-            "    name: Android App Debug & Release APKs\n"
-            "    needs: [detect-changes]\n"
-        )
-        self.assertIn(heavy_target, content_heavy)
-        workflow_heavy.write_text(
-            content_heavy.replace(
-                heavy_target,
-                "  app-build:\n"
-                "    name: Android App Debug & Release APKs\n"
-                "    needs: [detect-changes, repo-guardrails]\n",
+        self.assertIn("job app-checks): must not depend on removed repo-guardrails job", result.stderr)
+
+        fixture_standalone = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_standalone = fixture_standalone / ".github/workflows/reusable-verify.yml"
+        content_standalone = workflow_standalone.read_text(encoding="utf-8")
+        ci_helper_anchor = "  ci-helper-tests:\n"
+        self.assertIn(ci_helper_anchor, content_standalone)
+        workflow_standalone.write_text(
+            content_standalone.replace(
+                ci_helper_anchor,
+                "  repo-guardrails:\n"
+                "    name: Repo Guardrails\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: ./tools/ci/check_repo_guardrails.sh\n\n"
+                + ci_helper_anchor,
                 1,
             ),
             encoding="utf-8",
         )
-        result_heavy = self._run_guardrails(fixture_heavy)
-        self.assertNotEqual(result_heavy.returncode, 0)
-        self.assertIn("job app-build): must not depend on repo-guardrails", result_heavy.stderr)
+        result_standalone = self._run_guardrails(fixture_standalone)
+        self.assertNotEqual(result_standalone.returncode, 0)
+        self.assertIn("must not define a separate repo-guardrails job", result_standalone.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
@@ -1358,7 +1360,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         gate_target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(gate_target, content2)
         workflow_path2.write_text(
@@ -1366,14 +1368,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gate_target,
                 "  verify-gate:\n"
                 "    name: Verify Gate\n"
-                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
                 1,
             ),
             encoding="utf-8",
         )
         result2 = self._run_guardrails(fixture2)
         self.assertNotEqual(result2.returncode, 0)
-        self.assertIn("job verify-gate): must include repo-guardrails in needs", result2.stderr)
+        self.assertIn("job verify-gate): must not depend on removed repo-guardrails job", result2.stderr)
 
     def test_passes_when_verify_gate_uses_not_cancelled(self) -> None:
         fixture = self._create_repo_fixture()
@@ -1395,13 +1397,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -1419,13 +1421,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -3252,11 +3254,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
-        timeout_snippet = "    timeout-minutes: 70\n"
+        timeout_snippet = "    timeout-minutes: 65\n"
         timeout_pos = content.index(timeout_snippet, marker)
         updated = (
             content[:timeout_pos]
-            + "    timeout-minutes: 120\n"
+            + "    timeout-minutes: 115\n"
             + content[timeout_pos + len(timeout_snippet) :]
         )
         workflow_path.write_text(updated, encoding="utf-8")
@@ -3424,17 +3426,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
-        stranded_allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
-        existing_lines = stranded_allowlist_path.read_text(encoding="utf-8").splitlines()
-        comments = [line for line in existing_lines if not line.strip() or line.lstrip().startswith("#")]
-        entries = sorted(
-            {
-                *(line.strip() for line in existing_lines if line.strip() and not line.lstrip().startswith("#")),
-                f"app/src/test/kotlin/{class_rel_path}.kt",
-            }
-        )
-        stranded_allowlist_path.write_text(
-            "\n".join([*comments, *entries]) + "\n",
+    def _register_synthetic_stranded_app_test(self, fixture: Path, rel_path: str) -> None:
+        # Synthetic app tests created by these fixture cases reference no :app
+        # declaration, so register them in the fixture's stranded allowlist;
+        # the cases exercise source-scraping rules, not stranded-test rules.
+        allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        allowlist_path.write_text(
+            allowlist_path.read_text(encoding="utf-8") + f"{rel_path}\n",
             encoding="utf-8",
         )
 
@@ -3444,6 +3442,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3474,6 +3473,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3493,6 +3493,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
+        )
+        self._register_synthetic_stranded_app_test(
+            fixture,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt",
         )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
@@ -6201,7 +6205,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
-        self.assertIn("9 BOM-managed skipped", result.stdout)
+        self.assertIn("6 BOM-managed skipped", result.stdout)
 
     def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
@@ -6323,7 +6327,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("11 [plugins], and 0 ktlint entries", result.stdout)
+            self.assertIn("8 [plugins], and 0 ktlint entries", result.stdout)
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()
@@ -8245,9 +8249,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
+            # Anchor to the "Audit open pull requests" step's run block;
+            # earlier steps (e.g. the single-flight guard) also start with
+            # "run: |" + "set -euo pipefail".
             target = (
-                "        run: |\n"
-                "          set -euo pipefail\n"
+                "        run: |\n          set -euo pipefail\n"
                 '          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"\n'
             )
             self.assertIn(target, content)
