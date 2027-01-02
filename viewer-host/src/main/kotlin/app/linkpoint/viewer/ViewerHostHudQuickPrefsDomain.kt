@@ -352,6 +352,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
                 localizedDefaultName = localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_NAME_PLACEHOLDER)),
             )
             customTheme.value = normalized
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
         }
     }
 
@@ -360,6 +361,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
         with(host) {
             prefs.customThemeJson = ""
             customTheme.value = null
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
         }
     }
 
@@ -373,6 +375,7 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             layout.value = resolvedKey
             if (changed) {
                 uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, ViewerHostBridge.resolveLayoutPackNavChrome(resolvedKey))
+                ViewerHostBridge.pushPresenceWidgetUpdate(app)
             }
         }
     }

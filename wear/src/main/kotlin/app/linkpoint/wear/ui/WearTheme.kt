@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.protolayout.types.LayoutColor
+import app.linkpoint.core.wear.WearColorVisionMode
 import androidx.wear.compose.material3.ColorScheme as WearComposeColorScheme
 import androidx.wear.protolayout.material3.ColorScheme as WearProtoLayoutColorScheme
 
@@ -93,9 +94,17 @@ fun wearProtoLayoutColorScheme(palette: WearResolvedPalette): WearProtoLayoutCol
 @Composable
 fun LinkpointWearTheme(
     paletteKey: String = GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY,
+    highContrast: Boolean = false,
+    colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     content: @Composable () -> Unit,
 ) {
-    val resolvedPalette = remember(paletteKey) { WearStatusPalette.resolve(paletteKey) }
+    val resolvedPalette = remember(paletteKey, highContrast, colorVisionMode) {
+        WearStatusPalette.resolve(
+            paletteKey = paletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
+        )
+    }
     val colorScheme = remember(resolvedPalette) { wearComposeColorScheme(resolvedPalette) }
     CompositionLocalProvider(LocalWearStatusColors provides resolvedPalette) {
         MaterialTheme(

@@ -1,6 +1,7 @@
 package app.linkpoint.wear
 
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.wear.ui.GeneratedWearDesignTokens
 import app.linkpoint.wear.ui.WearStatusPalette
 import org.junit.Assert.assertEquals
@@ -129,6 +130,99 @@ class WearStatusPaletteContrastTest {
                         "on #${bgArgb.toUInt().toString(16)}) has contrast $ratio, expected >= $wcagAaMinContrast",
                     ratio >= wcagAaMinContrast,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun `all 64 canonical palettes satisfy High Contrast 7_0 text and 4_5 outline floors across all CVD modes`() {
+        val hcTextMin = 7.0
+        val hcOutlineMin = 4.5
+        val keysToCheck = GeneratedWearDesignTokens.ALL_CANONICAL_KEYS + listOf("", "unknown_palette")
+
+        for (rawKey in keysToCheck) {
+            for (cvdMode in WearColorVisionMode.entries) {
+                for (highContrast in listOf(false, true)) {
+                    if (!highContrast && cvdMode == WearColorVisionMode.OFF) continue
+                    val palette = WearStatusPalette.resolve(
+                        paletteKey = rawKey,
+                        highContrast = highContrast,
+                        colorVisionMode = cvdMode,
+                    )
+                    assertEquals(highContrast, palette.highContrast)
+                    assertEquals(cvdMode, palette.colorVisionMode)
+                    assertNotEquals(
+                        "[$rawKey hc=$highContrast cvd=$cvdMode] AWAY and BUSY must stay distinct",
+                        palette.awayArgb,
+                        palette.busyArgb,
+                    )
+
+                    val minText = if (highContrast) hcTextMin else wcagAaMinContrast
+                    val minOutline = if (highContrast) hcOutlineMin else wcagUiComponentMinContrast
+
+                    val foregrounds = listOf(
+                        "Primary" to palette.primaryArgb,
+                        "Secondary" to palette.secondaryArgb,
+                        "Online" to palette.onlineArgb,
+                        "Away" to palette.awayArgb,
+                        "Busy" to palette.busyArgb,
+                        "Offline" to palette.offlineArgb,
+                        "Error" to palette.errorArgb,
+                        "Positive" to palette.positiveArgb,
+                        "Confirm" to palette.confirmArgb,
+                        "Active" to palette.activeArgb,
+                        "VoiceLive" to palette.voiceLiveArgb,
+                        "Primary text" to palette.textPrimaryArgb,
+                        "Secondary text" to palette.textSecondaryArgb,
+                    )
+                    val backgrounds = listOf(
+                        "TitleCard surface" to palette.cardSurfaceArgb,
+                        "Chip surface" to palette.chipSurfaceArgb,
+                        "Tile background" to palette.tileBackgroundArgb,
+                    )
+
+                    for ((fgName, fgArgb) in foregrounds) {
+                        for ((bgName, bgArgb) in backgrounds) {
+                            val ratio = contrastRatio(fgArgb, bgArgb)
+                            assertTrue(
+                                "[$rawKey hc=$highContrast cvd=$cvdMode] $fgName on $bgName contrast $ratio < $minText",
+                                ratio >= minText,
+                            )
+                        }
+                    }
+
+                    for ((bgName, bgArgb) in backgrounds) {
+                        val outlineRatio = contrastRatio(palette.outlineArgb, bgArgb)
+                        assertTrue(
+                            "[$rawKey hc=$highContrast cvd=$cvdMode] Outline on $bgName contrast $outlineRatio < $minOutline",
+                            outlineRatio >= minOutline,
+                        )
+                    }
+
+                    val interactivePairs = listOf(
+                        "Positive button" to (palette.onPositiveArgb to palette.positiveArgb),
+                        "Confirm button" to (palette.onConfirmArgb to palette.confirmArgb),
+                        "Active button" to (palette.onActiveArgb to palette.activeArgb),
+                        "VoiceLive button" to (palette.onVoiceLiveArgb to palette.voiceLiveArgb),
+                        "VoiceMuted button" to (palette.onVoiceMutedArgb to palette.voiceMutedArgb),
+                        "Away button" to (palette.onAwayArgb to palette.awayArgb),
+                        "Busy button" to (palette.onBusyArgb to palette.busyArgb),
+                        "Danger button" to (palette.onDangerArgb to palette.dangerArgb),
+                        "Primary button" to (palette.onPrimaryArgb to palette.primaryArgb),
+                        "PrimaryContainer button" to (palette.onPrimaryContainerArgb to palette.primaryContainerArgb),
+                        "Secondary button" to (palette.onSecondaryArgb to palette.secondaryArgb),
+                        "Chip surface" to (palette.textPrimaryArgb to palette.chipSurfaceArgb),
+                        "Disabled chip" to (palette.textSecondaryArgb to palette.chipDisabledArgb),
+                    )
+                    for ((pairName, pair) in interactivePairs) {
+                        val (fgArgb, bgArgb) = pair
+                        val ratio = contrastRatio(fgArgb, bgArgb)
+                        assertTrue(
+                            "[$rawKey hc=$highContrast cvd=$cvdMode] $pairName contrast $ratio < $minText",
+                            ratio >= minText,
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.wear
 
+import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -261,6 +264,8 @@ object WearPresencePublisher {
     var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
     var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
     var paletteKeyProvider: (Context) -> String = ::readStoredPaletteKey
+    var highContrastProvider: (Context) -> Boolean = ::readSystemHighContrastEnabled
+    var colorVisionModeProvider: (Context) -> WearColorVisionMode = ::readStoredColorVisionMode
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
     /**
@@ -446,6 +451,8 @@ object WearPresencePublisher {
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
         val paletteKey = paletteKeyProvider(appContext)
+        val highContrast = highContrastProvider(appContext)
+        val colorVisionMode = colorVisionModeProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
@@ -453,6 +460,8 @@ object WearPresencePublisher {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -521,6 +530,8 @@ object WearPresencePublisher {
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
         val paletteKey = paletteKeyProvider(appContext)
+        val highContrast = highContrastProvider(appContext)
+        val colorVisionMode = colorVisionModeProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
@@ -528,6 +539,8 @@ object WearPresencePublisher {
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = paletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -564,6 +577,8 @@ object WearPresencePublisher {
         uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
         hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
         paletteKeyProvider = ::readStoredPaletteKey
+        highContrastProvider = ::readSystemHighContrastEnabled
+        colorVisionModeProvider = ::readStoredColorVisionMode
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
@@ -585,6 +600,21 @@ object WearPresencePublisher {
             .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.getString("palette", "").orEmpty().trim()
     }.getOrDefault("")
+
+    private fun readSystemHighContrastEnabled(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        return runCatching {
+            val uiModeManager = (context.applicationContext ?: context)
+                .getSystemService(UiModeManager::class.java)
+            (uiModeManager?.contrast ?: 0f) >= 0.5f
+        }.getOrDefault(false)
+    }
+
+    private fun readStoredColorVisionMode(context: Context): WearColorVisionMode = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        WearColorVisionMode.fromKey(prefs.getString("color_vision_mode", WearColorVisionMode.OFF.storageKey))
+    }.getOrDefault(WearColorVisionMode.OFF)
 
     fun ensureWatchConnectedOrProbe(context: Context): Boolean {
         if (!availabilityChecker.isWearableAvailable(context)) {

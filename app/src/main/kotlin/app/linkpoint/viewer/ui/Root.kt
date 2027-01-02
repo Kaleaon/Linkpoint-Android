@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.rememberSystemHighContrastEnabled
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -103,6 +104,8 @@ import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.update.UpdateGate
+import app.linkpoint.viewer.wear.WearPresencePublisher
+import app.linkpoint.viewer.widgets.PresenceGlanceWidget
 
 @Composable
 fun LinkpointApp(
@@ -181,6 +184,16 @@ fun LinkpointApp(
     val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
     val colorVisionMode = remember(colorVisionModeKey) {
         app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
+    }
+    val systemHighContrast = rememberSystemHighContrastEnabled()
+    var lastObservedHighContrast by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(systemHighContrast) {
+        val previous = lastObservedHighContrast
+        lastObservedHighContrast = systemHighContrast
+        if (previous != null && previous != systemHighContrast) {
+            PresenceGlanceWidget.pushUpdate(host.app)
+            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
+        }
     }
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()

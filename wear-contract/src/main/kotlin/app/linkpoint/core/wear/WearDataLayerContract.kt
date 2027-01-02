@@ -97,6 +97,35 @@ object WearPresenceKeys {
     const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
     const val KEY_HAPTIC_FEEDBACK_ENABLED = "haptic_feedback_enabled"
     const val KEY_PALETTE_KEY = "palette_key"
+    const val KEY_HIGH_CONTRAST = "high_contrast"
+    const val KEY_COLOR_VISION_MODE = "color_vision_mode"
+}
+
+/**
+ * Color-vision deficiency (CVD) palette remapping mode synchronized over the Wearable Data Layer.
+ *
+ * Matches `app.linkpoint.viewer.theme.ColorVisionMode` storage keys so `:wear-contract` and `:wear`
+ * remain decoupled from `:viewer-theme`.
+ */
+enum class WearColorVisionMode(val storageKey: String) {
+    OFF("off"),
+    PROTANOPIA("protanopia"),
+    DEUTERANOPIA("deuteranopia"),
+    TRITANOPIA("tritanopia"),
+    ;
+
+    val isActive: Boolean
+        get() = this != OFF
+
+    companion object {
+        fun fromKey(raw: String?): WearColorVisionMode {
+            val trimmed = raw?.trim() ?: return OFF
+            return entries.firstOrNull {
+                it.storageKey.equals(trimmed, ignoreCase = true) ||
+                    it.name.equals(trimmed, ignoreCase = true)
+            } ?: OFF
+        }
+    }
 }
 
 /**
@@ -116,6 +145,8 @@ data class WearPresenceSnapshot(
     val uiSoundsEnabled: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val paletteKey: String = "",
+    val highContrast: Boolean = false,
+    val colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
 ) {
     val isAway: Boolean
         get() = connected && (presenceStatus == PresenceStatus.AWAY || presenceStatus == PresenceStatus.BUSY)
@@ -130,6 +161,8 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = normalizedPaletteKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
         }
         return copy(
@@ -142,12 +175,14 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = normalizedPaletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
     }
 
     fun toPayloadMap(): Map<String, Any> {
         val norm = normalized()
-        val map = LinkedHashMap<String, Any>(12)
+        val map = LinkedHashMap<String, Any>(14)
         map[WearPresenceKeys.CONNECTED] = norm.connected
         if (norm.regionName != null) {
             map[WearPresenceKeys.REGION_NAME] = norm.regionName
@@ -162,6 +197,8 @@ data class WearPresenceSnapshot(
         map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] = norm.uiSoundsEnabled
         map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] = norm.hapticFeedbackEnabled
         map[WearPresenceKeys.KEY_PALETTE_KEY] = norm.paletteKey
+        map[WearPresenceKeys.KEY_HIGH_CONTRAST] = norm.highContrast
+        map[WearPresenceKeys.KEY_COLOR_VISION_MODE] = norm.colorVisionMode.storageKey
         return map
     }
 
@@ -179,6 +216,8 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = true,
             hapticFeedbackEnabled = true,
             paletteKey = "",
+            highContrast = false,
+            colorVisionMode = WearColorVisionMode.OFF,
         )
 
         fun fromPayloadMap(map: Map<String, Any?>): WearPresenceSnapshot {
@@ -188,6 +227,8 @@ data class WearPresenceSnapshot(
             val uiSoundsEnabled = map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] as? Boolean ?: true
             val hapticFeedbackEnabled = map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] as? Boolean ?: true
             val paletteKey = (map[WearPresenceKeys.KEY_PALETTE_KEY] as? String).orEmpty().trim()
+            val highContrast = map[WearPresenceKeys.KEY_HIGH_CONTRAST] as? Boolean ?: false
+            val colorVisionMode = WearColorVisionMode.fromKey(map[WearPresenceKeys.KEY_COLOR_VISION_MODE] as? String)
             if (!connected) {
                 return OFFLINE.copy(
                     updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -195,6 +236,8 @@ data class WearPresenceSnapshot(
                     uiSoundsEnabled = uiSoundsEnabled,
                     hapticFeedbackEnabled = hapticFeedbackEnabled,
                     paletteKey = paletteKey,
+                    highContrast = highContrast,
+                    colorVisionMode = colorVisionMode,
                 )
             }
             return WearPresenceSnapshot(
@@ -210,6 +253,8 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             ).normalized()
         }
     }
