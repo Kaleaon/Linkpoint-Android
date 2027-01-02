@@ -2740,11 +2740,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "warm-lint-caches.yml: must declare a 4-hour schedule cron and workflow_dispatch",
             ),
             (
-                "warm_caches_drops_writable_setup_gradle",
+                "warm_caches_enables_writable_setup_gradle",
                 ".github/workflows/warm-lint-caches.yml",
-                "cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
-                "cache-read-only: true",
-                "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs",
+                "          cache-read-only: true\n          gradle-home-cache-excludes: caches/build-cache-1",
+                "          cache-read-only: false\n          gradle-home-cache-excludes: caches/build-cache-1",
+                "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be read-only (cache-read-only: true)",
+            ),
+            (
+                "warm_caches_drops_force_refresh_save_key_suffix",
+                ".github/workflows/warm-lint-caches.yml",
+                "key: gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}",
+                "key: gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                "warm-lint-caches.yml (job warm-lib-debug): build cache save key must target lib-debug with force_refresh run-ID suffix",
             ),
         )
         for case_name, rel_path, target, replacement, expected_msg in cases:

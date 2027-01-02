@@ -1346,7 +1346,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             )
         self.assertEqual(
             set(prune_actions_caches.CANONICAL_SETUP_GRADLE_JOBS),
-            CANONICAL_SETUP_GRADLE_WRITERS | {"warm-app-debug"},
+            CANONICAL_SETUP_GRADLE_WRITERS,
             "prune_actions_caches.py must register the exact canonical setup-gradle writers",
         )
 
@@ -2744,6 +2744,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("reusable-verify.yml", "app-lint-release"),
             ("reusable-verify.yml", "lib-lint-release"),
             ("warm-lint-caches.yml", "warm-app-debug"),
+            ("warm-lint-caches.yml", "warm-lib-debug"),
             ("warm-lint-caches.yml", "warm-app-lint-debug"),
             ("warm-lint-caches.yml", "warm-lib-lint-debug"),
             ("reusable-verify.yml", "wear-test-and-lint"),
@@ -6281,7 +6282,7 @@ fi
 
         canonical_writers = {
             ("reusable-verify.yml", job_id) for job_id in CANONICAL_SETUP_GRADLE_WRITERS
-        } | {("warm-lint-caches.yml", "warm-app-debug")}
+        }
         seen_canonical_writers: set[tuple[str, str]] = set()
         setup_gradle_count = 0
 
@@ -7455,30 +7456,95 @@ fi
             f"warm-lint-caches.yml must run on a 4-hour schedule (got {sched_crons!r})",
         )
 
-        self.assertIn("warm-app-debug", jobs)
-        warm_app_debug = jobs["warm-app-debug"]
-        self.assertEqual(warm_app_debug.get("if"), "github.ref == 'refs/heads/main'")
-        warm_app_steps = warm_app_debug.get("steps") or []
-        warm_app_gradle_steps = [
-            s for s in warm_app_steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
-        ]
-        self.assertEqual(len(warm_app_gradle_steps), 1)
-        warm_app_gradle_run = str(warm_app_gradle_steps[0].get("run") or "")
-        self.assertIn("--dependency-verification=strict", warm_app_gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", warm_app_gradle_run)
-        self.assertIn("-Plinkpoint.skipNativeBuild=true", warm_app_gradle_run)
-        warm_app_save_steps = [
-            s
-            for s in warm_app_steps
-            if isinstance(s, dict)
-            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-        ]
-        self.assertEqual(len(warm_app_save_steps), 1)
-        self.assertIs(warm_app_save_steps[0].get("continue-on-error"), True)
-        self.assertEqual(
-            warm_app_save_steps[0]["with"]["key"],
-            "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+        expected_build_force_guard = (
+            "(steps.restore-build-cache.outputs.cache-hit != 'true' || "
+            "inputs.force_refresh == true)"
         )
+        expected_library_modules = (
+            ":viewer-contracts",
+            ":world",
+            ":viewer-data",
+            ":media-audio",
+            ":viewer-host",
+            ":viewer-theme",
+            ":viewer-ui-state",
+            ":viewer-ui-components",
+            ":viewer-host-ui",
+            ":feature-build-studio",
+            ":feature-settings",
+            ":feature-inventory",
+            ":feature-social",
+            ":feature-world-tools",
+        )
+        for job_id, expected_scope in (
+            ("warm-app-debug", "app-debug"),
+            ("warm-lib-debug", "lib-debug"),
+        ):
+            with self.subTest(warm_build_job=job_id):
+                self.assertIn(job_id, jobs)
+                job = jobs[job_id]
+                self.assertEqual(job.get("if"), "github.ref == 'refs/heads/main'")
+                steps = job.get("steps") or []
+                setup_gradle_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+                ]
+                self.assertEqual(len(setup_gradle_steps), 1)
+                self.assertIs(setup_gradle_steps[0]["with"].get("cache-read-only"), True)
+                self.assertEqual(
+                    setup_gradle_steps[0]["with"].get("gradle-home-cache-excludes"),
+                    "caches/build-cache-1",
+                )
+
+                gradle_steps = [
+                    s for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(gradle_steps), 1)
+                gradle_run = str(gradle_steps[0].get("run") or "")
+                self.assertIn("--dependency-verification=strict", gradle_run)
+                self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
+                self.assertIn("-Plinkpoint.skipNativeBuild=true", gradle_run)
+                if job_id == "warm-lib-debug":
+                    for module in expected_library_modules:
+                        self.assertIn(f"{module}:compileDebugKotlin", gradle_run)
+                        self.assertIn(f"{module}:compileDebugUnitTestKotlin", gradle_run)
+
+                prune_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(prune_steps), 1)
+                prune_if = str(prune_steps[0].get("if") or "")
+                self.assertIn(expected_build_force_guard, prune_if)
+                self.assertIn("always()", prune_if)
+                self.assertIn("!cancelled()", prune_if)
+                self.assertIn("github.ref == 'refs/heads/main'", prune_if)
+
+                save_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                ]
+                self.assertEqual(len(save_steps), 1)
+                self.assertIs(save_steps[0].get("continue-on-error"), True)
+                save_if = str(save_steps[0].get("if") or "")
+                self.assertIn(expected_build_force_guard, save_if)
+                self.assertIn("always()", save_if)
+                self.assertIn("!cancelled()", save_if)
+                self.assertIn("github.ref == 'refs/heads/main'", save_if)
+                self.assertEqual(
+                    save_steps[0]["with"]["key"],
+                    (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-"
+                        "${{ github.sha }}-${{ github.run_attempt }}"
+                        "${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}"
+                    ),
+                )
 
         expected_force_guard = (
             "(steps.restore-lint-build-cache.outputs.cache-hit != 'true' || "
