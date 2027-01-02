@@ -585,6 +585,7 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Полным охватом</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Макс. дистанция</string>
     <string name="world_build_studio_filter_movable_chip">Перемещаемые</string>
     <string name="world_build_studio_filter_my_objects_chip">Мои объекты</string>
@@ -965,6 +966,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Цилиндр</string>
     <string name="world_build_studio_sculpt_stitching_plane">Плоскость</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Сфера</string>
+    <string name="world_build_studio_select_by_surrounding_label">Выделять полным охватом</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Выделять рамкой только объекты, полностью попавшие внутрь</string>
     <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
     <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
     <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>

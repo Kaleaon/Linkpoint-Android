@@ -567,6 +567,7 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">ライトプロジェクター</string>
     <string name="world_build_studio_features_section_reflection_probe">反射プローブ</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">完全包含</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">最大距離</string>
     <string name="world_build_studio_filter_movable_chip">移動可能</string>
     <string name="world_build_studio_filter_my_objects_chip">自分のオブジェクト</string>
@@ -947,6 +948,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">円柱</string>
     <string name="world_build_studio_sculpt_stitching_plane">平面</string>
     <string name="world_build_studio_sculpt_stitching_sphere">球</string>
+    <string name="world_build_studio_select_by_surrounding_label">囲み選択のみ</string>
+    <string name="world_build_studio_select_by_surrounding_summary">ドラッグ枠内に完全に収まるオブジェクトのみボックス選択</string>
     <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
     <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
     <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>

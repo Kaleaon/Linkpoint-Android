@@ -130,6 +130,7 @@ fun OfflineBuildStudioViewport(
     onMarqueeSelect: (List<Long>) -> Unit = {},
     onGroundTap: ((app.linkpoint.core.scene.Vec3) -> Unit)? = null,
     marqueeCandidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)? = null,
+    selectBySurrounding: Boolean = false,
     onMeasureReset: () -> Unit = {},
     onMeasureSwapPins: () -> Unit = {},
     onMeasureAvatarSilhouetteToggle: () -> Unit = {},
@@ -364,6 +365,7 @@ fun OfflineBuildStudioViewport(
     val currentOnMarqueeSelect by rememberUpdatedState(onMarqueeSelect)
     val currentOnGroundTap by rememberUpdatedState(onGroundTap)
     val currentMarqueeFilter by rememberUpdatedState(marqueeCandidateFilter)
+    val currentSelectBySurrounding by rememberUpdatedState(selectBySurrounding)
     val currentSubObjectEditLocalId by rememberUpdatedState(subObjectEditLocalId)
     val currentOnSubObjectPick by rememberUpdatedState(onSubObjectPick)
     val currentUiDensity by rememberUpdatedState(uiDensity)
@@ -491,16 +493,14 @@ fun OfflineBuildStudioViewport(
                                 }
                             }
                             if (marqueeDragging && !multiTouchSeen) {
-                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
-                                    startX = startPos.x,
-                                    startY = startPos.y,
-                                    endX = lastCentroid.x,
-                                    endY = lastCentroid.y,
-                                )
+                                val startX = startPos.x
+                                val startY = startPos.y
+                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(startX, startY, lastCentroid.x, lastCentroid.y)
                                 marqueeRect = null
                                 val ids = activeRenderer.selectInMarqueePixels(
                                     rect = committedRect,
                                     candidateFilter = currentMarqueeFilter,
+                                    selectBySurrounding = currentSelectBySurrounding,
                                 )
                                 currentOnMarqueeSelect(ids)
                             } else if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {

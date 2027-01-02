@@ -498,6 +498,7 @@ class Prefs private constructor(
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
         const val KEY_BUILD_SELECT_OWNED_ONLY = "build_select_owned_only"
         const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
+        const val KEY_BUILD_SELECT_BY_SURROUNDING = "build_select_by_surrounding"
         const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
         const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
         const val KEY_BUILD_SHOW_LIGHT_RADIUS = "build_show_light_radius"

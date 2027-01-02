@@ -579,6 +579,7 @@
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Proyector de luz</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda de reflexión</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Por contorno</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Distancia máx.</string>
     <string name="world_build_studio_filter_movable_chip">Movibles</string>
     <string name="world_build_studio_filter_my_objects_chip">Mis objetos</string>
@@ -959,6 +960,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
     <string name="world_build_studio_sculpt_stitching_plane">Plano</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Esfera</string>
+    <string name="world_build_studio_select_by_surrounding_label">Seleccionar por contorno</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Solo seleccionar objetos completamente dentro del rectángulo de arrastre</string>
     <string name="world_build_studio_select_movable_only_label">Seleccionar solo objetos movibles</string>
     <string name="world_build_studio_select_movable_only_summary">Omitir objetos bloqueados o no movibles</string>
     <string name="world_build_studio_select_owned_only_label">Seleccionar solo mis objetos</string>
