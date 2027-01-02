@@ -393,6 +393,7 @@ fun BuildStudioGridOptionsDialog(
     var decimalPrecision by remember(settings) { mutableIntStateOf(settings.decimalPrecision) }
     var selectOwnedOnly by remember(settings) { mutableStateOf(settings.selectOwnedOnly) }
     var selectMovableOnly by remember(settings) { mutableStateOf(settings.selectMovableOnly) }
+    var selectBySurrounding by remember(settings) { mutableStateOf(settings.selectBySurrounding) }
     var limitSelectDistance by remember(settings) { mutableStateOf(settings.limitSelectDistance) }
     var showLightRadius by remember(settings) { mutableStateOf(settings.showLightRadius) }
     var showHiddenSelection by remember(settings) { mutableStateOf(settings.showHiddenSelection) }
@@ -465,6 +466,7 @@ fun BuildStudioGridOptionsDialog(
                                 decimalPrecision = decimalPrecision,
                                 selectOwnedOnly = selectOwnedOnly,
                                 selectMovableOnly = selectMovableOnly,
+                                selectBySurrounding = selectBySurrounding,
                                 limitSelectDistance = limitSelectDistance,
                                 maxSelectDistanceMeters = nextMaxDist,
                                 showLightRadius = showLightRadius,
@@ -609,6 +611,14 @@ fun BuildStudioGridOptionsDialog(
                 checked = selectMovableOnly,
                 onCheckedChange = { selectMovableOnly = it },
                 modifier = Modifier.testTag("build_grid_opt_select_movable_only"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(BuildStudioR.string.world_build_studio_select_by_surrounding_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_select_by_surrounding_summary),
+                checked = selectBySurrounding,
+                onCheckedChange = { selectBySurrounding = it },
+                modifier = Modifier.testTag("build_grid_opt_select_by_surrounding"),
             )
 
             ThemedSwitchRow(

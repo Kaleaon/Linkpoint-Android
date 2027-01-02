@@ -501,9 +501,11 @@ internal fun RuleAndRailShell(
             val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
                 SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
             )
+            val railLabelLineHeight = currentRailLabelLineHeight()
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 fontScale = effectiveFontScale,
+                labelLineHeight = railLabelLineHeight,
                 activeSafetyPillCount = activeSafetyPillCount,
                 safetyPillSpacing = safetyPillSpacing,
             )
@@ -511,12 +513,12 @@ internal fun RuleAndRailShell(
                 resolveRuleAndRailBaseHeaderHeight(
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
                     activeSafetyPillCount = activeSafetyPillCount,
                     safetyPillSpacing = safetyPillSpacing,
                 ),
                 ruleRailMinHeaderHeight,
             )
-            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidthForViewport(
                     packGeometry = packGeometry,

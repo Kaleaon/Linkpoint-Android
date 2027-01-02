@@ -120,11 +120,14 @@ internal fun WinampClassicShell(
     val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
         SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
     )
+    val effectiveFontScale = currentEffectiveFontScale()
+    val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
     val railBudget = resolveWinampRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
-        fontScale = currentEffectiveFontScale(),
+        fontScale = effectiveFontScale,
+        labelLineHeight = railLabelLineHeight,
         activeSafetyPillCount = activeSafetyPillCount,
         safetyPillSpacing = safetyPillSpacing,
     )
@@ -136,8 +139,6 @@ internal fun WinampClassicShell(
             .testTag("shell_winamp_root"),
     ) {
         if (showStartRail) {
-            val effectiveFontScale = currentEffectiveFontScale()
-            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier

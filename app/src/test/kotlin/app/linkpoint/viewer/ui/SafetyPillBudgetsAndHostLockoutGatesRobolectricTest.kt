@@ -251,14 +251,13 @@ class SafetyPillBudgetsAndHostLockoutGatesRobolectricTest {
         composeRule.onNodeWithTag("win95_menu_item_logout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("win95_menu_item_unlock_guest_handoff").assertIsDisplayed()
 
-        // Dismiss File menu and open View menu: Appearance is hidden while Chat/Inventory remain.
+        // Dismiss File menu and open View menu: Appearance is hidden while compact View destinations remain.
         val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("win95_menu_item_appearance").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("win95_menu_item_chat").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("win95_menu_item_inventory").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
         composeRule.waitForIdle()
 

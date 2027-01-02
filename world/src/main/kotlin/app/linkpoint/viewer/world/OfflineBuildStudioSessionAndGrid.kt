@@ -791,6 +791,7 @@ class OfflineBuildStudioSession(
         cameraState: BuildStudioCameraState,
         fovYDegrees: Float = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
         candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+        selectBySurrounding: Boolean = false,
     ): List<Long> {
         if (viewportWidth <= 0 || viewportHeight <= 0) return emptyList()
         val pose = app.linkpoint.core.scene.CameraPose(
@@ -807,6 +808,7 @@ class OfflineBuildStudioSession(
             scene = scene,
             transformProvider = pickingSupport::pickTransformForObject,
             candidateFilter = candidateFilter,
+            selectBySurrounding = selectBySurrounding,
         )
     }
 
@@ -960,6 +962,7 @@ interface BuildStudioViewportRenderer :
     fun selectInMarqueePixels(
         rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
         candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
+        selectBySurrounding: Boolean = false,
     ): List<Long> = emptyList()
 
     fun pickGroundPlaneAtPixels(xPx: Float, yPx: Float): Vec3? = null
