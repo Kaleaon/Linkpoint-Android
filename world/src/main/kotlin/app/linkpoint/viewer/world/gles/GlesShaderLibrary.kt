@@ -320,7 +320,21 @@ object GlesShaderCatalog {
 
     internal fun tangentFrameSnippet(indent: String): String = indentBlock(
         """
-            mat3 tangentFrame(vec3 N, vec4 tangent, vec2 uvRot) {
+            highp mat2 teUvJacobian(highp vec2 repeat, highp vec2 rot) {
+                return mat2(
+                    repeat.x * rot.x, repeat.y * rot.y,
+                    -repeat.x * rot.y, repeat.y * rot.x
+                );
+            }
+
+            highp mat2 khrUvJacobian(highp vec2 scale, highp vec2 rot) {
+                return mat2(
+                    scale.x * rot.x, -scale.x * rot.y,
+                    scale.y * rot.y, scale.y * rot.x
+                );
+            }
+
+            mat3 tangentFrame(vec3 N, vec4 tangent, highp mat2 uvJacobian) {
                 vec3 T = tangent.xyz - N * dot(tangent.xyz, N);
                 float tLenSq = dot(T, T);
                 float handedness = (tangent.w < 0.0) ? -1.0 : 1.0;
@@ -332,9 +346,21 @@ object GlesShaderCatalog {
                     handedness = 1.0;
                 }
                 vec3 B = cross(N, T) * handedness;
-                vec3 rotT = T * uvRot.x + B * uvRot.y;
-                vec3 rotB = -T * uvRot.y + B * uvRot.x;
-                return mat3(rotT, rotB, N);
+                highp float det = uvJacobian[0][0] * uvJacobian[1][1] - uvJacobian[1][0] * uvJacobian[0][1];
+                if (abs(det) > 1e-8) {
+                    highp float invDet = 1.0 / det;
+                    highp vec2 invCol0 = vec2(uvJacobian[1][1], -uvJacobian[0][1]) * invDet;
+                    highp vec2 invCol1 = vec2(-uvJacobian[1][0], uvJacobian[0][0]) * invDet;
+                    highp vec3 mappedT = T * invCol0.x + B * invCol0.y;
+                    highp vec3 mappedB = T * invCol1.x + B * invCol1.y;
+                    highp float mtLenSq = dot(mappedT, mappedT);
+                    highp float mbLenSq = dot(mappedB, mappedB);
+                    if (mtLenSq > 1e-12 && mbLenSq > 1e-12) {
+                        T = vec3(mappedT * inversesqrt(mtLenSq));
+                        B = vec3(mappedB * inversesqrt(mbLenSq));
+                    }
+                }
+                return mat3(T, B, N);
             }
             """,
         indent,

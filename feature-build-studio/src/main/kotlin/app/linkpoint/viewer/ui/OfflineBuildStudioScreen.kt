@@ -153,6 +153,9 @@ fun OfflineBuildStudioScreen(
         accountScope = accountScope,
         gridKey = gridKey,
     )
+    DisposableEffect(screenState.sectionState) {
+        onDispose { screenState.sectionState.reset() }
+    }
     val persistenceState = rememberOfflineBuildStudioPersistenceState(
         controller = controller,
         state = state,
@@ -404,11 +407,7 @@ fun OfflineBuildStudioScreen(
     val selectedPrim = state.primarySelectedPrim()
     val selectedInspectInfo = selectedPrim?.let { state.inspectInfoFor(it.localId) }
     val posSizeDecimals = state.gridSettings.decimalPrecision
-    val rotDecimals = if (state.gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
-        1
-    } else {
-        state.gridSettings.decimalPrecision
-    }
+    val rotDecimals = if (posSizeDecimals == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) 1 else posSizeDecimals
     val objectEditGuard = rememberOfflineBuildStudioObjectEditGuard(
         state = state,
         selectedPrim = selectedPrim,
@@ -630,6 +629,7 @@ fun OfflineBuildStudioScreen(
             isExportingCollada = fileLaunchers.isExportingCollada,
             activeTab = screenState.activeTab,
             onActiveTabChange = { screenState.activeTab = it },
+            sectionState = screenState.sectionState,
             createPreset = screenState.createPreset,
             onCreatePresetChange = { screenState.createPreset = it },
             showWeightBreakdown = screenState.showWeightBreakdown,
@@ -677,6 +677,7 @@ fun OfflineBuildStudioScreen(
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { screenState.faceDropperActive = true },
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
+            onUpdateSitTargetGhostPreview = { screenState.sitTargetGhostPreview = it },
             onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
             onEditScript = { prim, item ->
                 screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
@@ -691,22 +692,7 @@ fun OfflineBuildStudioScreen(
                 )
             },
             resolveSubObjectMeshForPrim = { obj ->
-                val sculpt = obj.sculpt
-                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
-                    val assetId = sculpt.assetId
-                    val rawBytes = exportMeshBytesProvider(assetId)
-                    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
-                        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
-                    }
-                    if (decoded != null && decoded.faces.isNotEmpty()) {
-                        val isRigged = EditableStudioMesh.isRigged(decoded)
-                        (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
-                    } else {
-                        null to false
-                    }
-                } else {
-                    null to false
-                }
+                resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider)
             },
         )
     }
@@ -972,6 +958,7 @@ private fun OfflineBuildStudioDialogs(
                                 materialOverridesProvider = state.scene::overridesFor,
                                 maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
                                 maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
+                                allScenePrims = prims,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
@@ -1314,6 +1301,7 @@ private fun OfflineBuildStudioViewportPane(
                 cameraState = screenState.cameraState,
                 onCameraChange = { screenState.cameraState = it },
                 arrayGhostPreview = screenState.arrayGhostPreview,
+                sitTargetGhostPreview = screenState.sitTargetGhostPreview,
                 particlePreviewOverride = screenState.particlePreviewOverride,
                 gizmoConfig = gizmoConfig,
                 gizmoCallbacks = gizmoCallbacks,
@@ -1393,6 +1381,7 @@ private fun OfflineBuildStudioViewportPane(
                     }
                 },
                 boxSelectEnabled = state.boxSelectEnabled,
+                selectBySurrounding = state.gridSettings.selectBySurrounding,
                 copySelectionEnabled = state.copySelectionEnabled,
                 selectedCount = state.selectedLocalIds.size,
                 onMarqueeSelect = { ids ->
@@ -1749,4 +1738,19 @@ private fun rememberStudioAssetResolver(
         deviceTierProvider = deviceTierProvider,
         memoryBudgetProfile = memoryBudgetProfile,
     )
+}
+
+private fun resolveOfflineSubObjectMesh(
+    obj: SimObject,
+    exportMeshBytesProvider: (UUID) -> ByteArray?,
+): Pair<PrimMesh?, Boolean> {
+    val sculpt = obj.sculpt
+    if (sculpt == null || sculpt.kind != SculptKind.MESH) return null to false
+    val rawBytes = exportMeshBytesProvider(sculpt.assetId)
+    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
+    }
+    if (decoded == null || decoded.faces.isEmpty()) return null to false
+    val isRigged = EditableStudioMesh.isRigged(decoded)
+    return (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
 }

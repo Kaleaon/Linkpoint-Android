@@ -80,9 +80,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppearanceBottomSheetThemeStudioRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -94,7 +97,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     fun threeTabsRenderWith48dpTouchTargetsAndSwitchBetweenCustomizePalettesAndLayouts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.resetCustomTheme()
-
         composeRule.setContent {
             val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = LayoutPacks.DEFAULT) {
@@ -149,7 +151,6 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette("ink")
         app.host.resetCustomTheme()
-
         composeRule.setContent {
             val paletteKey by app.host.palette.collectAsStateWithLifecycle()
             val customTheme by app.host.customTheme.collectAsStateWithLifecycle()
@@ -491,8 +492,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             "ff6b7a" to "#FF6B7A",
             "dfe3e1" to "#DFE3E1",
             "0a0f0e" to "#0A0F0E",
-        )
-        // Scroll to the bottom row once so all 8 swatches are measured at the same scroll offset
+        ) // Scroll to the bottom row once so all 8 swatches are measured at the same scroll offset
         val _ = composeRule.onNodeWithTag("color_picker_swatch_0a0f0e").performScrollTo()
         composeRule.waitForIdle()
         val rowTops = expectedSwatches.map { (suffix, hex) ->
@@ -594,7 +594,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 formattedVersionError = ThemeValidationError.UnsupportedVersion("2").formatLocalized()
                 formattedMissingTokenError = ThemeValidationError.MissingRequiredToken(
                     tokenKey = "pri",
-                    labelRes = R.string.theme_studio_token_pri,
+                    labelRes = FeatureWorldToolsR.string.theme_studio_token_pri,
                 ).formatLocalized()
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }

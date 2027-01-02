@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -11,18 +18,25 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
@@ -34,6 +48,7 @@ import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.IncidentEvidenceChatClip
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceGriefGuardEntry
 import app.linkpoint.viewer.IncidentEvidenceLockerStore
 import app.linkpoint.viewer.IncidentEvidenceSource
 import app.linkpoint.viewer.IncidentEvidenceSubmissionRecord
@@ -41,8 +56,13 @@ import app.linkpoint.viewer.IncidentEvidenceTarget
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,9 +72,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -808,5 +830,552 @@ class IncidentEvidenceLockerComposeTest {
             1,
             thumbLoadCount.get(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun evidenceLockerRendersAsBoundedCenteredModalOnDesktopTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Desktop tablet framing check",
+                details = "Verify bounded centered modal geometry on desktop tablets.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modal = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+        val modalBounds = modal.getUnclippedBoundsInRoot()
+        val modalWidth = modalBounds.right - modalBounds.left
+        val modalHeight = modalBounds.bottom - modalBounds.top
+        val maxCenteredHeight = centeredModalMaxHeightFor(800.dp)
+
+        assertTrue(
+            "Expected desktop centered modal width <= 560.dp, got $modalWidth",
+            modalWidth <= 561.dp,
+        )
+        assertTrue(
+            "Expected desktop centered modal height <= $maxCenteredHeight, got $modalHeight",
+            modalHeight <= maxCenteredHeight + 1.dp,
+        )
+        assertTrue(
+            "Expected centered modal left scrim margin > 16.dp (not TopStart-pinned), got ${modalBounds.left}",
+            modalBounds.left > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal right scrim margin > 16.dp, got right=${modalBounds.right}",
+            (1280.dp - modalBounds.right) > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal top scrim margin > 16.dp, got ${modalBounds.top}",
+            modalBounds.top > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal bottom scrim margin > 16.dp, got bottom=${modalBounds.bottom}",
+            (800.dp - modalBounds.bottom) > 16.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun evidenceLockerRendersAsTrailingSideSheetOnMediumTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Medium tablet framing check",
+                details = "Verify trailing side sheet geometry on medium tablets.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sideSheet = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+        val sheetBounds = sideSheet.getUnclippedBoundsInRoot()
+        val sheetWidth = sheetBounds.right - sheetBounds.left
+
+        assertTrue(
+            "Expected medium tablet trailing side sheet width <= 480.dp, got $sheetWidth",
+            sheetWidth <= 481.dp,
+        )
+        assertTrue(
+            "Expected trailing side sheet to leave leading scrim clearance, got left=${sheetBounds.left}",
+            sheetBounds.left > 200.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun evidenceLockerBlocksDismissalWhileSubmittingAndAllowsDismissAfterCompletion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "In-flight submission guard test",
+                details = "Scrim and close taps must not dismiss while submitting.",
+            ),
+        )
+        val submissionGate = CompletableDeferred<AbuseReportResult>()
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = { dismissCount++ },
+                    submitDossier = { submissionGate.await() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsNotEnabled()
+
+        // Tapping the scrim while submitting must be vetoed by canDismiss = !isSubmitting.
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(12f, 12f))
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scrim tap must not dismiss while submission is in flight", 0, dismissCount)
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+
+        // Complete the in-flight submission and confirm dismissal is re-enabled.
+        val _ = submissionGate.complete(
+            AbuseReportResult(
+                transport = AbuseReportTransport.CAPABILITY_WITH_SCREENSHOT,
+                screenshotUploaded = true,
+                message = "Submitted",
+            ),
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(12f, 12f))
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scrim tap should dismiss once submission completes", 1, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun evidenceLockerSupportsCompactHeightUnifiedScrollForPopulatedAndEmptyStates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Compact height check",
+                details = "Must not crash under LocalCompactChromeUnifiedScroll.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertExists()
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertExists()
+
+        // Clear all dossiers so empty state also renders under compact unified scroll.
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_new_draft_btn").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("evidence_locker_new_draft_btn").assertExists()
+    }
+
+    @Test
+    fun brutalistTopBarSuppressesNestedPanelBorderAndRendersSingleBottomDivider() {
+        val dossier = sampleDossier()
+        val activePack = mutableStateOf(LayoutPacks.BRUTALIST)
+
+        composeRule.setContent {
+            val pack = activePack.value
+            key(pack.key) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = pack,
+                ) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 720.dp)) {
+                        IncidentEvidenceLockerContent(
+                            dossiers = listOf(dossier),
+                            activeDossier = dossier,
+                            thumbnailBytes = null,
+                            isSubmitting = false,
+                            errorMessage = null,
+                            onSelectDossier = {},
+                            onCreateNewDraft = {},
+                            onDeleteDossier = {},
+                            onSelectTarget = { _, _ -> },
+                            onToggleChatClip = { _, _, _ -> },
+                            onSelectCategory = { _, _ -> },
+                            onUpdateSummary = { _, _ -> },
+                            onUpdateDetails = { _, _ -> },
+                            onSubmitDossier = {},
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        fun directLayoutChildren(layoutInfo: LayoutInfo): List<LayoutInfo> {
+            val childrenMethod = runCatching { layoutInfo.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: layoutInfo.javaClass.getMethod("getChildren")
+            childrenMethod.isAccessible = true
+            return (childrenMethod.invoke(layoutInfo) as List<*>).filterIsInstance<LayoutInfo>()
+        }
+
+        composeRule.waitForIdle()
+
+        val sheetNode = composeRule.onNodeWithTag("incident_evidence_locker_sheet")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val sheetBorders = sheetNode.observedBorders()
+        assertTrue(
+            "IncidentEvidenceLockerContent delegates outer framing to ThemedBottomSheet and must not add a redundant Brutalist border, got $sheetBorders",
+            sheetBorders.isEmpty(),
+        )
+
+        val backBtnNode = composeRule.onNodeWithTag("evidence_locker_back_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Walk ancestors from evidence_locker_back_btn up to (but excluding) incident_evidence_locker_sheet.
+        // The top bar PANEL ThemedSurface must have no 4-sided BorderModifierNodeElement in Brutalist mode.
+        val ancestorsBetweenBackBtnAndSheet = mutableListOf<LayoutInfo>()
+        var cursor: LayoutInfo? = backBtnNode.layoutInfo.parentInfo
+        while (cursor != null && cursor !== sheetNode.layoutInfo) {
+            ancestorsBetweenBackBtnAndSheet += cursor
+            cursor = cursor.parentInfo
+        }
+        assertTrue(
+            "Expected evidence_locker_back_btn to be nested inside incident_evidence_locker_sheet",
+            cursor === sheetNode.layoutInfo,
+        )
+        val nestedPanelBorders = ancestorsBetweenBackBtnAndSheet.flatMap { it.observedBorders() }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must suppress nested 4-sided PANEL borders in Brutalist mode, found $nestedPanelBorders",
+            nestedPanelBorders.isEmpty(),
+        )
+
+        // Top bar Column contains the borderless PANEL ThemedSurface plus a single full-width bottom divider.
+        val topBarColumn = ancestorsBetweenBackBtnAndSheet.firstOrNull { ancestor ->
+            val children = directLayoutChildren(ancestor)
+            children.size == 2 &&
+                children[1].width == ancestor.width &&
+                children[1].width > 0 &&
+                children[1].height in 1..4
+        }
+        assertTrue(
+            "IncidentEvidenceLockerTopBar must render its ThemedSurface and a single full-width bottom divider",
+            topBarColumn != null,
+        )
+        val topBarSurface = directLayoutChildren(requireNotNull(topBarColumn)).first()
+        assertTrue(
+            "IncidentEvidenceLockerTopBar ThemedSurface must not draw a 4-sided border in Brutalist mode",
+            topBarSurface.observedBorders().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("evidence_locker_header_single_divider", useUnmergedTree = true)
+            .assertExists()
+
+        // Non-Brutalist packs keep rendering the sheet and 48dp top bar controls intact.
+        listOf(LayoutPacks.COMPACT, LayoutPacks.DEFAULT).forEach { pack ->
+            composeRule.runOnIdle { activePack.value = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("evidence_locker_back_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    private fun extractFontFamilies(node: SemanticsNode): List<FontFamily?> {
+        val getTextLayoutResult = node.config.getOrElseNullable(SemanticsActions.GetTextLayoutResult) { null }
+            ?.action ?: return emptyList()
+        val results = mutableListOf<TextLayoutResult>()
+        val _ = getTextLayoutResult(results)
+        return results.map { it.layoutInput.style.fontFamily }
+    }
+
+    private fun sampleDossierWithGriefGuard(): IncidentEvidenceDossier {
+        val base = sampleDossier()
+        val offenderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val incidents = listOf(
+            IncidentEvidenceGriefGuardEntry(
+                incidentId = 201L,
+                targetId = UUID.fromString("44444444-4444-4444-4444-444444444444"),
+                offenderId = offenderId,
+                offenderName = "Griefer Alpha",
+                objectName = "Particle Flooder",
+                reason = "PARTICLE_FLOOD",
+                detailSummary = "4096 sprites/sec",
+                timestampMs = 1_700_000_001_000L,
+                regionName = "Sandcastle Central",
+                position = Vec3(128f, 64f, 25f),
+            ),
+            IncidentEvidenceGriefGuardEntry(
+                incidentId = 202L,
+                targetId = UUID.fromString("55555555-5555-5555-5555-555555555555"),
+                offenderId = offenderId,
+                offenderName = "Griefer Alpha",
+                objectName = "Audio Spammer",
+                reason = "SOUND_SPAM",
+                detailSummary = "18 loops/sec",
+                timestampMs = 1_700_000_006_000L,
+                regionName = "Sandcastle Central",
+                position = Vec3(130f, 64f, 25f),
+            ),
+        )
+        return base.copy(griefGuardIncidents = incidents)
+    }
+
+    @Test
+    fun pressEvidenceLockerRendersSerifMastheadDoubleEditorialRulesAndFlushCardStacks() {
+        val dossier = sampleDossierWithGriefGuard()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Press serif masthead font on header title.
+        val titleNode = composeRule.onNodeWithTag("evidence_locker_header_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val fontFamilies = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected Evidence Locker header title under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $fontFamilies",
+            fontFamilies.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+
+        // Header DOUBLE_EDITORIAL bottom rule.
+        val _ = composeRule.onNodeWithTag("evidence_locker_header_double_editorial_divider", useUnmergedTree = true)
+            .assertExists()
+
+        // Header action buttons keep 48dp touch targets.
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("evidence_locker_delete_btn")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // All three section headers render ThemedSectionTitle with DOUBLE_EDITORIAL dividers under Press.
+        val sectionDividers = composeRule.onAllNodesWithTag(
+            "section_title_double_editorial_divider",
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(
+            "Expected 3 section_title_double_editorial_divider nodes (targets, chat clips, Grief Guard)",
+            3,
+            sectionDividers.size,
+        )
+
+        // Adjacent chat clip cards stack flush at 0.dp under Press.
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").performScrollTo()
+        composeRule.waitForIdle()
+        val clip1Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").getUnclippedBoundsInRoot()
+        val clip2Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").getUnclippedBoundsInRoot()
+        val clipGapDp = (clip2Bounds.top - clip1Bounds.bottom).value
+        assertTrue(
+            "Expected 0.dp gap between Press chat clip cards, got ${clipGapDp}dp",
+            abs(clipGapDp) <= 0.5f,
+        )
+
+        // Adjacent Grief Guard cards stack flush at 0.dp under Press.
+        val _ = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").performScrollTo()
+        composeRule.waitForIdle()
+        val guard1Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_201").getUnclippedBoundsInRoot()
+        val guard2Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").getUnclippedBoundsInRoot()
+        val guardGapDp = (guard2Bounds.top - guard1Bounds.bottom).value
+        assertTrue(
+            "Expected 0.dp gap between Press Grief Guard cards, got ${guardGapDp}dp",
+            abs(guardGapDp) <= 0.5f,
+        )
+    }
+
+    @Test
+    fun nonPressEvidenceLockerUsesNativeHeaderDividerAndCardStackSpacing() {
+        val nonPressPack = LayoutPacks.ALL.first {
+            it.navChrome == NavChrome.BOTTOM_DOCK && LookResolver.cardStackSpacingFor(it) > 0.dp
+        }
+        val expectedGapDp = LookResolver.cardStackSpacingFor(nonPressPack).value
+        val dossier = sampleDossierWithGriefGuard()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("evidence_locker_header_double_editorial_divider", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val sectionEditorialDividers = composeRule.onAllNodesWithTag(
+            "section_title_double_editorial_divider",
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertEquals(0, sectionEditorialDividers.size)
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").performScrollTo()
+        composeRule.waitForIdle()
+        val clip1Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").getUnclippedBoundsInRoot()
+        val clip2Bounds = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-2").getUnclippedBoundsInRoot()
+        val clipGapDp = (clip2Bounds.top - clip1Bounds.bottom).value
+        assertTrue(
+            "Expected ~${expectedGapDp}dp gap between non-Press chat clip cards, got ${clipGapDp}dp",
+            abs(clipGapDp - expectedGapDp) <= 1.0f,
+        )
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").performScrollTo()
+        composeRule.waitForIdle()
+        val guard1Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_201").getUnclippedBoundsInRoot()
+        val guard2Bounds = composeRule.onNodeWithTag("evidence_locker_grief_guard_202").getUnclippedBoundsInRoot()
+        val guardGapDp = (guard2Bounds.top - guard1Bounds.bottom).value
+        assertTrue(
+            "Expected ~${expectedGapDp}dp gap between non-Press Grief Guard cards, got ${guardGapDp}dp",
+            abs(guardGapDp - expectedGapDp) <= 1.0f,
+        )
+    }
+
+    @Test
+    fun pressEvidenceLockerDisablesBackAndDeleteControlsWhileSubmitting() {
+        val dossier = sampleDossierWithGriefGuard()
+        var closeClicks = 0
+        var deleteClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = true,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = { deleteClicks++ },
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val backBtn = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsNotEnabled()
+        val deleteBtn = composeRule.onNodeWithTag("evidence_locker_delete_btn").assertIsNotEnabled()
+        val _ = backBtn.performClick()
+        val _ = deleteBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, closeClicks)
+        assertEquals(0, deleteClicks)
     }
 }

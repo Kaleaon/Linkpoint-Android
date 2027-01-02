@@ -22,7 +22,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -38,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PlacesDrawerLocationPrivacyComposeRobolectricTest {
@@ -127,7 +127,7 @@ class PlacesDrawerLocationPrivacyComposeRobolectricTest {
         // Home bar masks current region and coordinates, while keeping Teleport Home available.
         val _ = composeRule.onNodeWithTag("places_home_current_location").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.shell_root_location_hidden),
+            app.getString(UiComponentsR.string.shell_root_location_hidden),
             substring = true,
             useUnmergedTree = true,
         ).assertIsDisplayed()
@@ -209,7 +209,7 @@ class PlacesDrawerLocationPrivacyComposeRobolectricTest {
         composeRule.onNodeWithTag("places_create_landmark_dialog").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("places_home_current_location").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(
-            app.getString(R.string.shell_root_location_hidden),
+            app.getString(UiComponentsR.string.shell_root_location_hidden),
             substring = true,
             useUnmergedTree = true,
         ).assertIsDisplayed()

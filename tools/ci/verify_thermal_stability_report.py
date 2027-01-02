@@ -18,8 +18,10 @@ Uses only the Python standard library. Verifies:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import glob
 import json
+import math
 import os
 import sys
 from typing import Any
@@ -31,6 +33,7 @@ from baseline_common import (
     CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
     DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
@@ -38,7 +41,9 @@ from baseline_common import (
     SCHEMA_VERSION,
     build_baseline_provenance,
     build_baseline_workload_contract,
+    evaluate_pending_calibration_strict,
     extract_provenance_kwargs,
+    get_pending_uncalibrated_tiers,
     is_finite_number as _is_finite_number,
     is_metric_uncapped_noise_floor,
     load_baseline as _load_baseline_common,
@@ -1463,8 +1468,29 @@ def compare_against_baseline(
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
     fail_on_new: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
 ) -> dict[str, Any]:
     """Compare per-backend, per-phase frame-pacing metrics against a versioned baseline."""
+    effective_strict_pending = strict_pending_calibration or (
+        max_pending_calibration_age_days is not None
+    )
+    resolved_max_pending_age_days = (
+        float(max_pending_calibration_age_days)
+        if max_pending_calibration_age_days is not None
+        else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+    )
+    if effective_strict_pending and (
+        not math.isfinite(resolved_max_pending_age_days)
+        or resolved_max_pending_age_days < 0.0
+    ):
+        raise ValueError(
+            "max_pending_calibration_age_days must be a non-negative finite number "
+            f"(got {max_pending_calibration_age_days!r})"
+        )
+    pending_uncalibrated_tiers = get_pending_uncalibrated_tiers(baseline)
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
     default_soft = (
         float(soft_threshold_pct)
@@ -1586,14 +1612,45 @@ def compare_against_baseline(
                 if not _is_finite_number(base_raw):
                     new_status = STATUS_NEW
                     if fail_on_new:
-                        new_status = STATUS_FAIL
-                        new_msg = (
-                            f"Unbaselined thermal stability metric {key} "
-                            f"(actual={_format_metric_value(metric_key, actual_f)}) "
-                            "is missing from the baseline file; add a calibrated baseline entry before merging."
-                        )
-                        failures.append(new_msg)
-                        unbaselined_failures.append(new_msg)
+                        report_tier_id = str(summary.get("workloadTierId") or "").strip()
+                        if report_tier_id and report_tier_id in pending_uncalibrated_tiers:
+                            strict_failure_reason: str | None = None
+                            if effective_strict_pending and isinstance(baseline, dict):
+                                strict_failure_reason = evaluate_pending_calibration_strict(
+                                    baseline,
+                                    report_tier_id,
+                                    max_age_days=resolved_max_pending_age_days,
+                                    now_utc=now_utc,
+                                    manifest_path=manifest_path,
+                                )
+                            if strict_failure_reason is not None:
+                                new_status = STATUS_FAIL
+                                stale_msg = (
+                                    f"Unbaselined thermal stability metric {key} "
+                                    f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                    "cannot downgrade --fail-on-new under strict pendingCalibration enforcement: "
+                                    f"{strict_failure_reason}; promote a calibrated baseline before merging."
+                                )
+                                failures.append(stale_msg)
+                                unbaselined_failures.append(stale_msg)
+                            else:
+                                new_status = STATUS_WARN
+                                warnings.append(
+                                    f"Unbaselined thermal stability metric {key} "
+                                    f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                    f"belongs to canonical workload tier {report_tier_id!r} listed in "
+                                    "workloadContract.pendingCalibration.targetTierFingerprints; "
+                                    "warning until a calibrated baseline is promoted."
+                                )
+                        else:
+                            new_status = STATUS_FAIL
+                            new_msg = (
+                                f"Unbaselined thermal stability metric {key} "
+                                f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                "is missing from the baseline file; add a calibrated baseline entry before merging."
+                            )
+                            failures.append(new_msg)
+                            unbaselined_failures.append(new_msg)
                     rows.append({
                         "key": key,
                         "backend": backend,
@@ -1676,17 +1733,20 @@ def compare_live_soak_against_baseline(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare live-soak frame-pacing metrics against a versioned physical baseline."""
     rows: list[dict[str, Any]] = []
     warnings: list[str] = []
     regression_failures: list[str] = []
+    unbaselined_failures: list[str] = []
     failed_backends: set[str] = set()
     if not isinstance(baseline, dict) or not live_soak_summaries:
         return {
             "rows": rows,
             "warnings": warnings,
             "regressionFailures": regression_failures,
+            "unbaselinedFailures": unbaselined_failures,
             "failedBackends": failed_backends,
         }
 
@@ -1709,20 +1769,6 @@ def compare_live_soak_against_baseline(
         backend = str(soak_summary.get("backend") or "").strip()
         if not backend:
             continue
-        base_backend = baseline_backends.get(backend)
-        if not isinstance(base_backend, dict) and "-" in backend:
-            base_backend = baseline_backends.get(backend.split("-", 1)[0])
-        if not isinstance(base_backend, dict):
-            continue
-
-        base_live_cfg = base_backend.get("liveSoak")
-        if not isinstance(base_live_cfg, dict):
-            base_phases = base_backend.get("phases", {})
-            if isinstance(base_phases, dict):
-                base_live_cfg = base_phases.get("elevated") or base_phases.get("nominal")
-        if not isinstance(base_live_cfg, dict):
-            continue
-
         actual_values = {
             "finalEmaFrameTimeMs": soak_summary.get("finalEmaFrameTimeMs"),
             "maxEmaFrameTimeMs": soak_summary.get("maxEmaFrameTimeMs"),
@@ -1730,12 +1776,78 @@ def compare_live_soak_against_baseline(
             "jankPercent": soak_summary.get("jankPercent"),
             "p95Ms": soak_summary.get("p95Ms"),
         }
+        base_backend = baseline_backends.get(backend)
+        if not isinstance(base_backend, dict) and "-" in backend:
+            base_backend = baseline_backends.get(backend.split("-", 1)[0])
+
+        base_live_cfg: dict[str, Any] | None = None
+        if isinstance(base_backend, dict):
+            raw_live_cfg = base_backend.get("liveSoak")
+            if isinstance(raw_live_cfg, dict):
+                base_live_cfg = raw_live_cfg
+            elif not fail_on_new:
+                base_phases = base_backend.get("phases", {})
+                if isinstance(base_phases, dict):
+                    fallback_cfg = base_phases.get("elevated") or base_phases.get("nominal")
+                    if isinstance(fallback_cfg, dict):
+                        base_live_cfg = fallback_cfg
+
+        if not isinstance(base_live_cfg, dict):
+            if fail_on_new:
+                for metric_key in BASELINE_COMPARISON_METRICS:
+                    actual = actual_values.get(metric_key)
+                    if actual is None or not _is_finite_number(actual):
+                        continue
+                    actual_f = float(actual)
+                    row_key = f"{backend}::live_soak::{metric_key}"
+                    new_msg = (
+                        f"Unbaselined live-soak thermal stability metric {row_key} "
+                        f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                        "is missing from the baseline file; add a calibrated liveSoak baseline entry before merging."
+                    )
+                    unbaselined_failures.append(new_msg)
+                    failed_backends.add(backend)
+                    rows.append({
+                        "key": row_key,
+                        "backend": backend,
+                        "phase": "live_soak",
+                        "budgetTier": "LIVE_SOAK",
+                        "metric": metric_key,
+                        "baseline": None,
+                        "actual": actual_f,
+                        "deltaPct": None,
+                        "status": STATUS_FAIL,
+                    })
+            continue
+
         for metric_key in BASELINE_COMPARISON_METRICS:
             actual = actual_values.get(metric_key)
             base_raw = base_live_cfg.get(metric_key)
-            if actual is None or not _is_finite_number(actual) or not _is_finite_number(base_raw):
+            if actual is None or not _is_finite_number(actual):
                 continue
             actual_f = float(actual)
+            if not _is_finite_number(base_raw):
+                if fail_on_new:
+                    row_key = f"{backend}::live_soak::{metric_key}"
+                    new_msg = (
+                        f"Unbaselined live-soak thermal stability metric {row_key} "
+                        f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                        "is missing from the baseline file; add a calibrated liveSoak baseline entry before merging."
+                    )
+                    unbaselined_failures.append(new_msg)
+                    failed_backends.add(backend)
+                    rows.append({
+                        "key": row_key,
+                        "backend": backend,
+                        "phase": "live_soak",
+                        "budgetTier": "LIVE_SOAK",
+                        "metric": metric_key,
+                        "baseline": None,
+                        "actual": actual_f,
+                        "deltaPct": None,
+                        "status": STATUS_FAIL,
+                    })
+                continue
             base_f = float(base_raw)
             raw_min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
             min_abs = resolve_noise_floor(
@@ -1787,6 +1899,7 @@ def compare_live_soak_against_baseline(
         "rows": rows,
         "warnings": warnings,
         "regressionFailures": regression_failures,
+        "unbaselinedFailures": unbaselined_failures,
         "failedBackends": failed_backends,
     }
 
@@ -2032,6 +2145,10 @@ def verify_directory_with_baseline(
     fail_on_new: bool = False,
     allow_ceiling_breach_candidate: bool = False,
     require_hardware_soak: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     breach_warnings: list[str] = []
@@ -2140,12 +2257,17 @@ def verify_directory_with_baseline(
         soft_threshold_pct=soft_threshold_pct,
         hard_threshold_pct=hard_threshold_pct,
         fail_on_new=fail_on_new,
+        strict_pending_calibration=strict_pending_calibration,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
+        manifest_path=manifest_path,
     )
     live_soak_comparison = compare_live_soak_against_baseline(
         live_soak_summaries,
         baseline,
         soft_threshold_pct=soft_threshold_pct,
         hard_threshold_pct=hard_threshold_pct,
+        fail_on_new=fail_on_new,
     )
     comparison["rows"].extend(live_soak_comparison["rows"])
     warnings = list(comparison["warnings"]) + list(live_soak_comparison["warnings"])
@@ -2153,7 +2275,9 @@ def verify_directory_with_baseline(
     regression_failures = list(comparison.get("regressionFailures", [])) + list(
         live_soak_comparison["regressionFailures"]
     )
-    unbaselined_failures = list(comparison.get("unbaselinedFailures", []))
+    unbaselined_failures = list(comparison.get("unbaselinedFailures", [])) + list(
+        live_soak_comparison.get("unbaselinedFailures", [])
+    )
     if missing_failures:
         errors.extend(missing_failures)
         missing_backends = {
@@ -2170,6 +2294,9 @@ def verify_directory_with_baseline(
         for summary in summaries:
             if _summary_baseline_key(summary) in failed_backends:
                 summary["passed"] = False
+        for soak_summary in live_soak_summaries:
+            if soak_summary.get("backend") in live_soak_comparison["failedBackends"]:
+                soak_summary["passed"] = False
     if regression_failures:
         if fail_on_regression:
             errors.extend(regression_failures)
@@ -2478,6 +2605,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--strict-pending-calibration",
+        action="store_true",
+        help=(
+            "When used with --fail-on-new, reject unbaselined tiers instead of downgrading to a "
+            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
+            "or lacks an active canonical promotion target."
+        ),
+    )
+    parser.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=None,
+        help=(
+            "Maximum allowed age in days for workloadContract.pendingCalibration before "
+            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
+            "--strict-pending-calibration is set)."
+        ),
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -2535,6 +2682,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--results-dir is required unless --validate-baseline is specified.")
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         parser.error("--allow-ceiling-breach-candidate requires --write-baseline.")
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        parser.error("--max-pending-calibration-age-days must be a non-negative finite number.")
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
@@ -2557,11 +2709,22 @@ def main(argv: list[str] | None = None) -> int:
         fail_on_new=args.fail_on_new,
         allow_ceiling_breach_candidate=args.allow_ceiling_breach_candidate,
         require_hardware_soak=args.require_hardware_soak,
+        strict_pending_calibration=args.strict_pending_calibration,
+        max_pending_calibration_age_days=args.max_pending_calibration_age_days,
     )
     errors = baseline_errors + errors
     breach_warnings = list(comparison.get("breachWarnings", []))
 
-    if args.write_baseline and summaries and not upstream_failed and not (args.require_hardware_soak and errors):
+    # Under --require-hardware-soak, refuse to emit a candidate when hardware-fidelity,
+    # structural, or baseline errors occurred. When --allow-ceiling-breach-candidate is
+    # enabled, ceiling breaches are routed to breach_warnings (not errors), so candidate
+    # emission succeeds when only ceiling breach warnings occur.
+    allow_candidate_under_hardware_soak = (
+        not args.require_hardware_soak
+        or not errors
+        or (args.allow_ceiling_breach_candidate and not errors and bool(breach_warnings))
+    )
+    if args.write_baseline and summaries and not upstream_failed and allow_candidate_under_hardware_soak:
         out_doc = build_baseline_document(
             summaries,
             existing_baseline=baseline_data,

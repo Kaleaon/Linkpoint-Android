@@ -281,6 +281,8 @@ internal fun populateFilamentFrameDrawLoad(
     physicsOverlayTriangles: Int,
     arrayGhostOverlayDrawCalls: Int,
     arrayGhostOverlayTriangles: Int,
+    sitTargetGhostOverlayDrawCalls: Int = 0,
+    sitTargetGhostOverlayTriangles: Int = 0,
     renderMetadataOverlayDrawCalls: Int,
     beaconAddedToScene: Boolean,
     beaconEntity: Int,
@@ -302,11 +304,13 @@ internal fun populateFilamentFrameDrawLoad(
         parcelOverlayFaceCount.coerceAtLeast(0) +
             physicsOverlayDrawCalls.coerceAtLeast(0) +
             arrayGhostOverlayDrawCalls.coerceAtLeast(0) +
+            sitTargetGhostOverlayDrawCalls.coerceAtLeast(0) +
             renderMetadataOverlayDrawCalls.coerceAtLeast(0)
     var overlayTris =
         parcelOverlayTriangles.coerceAtLeast(0) +
             physicsOverlayTriangles.coerceAtLeast(0) +
-            arrayGhostOverlayTriangles.coerceAtLeast(0)
+            arrayGhostOverlayTriangles.coerceAtLeast(0) +
+            sitTargetGhostOverlayTriangles.coerceAtLeast(0)
 
     val beaconFaceTris = beaconFaceIndexCount.coerceAtLeast(0) / 3
     if (beaconAddedToScene && beaconEntity != 0) {
@@ -409,6 +413,8 @@ internal fun WorldRendererFrameLoopDelegate.computeTotalFrameDrawLoad(out: Filam
             physicsOverlayTriangles = physicsOverlayRenderer.activeTriangleCount,
             arrayGhostOverlayDrawCalls = arrayGhostOverlayRenderer.activeDrawCalls,
             arrayGhostOverlayTriangles = arrayGhostOverlayRenderer.activeTriangleCount,
+            sitTargetGhostOverlayDrawCalls = sitTargetGhostOverlayRenderer.activeDrawCalls,
+            sitTargetGhostOverlayTriangles = sitTargetGhostOverlayRenderer.activeTriangleCount,
             renderMetadataOverlayDrawCalls = renderMetadataOverlayRenderer.activeDrawCalls,
             beaconAddedToScene = beaconAddedToScene,
             beaconEntity = beaconEntity,

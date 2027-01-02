@@ -33,6 +33,12 @@ enum class PrefsBlobNamespace(
         backupCategory = SettingsCategory.SOCIAL_AO,
         isAccountScoped = true,
     ),
+    SAFETY_WATCHLIST(
+        fileName = "safety_watchlist_v1.json",
+        legacyPrefix = "safety_watchlist_v1_",
+        backupCategory = SettingsCategory.SOCIAL_AO,
+        isAccountScoped = true,
+    ),
     CONTACT_SETS(
         fileName = "contact_sets_v1.json",
         legacyPrefix = Prefs.KEY_CONTACT_SETS_V1_PREFIX,

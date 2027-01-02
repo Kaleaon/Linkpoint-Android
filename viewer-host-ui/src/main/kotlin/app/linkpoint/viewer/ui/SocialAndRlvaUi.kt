@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,12 +11,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +54,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -223,6 +228,7 @@ fun RlvaAuditSheet(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    var showClearLogConfirm by rememberSaveable { mutableStateOf(false) }
 
     val activePresetLabel = rlvaPresetDisplayName(trustPolicy.preset)
     val activeCountSubtitle = pluralStringResource(
@@ -375,10 +381,25 @@ fun RlvaAuditSheet(
                     auditLog = auditLog,
                     trustedOwners = trustedOwners,
                     onTrustOwner = { ownerId -> val _ = host.trustRlvaOwnerFromLog(ownerId) },
-                    onClearLog = host::clearRlvaAuditLog,
+                    onClearLog = { showClearLogConfirm = true },
                 )
             }
         }
+    }
+
+    if (showClearLogConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(UiComponentsR.string.social_rlva_log_clear_confirm_title),
+            message = stringResource(UiComponentsR.string.social_rlva_log_clear_confirm_message),
+            confirmLabel = stringResource(UiComponentsR.string.social_rlva_log_clear),
+            onConfirm = {
+                showClearLogConfirm = false
+                host.clearRlvaAuditLog()
+            },
+            onDismiss = { showClearLogConfirm = false },
+            confirmTestTag = "rlva_clear_log_confirm",
+            dismissTestTag = "rlva_clear_log_dismiss",
+        )
     }
 }
 
@@ -958,18 +979,37 @@ fun RlvaLockedScreenPlaceholder(
     onDisableRlva: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    val overlayInsets = LocalShellOverlayInsets.current
+    val contentPadding = LocalLinkpointDensity.current.controlHorizontalPadding
+    val scrollState = rememberScrollState()
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-        contentAlignment = Alignment.Center,
+            .padding(overlayInsets),
     ) {
-        RlvaLockedModalPlaceholder(
-            title = title,
-            message = message,
-            onEmergencyClear = onEmergencyClear,
-            onDisableRlva = onDisableRlva,
-        )
+        val canScroll = constraints.hasBoundedHeight
+        val minContentHeight = maxHeight
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (canScroll) Modifier.verticalScroll(scrollState) else Modifier),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (canScroll) Modifier.heightIn(min = minContentHeight) else Modifier)
+                    .padding(contentPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                RlvaLockedModalPlaceholder(
+                    title = title,
+                    message = message,
+                    onEmergencyClear = onEmergencyClear,
+                    onDisableRlva = onDisableRlva,
+                )
+            }
+        }
     }
 }
 

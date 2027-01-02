@@ -38,7 +38,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -53,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class LandmarkManagementComposeRobolectricTest {
@@ -913,8 +913,8 @@ class LandmarkManagementComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val permanentMsg = app.getString(R.string.world_places_delete_landmark_permanent_message, item.name)
-        val trashMsg = app.getString(R.string.world_places_delete_landmark_message, item.name)
+        val permanentMsg = app.getString(FeatureWorldToolsR.string.world_places_delete_landmark_permanent_message, item.name)
+        val trashMsg = app.getString(FeatureWorldToolsR.string.world_places_delete_landmark_message, item.name)
 
         // Map caller without Trash folder shows permanent-deletion prompt and map_* tags.
         val _ = composeRule.onNodeWithText(permanentMsg).assertIsDisplayed()

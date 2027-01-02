@@ -23,6 +23,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -85,35 +86,33 @@ internal fun PoserGroupPresetsSection(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = groupSaveName,
-                onValueChange = onGroupSaveNameChange,
-                label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("poser_save_group_name_input"),
-            )
-            ThemedButton(
-                onClick = onSaveGroupPreset,
-                enabled = canSaveGroupPreset,
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_save_group_preset_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-                Text(stringResource(R.string.world_poser_save))
-            }
-        }
+        AdaptiveInputActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            input = { fieldModifier ->
+                ThemedTextField(
+                    value = groupSaveName,
+                    onValueChange = onGroupSaveNameChange,
+                    label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
+                    singleLine = true,
+                    modifier = fieldModifier
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("poser_save_group_name_input"),
+                )
+            },
+            action = { buttonModifier ->
+                ThemedButton(
+                    onClick = onSaveGroupPreset,
+                    enabled = canSaveGroupPreset,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("poser_save_group_preset_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                    Text(stringResource(R.string.world_poser_save))
+                }
+            },
+        )
     }
 }

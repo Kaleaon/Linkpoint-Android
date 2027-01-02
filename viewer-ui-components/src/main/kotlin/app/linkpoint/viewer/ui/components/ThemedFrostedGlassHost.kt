@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -82,18 +83,34 @@ fun FrostedSurfaceContentTheme(
         frostedSpec.onSurface != colorScheme.onSurface ||
             frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
             frostedSpec.primary != colorScheme.primary ||
+            frostedSpec.onPrimary != colorScheme.onPrimary ||
             frostedSpec.secondary != colorScheme.secondary ||
+            frostedSpec.onSecondary != colorScheme.onSecondary ||
             frostedSpec.tertiary != colorScheme.tertiary ||
+            frostedSpec.onTertiary != colorScheme.onTertiary ||
             frostedSpec.error != colorScheme.error ||
+            frostedSpec.onError != colorScheme.onError ||
+            frostedSpec.onPrimaryContainer != colorScheme.onPrimaryContainer ||
+            frostedSpec.onSecondaryContainer != colorScheme.onSecondaryContainer ||
+            frostedSpec.onTertiaryContainer != colorScheme.onTertiaryContainer ||
+            frostedSpec.onErrorContainer != colorScheme.onErrorContainer ||
             frostedSpec.outline != colorScheme.outline ||
             frostedSpec.outlineVariant != colorScheme.outlineVariant
 
     if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
+            onPrimary = frostedSpec.onPrimary,
             secondary = frostedSpec.secondary,
+            onSecondary = frostedSpec.onSecondary,
             tertiary = frostedSpec.tertiary,
+            onTertiary = frostedSpec.onTertiary,
             error = frostedSpec.error,
+            onError = frostedSpec.onError,
+            onPrimaryContainer = frostedSpec.onPrimaryContainer,
+            onSecondaryContainer = frostedSpec.onSecondaryContainer,
+            onTertiaryContainer = frostedSpec.onTertiaryContainer,
+            onErrorContainer = frostedSpec.onErrorContainer,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
             outline = frostedSpec.outline,
@@ -221,6 +238,9 @@ fun ThemedFrostedGlassHost(
         glassEnabled &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedTint = tintOverride ?: containerTint
+    val effectiveGlassTint = resolvedTint.takeUnless {
+        it == Color.Unspecified || it == Color.Transparent
+    }
     val hostModifier = if (frostedActive) {
         modifier.themedLiquidGlass(
             cornerRadius = cornerRadius,
@@ -228,7 +248,7 @@ fun ThemedFrostedGlassHost(
             refractionStrength = refractionStrength,
             bottomCornerRadius = bottomCornerRadius,
             borderColor = borderColor,
-            tintOverride = tintOverride,
+            tintOverride = effectiveGlassTint,
             rimWidth = rimWidth,
             drawRim = drawRim,
             cornerRadii = cornerRadii,
@@ -250,5 +270,27 @@ fun ThemedFrostedGlassHost(
         ) {
             content()
         }
+    }
+}
+
+/**
+ * Resets inherited frosted and Aero gloss backdrop host locals at standalone window or preview
+ * boundaries (modals, dialogs, sheets, popups, and live theme previews) so nested
+ * [ThemedFrostedGlassHost] and [ThemedSurface] containers can activate their own standalone
+ * surface treatments instead of inheriting an outer panel's backdrop state.
+ *
+ * Intentionally leaves [LocalGlassEffectsEnabled], [LocalLinkpointLook], and
+ * [LocalLinkpointLayout] unchanged.
+ */
+@Composable
+fun ProvideStandaloneModalSurfaceScope(
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalFrostedBackdropHost provides false,
+        LocalAeroGlossHost provides false,
+        LocalFrostedCompositeEnvelope provides emptyList(),
+    ) {
+        content()
     }
 }

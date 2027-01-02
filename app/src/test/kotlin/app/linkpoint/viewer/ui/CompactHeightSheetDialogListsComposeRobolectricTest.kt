@@ -64,7 +64,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact-height (360dp landscape phone) Robolectric Compose UI tests verifying that weighted
@@ -72,6 +74,7 @@ import java.util.UUID
  * refactored surfaces at 1.0x and 2.0x font scales.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w640dp-h360dp-land")
 class CompactHeightSheetDialogListsComposeRobolectricTest {
     @get:Rule
@@ -249,7 +252,7 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dialogBounds = composeRule.onNodeWithTag("alt_account_switcher_dialog").getBoundsInRoot()
         val closeBounds = composeRule
-            .onNodeWithText(app.getString(R.string.social_info_close))
+            .onNodeWithText(app.getString(UiComponentsR.string.social_info_close))
             .assertIsDisplayed()
             .getBoundsInRoot()
         assertTrue(

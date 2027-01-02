@@ -38,13 +38,17 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +65,8 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -151,7 +157,7 @@ class SplitInspectorContractsComposeRobolectricTest {
 
             assertEquals(ChatDetailSelection.ImList, selectionState.selectedChatThread)
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title")
-                .assertTextContains(app.getString(R.string.chat_im_inbox_heading))
+                .assertTextContains(app.getString(FeatureSocialR.string.chat_im_inbox_heading))
             val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
 
             composeRule.runOnUiThread {
@@ -161,7 +167,7 @@ class SplitInspectorContractsComposeRobolectricTest {
 
             assertEquals(ChatDetailSelection.GroupList, selectionState.selectedChatThread)
             val _ = composeRule.onNodeWithTag("detail_chat_thread_title")
-                .assertTextContains(app.getString(R.string.inbound_share_dest_group_chat))
+                .assertTextContains(app.getString(FeatureSocialR.string.inbound_share_dest_group_chat))
             val _ = composeRule.onNodeWithTag("detail_chat_context_card").assertIsDisplayed()
         } finally {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
@@ -458,13 +464,13 @@ class SplitInspectorContractsComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("detail_parcel_active_tab").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_general)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureWorldToolsR.string.enum_parcel_admin_tab_general)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerA)
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.enum_parcel_admin_tab_objects)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureWorldToolsR.string.enum_parcel_admin_tab_objects)).assertExists()
 
             composeRule.runOnUiThread {
                 selectionState.selectParcelContext(tabKey = "objects", objectOwnerId = ownerB)
@@ -907,15 +913,17 @@ class SplitInspectorContractsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Temporary attachment: Touch is primary, Detach is in overflow, and Find original is hidden.
+            // Temporary attachment: renders TemporaryAttachmentBadge, Touch is primary, Detach is in overflow, and Find original + Drop are hidden.
             val _ = composeRule.onNodeWithTag("detail_outfit_worn_attachment").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_outfit_worn_temp_badge").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_worn_action_touch").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_worn_action_overflow").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("detail_worn_action_find_original").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_worn_action_drop").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("detail_worn_action_detach").assertIsDisplayed()
 
-            // COF link attachment: Find original is in overflow and reveals inventoryItem.id (the COF link ID).
+            // COF link attachment without live scene object: Find original is in overflow, Drop is disabled, and reveals inventoryItem.id.
             composeRule.runOnUiThread {
                 selectionState.selectWornAttachment(
                     attachmentKey = "worn_$ringCofLinkId",
@@ -925,8 +933,11 @@ class SplitInspectorContractsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            composeRule.onNodeWithTag("detail_outfit_worn_temp_badge").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_worn_drop_disabled_reason").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("detail_worn_action_overflow").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop").assertIsDisplayed().assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("detail_worn_action_find_original")
                 .assertIsDisplayed()
                 .performClick()
@@ -962,7 +973,7 @@ class SplitInspectorContractsComposeRobolectricTest {
         val expectedNotConnectedError =
             AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected, retryable = true)
                 .formatLocalized(app)
-        val rebakeSentText = app.getString(R.string.phototools_avatar_rebake_sent)
+        val rebakeSentText = app.getString(FeatureWorldToolsR.string.phototools_avatar_rebake_sent)
 
         try {
             composeRule.setContent {
@@ -1016,6 +1027,216 @@ class SplitInspectorContractsComposeRobolectricTest {
         } finally {
             setSessionFlow(session, "_appearanceSyncState", AppearanceSyncState.Idle)
             setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun applyRlvaCommand(
+        host: ViewerHost,
+        command: String,
+        controllerId: UUID = UUID.fromString("cccc0000-0000-4000-8000-000000000011"),
+    ) {
+        val _ = host.session.rlva.processCommand(controllerId, "Collar", command)
+        val field = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<List<RlvaRestriction>>
+        flow.value = host.session.rlva.activeRestrictions()
+    }
+
+    @Test
+    fun outfitsWornDetailInspector_enforcesDropHudConfirmAndRlvaDetachRezAndShowInvGuards() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val (circuitScope, circuit) = attachTestCircuit(session)
+        val selfId = session.selfId!!
+        val selfLocalId = 601L
+        val bodyLocalId = 602L
+        val bodyFullId = UUID.randomUUID()
+        val hudLocalId = 603L
+        val bodyItemId = UUID.randomUUID()
+        val bodyCofLinkId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudCofLinkId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+
+        setSessionFlow(session, "_isOutfitMutationBusy", false)
+        session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId))
+        session.scene.putForTest(
+            SimObject(
+                localId = bodyLocalId,
+                fullId = bodyFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6, // Right Hand
+                attachItemId = bodyItemId,
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = hudLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                attachItemId = hudItemId,
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = bodyCofLinkId,
+                            parentId = cofId,
+                            name = "Brass Lantern",
+                            assetType = InventoryActionLogic.ASSET_LINK,
+                            invType = 6,
+                            description = "",
+                            assetId = bodyItemId,
+                        ),
+                        InventoryItem(
+                            id = hudCofLinkId,
+                            parentId = cofId,
+                            name = "Combat HUD",
+                            assetType = InventoryActionLogic.ASSET_LINK,
+                            invType = 6,
+                            description = "",
+                            assetId = hudItemId,
+                        ),
+                    ),
+                    objectsFolderId to listOf(
+                        InventoryItem(
+                            id = bodyItemId,
+                            parentId = objectsFolderId,
+                            name = "Brass Lantern",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                        ),
+                        InventoryItem(
+                            id = hudItemId,
+                            parentId = objectsFolderId,
+                            name = "Combat HUD",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, cofId, objectsFolderId),
+            ),
+        )
+        host.setRlvaEnabled(true)
+        session.clearRlvaRestrictions()
+
+        val selectionState = NonWorldSplitSelectionState()
+        selectionState.selectWornAttachment(
+            attachmentKey = "worn_$bodyCofLinkId",
+            itemId = bodyItemId,
+            localId = bodyLocalId,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldDetailSidePane(
+                        host = host,
+                        destination = NavDestination.OUTFITS,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // RLVa @detach=n from the attachment itself disables both Detach and Drop and displays the localized lock reason.
+            applyRlvaCommand(host, "@detach=n", controllerId = bodyFullId)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_rlva_lock_reason").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_overflow").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_detach").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop").assertIsNotEnabled()
+
+            // RLVa @rez=n keeps Detach enabled, disables Drop, and shows the rez restriction notice.
+            session.clearRlvaRestrictions()
+            applyRlvaCommand(host, "@rez=n")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_worn_rlva_lock_reason").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_worn_drop_disabled_reason").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_detach").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop").assertIsNotEnabled()
+
+            // Clearing restrictions enables Drop; tapping Drop on body attachment drops immediately with status banner.
+            session.clearRlvaRestrictions()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop")
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Brass Lantern")),
+                    substring = true,
+                )
+
+            // HUD attachment: shows HUD badge, tapping Drop opens DropHudConfirmDialog.
+            composeRule.runOnUiThread {
+                selectionState.selectWornAttachment(
+                    attachmentKey = "worn_$hudCofLinkId",
+                    itemId = hudItemId,
+                    localId = hudLocalId,
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_worn_hud_badge").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_overflow").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_drop_hud_confirm").assertIsDisplayed().assertIsEnabled()
+
+            // @showinv=n dismisses DropHudConfirmDialog and does not resurrect it after unlock.
+            applyRlvaCommand(host, "@showinv=n")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfits_rlva_locked").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_worn_drop_hud_confirm").assertDoesNotExist()
+            session.clearRlvaRestrictions()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_worn_drop_hud_confirm").assertDoesNotExist()
+
+            // Re-open DropHudConfirmDialog and confirm drop -> drops HUD with status banner.
+            val _ = composeRule.onNodeWithTag("detail_worn_action_overflow").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_drop").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_worn_drop_hud_confirm").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(
+                    app.getString(FeatureWorldToolsR.string.world_hud_status_drop_requested, LocaleFormatters.isolateBidi("Combat HUD")),
+                    substring = true,
+                )
+        } finally {
+            session.clearRlvaRestrictions()
+            host.setRlvaEnabled(false)
+            session.scene.clear()
+            setSessionFlow(session, "_inventory", InventoryState())
+            detachTestCircuit(session, circuitScope, circuit)
         }
     }
 }

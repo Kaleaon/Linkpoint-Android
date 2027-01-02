@@ -402,6 +402,8 @@ interface ViewerSessionWorldApi {
         category: Int = this.parcel.value?.category ?: 0,
         snapshotId: UUID = this.parcel.value?.snapshotId ?: Messages.NULL_UUID,
         seeAvatars: Boolean = this.parcel.value?.seeAvatars ?: true,
+        anyAvSounds: Boolean = this.parcel.value?.anyAvSounds ?: true,
+        groupAvSounds: Boolean = this.parcel.value?.groupAvSounds ?: true,
     ): Boolean
     fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID? = null): Boolean
     fun requestParcelAccessLists()
@@ -548,6 +550,7 @@ interface ViewerSessionWorldApi {
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray?
+    suspend fun fetchRawMeshBytesForExport(meshId: UUID): ByteArray?
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray?
     suspend fun fetchTaskAssetBytes(
         taskId: UUID,

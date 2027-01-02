@@ -81,6 +81,9 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -243,8 +246,8 @@ internal enum class MoreScreen(
     val requiresDeveloperMode: Boolean = false,
 ) {
     INVENTORY(
-        labelRes = R.string.more_inventory_label,
-        shortTitleRes = R.string.more_inventory_label,
+        labelRes = FeatureInventoryR.string.more_inventory_label,
+        shortTitleRes = FeatureInventoryR.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
         section = MoreSection.WORLD_AND_ASSETS,
@@ -620,15 +623,22 @@ fun MoreScreen(
         val collapsedSections = collapsedSectionNames.mapNotNull { name ->
             MoreSection.entries.firstOrNull { it.name == name }
         }.toSet()
+        val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
         val openItem: (MoreScreen) -> Unit = { target ->
-            when (target) {
-                MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
+            val promotedDestination = resolvePromotedPrimaryDestinationForMoreItem(
+                screen = target,
+                visibleNavDestinations = effectiveVisibleNavDestinations,
+            )
+            when {
+                promotedDestination != null -> onSelectNavDestination(promotedDestination)
 
-                MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+                target == MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
 
-                MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+                target == MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
-                MoreScreen.PROFILE -> {
+                target == MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+
+                target == MoreScreen.PROFILE -> {
                     if (host.session.selfId != null) {
                         host.openOwnProfile()
                     } else {
@@ -701,7 +711,6 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val effectiveVisibleNavDestinations = visibleNavDestinations ?: NavDestination.COMPACT_ITEMS
                     val sectionItems = resolveMoreSectionScreens(
                         section = section,
                         visibleNavDestinations = effectiveVisibleNavDestinations,
@@ -1162,8 +1171,8 @@ private fun MoreSectionToggleHeader(
             .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1189,9 +1198,9 @@ private fun MoreSectionToggleHeader(
             },
             contentDescription = stringResource(
                 if (expanded) {
-                    R.string.settings_panel_collapse_cd
+                    FeatureWorldToolsR.string.settings_panel_collapse_cd
                 } else {
-                    R.string.settings_panel_expand_cd
+                    FeatureWorldToolsR.string.settings_panel_expand_cd
                 },
                 stringResource(section.titleRes),
             ),

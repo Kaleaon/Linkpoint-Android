@@ -46,6 +46,8 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
     val noCopyItemIds = ArrayList<UUID>()
     val copyableFolderIds = ArrayList<UUID>()
     val noCopyFolderIds = ArrayList<UUID>()
+    val hasNoCopyTarget: Boolean
+    val assembledFolderId: UUID
 
     try {
         if (uniqueFolders.isNotEmpty()) {
@@ -97,91 +99,89 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
             }
         }
 
-        val hasNoCopyTargetInPreflight = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
-        require(!hasNoCopyTargetInPreflight || recipients.size == 1) {
+        hasNoCopyTarget = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
+        require(!hasNoCopyTarget || recipients.size == 1) {
             "Gift bundles containing no-copy items can only be sent to one recipient."
         }
+
+        val stagingParentId = request.stagingParentFolderId
+            ?: _inventory.value.rootId
+            ?: throw IllegalStateException("Inventory root folder is not loaded yet.")
+        val cleanFolderName = request.folderName.trim().ifBlank { "Gift Bundle" }.take(63)
+
+        onProgress(
+            GiftBundleDeliveryProgress(
+                phase = GiftBundleDeliveryPhase.ASSEMBLING,
+                completedRecipients = 0,
+                totalRecipients = recipients.size,
+            ),
+        )
+
+        var stagingFolderId: UUID? = null
+        try {
+            val createdFolderId = createInventoryFolderAsync(
+                parentId = stagingParentId,
+                name = cleanFolderName,
+            )
+            stagingFolderId = createdFolderId
+
+            if (copyableItemIds.isNotEmpty()) {
+                val copyResult = copyInventoryItemsBatchAsync(
+                    requests = copyableItemIds.map { InventoryCopyBatchRequest(itemId = it) },
+                    targetFolderId = createdFolderId,
+                )
+                if (copyResult.failedCount > 0) {
+                    val firstError = copyResult.outcomes.firstOrNull { !it.succeeded }?.error?.message
+                        ?: "Failed to copy ${copyResult.failedCount} item(s) into gift folder."
+                    return GiftBundleDeliveryResult(
+                        stagingFolderId = createdFolderId,
+                        stagingFolderCleanedUp = false,
+                        stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
+                        assemblyError = firstError,
+                    )
+                }
+            }
+
+            for (sourceFolderId in copyableFolderIds) {
+                copyFolderSubtreeIntoGiftFolder(
+                    sourceFolderId = sourceFolderId,
+                    destinationParentId = createdFolderId,
+                )
+            }
+
+            for (itemId in noCopyItemIds) {
+                moveInventoryItemAsync(itemId = itemId, newFolderId = createdFolderId)
+            }
+
+            for (folderId in noCopyFolderIds) {
+                moveInventoryFolderAsync(folderId = folderId, newParentId = createdFolderId)
+            }
+
+            val hasNotecard = !request.notecardTitle.isNullOrBlank() || !request.notecardBody.isNullOrBlank()
+            if (hasNotecard) {
+                val noteTitle = request.notecardTitle?.trim()?.ifBlank { "Gift Note" } ?: "Gift Note"
+                val noteBody = request.notecardBody.orEmpty()
+                val _ = createNotecardAsync(
+                    folderId = createdFolderId,
+                    name = noteTitle,
+                    bodyText = noteBody,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return GiftBundleDeliveryResult(
+                stagingFolderId = stagingFolderId,
+                stagingFolderCleanedUp = false,
+                stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
+                assemblyError = e.message ?: "Could not assemble gift bundle.",
+            )
+        }
+
+        assembledFolderId = stagingFolderId
     } finally {
         releaseSubtreePrefetchPinsAndEvict(sharePins)
     }
-
-    val hasNoCopyTarget = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
-
-    val stagingParentId = request.stagingParentFolderId
-        ?: _inventory.value.rootId
-        ?: throw IllegalStateException("Inventory root folder is not loaded yet.")
-    val cleanFolderName = request.folderName.trim().ifBlank { "Gift Bundle" }.take(63)
-
-    onProgress(
-        GiftBundleDeliveryProgress(
-            phase = GiftBundleDeliveryPhase.ASSEMBLING,
-            completedRecipients = 0,
-            totalRecipients = recipients.size,
-        ),
-    )
-
-    var stagingFolderId: UUID? = null
-    try {
-        val createdFolderId = createInventoryFolderAsync(
-            parentId = stagingParentId,
-            name = cleanFolderName,
-        )
-        stagingFolderId = createdFolderId
-
-        if (copyableItemIds.isNotEmpty()) {
-            val copyResult = copyInventoryItemsBatchAsync(
-                requests = copyableItemIds.map { InventoryCopyBatchRequest(itemId = it) },
-                targetFolderId = createdFolderId,
-            )
-            if (copyResult.failedCount > 0) {
-                val firstError = copyResult.outcomes.firstOrNull { !it.succeeded }?.error?.message
-                    ?: "Failed to copy ${copyResult.failedCount} item(s) into gift folder."
-                return GiftBundleDeliveryResult(
-                    stagingFolderId = createdFolderId,
-                    stagingFolderCleanedUp = false,
-                    stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
-                    assemblyError = firstError,
-                )
-            }
-        }
-
-        for (sourceFolderId in copyableFolderIds) {
-            copyFolderSubtreeIntoGiftFolder(
-                sourceFolderId = sourceFolderId,
-                destinationParentId = createdFolderId,
-            )
-        }
-
-        for (itemId in noCopyItemIds) {
-            moveInventoryItemAsync(itemId = itemId, newFolderId = createdFolderId)
-        }
-
-        for (folderId in noCopyFolderIds) {
-            moveInventoryFolderAsync(folderId = folderId, newParentId = createdFolderId)
-        }
-
-        val hasNotecard = !request.notecardTitle.isNullOrBlank() || !request.notecardBody.isNullOrBlank()
-        if (hasNotecard) {
-            val noteTitle = request.notecardTitle?.trim()?.ifBlank { "Gift Note" } ?: "Gift Note"
-            val noteBody = request.notecardBody.orEmpty()
-            val _ = createNotecardAsync(
-                folderId = createdFolderId,
-                name = noteTitle,
-                bodyText = noteBody,
-            )
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        return GiftBundleDeliveryResult(
-            stagingFolderId = stagingFolderId,
-            stagingFolderCleanedUp = false,
-            stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
-            assemblyError = e.message ?: "Could not assemble gift bundle.",
-        )
-    }
-
-    val assembledFolderId = stagingFolderId
     val outcomes = ArrayList<GiftBundleRecipientOutcome>(recipients.size)
     for ((index, recipient) in recipients.withIndex()) {
         currentCoroutineContext().ensureActive()
@@ -289,6 +289,9 @@ private suspend fun ViewerSession.copyFolderSubtreeIntoGiftFolder(
     val state = _inventory.value
     val sourceFolder = state.folders[sourceFolderId]
         ?: throw IllegalArgumentException("Folder not found: $sourceFolderId")
+    if (sourceFolderId !in state.loaded) {
+        throw IllegalStateException("Folder \"${sourceFolder.name}\" is not loaded and cannot be copied into the gift bundle.")
+    }
     val createdSubfolderId = createInventoryFolderAsync(
         parentId = destinationParentId,
         name = sourceFolder.name.ifBlank { "Folder" },

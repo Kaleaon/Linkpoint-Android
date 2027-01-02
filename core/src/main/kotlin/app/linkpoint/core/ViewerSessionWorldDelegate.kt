@@ -208,6 +208,8 @@ internal class ViewerSessionWorldDelegate(
         category: Int,
         snapshotId: UUID,
         seeAvatars: Boolean,
+        anyAvSounds: Boolean,
+        groupAvSounds: Boolean,
     ): Boolean = with(session) {
         updateParcelPropertiesInternal(
             name = name,
@@ -235,6 +237,8 @@ internal class ViewerSessionWorldDelegate(
             category = category,
             snapshotId = snapshotId,
             seeAvatars = seeAvatars,
+            anyAvSounds = anyAvSounds,
+            groupAvSounds = groupAvSounds,
         )
     }
     override fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID?): Boolean = with(session) { setParcelForSaleImpl(forSale, salePrice, authBuyerId) }
@@ -391,6 +395,7 @@ internal class ViewerSessionWorldDelegate(
     override suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> = with(session) { requestCurrentParcelLandResourcesImpl() }
     override suspend fun fetchAssetText(assetId: UUID, assetType: Int): String = with(session) { fetchAssetTextImpl(assetId, assetType) }
     override suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? = with(session) { fetchRawTextureBytesForExportImpl(textureId) }
+    override suspend fun fetchRawMeshBytesForExport(meshId: UUID): ByteArray? = with(session) { fetchRawMeshBytesForExportImpl(meshId) }
     override suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? = with(session) { fetchRawAssetBytesForExportImpl(assetId, assetType) }
     override suspend fun fetchTaskAssetBytes(
         taskId: UUID,

@@ -96,6 +96,7 @@ fun OfflineBuildStudioInspectorPane(
     isExportingCollada: Boolean,
     activeTab: BuildStudioTab,
     onActiveTabChange: (BuildStudioTab) -> Unit,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     createPreset: OfflinePrimShapePreset,
     onCreatePresetChange: (OfflinePrimShapePreset) -> Unit,
     showWeightBreakdown: Boolean,
@@ -127,6 +128,7 @@ fun OfflineBuildStudioInspectorPane(
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
@@ -231,6 +233,7 @@ fun OfflineBuildStudioInspectorPane(
             isProjectBusy = isProjectBusy,
             activeTab = activeTab,
             onActiveTabChange = onActiveTabChange,
+            sectionState = sectionState,
             onStatusBannerChange = onStatusBannerChange,
             setStatus = setStatus,
             copiedFace = copiedFace,
@@ -246,6 +249,7 @@ fun OfflineBuildStudioInspectorPane(
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+            onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
             onUpdateParticlePreview = onUpdateParticlePreview,
             onEditScript = onEditScript,
             onViewNotecard = onViewNotecard,
@@ -469,6 +473,7 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
+                BuildStudioTab.SIT_TARGET -> stringResource(BuildStudioR.string.world_build_studio_tab_sit_target)
             }
             ThemedSegmentedOption(
                 value = tab,
@@ -497,6 +502,7 @@ internal fun OfflineBuildStudioShapeTabSection(
     setStatus: (String, Boolean) -> Unit,
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean>,
     resources: Resources,
+    sectionState: BuildStudioSectionState,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val runGuardedAction = objectEditGuard.runGuardedAction
@@ -633,6 +639,7 @@ internal fun OfflineBuildStudioShapeTabSection(
                 }
 
                 existingEditableMesh == null -> {
+                    // ui-audio-modal-intentional: suppresses tap audio when opening conversion dialog while keeping tap audio on direct sculpt conversion
                     ThemedButton(
                         onClick = {
                             if (selectedPrim.sculpt == null) {
@@ -641,6 +648,7 @@ internal fun OfflineBuildStudioShapeTabSection(
                                 performConvertToEditableMesh()
                             }
                         },
+                        playInteractionSound = selectedPrim.sculpt != null,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -770,5 +778,6 @@ internal fun OfflineBuildStudioShapeTabSection(
         onStatus = setStatus,
         onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
         resetRevision = objectEditGuard.discardRevision,
+        sectionState = sectionState,
     )
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -261,6 +263,7 @@ internal fun SettingsLanguagePanel(
                 .fillMaxWidth()
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("settings_language_picker_button"),
+            playInteractionSound = false,
         ) {
             Icon(
                 imageVector = LinkpointIcons.System.Language,
@@ -490,38 +493,38 @@ internal fun SettingsLovensePanel(
                 onValueChange = { state.lovenseHostText = it },
                 label = { Text(viewerStringResource("settings_lovense_host_label", "Companion Host (127.0.0.1 or LAN IP)")) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    capitalization = KeyboardCapitalization.None,
+                ),
                 modifier =
                 Modifier
                     .fillMaxWidth()
                     .testTag("settings_lovense_host_field"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = state.lovenseHttpPortText,
-                    onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag("settings_lovense_http_port_field"),
-                )
-                ThemedTextField(
-                    value = state.lovenseHttpsPortText,
-                    onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                    label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag("settings_lovense_https_port_field"),
-                )
-            }
+            AdaptiveTwoColumnFormRow(
+                first = { fieldModifier ->
+                    ThemedTextField(
+                        value = state.lovenseHttpPortText,
+                        onValueChange = { state.lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                        label = { Text(viewerStringResource("settings_lovense_http_port_label", "HTTP Port")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier.testTag("settings_lovense_http_port_field"),
+                    )
+                },
+                second = { fieldModifier ->
+                    ThemedTextField(
+                        value = state.lovenseHttpsPortText,
+                        onValueChange = { state.lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                        label = { Text(viewerStringResource("settings_lovense_https_port_label", "HTTPS Port")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = fieldModifier.testTag("settings_lovense_https_port_field"),
+                    )
+                },
+            )
             ThemedSwitchRow(
                 title = viewerStringResource("settings_lovense_https_title", "Use local .lovense.club HTTPS"),
                 summary = viewerStringResource("settings_lovense_https_summary", "Uses scoped TLS only for loopback and private LAN *.lovense.club endpoints"),
@@ -874,12 +877,20 @@ internal fun SettingsAdvancedRlvaPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_advanced_panel"),
     ) {
+        val rlvaBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val rlvaBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
             onResetForAccount = { host.resetRlvaSettingsForActiveAccount() },
             modifier = Modifier.testTag("rlva_account_scope_banner"),
             resetButtonTestTag = "rlva_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_rlva_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_rlva_reset_confirm_message,
+                rlvaBannerResident,
+                rlvaBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),

@@ -39,6 +39,8 @@ class LinkpointColors(
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
     val metallic: MetallicEffect? = null,
+    val shadows: ShadowEffect? = null,
+    val shimmer: ShimmerEffect? = null,
 ) {
     fun copy(
         ok: Color = this.ok,
@@ -64,6 +66,8 @@ class LinkpointColors(
         mutedTabOnBackground: Color = this.mutedTabOnBackground,
         mutedOnSurface: Color = this.mutedOnSurface,
         metallic: MetallicEffect? = this.metallic,
+        shadows: ShadowEffect? = this.shadows,
+        shimmer: ShimmerEffect? = this.shimmer,
     ): LinkpointColors = LinkpointColors(
         ok = ok,
         warn = warn,
@@ -88,6 +92,8 @@ class LinkpointColors(
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
         metallic = metallic,
+        shadows = shadows,
+        shimmer = shimmer,
     )
 }
 
@@ -138,6 +144,14 @@ val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
 /** Whether Android system high-contrast mode (or an explicit theme override) is active. */
 val LocalHighContrastEnabled = staticCompositionLocalOf { false }
+
+/**
+ * Combines the ambient [LocalHighContrastEnabled] state with [look]'s high-contrast flag.
+ */
+fun resolveEffectiveHighContrast(
+    localHighContrast: Boolean,
+    look: ResolvedLook,
+): Boolean = localHighContrast || look.highContrast
 
 /**
  * Whether the current composition subtree is already hosted inside an active frosted glass

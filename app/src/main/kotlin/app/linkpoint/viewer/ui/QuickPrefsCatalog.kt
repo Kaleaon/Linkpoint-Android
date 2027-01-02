@@ -54,6 +54,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
@@ -197,7 +198,7 @@ object QuickPrefsCatalog {
         // ---- Graphics & Phototools ----
         catalogEntry(
             prefKey = "draw_distance_meters",
-            titleRes = R.string.settings_graphics_draw_distance_label,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_draw_distance_label,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
                 defaultMax = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -226,7 +227,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 "${LocaleFormatters.formatInteger(target.roundToInt(), locale)} m",
                                 "${LocaleFormatters.formatInteger(effective.roundToInt(), locale)} m",
                             )
@@ -286,7 +287,7 @@ object QuickPrefsCatalog {
                             R.string.settings_graphics_max_non_impostor_avatars_unlimited,
                         )
                         stringResource(
-                            R.string.settings_graphics_slider_effective_value,
+                            UiComponentsR.string.settings_graphics_slider_effective_value,
                             formatMaxAvatarComplexityCompactLabel(
                                 limit = rawArc,
                                 unlimitedLabel = unlimitedLabel,
@@ -350,7 +351,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
@@ -406,7 +407,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = if (lodScaledOrClamped) {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatMultiplier(
                                     resolution.effectiveAvatarLodFactor,
@@ -504,7 +505,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = activeAvatarDrawMeters?.let { activeDist ->
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 "${LocaleFormatters.formatInteger(activeDist.roundToInt(), locale)} m",
                             )
@@ -521,7 +522,7 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "max_local_lights",
-            titleRes = R.string.settings_graphics_max_local_lights_label,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_max_local_lights_label,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat(),
                 defaultMax = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
@@ -553,14 +554,14 @@ object QuickPrefsCatalog {
                         localLightScale = budget.localLightScale,
                     )
                     val targetLabel = when (clampedTarget) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(R.string.settings_graphics_max_local_lights_auto)
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(R.string.settings_graphics_max_local_lights_off)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(FeatureWorldToolsR.string.settings_graphics_max_local_lights_auto)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(FeatureWorldToolsR.string.settings_graphics_max_local_lights_off)
                         else -> LocaleFormatters.formatInteger(clampedTarget, locale)
                     }
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = if (lightsState.isCapped) {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(lightsState.effectiveMaxLocalLights, locale),
                             )
@@ -627,7 +628,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = cappedActiveAttachments?.let { activeCap ->
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(activeCap, locale),
                             )
@@ -687,7 +688,7 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "mesh_lod_factor",
-            titleRes = R.string.world_quick_prefs_catalog_item_mesh_lod_factor,
+            titleRes = FeatureWorldToolsR.string.world_quick_prefs_catalog_item_mesh_lod_factor,
             control = QuickPrefsControlSpec.Slider(
                 defaultMin = RenderSettingBounds.MIN_LOD_FACTOR,
                 defaultMax = RenderSettingBounds.MAX_LOD_FACTOR,
@@ -714,7 +715,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 LocaleFormatters.formatMultiplier(target, locale = locale),
                                 LocaleFormatters.formatMultiplier(effective, locale = locale),
                             )
@@ -753,7 +754,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 LocaleFormatters.formatInteger(target, locale),
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
@@ -811,7 +812,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 effectiveLabel,
                             )
@@ -943,16 +944,11 @@ object QuickPrefsCatalog {
                 readState = { host ->
                     val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
                     val controlCap = rememberGraphicsControlCapabilities(host)
-                    val clamped = RenderSettingBounds.clampAnisotropyLevel(anisotropyLevel)
-                    val effective = if (controlCap.anisotropyEnabled) {
-                        RenderSettingBounds.ANISOTROPY_LEVEL_TIERS.minBy { abs(it - clamped) }
-                    } else {
-                        RenderSettingBounds.MIN_ANISOTROPY_LEVEL
-                    }
+                    val effective = controlCap.effectiveAnisotropyLevel(anisotropyLevel)
                     QuickPrefsChoiceState(
                         selectedId = "${effective.toInt()}x",
                         enabled = controlCap.anisotropyEnabled,
-                        summary = stringResource(R.string.settings_graphics_anisotropy_summary),
+                        summary = anisotropySummaryText(controlCap.anisotropySummaryKey),
                         badgeLabel = controlCap.anisotropyBadgeKey?.localizedLabel(),
                     )
                 },
@@ -1123,13 +1119,13 @@ object QuickPrefsCatalog {
         ),
         catalogEntry(
             prefKey = "render_attached_lights",
-            titleRes = R.string.settings_graphics_render_attached_lights_title,
+            titleRes = FeatureWorldToolsR.string.settings_graphics_render_attached_lights_title,
             control = QuickPrefsControlSpec.Toggle(
                 readState = { host ->
                     val enabled by host.renderAttachedLights.collectAsStateWithLifecycle()
                     QuickPrefsToggleState(
                         checked = enabled,
-                        summary = stringResource(R.string.settings_graphics_render_attached_lights_summary),
+                        summary = stringResource(FeatureWorldToolsR.string.settings_graphics_render_attached_lights_summary),
                     )
                 },
                 write = { host, v -> host.setRenderAttachedLights(v) },
@@ -1455,9 +1451,9 @@ object QuickPrefsCatalog {
                     QuickPrefsChoiceOption(
                         id = mode.name.lowercase(),
                         labelRes = if (mode == JoystickHorizontalMode.STRAFE) {
-                            R.string.world_joystick_mode_strafe
+                            FeatureWorldToolsR.string.world_joystick_mode_strafe
                         } else {
-                            R.string.world_joystick_mode_turn
+                            FeatureWorldToolsR.string.world_joystick_mode_turn
                         },
                     )
                 },
@@ -1830,7 +1826,7 @@ private fun readAvatarPbrQuickPrefsChoiceState(host: ViewerHost): QuickPrefsChoi
 
         AvatarPbrSummaryKey.SAFETY_CEILING -> if (avatarPbrState.isSecondaryMapsClamped) {
             val effectiveReadout = stringResource(
-                R.string.settings_graphics_slider_effective_value,
+                UiComponentsR.string.settings_graphics_slider_effective_value,
                 stringResource(mode.shortLabelRes),
                 stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
             )

@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -47,8 +48,6 @@ import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class HygieneCategory {
@@ -452,14 +451,13 @@ fun WardrobeHygieneDrawer(
                     enabled = !isCleaning && (if (hasActionableCleanup) isConnected else report.totalIssueCount > 0),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
                         .padding(top = density.compactSpacing)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("wardrobe_hygiene_review_clean_btn"),
                 ) {
                     if (isCleaning) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
-                            variant = CrystalLoaderVariant.Inline,
                             contentDescription = null,
                         )
                         Text(

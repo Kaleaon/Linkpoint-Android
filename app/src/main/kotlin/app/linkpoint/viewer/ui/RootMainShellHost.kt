@@ -39,9 +39,11 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.isGuestHandoffActive
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -56,6 +58,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
@@ -76,9 +80,9 @@ internal fun RootMainZenShellHost(
         reducedMotion = zenReducedMotion,
     )
     val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
-    val zenImeVisible = rememberImeVisible()
+    val zenImeVisible = rememberEffectiveImeVisible()
     val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
-    val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val zenSelectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
         left = null,
@@ -200,12 +204,16 @@ internal fun RootMainChromeShellHost(
         val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
         val isConnected = state == ConnectionState.CONNECTED
         val onOpenBalancePill: () -> Unit = {
-            if (isConnected) {
-                val _ = runConnectedSessionAction(session) {
-                    session.refreshBalance()
-                }
-            }
-            onOpenBalanceDialog()
+            dispatchOpenBalancePill(
+                isGuestHandoffActive = host.isGuestHandoffActive,
+                isConnected = isConnected,
+                onRefreshBalance = {
+                    val _ = runConnectedSessionAction(session) {
+                        session.refreshBalance()
+                    }
+                },
+                onOpenBalanceDialog = onOpenBalanceDialog,
+            )
         }
         val isSplitCockpitOpen =
             destination == NavDestination.WORLD &&
@@ -220,13 +228,21 @@ internal fun RootMainChromeShellHost(
                 LpLayoutModel.geometryFor(layoutState.packKey.ifBlank { activeLayout.key })
             }
         val keypadActive = LocalKeypadMode.current.isKeypadActive
-        val compactPolicy = resolveShellCompactHeightPolicy(
-            isWide = isWide,
-            isCompactHeight = isCompactHeight,
-            windowWidthDp = maxWidth,
-            keypadActive = keypadActive,
+        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+            viewportWidthDp = maxWidth,
             posture = shellWindowClass.posture,
         )
+        val navChromeState = resolveShellNavChromeState(
+            navChrome = layout.navChrome,
+            windowClass = shellWindowClass,
+            windowWidthDp = maxWidth,
+            windowHeightDp = maxHeight,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+            keypadActive = keypadActive,
+            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+            splitModeOverride = shellSplitMode,
+        )
+        val compactPolicy = navChromeState.compactPolicy
         val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
         val shellTelemetry =
             rememberShellTelemetrySummary(
@@ -335,37 +351,10 @@ internal fun RootMainChromeShellHost(
             onFocusTopFloater = onFocusTopFloater,
             onReturnFocusToViewport = onReturnFocusToViewport,
         )
-        val effectiveNavChrome = resolveEffectiveNavChrome(
-            requested = layout.navChrome,
-            keypadActive = keypadActive,
-        )
-        val isDesktopShellActive = isWide &&
-            shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-            desktopChrome.enabled
-        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
-            viewportWidthDp = maxWidth,
-            posture = shellWindowClass.posture,
-        )
-        val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
-            effectiveNavChrome = effectiveNavChrome,
-            keypadActive = keypadActive,
-            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
-            isCompactHeight = isCompactHeight,
-            compactPolicy = compactPolicy,
-        )
-        val useStartRail = effectiveCompactPolicy.useStartRail
-        val collapseHeaderForShell = shouldCollapseShellHeader(
-            compactPolicy = effectiveCompactPolicy,
-            fontScale = shellWindowClass.effectiveFontScale,
-            isUltraCompactWidth = isUltraCompactWidth,
-        )
-        val renderedNavChromeMode = resolveRenderedNavChromeMode(
-            effectiveNavChrome = effectiveNavChrome,
-            useStartRail = useStartRail,
-            isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = collapseHeaderForShell || shellWindowClass.posture.isTabletop,
-            isDesktopShellActive = isDesktopShellActive,
-        )
+        val effectiveNavChrome = navChromeState.effectiveNavChrome
+        val isDesktopShellActive = navChromeState.isDesktopShellActive && desktopChrome.enabled
+        val effectiveCompactPolicy = navChromeState.effectiveCompactPolicy
+        val renderedNavChromeMode = navChromeState.renderedNavChromeMode
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
             resolveVisibleNavDestinations(
                 navLayout = navLayout,
@@ -385,7 +374,7 @@ internal fun RootMainChromeShellHost(
             zenMode = zenMode,
             compactPolicy = compactPolicy,
         )
-        val headerActionController = rememberHeaderActionIconsController()
+        val headerActionController = rememberHeaderActionIconsController(host)
         val chromeState =
             ShellChromeState(
                 title = formattedTitle,
@@ -445,8 +434,8 @@ internal fun RootMainChromeShellHost(
                 chromeMode = renderedNavChromeMode,
             )
         }
-        val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
-        val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+        val softKeyOptionsLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_options)
+        val softKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
         val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
         RegisterSoftKeys(
             left = SoftKeyAction(
@@ -504,6 +493,75 @@ internal fun RootMainChromeShellHost(
             )
         }
     }
+}
+
+internal data class ResolvedShellNavChromeState(
+    val effectiveNavChrome: NavChrome,
+    val compactPolicy: ShellCompactHeightPolicy,
+    val effectiveCompactPolicy: ShellCompactHeightPolicy,
+    val isDesktopShellActive: Boolean,
+    val collapseHeaderForShell: Boolean,
+    val renderedNavChromeMode: RenderedNavChromeMode,
+)
+
+internal fun resolveShellNavChromeState(
+    navChrome: NavChrome,
+    windowClass: LinkpointWindowClass,
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    desktopFloatersEnabled: Boolean,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean = false,
+    splitModeOverride: SplitCockpitMode? = null,
+): ResolvedShellNavChromeState {
+    val isWide = windowClass.useWideRail
+    val isCompactHeight = windowHeightDp < SHELL_COMPACT_HEIGHT_BREAKPOINT
+    val isUltraCompactWidth = windowWidthDp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+    val compactPolicy = resolveShellCompactHeightPolicy(
+        isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        windowWidthDp = windowWidthDp,
+        keypadActive = keypadActive,
+        posture = windowClass.posture,
+    )
+    val effectiveSplitMode = splitModeOverride ?: resolveSplitCockpitMode(
+        windowClass = windowClass,
+        desktopFloatersEnabled = desktopFloatersEnabled,
+        containerWidthDp = windowWidthDp.value,
+    )
+    val desktopModeEnabled = effectiveSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
+    val effectiveNavChrome = resolveEffectiveNavChrome(
+        requested = navChrome,
+        keypadActive = keypadActive,
+    )
+    val isDesktopShellActive = isWide && desktopModeEnabled
+    val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
+        effectiveNavChrome = effectiveNavChrome,
+        keypadActive = keypadActive,
+        hasBookLeadingPane = hasBookLeadingPane,
+        isCompactHeight = isCompactHeight,
+        compactPolicy = compactPolicy,
+    )
+    val collapseHeaderForShell = shouldCollapseShellHeader(
+        compactPolicy = effectiveCompactPolicy,
+        fontScale = windowClass.effectiveFontScale,
+        isUltraCompactWidth = isUltraCompactWidth,
+    )
+    val renderedNavChromeMode = resolveRenderedNavChromeMode(
+        effectiveNavChrome = effectiveNavChrome,
+        useStartRail = effectiveCompactPolicy.useStartRail,
+        isUltraCompact = isUltraCompactWidth || isCompactHeight,
+        suppressPspPivotStrip = collapseHeaderForShell || windowClass.posture.isTabletop,
+        isDesktopShellActive = isDesktopShellActive,
+    )
+    return ResolvedShellNavChromeState(
+        effectiveNavChrome = effectiveNavChrome,
+        compactPolicy = compactPolicy,
+        effectiveCompactPolicy = effectiveCompactPolicy,
+        isDesktopShellActive = isDesktopShellActive,
+        collapseHeaderForShell = collapseHeaderForShell,
+        renderedNavChromeMode = renderedNavChromeMode,
+    )
 }
 
 internal fun resolveTopOverlayMaxHeightFraction(windowWidthDp: Dp): Float = when {
@@ -579,8 +637,8 @@ internal fun RootMainTopOverlayHost(
         hasActiveAlertToasts = activeAlertToasts.isNotEmpty(),
         hasActiveQuickReplyToasts = quickReplyItems.isNotEmpty(),
     )
-    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
-    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val softKeyOptionsLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_options)
+    val softKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val softKeyDismissLabel = stringResource(R.string.shell_soft_key_dismiss)
     RegisterSoftKeys(
         left = if (!zenMode && onOpenOptions != null) {
@@ -672,19 +730,19 @@ internal fun RootMainGlobalModalOverlays(
                 onDismissParcelStatusSheet()
                 val _ = overlayScope.launch {
                     clipboard.setClipEntry(ClipData.newPlainText("SLurl", slurl).toClipEntry())
-                    val _ = snack.showSnackbar(overlayContext.getString(R.string.world_places_slurl_copied))
+                    val _ = snack.showSnackbar(overlayContext.getString(FeatureInventoryR.string.world_places_slurl_copied))
                 }
             },
             onAddLandmark = {
                 onDismissParcelStatusSheet()
                 val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
                 val message = when {
-                    createdId != null -> overlayContext.getString(R.string.parcel_action_landmark_saved)
+                    createdId != null -> overlayContext.getString(FeatureWorldToolsR.string.parcel_action_landmark_saved)
 
                     host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
                         overlayContext.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
 
-                    else -> overlayContext.getString(R.string.parcel_action_landmark_failed)
+                    else -> overlayContext.getString(FeatureWorldToolsR.string.parcel_action_landmark_failed)
                 }
                 val _ = overlayScope.launch {
                     val _ = snack.showSnackbar(message)
@@ -770,4 +828,17 @@ private fun ParcelStatusQuickSheetOverlay(
         onCopySlurl = onCopySlurl,
         onAddLandmark = onAddLandmark,
     )
+}
+
+internal fun dispatchOpenBalancePill(
+    isGuestHandoffActive: Boolean,
+    isConnected: Boolean,
+    onRefreshBalance: () -> Unit,
+    onOpenBalanceDialog: () -> Unit,
+) {
+    if (isGuestHandoffActive) return
+    if (isConnected) {
+        onRefreshBalance()
+    }
+    onOpenBalanceDialog()
 }

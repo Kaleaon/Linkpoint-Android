@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSlider
@@ -86,8 +87,6 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -716,10 +715,9 @@ fun CameraTextureCaptureDialog(
             ) {
                 if (previewBmp != null) {
                     if (isConfirmBusy || isPbrBusy) {
-                        CrystalLoader(
-                            size = 18.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            modifier = Modifier.testTag("camera_capture_use_busy"),
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("camera_capture_use_busy").size(18.dp),
+                            contentDescription = null,
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
@@ -746,10 +744,9 @@ fun CameraTextureCaptureDialog(
                     }
                 } else {
                     if (captureBusy) {
-                        CrystalLoader(
-                            size = 18.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            modifier = Modifier.testTag("camera_capture_snap_busy"),
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("camera_capture_snap_busy").size(18.dp),
+                            contentDescription = null,
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(BuildStudioR.string.upload_camera_capturing))

@@ -26,18 +26,25 @@ fun resolveStargateRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    headerLabelLineHeight: Dp = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): StargateRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
+    val safeHeaderLabelLineHeight = sanitizeShellRailBudgetDp(headerLabelLineHeight)
+        .let { if (it > 0.dp) it else STARGATE_RAIL_HEADER_LABEL_HEIGHT }
     val shared = if (mergeHeaderIntoRail) {
         resolveShellRailChromeBudget(
             baseGap = safeGap,
             mergeHeaderIntoRail = true,
             dividerThickness = safeDivider,
             customMinHeaderHeight = STARGATE_RAIL_CHEVRON_STRIP_HEIGHT,
-            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            customMinHeaderFontScaledHeight = safeHeaderLabelLineHeight,
             baseExtraFixedHeight = safeDivider + safeGap * 2,
             fontScale = fontScale,
+            activeSafetyPillCount = activeSafetyPillCount,
+            safetyPillSpacing = safetyPillSpacing,
         )
     } else {
         resolveShellRailChromeBudget(
@@ -45,9 +52,11 @@ fun resolveStargateRailChromeBudget(
             mergeHeaderIntoRail = false,
             dividerThickness = safeDivider,
             customBaseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
-            customMinHeaderFontScaledHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
+            customMinHeaderFontScaledHeight = safeHeaderLabelLineHeight,
             baseExtraFixedHeight = safeDivider + safeGap,
             fontScale = fontScale,
+            activeSafetyPillCount = activeSafetyPillCount,
+            safetyPillSpacing = safetyPillSpacing,
         )
     }
     return StargateRailChromeBudget(
@@ -59,8 +68,9 @@ fun resolveStargateRailChromeBudget(
 
 /**
  * Explicit vertical chrome budget for [LiquidGlassShell]'s floating start rail so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * divider thickness, and extra `Column` gap when the top header is merged into the rail.
+ * [computeFitRailMetrics] accounts for the conditional [ShellCompactRailHeaderSection] (48dp
+ * baseline plus active safety pills), divider thickness, and extra `Column` gap when the top
+ * header is merged into the rail.
  */
 @Immutable
 data class LiquidGlassRailChromeBudget(
@@ -73,15 +83,22 @@ fun resolveLiquidGlassRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): LiquidGlassRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        // baseHeaderHeight accounts for the ShellCompactRailHeaderSection (48dp trigger + active
+        // safety pills) and 1 Column gap; extraFixedHeight adds the divider thickness and its 1
+        // remaining uncounted Column gap.
         LiquidGlassRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseHeaderHeight = compactHeaderHeight,
+            minHeaderHeight = compactHeaderHeight,
             extraFixedHeight = safeDivider + safeGap,
         )
     } else {
@@ -97,8 +114,9 @@ private val M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT = 4.dp
 
 /**
  * Fixed vertical chrome budget passed from [M3ExpressiveShell] to [AdaptiveM3NavigationRail] so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * [ThemedHorizontalDivider], and extra `Column` gap when the top header merges into the rail.
+ * [computeFitRailMetrics] accounts for the conditional [ShellCompactRailHeaderSection] (48dp
+ * baseline plus active safety pills), [ThemedHorizontalDivider], and extra `Column` gap when the
+ * top header merges into the rail.
  */
 @Immutable
 data class M3ExpressiveRailChromeBudget(
@@ -111,15 +129,22 @@ fun resolveM3ExpressiveRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): M3ExpressiveRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the baseline buffer, divider thickness, and the 1 remaining uncounted Column gap.
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        // baseHeaderHeight accounts for the ShellCompactRailHeaderSection (48dp trigger + active
+        // safety pills) and 1 Column gap; extraFixedHeight adds the baseline buffer, divider
+        // thickness, and the 1 remaining uncounted Column gap.
         M3ExpressiveRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseHeaderHeight = compactHeaderHeight,
+            minHeaderHeight = compactHeaderHeight,
             extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap,
         )
     } else {

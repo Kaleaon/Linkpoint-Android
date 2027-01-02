@@ -627,7 +627,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         null
     }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
-    try {
+    withOptimisticCofAddCleanup(optimisticCofAddIds) {
         for (candidate in budgetedKnownAttachments) {
             val resolvedKnownPt = candidate.resolvedKnownPt ?: continue
             val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
@@ -786,38 +786,14 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 }
             },
             cofMutation = {
-                val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
-                val effectiveItemsToLink = if (earlyDetachedIds.isEmpty()) {
-                    itemsToLink
-                } else {
-                    itemsToLink.filterNot { inv.linkTargetId(it) in earlyDetachedIds }
-                }
-                val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) {
-                    replacedItemIds
-                } else {
-                    replacedItemIds + earlyDetachedIds
-                }
-                cofCoordinator.syncAddItems(
-                    itemsToLink = effectiveItemsToLink,
-                    replacedItemIds = effectiveReplacedIds,
+                syncAddItems(
+                    itemsToLink = itemsToLink,
+                    replacedItemIds = replacedItemIds,
                     wearableOrderDescriptions = stackableOrderDescriptions,
                 )
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
-    } finally {
-        attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
-        val lateDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
-        if (lateDetachedIds.isNotEmpty()) {
-            val cofId = currentOutfitFolderId()
-            if (cofId != null) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, lateDetachedIds)
-                }
-            } else {
-                attachmentStateReconciler.enqueueDeferredCofRemovals(lateDetachedIds)
-            }
-        }
     }
 }
 
@@ -1029,14 +1005,14 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
         },
         cofMutation = {
-            val removed = cofCoordinator.removeLinksMatching(cofRemovalIds)
-            if (removed) {
+            val removeOutcome = cofCoordinator.removeLinksMatching(cofRemovalIds)
+            if (removeOutcome.succeeded) {
                 cofLinksRemoved = true
                 for (id in detachedAttachmentIds) {
                     attachmentStateReconciler.recordOptimisticCofRemoval(id)
                 }
             }
-            removed
+            removeOutcome
         },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
@@ -1441,14 +1417,14 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
             }
         },
         cofMutation = {
-            val removed = cofCoordinator.removeLinksMatching(expandedDetachedIds)
-            if (removed) {
+            val removeOutcome = cofCoordinator.removeLinksMatching(expandedDetachedIds)
+            if (removeOutcome.succeeded) {
                 cofLinksRemoved = true
                 for (id in expandedDetachedIds) {
                     attachmentStateReconciler.recordOptimisticCofRemoval(id)
                 }
             }
-            removed
+            removeOutcome
         },
     )
     if (expandedDetachedIds.isNotEmpty() && !cofLinksRemoved) {
@@ -1550,8 +1526,8 @@ private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
 
     val parsedUuid = runCatching { UUID.fromString(spec) }.getOrNull()
     if (spec.equals("none", ignoreCase = true) || parsedUuid == RlvaEngine.NULL_UUID) {
-        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
         _activeGroupId.value = null
+        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
         return
     }
 
@@ -1563,8 +1539,8 @@ private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
         else -> groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
     } ?: return
 
-    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
     _activeGroupId.value = targetGroup.id
+    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
 
     val requestedRole = eff.roleTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return
     val titles = _groupTitles.value[targetGroup.id]?.takeIf { it.isNotEmpty() }
