@@ -13,13 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -83,6 +82,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -114,6 +114,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -922,7 +923,10 @@ private fun AlphaBodySilhouetteCanvas(
     val visibleFill = contentCs.surfaceContainer
     val visibleStroke = contentCs.outlineVariant
     val hiddenFill = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-    val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)
+    val hiddenHatch = contentCs.themedBorderTint(
+        color = contentCs.primary,
+        alpha = 0.55f,
+    )
     val hiddenStroke = contentCs.primary
     val axisColor = contentCs.outlineVariant
     val focusCursorHalo = contentCs.surface
@@ -977,8 +981,12 @@ private fun AlphaBodySilhouetteCanvas(
     ) {
         Canvas(
             modifier = Modifier
-                .aspectRatio(SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
-                .fillMaxSize()
+                .widthIn(max = 380.dp * SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
+                .viewportBoundedAspectRatio(
+                    ratio = SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO,
+                    compactHeightFraction = ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION,
+                    minHeight = 140.dp,
+                )
                 .testTag("alpha_body_map_canvas")
                 .linkpointDpadCapture(
                     shape = MaterialTheme.shapes.medium,

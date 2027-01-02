@@ -52,7 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.rememberPipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
@@ -147,11 +147,11 @@ internal fun PipBoyInventoryInspectorPane(
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+    val contrastTokens = rememberPipBoyRuntimeContrastTokens(
         colorScheme = cs,
         isLight = lp.isLight,
         trackOutline = lp.trackOutline,
-        highContrast = look.highContrast,
+        look = look,
     )
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy) && !mutationBusy
 
