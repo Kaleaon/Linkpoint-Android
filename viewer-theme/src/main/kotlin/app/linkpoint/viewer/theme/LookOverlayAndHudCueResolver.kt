@@ -59,8 +59,8 @@ internal fun resolveUsesWireframeHudChrome(layout: LayoutPack): Boolean = layout
 /**
  * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
  * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
- * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
- * `2.dp` active border for all other framed packs.
+ * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]) and
+ * hairline rule rail ([NavChrome.LEFT_RAIL]), and `2.dp` active border for all other framed packs.
  */
 internal fun resolveHudChipActiveCueThickness(
     navChrome: NavChrome,
@@ -68,11 +68,13 @@ internal fun resolveHudChipActiveCueThickness(
 ): Dp = when (navChrome) {
     NavChrome.TOP_PIVOT -> 3.dp
 
-    NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> wireframeBorderWidth
+    NavChrome.BRUTALIST,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.LEFT_RAIL,
+    -> wireframeBorderWidth
 
     NavChrome.BOTTOM_DOCK,
     NavChrome.LCARS_SPLIT_FRAME,
-    NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
     NavChrome.ORBITAL_HUD,
     NavChrome.COMPACT_DOCK,
@@ -92,15 +94,15 @@ internal fun resolveHudChipActiveCueThickness(
 }
 
 /**
- * Resolves the active HUD chip border width for [layout] using [usesWireframeHudChrome]
- * and the shared [hudChipActiveCueThicknessFor] policy.
+ * Resolves the active HUD chip border width for [layout] using [usesWireframeHudChrome],
+ * hairline rule rail ([NavChrome.LEFT_RAIL]), and the shared [hudChipActiveCueThicknessFor] policy.
  */
 internal fun resolveHudChipActiveBorderWidth(
     layout: LayoutPack,
     controlBorderWidth: Dp = layout.borderWidth.coerceAtLeast(1.dp),
 ): Dp = when {
     layout.navChrome == NavChrome.TOP_PIVOT -> resolveHudChipActiveCueThickness(NavChrome.TOP_PIVOT)
-    resolveUsesWireframeHudChrome(layout) -> controlBorderWidth
+    resolveUsesWireframeHudChrome(layout) || layout.navChrome == NavChrome.LEFT_RAIL -> controlBorderWidth
     else -> 2.dp
 }
 
@@ -270,6 +272,7 @@ internal data class HudOverlayLookTokens(
     val hudChipInactiveAlpha: Float,
     val hudChipLabelFontFamily: FontFamily,
     val hudChipLabelLetterSpacing: TextUnit,
+    val chipLabelLetterSpacing: TextUnit,
     val hudOverlayBorderWidth: Dp,
     val hudOverlaySurfaceAlpha: Float,
     val hudBannerSurfaceAlpha: Float,
@@ -303,7 +306,7 @@ internal fun resolveHudOverlayLookTokens(
         else -> 0.88f
     }
     val hudChipLabelFontFamily = if (isBrutalist) layout.monoFontFamily else layout.bodyFontFamily
-    val hudChipLabelLetterSpacing = when {
+    val chipLabelLetterSpacing = when {
         isBrutalist -> layout.headerLetterSpacing.em
         layout.uppercaseHeaders -> 0.9.sp
         else -> 0.sp
@@ -350,7 +353,8 @@ internal fun resolveHudOverlayLookTokens(
         hudChipActiveBorderWidth = hudChipActiveBorderWidth,
         hudChipInactiveAlpha = hudChipInactiveAlpha,
         hudChipLabelFontFamily = hudChipLabelFontFamily,
-        hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+        hudChipLabelLetterSpacing = chipLabelLetterSpacing,
+        chipLabelLetterSpacing = chipLabelLetterSpacing,
         hudOverlayBorderWidth = hudOverlayBorderWidth,
         hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
         hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,

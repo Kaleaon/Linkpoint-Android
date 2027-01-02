@@ -659,7 +659,11 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">Proteção térmica ativa — os controles de raios solares, aurora e bloom ficam pausados até o dispositivo esfriar.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nível de dispositivo limitado ativo — TAA, 4x MSAA, SSAO e SSR ficam desativados; Nenhum e FXAA continuam disponíveis no Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Economia de bateria ativa — os controles de precipitação, vento, relâmpagos e abrigo ficam pausados até desativá-la.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Nível de dispositivo limitado ativo — os controles de clima continuam disponíveis com precipitação limitada a %1$d gotas para proteger o desempenho.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Nível de dispositivo limitado ativo — os controles de clima continuam disponíveis com precipitação limitada a %1$d gota para proteger o desempenho.</item>
+        <item quantity="many">Nível de dispositivo limitado ativo — os controles de clima continuam disponíveis com precipitação limitada a %1$d gotas para proteger o desempenho.</item>
+        <item quantity="other">Nível de dispositivo limitado ativo — os controles de clima continuam disponíveis com precipitação limitada a %1$d gotas para proteger o desempenho.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modo Jogo (Bateria) ativo — os controles de precipitação, vento, relâmpagos e abrigo ficam pausados até sair do modo Bateria.</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">Regulador de quadros no modo Econômico — os controles de precipitação, vento, relâmpagos e abrigo ficam pausados para proteger o ritmo de quadros.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Economia de energia do sistema ativa — os controles de precipitação, vento, relâmpagos e abrigo ficam pausados até desativá-la.</string>

@@ -151,7 +151,7 @@ void test_uniform_void_extent_fast_path() {
 }
 
 void test_srgb_checkerboard_downsample() {
-    // 4x4 0/255 sRGB checkerboard with varying alpha (0 and 255 -> linear avg 128).
+    // 4x4 opaque 0/255 sRGB checkerboard (alpha = 255 everywhere) -> linear-light avg ~188.
     uint8_t src[4 * 4 * 4];
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
@@ -160,7 +160,7 @@ void test_srgb_checkerboard_downsample() {
             p[0] = v;
             p[1] = v;
             p[2] = v;
-            p[3] = v;
+            p[3] = 255;
         }
     }
     uint8_t dst[2 * 2 * 4] = {};
@@ -171,10 +171,16 @@ void test_srgb_checkerboard_downsample() {
         CHECK(std::abs(static_cast<int>(p[0]) - 188) <= 1, "sRGB mip 1 R must be 188 (+/- 1)");
         CHECK(std::abs(static_cast<int>(p[1]) - 188) <= 1, "sRGB mip 1 G must be 188 (+/- 1)");
         CHECK(std::abs(static_cast<int>(p[2]) - 188) <= 1, "sRGB mip 1 B must be 188 (+/- 1)");
-        CHECK(std::abs(static_cast<int>(p[3]) - 128) <= 1, "sRGB mip 1 alpha must average linearly to 128");
+        CHECK(p[3] == 255, "opaque sRGB mip 1 alpha must remain 255");
     }
 
-    // Verify linear usage keeps linear box average (128).
+    // Verify linear usage keeps linear box average (128) for RGBA channels.
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            const uint8_t v = ((x + y) & 1) == 0 ? 0 : 255;
+            src[(y * 4 + x) * 4 + 3] = v;
+        }
+    }
     uint8_t lin_dst[2 * 2 * 4] = {};
     linkpoint::texcomp::downsample_rgba_2x2(src, 4, 4, lin_dst, linkpoint::texcomp::Usage::kLinearData);
     for (int i = 0; i < 4; ++i) {
@@ -183,6 +189,113 @@ void test_srgb_checkerboard_downsample() {
         CHECK(std::abs(static_cast<int>(p[1]) - 128) <= 1, "linear mip 1 G must be 128");
         CHECK(std::abs(static_cast<int>(p[2]) - 128) <= 1, "linear mip 1 B must be 128");
         CHECK(std::abs(static_cast<int>(p[3]) - 128) <= 1, "linear mip 1 A must be 128");
+    }
+}
+
+void test_srgb_alpha_weighted_bleed_prevention_and_zero_alpha_fallback() {
+    // 2x2: one opaque green pixel (0, 255, 0, 255) paired with three transparent black pixels (0, 0, 0, 0).
+    // Alpha-weighted sRGB filtering must yield pure green (0, 255, 0) with zero dark bleed.
+    const uint8_t single_opaque[2 * 2 * 4] = {
+        0, 255, 0, 255,
+        0,   0, 0,   0,
+        0,   0, 0,   0,
+        0,   0, 0,   0,
+    };
+    uint8_t single_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        single_opaque, 2, 2, single_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(single_dst[0] == 0 && single_dst[1] == 255 && single_dst[2] == 0,
+          "opaque green + transparent black must downsample to pure green (0, 255, 0)");
+    CHECK(single_dst[3] == 64, "linear alpha average of (255, 0, 0, 0) must be 64");
+
+    // 2x2: two opaque green pixels + two transparent white pixels (255, 255, 255, 0) -> pure green, alpha 128.
+    const uint8_t half_opaque[2 * 2 * 4] = {
+          0, 255,   0, 255,
+        255, 255, 255,   0,
+        255, 255, 255,   0,
+          0, 255,   0, 255,
+    };
+    uint8_t half_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        half_opaque, 2, 2, half_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(half_dst[0] == 0 && half_dst[1] == 255 && half_dst[2] == 0,
+          "opaque green + transparent white must downsample to pure green (0, 255, 0)");
+    CHECK(half_dst[3] == 128, "linear alpha average of (255, 0, 0, 255) must be 128");
+
+    // 2x2: all four pixels have alpha == 0 -> unweighted linear-light fallback (~188) without division by zero.
+    const uint8_t all_zero_alpha[2 * 2 * 4] = {
+          0,   0,   0, 0,
+        255, 255, 255, 0,
+        255, 255, 255, 0,
+          0,   0,   0, 0,
+    };
+    uint8_t zero_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        all_zero_alpha, 2, 2, zero_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(std::abs(static_cast<int>(zero_dst[0]) - 188) <= 1, "all-zero alpha fallback R must be 188 (+/- 1)");
+    CHECK(std::abs(static_cast<int>(zero_dst[1]) - 188) <= 1, "all-zero alpha fallback G must be 188 (+/- 1)");
+    CHECK(std::abs(static_cast<int>(zero_dst[2]) - 188) <= 1, "all-zero alpha fallback B must be 188 (+/- 1)");
+    CHECK(zero_dst[3] == 0, "all-zero alpha output alpha must be 0");
+}
+
+void test_cutout_alpha_coverage_preservation() {
+    // 32x32 anti-aliased radial leaf cutout surrounded by transparent black (0, 0, 0, 0).
+    // Level 0 has partial coverage; scale_alpha_for_coverage preserves level-0 coverage across
+    // mip 1 (16x16) and mip 2 (8x8) within a tight tolerance.
+    uint8_t mip0[32 * 32 * 4] = {};
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f) - 16.0f;
+            const float dy = (static_cast<float>(y) + 0.5f) - 16.0f;
+            const float dist = std::sqrt(dx * dx + dy * dy);
+            // Smooth alpha falloff around radius 11.0 so edge texels span 0..255.
+            const float t = (14.0f - dist) / 6.0f;
+            const float clamped = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            const uint8_t alpha = static_cast<uint8_t>(std::lround(clamped * 255.0f));
+            uint8_t* p = mip0 + (y * 32 + x) * 4;
+            if (alpha > 0) {
+                p[0] = 0;
+                p[1] = 255;
+                p[2] = 0;
+                p[3] = alpha;
+            } else {
+                p[0] = 0;
+                p[1] = 0;
+                p[2] = 0;
+                p[3] = 0;
+            }
+        }
+    }
+
+    const float target_cov = linkpoint::texcomp::compute_alpha_coverage(mip0, 32, 32);
+    CHECK(target_cov > 0.25f && target_cov < 0.65f, "test fixture must have partial cutout coverage");
+
+    uint8_t mip1[16 * 16 * 4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        mip0, 32, 32, mip1, linkpoint::texcomp::Usage::kSrgbColorAlphaMask);
+    uint8_t mip1_scaled[16 * 16 * 4];
+    std::memcpy(mip1_scaled, mip1, sizeof(mip1));
+    linkpoint::texcomp::scale_alpha_for_coverage(mip1_scaled, 16, 16, target_cov);
+    const float mip1_cov = linkpoint::texcomp::compute_alpha_coverage(mip1_scaled, 16, 16);
+    CHECK(std::fabs(mip1_cov - target_cov) <= 0.05f,
+          "mip 1 scaled coverage must match level-0 target coverage within 0.05");
+
+    uint8_t mip2[8 * 8 * 4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        mip1, 16, 16, mip2, linkpoint::texcomp::Usage::kSrgbColorAlphaMask);
+    uint8_t mip2_scaled[8 * 8 * 4];
+    std::memcpy(mip2_scaled, mip2, sizeof(mip2));
+    linkpoint::texcomp::scale_alpha_for_coverage(mip2_scaled, 8, 8, target_cov);
+    const float mip2_cov = linkpoint::texcomp::compute_alpha_coverage(mip2_scaled, 8, 8);
+    CHECK(std::fabs(mip2_cov - target_cov) <= 0.06f,
+          "mip 2 scaled coverage must match level-0 target coverage within 0.06");
+
+    // Verify RGB stayed pure green (0, 255, 0) on every non-zero-alpha texel in mip 1.
+    for (int i = 0; i < 16 * 16; ++i) {
+        if (mip1_scaled[i * 4 + 3] > 0) {
+            CHECK(mip1_scaled[i * 4 + 0] == 0 && mip1_scaled[i * 4 + 1] == 255 && mip1_scaled[i * 4 + 2] == 0,
+                  "alpha-weighted cutout mip 1 RGB must stay pure green without dark bleed");
+        }
     }
 }
 
@@ -268,6 +381,7 @@ void test_overflow_and_boundary_dimensions() {
         Format::kRg8,
         Format::kAstc6x6,
         Format::kAstc8x8,
+        Format::kEacRg11,
     };
 
     const int32_t kInt32Min = std::numeric_limits<int32_t>::min();
@@ -568,6 +682,168 @@ void test_astc_6x6_and_8x8_blocks_and_reconstruction() {
     }
 }
 
+// Reference Khronos OpenGL ES 3.0 EAC_R11 unsigned 11-bit decoder (Section C.2.1).
+void decode_eac_r11_ref(const uint8_t in[8], uint8_t out_r8[16]) {
+    static constexpr int32_t kEacFullTables[16][8] = {
+        {-3, -6, -9, -15, 2, 5, 8, 14},
+        {-3, -7, -10, -13, 2, 6, 9, 12},
+        {-2, -5, -8, -13, 1, 4, 7, 12},
+        {-2, -4, -6, -13, 1, 3, 5, 12},
+        {-3, -6, -8, -12, 2, 5, 7, 11},
+        {-3, -7, -9, -11, 2, 6, 8, 10},
+        {-4, -7, -8, -11, 3, 6, 7, 10},
+        {-3, -5, -8, -11, 2, 4, 7, 10},
+        {-2, -6, -8, -10, 1, 5, 7, 9},
+        {-2, -5, -8, -10, 1, 4, 7, 9},
+        {-2, -4, -8, -10, 1, 3, 7, 9},
+        {-2, -5, -7, -10, 1, 4, 6, 9},
+        {-3, -4, -7, -10, 2, 3, 6, 9},
+        {-1, -2, -3, -10, 0, 1, 2, 9},
+        {-4, -6, -8, -9, 3, 5, 7, 8},
+        {-3, -5, -7, -9, 2, 4, 6, 8},
+    };
+    uint64_t word = 0;
+    for (int i = 0; i < 8; ++i) {
+        word = (word << 8) | static_cast<uint64_t>(in[i]);
+    }
+    const int32_t base = static_cast<int32_t>((word >> 56) & 0xFFULL);
+    const int32_t mult = static_cast<int32_t>((word >> 52) & 0xFULL);
+    const int32_t table = static_cast<int32_t>((word >> 48) & 0xFULL);
+    for (int i = 0; i < 16; ++i) {
+        const int32_t idx = static_cast<int32_t>((word >> (45 - i * 3)) & 7ULL);
+        const int32_t mod = kEacFullTables[table][idx];
+        int32_t val11 = (mult == 0) ? (base * 8 + 4 + mod) : (base * 8 + 4 + mod * mult * 8);
+        if (val11 < 0) val11 = 0;
+        if (val11 > 2047) val11 = 2047;
+        const int x = i / 4;
+        const int y = i % 4;
+        out_r8[y * 4 + x] = static_cast<uint8_t>(std::lround(static_cast<double>(val11) * 255.0 / 2047.0));
+    }
+}
+
+void test_eac_rg11_block_sizes_and_reconstruction() {
+    using linkpoint::texcomp::Format;
+    using linkpoint::texcomp::Usage;
+    using linkpoint::texcomp::compress_level_rgba;
+    using linkpoint::texcomp::compressed_level_bytes;
+    using linkpoint::texcomp::downsample_rgba_2x2;
+    using linkpoint::texcomp::mip_level_count;
+
+    // 1. Exact block byte sizes (16 bytes per 4x4 block = 1.0 B/px, 50% of RG8).
+    CHECK(compressed_level_bytes(1024, 1024, Format::kEacRg11) == 1048576ULL, "1024x1024 EAC_RG11 must be 1048576 bytes");
+    CHECK(compressed_level_bytes(1024, 1024, Format::kEacRg11) * 2ULL == compressed_level_bytes(1024, 1024, Format::kRg8),
+          "1024x1024 EAC_RG11 must be 50% of RG8");
+    CHECK(compressed_level_bytes(512, 512, Format::kEacRg11) == 262144ULL, "512x512 EAC_RG11 bytes");
+    CHECK(compressed_level_bytes(4, 4, Format::kEacRg11) == 16ULL, "4x4 EAC_RG11 bytes");
+    CHECK(compressed_level_bytes(1, 1, Format::kEacRg11) == 16ULL, "1x1 EAC_RG11 bytes");
+    CHECK(compressed_level_bytes(5, 5, Format::kEacRg11) == 64ULL, "5x5 NPOT EAC_RG11 bytes");
+    CHECK(compressed_level_bytes(13, 7, Format::kEacRg11) == 128ULL, "13x7 NPOT EAC_RG11 bytes");
+
+    // 2. Uniform flat normal (128, 128, 255, 255) round-trips accurately.
+    uint8_t flat_in[4 * 4 * 4];
+    for (int i = 0; i < 16; ++i) {
+        flat_in[i * 4 + 0] = 128;
+        flat_in[i * 4 + 1] = 128;
+        flat_in[i * 4 + 2] = 255;
+        flat_in[i * 4 + 3] = 255;
+    }
+    uint8_t out[16] = {};
+    CHECK(compress_level_rgba(flat_in, 4, 4, Format::kEacRg11, out, sizeof(out)),
+          "uniform flat normal EAC_RG11 compression succeeded");
+    uint8_t dec_r[16] = {};
+    uint8_t dec_g[16] = {};
+    decode_eac_r11_ref(out, dec_r);
+    decode_eac_r11_ref(out + 8, dec_g);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(std::abs(static_cast<int>(dec_r[i]) - 128) <= 1, "flat normal R decodes to 128 (+/-1)");
+        CHECK(std::abs(static_cast<int>(dec_g[i]) - 128) <= 1, "flat normal G decodes to 128 (+/-1)");
+    }
+
+    // 3. Orthogonal R and G gradients: verify independent channel reconstruction & zero cross-channel bleed.
+    uint8_t grad_in[4 * 4 * 4];
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            uint8_t* p = grad_in + (y * 4 + x) * 4;
+            p[0] = static_cast<uint8_t>(64 + x * 42);  // R varies along X only
+            p[1] = static_cast<uint8_t>(190 - y * 40); // G varies along Y only
+            p[2] = 230;
+            p[3] = 255;
+        }
+    }
+    std::memset(out, 0, sizeof(out));
+    CHECK(compress_level_rgba(grad_in, 4, 4, Format::kEacRg11, out, sizeof(out)),
+          "orthogonal gradient EAC_RG11 compression succeeded");
+    decode_eac_r11_ref(out, dec_r);
+    decode_eac_r11_ref(out + 8, dec_g);
+    double sq_err = 0.0;
+    for (int i = 0; i < 16; ++i) {
+        const int er = std::abs(static_cast<int>(dec_r[i]) - static_cast<int>(grad_in[i * 4 + 0]));
+        const int eg = std::abs(static_cast<int>(dec_g[i]) - static_cast<int>(grad_in[i * 4 + 1]));
+        CHECK(er <= 8, "EAC_RG11 R channel error bounded");
+        CHECK(eg <= 8, "EAC_RG11 G channel error bounded");
+        sq_err += static_cast<double>(er * er + eg * eg);
+    }
+    const double rmse = std::sqrt(sq_err / 32.0);
+    CHECK(rmse < 4.5, "EAC_RG11 orthogonal gradient RMSE must be low");
+
+    // Constant G while R varies sharply -> G must stay exact (no cross-channel quantization bleed).
+    uint8_t bleed_in[4 * 4 * 4];
+    for (int i = 0; i < 16; ++i) {
+        bleed_in[i * 4 + 0] = (i < 8) ? 20 : 235;
+        bleed_in[i * 4 + 1] = 128;
+        bleed_in[i * 4 + 2] = 200;
+        bleed_in[i * 4 + 3] = 255;
+    }
+    CHECK(compress_level_rgba(bleed_in, 4, 4, Format::kEacRg11, out, sizeof(out)),
+          "cross-channel isolation EAC_RG11 compression succeeded");
+    decode_eac_r11_ref(out, dec_r);
+    decode_eac_r11_ref(out + 8, dec_g);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(std::abs(static_cast<int>(dec_g[i]) - 128) <= 1, "varying R must not bleed into constant G");
+    }
+
+    // 4. Full renormalized mip chain for Usage::kTangentNormal with Format::kEacRg11 (16x16 down to 1x1).
+    uint8_t cur[16 * 16 * 4];
+    uint8_t next[16 * 16 * 4];
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            const bool pos = ((x + y) & 1) == 0;
+            uint8_t* p = cur + (y * 16 + x) * 4;
+            p[0] = pos ? 200 : 56;
+            p[1] = 128;
+            p[2] = 228;
+            p[3] = 255;
+        }
+    }
+    int32_t cw = 16;
+    int32_t ch = 16;
+    const int32_t levels = mip_level_count(cw, ch);
+    CHECK(levels == 5, "16x16 mip chain must have 5 levels");
+    uint8_t level_buf[16 * 16] = {};
+    for (int32_t lvl = 0; lvl < levels; ++lvl) {
+        const size_t bytes = compressed_level_bytes(cw, ch, Format::kEacRg11);
+        CHECK(bytes > 0 && bytes <= sizeof(level_buf), "EAC_RG11 mip level byte size valid");
+        CHECK(compress_level_rgba(cur, cw, ch, Format::kEacRg11, level_buf, bytes),
+              "EAC_RG11 mip level compression succeeded");
+        // Verify first block decodes to valid tangent-space XY (x^2 + y^2 <= 1.05).
+        decode_eac_r11_ref(level_buf, dec_r);
+        decode_eac_r11_ref(level_buf + 8, dec_g);
+        for (int i = 0; i < 16; ++i) {
+            const float nx = static_cast<float>(dec_r[i]) * (2.0f / 255.0f) - 1.0f;
+            const float ny = static_cast<float>(dec_g[i]) * (2.0f / 255.0f) - 1.0f;
+            CHECK(nx * nx + ny * ny <= 1.05f, "EAC_RG11 decoded normal XY must stay within unit disk");
+        }
+        if (lvl + 1 < levels) {
+            const int32_t nw = cw > 1 ? cw / 2 : 1;
+            const int32_t nh = ch > 1 ? ch / 2 : 1;
+            downsample_rgba_2x2(cur, cw, ch, next, Usage::kTangentNormal);
+            std::memcpy(cur, next, static_cast<size_t>(nw) * static_cast<size_t>(nh) * 4);
+            cw = nw;
+            ch = nh;
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -575,11 +851,14 @@ int main() {
     test_opposing_channel_alpha_block();
     test_uniform_void_extent_fast_path();
     test_srgb_checkerboard_downsample();
+    test_srgb_alpha_weighted_bleed_prevention_and_zero_alpha_fallback();
+    test_cutout_alpha_coverage_preservation();
     test_tangent_normal_downsample_renormalizes_and_preserves_alpha();
     test_rg8_and_rgba8_level_packing();
     test_overflow_and_boundary_dimensions();
     test_astc_6x6_and_8x8_byte_sizes_pot_and_npot();
     test_astc_6x6_and_8x8_blocks_and_reconstruction();
+    test_eac_rg11_block_sizes_and_reconstruction();
     std::printf("All linkpoint_texcomp tests passed!\n");
     return 0;
 }

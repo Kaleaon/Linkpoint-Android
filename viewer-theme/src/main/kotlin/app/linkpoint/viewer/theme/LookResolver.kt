@@ -469,6 +469,19 @@ object LookResolver {
         lcarsSweepTitleLetterSpacing = lcarsSweepTitleLetterSpacing,
     )
 
+    /** Resolves shared [HeadStyle] subtitle typography for screen and tool panel headers. */
+    fun resolveHeadStyleSubtitleTypography(
+        layout: LayoutPack,
+        typography: Typography,
+        useEditorialMastheadStyle: Boolean = false,
+        lcarsSubtitleLetterSpacing: TextUnit = TextUnit.Unspecified,
+    ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleSubtitleTypography(
+        layout = layout,
+        typography = typography,
+        useEditorialMastheadStyle = useEditorialMastheadStyle,
+        lcarsSubtitleLetterSpacing = lcarsSubtitleLetterSpacing,
+    )
+
     /** Resolves shared [HeadStyle] title casing transform for screen and tool panel headers. */
     fun resolveHeadStyleTitleCasing(layout: LayoutPack): ScreenHeaderCasing = app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing(layout)
 
@@ -606,8 +619,8 @@ object LookResolver {
     /**
      * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
      * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
-     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
-     * `2.dp` active border for all other framed packs.
+     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]) and
+     * hairline rule rail ([NavChrome.LEFT_RAIL]), and `2.dp` active border for all other framed packs.
      */
     fun hudChipActiveCueThicknessFor(
         navChrome: NavChrome,
@@ -1107,7 +1120,6 @@ object LookResolver {
         val hudChipActiveBorderWidth = hudOverlayTokens.hudChipActiveBorderWidth
         val hudChipInactiveAlpha = hudOverlayTokens.hudChipInactiveAlpha
         val hudChipLabelFontFamily = hudOverlayTokens.hudChipLabelFontFamily
-        val hudChipLabelLetterSpacing = hudOverlayTokens.hudChipLabelLetterSpacing
         val hudOverlayBorderWidth = hudOverlayTokens.hudOverlayBorderWidth
         val statusDotShape = hudOverlayTokens.statusDotShape
         val hudStatusIndicatorShape = hudOverlayTokens.hudStatusIndicatorShape
@@ -1230,7 +1242,8 @@ object LookResolver {
             hudChipActiveBorderWidth = hudChipActiveBorderWidth,
             hudChipInactiveAlpha = hudChipInactiveAlpha,
             hudChipLabelFontFamily = hudChipLabelFontFamily,
-            hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
+            hudChipLabelLetterSpacing = hudOverlayTokens.hudChipLabelLetterSpacing,
+            chipLabelLetterSpacing = hudOverlayTokens.chipLabelLetterSpacing,
             hudOverlayBorderWidth = hudOverlayBorderWidth,
             hudOverlaySurfaceAlpha = hudOverlayTokens.hudOverlaySurfaceAlpha,
             hudBannerSurfaceAlpha = hudOverlayTokens.hudBannerSurfaceAlpha,

@@ -924,26 +924,23 @@ private fun RadarPlotCanvas(
             chromeFloor = chromeFloor,
         )
     }
-    val whisperRingColor = remember(primary, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = primary,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
-    }
-    val chatRingColor = remember(okColor, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = okColor,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
-    }
-    val shoutRingColor = remember(tertiary, radarSurfaceColor, chromeFloor) {
-        ColorContrast.ensureMinContrast(
-            fg = tertiary,
-            bg = radarSurfaceColor,
-            minRatio = chromeFloor,
-        )
+    val standardPeopleRadarColors = remember(navChrome, primary, okColor, tertiary, outline, radarSurfaceColor, highContrast) {
+        val profile = LookResolver.radarChromeProfileFor(navChrome)
+        if (profile.ringStyle == RadarRingStyle.STANDARD ||
+            profile.crosshairStyle == RadarCrosshairStyle.STANDARD_OUTLINE ||
+            profile.crosshairStyle == RadarCrosshairStyle.TOP_PIVOT_PRIMARY
+        ) {
+            resolveStandardPeopleRadarColors(
+                primary = primary,
+                okColor = okColor,
+                tertiary = tertiary,
+                outline = outline,
+                radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
     }
     val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor, highContrast, lp.reticleHalo) {
         if (navChrome == NavChrome.CYBERPUNK) {
@@ -1267,8 +1264,7 @@ private fun RadarPlotCanvas(
             cyberpunkRadarColors = cyberpunkRadarColors,
             stargatePeopleRadarColors = stargatePeopleRadarColors,
             artDecoRadarColors = artDecoRadarColors,
-            primary = primary,
-            outline = outline,
+            standardPeopleRadarColors = standardPeopleRadarColors,
         )
 
         // Design-pack tactical perimeter accents aligned to polar shoutRadius
@@ -1298,7 +1294,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).shoutRing
-                RadarRingStyle.STANDARD -> shoutRingColor.copy(alpha = 0.45f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).shoutRing
             },
             radius = shoutRadius,
             center = scopeCenter,
@@ -1310,7 +1306,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).chatRing
-                RadarRingStyle.STANDARD -> chatRingColor.copy(alpha = 0.55f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).chatRing
             },
             radius = chatRadius,
             center = scopeCenter,
@@ -1322,7 +1318,7 @@ private fun RadarPlotCanvas(
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
                 RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).whisperRing
-                RadarRingStyle.STANDARD -> whisperRingColor.copy(alpha = 0.65f)
+                RadarRingStyle.STANDARD -> requireNotNull(standardPeopleRadarColors).whisperRing
             },
             radius = whisperRadius,
             center = scopeCenter,
@@ -1530,8 +1526,7 @@ private fun DrawScope.drawRadarCrosshairAxes(
     cyberpunkRadarColors: CyberpunkRadarColors?,
     stargatePeopleRadarColors: StargatePeopleRadarColors?,
     artDecoRadarColors: ArtDecoRadarColors?,
-    primary: Color,
-    outline: Color,
+    standardPeopleRadarColors: StandardPeopleRadarColors?,
 ) {
     if (radarProfile.crosshairStyle == RadarCrosshairStyle.CYBERPUNK) {
         val colors = requireNotNull(cyberpunkRadarColors)
@@ -1573,10 +1568,10 @@ private fun DrawScope.drawRadarCrosshairAxes(
     val crosshairColor = when (radarProfile.crosshairStyle) {
         RadarCrosshairStyle.STARGATE_RETICLE -> requireNotNull(stargatePeopleRadarColors).crosshair
         RadarCrosshairStyle.CYBERPUNK -> null
-        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
+        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> requireNotNull(standardPeopleRadarColors).topPivotCrosshair
         RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
         RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
-        RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
+        RadarCrosshairStyle.STANDARD_OUTLINE -> requireNotNull(standardPeopleRadarColors).standardOutlineCrosshair
     }
     if (crosshairColor != null) {
         drawLine(

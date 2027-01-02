@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Capturado</string>
     <string name="evidence_locker_captured_targets_header">Objetivos capturados (%1$d)</string>
     <string name="evidence_locker_clip_action">Guardar prueba</string>
-    <string name="evidence_locker_clip_to_locker_action">Guardar en archivo de pruebas</string>
     <string name="evidence_locker_clipped_chat_header">Chat guardado (%1$d)</string>
     <string name="evidence_locker_delete_cd">Eliminar prueba</string>
     <string name="evidence_locker_delete_dossier">Eliminar expediente</string>
