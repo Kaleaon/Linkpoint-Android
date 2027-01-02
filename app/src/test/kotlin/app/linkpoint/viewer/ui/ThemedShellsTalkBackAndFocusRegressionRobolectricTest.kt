@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -471,6 +472,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val expectedLabel = context.getString(R.string.shell_classic_start)
+        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = context.getString(R.string.a11y_state_expanded)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
@@ -501,21 +504,110 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             "win95_start_button decorative icon must not add duplicate ContentDescription ('Start menu')",
             startNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
+        assertEquals(Role.Button, startNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(collapsedLabel, startNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Clicking Start opens the Start menu popup (flipping Selected semantics to true),
-        // and selecting More hub routes to NavDestination.MORE.
+        // Clicking Start opens the Start menu popup (flipping Selected semantics to true and StateDescription to Expanded),
+        // exposes SelectableGroup + Selected semantics on destination items, and selecting More hub routes to NavDestination.MORE.
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        assertEquals(
+            expandedLabel,
+            composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertNotNull(
+            composeRule.onNodeWithTag("win95_start_menu_destinations_group")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.SelectableGroup),
+        )
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_world").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertIsNotSelected()
+        assertNull(
+            composeRule.onNodeWithTag("win95_start_menu_item_appearance")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Selected),
+        )
         val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        assertEquals(
+            collapsedLabel,
+            composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
 
-        // Compact-projected overflow destination (OUTFITS -> MORE) also keeps Start selected.
+        // Compact-projected overflow destination (OUTFITS -> MORE) also keeps Start selected while collapsed.
         composeRule.runOnUiThread { selected = NavDestination.OUTFITS }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        assertEquals(
+            collapsedLabel,
+            composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun win95TaskbarControls_exposeLocalizedUnreadSemanticsAcrossStartButtonMenuAndClockTray() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
+        val expandedLabel = context.getString(R.string.a11y_state_expanded)
+        val expectedMoreUnread = context.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
+        val expectedChatUnread = context.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ).copy(
+                            viewportWidthDp = 1024.dp,
+                            destinationBadges = mapOf(
+                                NavDestination.CHAT to 4,
+                                NavDestination.MORE to 5,
+                            ),
+                            desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                        ),
+                    ) {
+                        Text("Win95 wide body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start button combines collapsed state with MORE unread count.
+        assertEquals(
+            "$collapsedLabel, $expectedMoreUnread",
+            composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        // Clock tray exposes localized unread contentDescription instead of bare digits.
+        val trayNode = composeRule.onNodeWithTag("win95_taskbar_tray_unread", useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(listOf(expectedMoreUnread), trayNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(trayNode.config.getOrNull(SemanticsProperties.Text))
+
+        // Open Start menu: expanded state keeps MORE unread count, and menu rows expose ShellTabBadge unread semantics.
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "$expandedLabel, $expectedMoreUnread",
+            composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            expectedChatUnread,
+            composeRule.onNodeWithTag("win95_start_menu_item_chat").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            expectedMoreUnread,
+            composeRule.onNodeWithTag("win95_start_menu_item_more").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
     }
 
     @OptIn(ExperimentalTestApi::class)
