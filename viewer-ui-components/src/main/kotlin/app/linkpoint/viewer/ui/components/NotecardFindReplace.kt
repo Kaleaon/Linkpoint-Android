@@ -65,6 +65,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SearchHighlightColors
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val EMBEDDED_TOKEN_PREFIX = "[[Embedded #"
@@ -672,6 +674,14 @@ fun NotecardFindReplaceBar(
             totalMatches,
         )
     }
+
+    BackHandlerWithSoftKey(
+        enabled = visible,
+        softKeyRightLabel = viewerStringResource("shell_soft_key_close", "Close"),
+        softKeyRightSound = UiInteractionSound.DRAWER_CLOSE,
+        priority = if (LocalInsideModalWindow.current) SoftKeyPriority.MODAL else SoftKeyPriority.SCREEN,
+        onBack = onClose,
+    )
 
     LaunchedEffect(visible) {
         if (visible) {
