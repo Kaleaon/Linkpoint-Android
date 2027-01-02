@@ -418,6 +418,7 @@ fun DesktopTaskbarWindowPill(
             selectedOrActive = isFocused,
         ),
     ) {
+        val resolvedContentColor = LocalContentColor.current
         if (useStargateLockBar && !isMinimized) {
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
                 fg = cs.outlineVariant,
@@ -434,7 +435,7 @@ fun DesktopTaskbarWindowPill(
             ) {
                 StargateChevronLockBar(
                     active = isFocused,
-                    activeColor = pillContentColor,
+                    activeColor = resolvedContentColor,
                     inactiveColor = inactiveLockBarColor,
                     modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
                 )
@@ -447,7 +448,7 @@ fun DesktopTaskbarWindowPill(
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = letterSpacing,
                         fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
-                        color = pillContentColor,
+                        color = resolvedContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -475,7 +476,7 @@ fun DesktopTaskbarWindowPill(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(focusIndicatorShape)
-                                .background(pillContentColor),
+                                .background(resolvedContentColor),
                         )
                     }
 
@@ -483,7 +484,7 @@ fun DesktopTaskbarWindowPill(
                         Icon(
                             imageVector = LinkpointIcons.Action.Decrease,
                             contentDescription = null,
-                            tint = pillContentColor,
+                            tint = resolvedContentColor,
                             modifier = Modifier.size(12.dp),
                         )
                     }
@@ -495,7 +496,7 @@ fun DesktopTaskbarWindowPill(
                     ),
                     letterSpacing = letterSpacing,
                     fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
-                    color = pillContentColor,
+                    color = resolvedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
