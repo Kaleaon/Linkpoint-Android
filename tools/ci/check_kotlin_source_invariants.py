@@ -3312,7 +3312,6 @@ UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST: frozenset[str] = frozenset()
 NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST: frozenset[str] = frozenset(
     {
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuSheet.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/PostUnpackTriageSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/TryOnSandboxUi.kt",
