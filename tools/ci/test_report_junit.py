@@ -4125,7 +4125,7 @@ class SharedReportJunitTest(unittest.TestCase):
         )
 
     def test_fail_on_new_calibration_aware_gating(self):
-        """--fail-on-new downgrades NEW metrics to ::warning and exits 0 only when pendingCalibration is valid, non-expired, and matches the current instrumentation digest."""
+        """--fail-on-new downgrades NEW metrics to warning annotations and exits 0 only when pendingCalibration is valid, non-expired, and matches the current instrumentation digest."""
         from datetime import timedelta
 
         now_utc = report_junit.datetime.now(report_junit.timezone.utc)
