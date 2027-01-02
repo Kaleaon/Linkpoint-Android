@@ -442,7 +442,7 @@ internal fun NonShellSoftKeyBarHost(
     content: @Composable () -> Unit,
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
     // Keep a single stable Column -> Box composition tree around content() so toggling
     // SoftKeyBar visibility (e.g. when the software IME opens on D-pad/emulator devices)
@@ -1061,7 +1061,6 @@ internal fun Main(
     val isDesktopMenuBarActive: () -> Boolean = {
         !((isInPictureInPictureMode || zenMode) && destination == NavDestination.WORLD) && desktopShellActive
     }
-
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
         if (!guestHandoffActive) {
             executeDesktopMenuAction(
@@ -1076,6 +1075,7 @@ internal fun Main(
                 onOpenFloater = openDesktopFloater,
                 onOpenMoreModal = openDesktopMoreModal,
                 onFocusMenuBar = { desktopMenuBarActivationNonce++ },
+                snackbarHostState = snack,
             )
         }
     }

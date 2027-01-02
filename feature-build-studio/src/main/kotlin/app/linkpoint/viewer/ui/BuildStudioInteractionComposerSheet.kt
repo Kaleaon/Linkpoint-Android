@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -278,19 +279,21 @@ internal fun BuildStudioInteractionComposerContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(look.tileShape)
-                    .background(cs.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
+            ThemedSurface(
+                shape = look.tileShape,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.World.Object3d,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.Object3d,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

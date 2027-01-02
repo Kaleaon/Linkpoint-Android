@@ -4,7 +4,8 @@ import app.linkpoint.core.DeviceTier
 
 /**
  * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
- * non-normal thermal headroom / throttling, and adaptive frame-governor `CONSERVE` mode.
+ * hard thermal throttling, proactive thermal pre-throttle step-down, and adaptive frame-governor
+ * `CONSERVE` mode.
  *
  * Pure Kotlin model in `:core` so post-processing (Bloom, Depth of Field, view quality), offscreen
  * water refraction, and dynamic sky IBL rebuilds share one source of truth independently of
@@ -15,60 +16,65 @@ data class FilamentPowerLoadPolicy(
     val gpuOverloaded: Boolean = false,
     val thermalThrottling: Boolean = false,
     val conserveMode: Boolean = false,
+    val thermalPreThrottle: Boolean = false,
 ) {
-    /** True whenever any power, thermal, GPU overload, or budget conservation guard is active. */
+    /** True whenever any hard power, thermal, GPU overload, or budget conservation guard is active. */
     val isConstrained: Boolean
         get() = batterySaverEnabled || gpuOverloaded || thermalThrottling || conserveMode
 
+    /** True whenever either a hard constraint or proactive thermal pre-throttle step-down is active. */
+    val isSoftConstrained: Boolean
+        get() = isConstrained || thermalPreThrottle
+
     /** Optional post-processing passes (Bloom, Depth of Field) run only under normal headroom. */
     val allowOptionalPostFx: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
     /** Offscreen water refraction requires normal power, thermal, GPU, and budget headroom. */
     val allowWaterRefraction: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Background `DynamicCubemap` rebuilds and 7-mip uploads pause under any constraint. */
+    /** Background `DynamicCubemap` rebuilds and 7-mip uploads pause under any soft or hard constraint. */
     val allowDynamicIblRebuilds: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Amortized local reflection probe cubemap captures pause under any power/thermal constraint. */
+    /** Amortized local reflection probe cubemap captures pause under any soft or hard thermal/power constraint. */
     val allowLocalProbeCapture: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Ongoing dynamic reflection probe recaptures pause under any power/thermal constraint. */
+    /** Ongoing dynamic reflection probe recaptures pause under any soft or hard thermal/power constraint. */
     val allowDynamicProbeRecapture: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Dedicated offscreen planar mirror passes pause under any power/thermal constraint. */
+    /** Dedicated offscreen planar mirror passes pause under any soft or hard thermal/power constraint. */
     val allowPlanarMirrors: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Dedicated offscreen planar water reflection passes pause under any power/thermal constraint. */
+    /** Dedicated offscreen planar water reflection passes pause under any soft or hard thermal/power constraint. */
     val allowWaterPlanarReflection: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
+    /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down only under hard constraints. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
 
-    /** Directional shadow reception on water (`water_lit.mat`) requires normal power, thermal, GPU, and budget headroom. */
+    /** Directional shadow reception on water (`water_lit.mat`) stays active during soft pre-throttle and sheds under hard constraints. */
     val allowLitWaterShadows: Boolean
         get() = !isConstrained
 
     /** Directional PCF shadow reception inside local reflection probe captures requires normal power, thermal, GPU, and budget headroom. */
     val allowLocalProbeShadows: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
     /** Directional PCF shadow reception inside planar mirror passes requires normal power, thermal, GPU, and budget headroom. */
     val allowPlanarMirrorShadows: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
     /** Directional PCF shadow reception inside water planar reflection passes requires normal power, thermal, GPU, and budget headroom. */
     val allowWaterPlanarReflectionShadows: Boolean
-        get() = !isConstrained
+        get() = !isSoftConstrained
 
-    /** Local point-light 6-face shadow maps require normal power, thermal, GPU, and budget headroom. */
+    /** Local point-light 6-face shadow maps stay active during soft pre-throttle and shed under hard constraints. */
     val allowPointLightShadows: Boolean
         get() = !isConstrained
 }

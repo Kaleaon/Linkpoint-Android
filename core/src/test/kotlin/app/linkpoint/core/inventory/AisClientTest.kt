@@ -1892,4 +1892,226 @@ class AisClientTest {
         }
         assertEquals(2, retry404Calls)
     }
+
+    @Test
+    fun testDeletesRetryOnIoExceptionAndHttp5xxAndSucceed() = runBlocking {
+        val faults: List<Pair<String, () -> AisHttpResponse>> = listOf(
+            "IOException" to { throw java.io.IOException("connection reset") },
+            "HTTP 500" to { AisHttpResponse(500, "Internal Server Error") },
+            "HTTP 502" to { AisHttpResponse(502, "Bad Gateway") },
+            "HTTP 503" to { AisHttpResponse(503, "Service Unavailable") },
+            "HTTP 504" to { AisHttpResponse(504, "Gateway Timeout") },
+        )
+        for ((label, fault) in faults) {
+            var nowMs = 1_000L
+            var itemCalls = 0
+            val itemClient = AisClient(
+                transport = FakeAisTransport { method, url, _, _ ->
+                    assertEquals("DELETE", method)
+                    assertEquals("https://grid.example/ais/item/item-1", url)
+                    itemCalls++
+                    if (itemCalls == 1) {
+                        fault()
+                    } else {
+                        AisHttpResponse(200, """{"_updated_category_versions":{"cof-1":12}}""")
+                    }
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            val itemResult = itemClient.deleteItemWithVersions("item-1")
+            assertTrue("deleteItemWithVersions must succeed after retrying $label", itemResult.value)
+            assertEquals(mapOf("cof-1" to 12), itemResult.categoryVersions)
+            assertEquals("deleteItemWithVersions must retry once after $label", 2, itemCalls)
+
+            var folderCalls = 0
+            val folderClient = AisClient(
+                transport = FakeAisTransport { method, url, _, _ ->
+                    assertEquals("DELETE", method)
+                    assertEquals("https://grid.example/ais/category/folder-1", url)
+                    folderCalls++
+                    if (folderCalls == 1) fault() else AisHttpResponse(204, "")
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            assertTrue("deleteFolder must succeed after retrying $label", folderClient.deleteFolder("folder-1"))
+            assertEquals("deleteFolder must retry once after $label", 2, folderCalls)
+
+            var purgeCalls = 0
+            val purgeClient = AisClient(
+                transport = FakeAisTransport { method, url, _, _ ->
+                    assertEquals("DELETE", method)
+                    assertEquals("https://grid.example/ais/category/folder-1/children", url)
+                    purgeCalls++
+                    if (purgeCalls == 1) fault() else AisHttpResponse(204, "")
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            assertTrue("purgeFolder must succeed after retrying $label", purgeClient.purgeFolder("folder-1"))
+            assertEquals("purgeFolder must retry once after $label", 2, purgeCalls)
+        }
+    }
+
+    @Test
+    fun testDeleteItemAndDeleteFolderRecoverFrom404AfterAmbiguousFaults() = runBlocking {
+        val ambiguousFaults: List<Pair<String, () -> AisHttpResponse>> = listOf(
+            "IOException" to { throw java.io.IOException("unexpected EOF") },
+            "HTTP 500" to { AisHttpResponse(500, "Internal Server Error") },
+            "HTTP 502" to { AisHttpResponse(502, "Bad Gateway") },
+            "HTTP 503" to { AisHttpResponse(503, "Service Unavailable") },
+            "HTTP 504" to { AisHttpResponse(504, "Gateway Timeout") },
+        )
+        for ((label, fault) in ambiguousFaults) {
+            var nowMs = 1_000L
+            var itemCalls = 0
+            val itemClient = AisClient(
+                transport = FakeAisTransport { method, _, _, _ ->
+                    assertEquals("DELETE", method)
+                    itemCalls++
+                    if (itemCalls == 1) fault() else AisHttpResponse(404, "Not Found")
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            val itemResult = itemClient.deleteItemWithVersions("item-123")
+            assertTrue("deleteItemWithVersions must treat 404 after $label as deleted", itemResult.value)
+            assertEquals(2, itemCalls)
+
+            var folderCalls = 0
+            val folderClient = AisClient(
+                transport = FakeAisTransport { method, _, _, _ ->
+                    assertEquals("DELETE", method)
+                    folderCalls++
+                    if (folderCalls == 1) fault() else AisHttpResponse(404, "Not Found")
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            assertTrue("deleteFolder must treat 404 after $label as deleted", folderClient.deleteFolder("folder-123"))
+            assertEquals(2, folderCalls)
+        }
+    }
+
+    @Test
+    fun testDeletesDoNotRecoverFrom404After429OrOnPurgeFolder() = runBlocking {
+        var nowMs = 1_000L
+
+        // 1. deleteItemWithVersions: 429 followed by 404 must throw AisHttpException(404) with afterTransientFault=false.
+        var item429Calls = 0
+        val item429Client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                item429Calls++
+                if (item429Calls == 1) AisHttpResponse(429, "Too Many Requests") else AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 2,
+            baseBackoffMs = 25L,
+            clockMs = { nowMs },
+            delayFn = { nowMs += it },
+            jitterFraction = { 0.0 },
+        )
+        try {
+            val _ = item429Client.deleteItemWithVersions("item-429")
+            fail("Expected AisHttpException(404) after HTTP 429 on deleteItemWithVersions")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertFalse("404 after 429 must not mark afterTransientFault", e.afterTransientFault)
+        }
+        assertEquals(2, item429Calls)
+
+        // 2. deleteFolder: 429 followed by 404 must throw AisHttpException(404) with afterTransientFault=false.
+        var folder429Calls = 0
+        val folder429Client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                folder429Calls++
+                if (folder429Calls == 1) AisHttpResponse(429, "Too Many Requests") else AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 2,
+            baseBackoffMs = 25L,
+            clockMs = { nowMs },
+            delayFn = { nowMs += it },
+            jitterFraction = { 0.0 },
+        )
+        try {
+            val _ = folder429Client.deleteFolder("folder-429")
+            fail("Expected AisHttpException(404) after HTTP 429 on deleteFolder")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertFalse("404 after 429 must not mark afterTransientFault", e.afterTransientFault)
+        }
+        assertEquals(2, folder429Calls)
+
+        // 3. purgeFolder: first-attempt 404 must throw without retrying.
+        var purgeInitial404Calls = 0
+        val purgeInitial404Client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                purgeInitial404Calls++
+                AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 3,
+            delayFn = { fail("First-attempt HTTP 404 on purgeFolder must not retry") },
+        )
+        try {
+            val _ = purgeInitial404Client.purgeFolder("missing-folder")
+            fail("Expected AisHttpException(404) on first-attempt purgeFolder 404")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertFalse(e.afterTransientFault)
+        }
+        assertEquals(1, purgeInitial404Calls)
+
+        // 4. purgeFolder: 404 after ambiguous faults (IOException, 408, 503) must still throw AisHttpException(404).
+        val purgeAmbiguousFaults: List<Pair<String, () -> AisHttpResponse>> = listOf(
+            "IOException" to { throw java.io.IOException("connection reset") },
+            "HTTP 408" to { AisHttpResponse(408, "Request Timeout") },
+            "HTTP 503" to { AisHttpResponse(503, "Service Unavailable") },
+        )
+        for ((label, fault) in purgeAmbiguousFaults) {
+            var purgeRetry404Calls = 0
+            val purgeRetryClient = AisClient(
+                transport = FakeAisTransport { _, _, _, _ ->
+                    purgeRetry404Calls++
+                    if (purgeRetry404Calls == 1) fault() else AisHttpResponse(404, "Not Found")
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 25L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            try {
+                val _ = purgeRetryClient.purgeFolder("folder-purge-404")
+                fail("purgeFolder must not treat 404 after $label as success")
+            } catch (e: AisHttpException) {
+                assertEquals(404, e.statusCode)
+                assertTrue("purgeFolder 404 after $label must preserve afterTransientFault", e.afterTransientFault)
+            }
+            assertEquals(2, purgeRetry404Calls)
+        }
+    }
 }

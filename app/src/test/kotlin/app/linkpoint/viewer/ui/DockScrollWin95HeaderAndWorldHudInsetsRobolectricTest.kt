@@ -50,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * End-to-end behavioral tests verifying:
@@ -58,6 +59,7 @@ import org.robolectric.annotation.Config
  * 3. Side toolbar rail clearances in WorldInlineSubViewOverlayHost on 360dp and 412dp phones.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DockScrollWin95HeaderAndWorldHudInsetsRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
