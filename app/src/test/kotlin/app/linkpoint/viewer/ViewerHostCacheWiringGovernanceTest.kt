@@ -129,7 +129,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 16 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 17 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -147,6 +147,7 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
             AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
             AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+            AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -177,6 +178,22 @@ class ViewerHostCacheWiringGovernanceTest {
         assertTrue(
             "SAF staging contributor must provide a Reclaimable policy",
             safContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
+        )
+
+        // Vault and Auto Backup staging must be registered as CLEARED_ON_ALL_GRIDS_CLEAR + Reclaimable with negative purgePriority.
+        val vaultStagingContributor = byId[AssetCacheManager.CONTRIBUTOR_VAULT_STAGING]
+        assertNotNull("Expected vault staging contributor to be registered in ViewerHostCacheWiring", vaultStagingContributor)
+        assertEquals(
+            ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            vaultStagingContributor!!.clearLifecycle,
+        )
+        assertTrue(
+            "Vault staging contributor must have negative purgePriority so it reclaims before persistent stores",
+            vaultStagingContributor.purgePriority < 0,
+        )
+        assertTrue(
+            "Vault staging contributor must provide a Reclaimable policy",
+            vaultStagingContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
         )
     }
 
@@ -323,6 +340,70 @@ class ViewerHostCacheWiringGovernanceTest {
         assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
         assertTrue(tier4.bytesFreed >= expectedTotalBytes)
         assertEquals(0L, host.regionTrackerStore.totalBytesOnDisk())
+    }
+
+    @Test
+    fun explorationPassportStoreAccountsAndReclaimsUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_passport_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_passport")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+        val _ = host.explorationPassportStore.clearAllGrids()
+
+        val activeGridKey = host.caches.activeGridKey()
+        val canonicalScope = "${activeGridKey}_${"c".repeat(64)}"
+        val fallbackScope = "legacy-exploration-passport-${UUID.randomUUID()}"
+        val _ = host.explorationPassportStore.recordVisit(
+            accountScope = canonicalScope,
+            gridX = 1030,
+            gridY = 975,
+            regionName = "SSPE1205 ${"p".repeat(64)}",
+            visitedAtEpochMs = 1_000L,
+        )
+        val _ = host.explorationPassportStore.recordVisit(
+            accountScope = fallbackScope,
+            gridX = 998,
+            gridY = 1002,
+            regionName = "Ahern Legacy ${"q".repeat(64)}",
+            visitedAtEpochMs = 2_000L,
+        )
+
+        val expectedPerGridBytes = host.explorationPassportStore.perGridBytesOnDisk()[activeGridKey] ?: 0L
+        val expectedSharedBytes = host.explorationPassportStore.sharedLegacyBytesOnDisk()
+        val expectedTotalBytes = host.explorationPassportStore.totalBytesOnDisk()
+        assertTrue(expectedPerGridBytes > 0L)
+        assertTrue(expectedSharedBytes > 0L)
+        assertEquals(expectedPerGridBytes + expectedSharedBytes, expectedTotalBytes)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedTotalBytes,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT],
+        )
+        assertEquals(
+            expectedSharedBytes,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT],
+        )
+        assertTrue(overview.activeGridBytesUsed >= expectedPerGridBytes)
+        assertTrue(host.caches.allGridsTotalBytesUsed() >= expectedTotalBytes)
+
+        // Tier 2a cache limit reclamation preserves ExplorationPassportStore.
+        val tier2a = host.caches.reclaimBytes(bytesToFree = expectedTotalBytes)
+        assertEquals(expectedTotalBytes, host.explorationPassportStore.totalBytesOnDisk())
+        assertTrue(tier2a.bytesFreed >= 0L)
+
+        // Tier 4 LOW_DISK_SPACE reclaims ExplorationPassportStore.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 2_500_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertTrue(tier4.bytesFreed >= expectedTotalBytes)
+        assertEquals(0L, host.explorationPassportStore.totalBytesOnDisk())
     }
 
     @Test
@@ -540,6 +621,7 @@ class ViewerHostCacheWiringGovernanceTest {
 
         val diskStoreContributorMap = mapOf(
             "chatLogStore" to AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+            "explorationPassportStore" to AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
             "gestureSoundboardStore" to AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
             "groupNoticeComposerStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
             "groupNoticeDigestCacheStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,

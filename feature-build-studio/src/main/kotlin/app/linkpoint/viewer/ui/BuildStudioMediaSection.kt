@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +49,8 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -67,11 +65,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -852,9 +847,7 @@ private fun BuildStudioMediaPermissionsAccordion(
     onToggleInteractBit: (Int) -> Unit,
     onToggleControlBit: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
     val controlsStyleLabel = if (controlsStyle == ObjectMedia.CONTROLS_MINI) {
         viewerStringResource("world_build_studio_media_controls_mini", "Mini")
     } else {
@@ -862,107 +855,64 @@ private fun BuildStudioMediaPermissionsAccordion(
     }
     val interactSummaryLabel = formatMediaPermsSummary(permsInteract)
 
-    ThemedSurface(
-        containerColor = cs.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+    ThemedAccordionSection(
+        title = stringResource(
+            BuildStudioR.string.world_build_studio_media_permissions_header,
+            controlsStyleLabel,
+            interactSummaryLabel,
+        ),
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        modifier = Modifier.testTag("build_media_permissions_accordion"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val headerInteractionSource = remember { MutableInteractionSource() }
-            val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
-            Row(
+        ThemedAccordionBodyContainer { contentPadding ->
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .themedInteractiveState(
-                        interactionSource = headerInteractionSource,
-                        shape = headerShape,
-                    )
-                    .audioClickable(
-                        interactionSource = headerInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = onToggleExpanded,
-                    )
-                    .linkpointExpandableState(
-                        expanded = expanded,
-                        expandedStateLabel = viewerStringResource("a11y_state_expanded", "Expanded"),
-                        collapsedStateLabel = viewerStringResource("a11y_state_collapsed", "Collapsed"),
-                    )
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
-                    .testTag("build_media_permissions_accordion"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Text(
-                    text = stringResource(BuildStudioR.string.world_build_studio_media_permissions_header, controlsStyleLabel, interactSummaryLabel),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                )
-            }
-
-            if (expanded) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                                look = LocalLinkpointLook.current,
-                                defaultHorizontal = cardPadding,
-                            ),
-                            vertical = cardPadding,
-                        ),
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_control_bar_style))
+                FlowRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_control_bar_style))
-                    FlowRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalArrangement = Arrangement.spacedBy(spacing),
-                    ) {
-                        ThemedChip(
-                            selected = controlsStyle == ObjectMedia.CONTROLS_STANDARD,
-                            enabled = authoringEnabled,
-                            onClick = { onControlsStyleChange(ObjectMedia.CONTROLS_STANDARD) },
-                            label = { Text(viewerStringResource("world_build_studio_media_controls_standard", "Standard")) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("build_media_controls_standard"),
-                        )
-                        ThemedChip(
-                            selected = controlsStyle == ObjectMedia.CONTROLS_MINI,
-                            enabled = authoringEnabled,
-                            onClick = { onControlsStyleChange(ObjectMedia.CONTROLS_MINI) },
-                            label = { Text(viewerStringResource("world_build_studio_media_controls_mini", "Mini")) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("build_media_controls_mini"),
-                        )
-                    }
-
-                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_interact))
-                    MediaPermissionBitmaskRow(
-                        mask = permsInteract,
+                    ThemedChip(
+                        selected = controlsStyle == ObjectMedia.CONTROLS_STANDARD,
                         enabled = authoringEnabled,
-                        tagPrefix = "build_media_interact",
-                        onToggleBit = onToggleInteractBit,
+                        onClick = { onControlsStyleChange(ObjectMedia.CONTROLS_STANDARD) },
+                        label = { Text(viewerStringResource("world_build_studio_media_controls_standard", "Standard")) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_media_controls_standard"),
                     )
-
-                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_control))
-                    MediaPermissionBitmaskRow(
-                        mask = permsControl,
+                    ThemedChip(
+                        selected = controlsStyle == ObjectMedia.CONTROLS_MINI,
                         enabled = authoringEnabled,
-                        tagPrefix = "build_media_control",
-                        onToggleBit = onToggleControlBit,
+                        onClick = { onControlsStyleChange(ObjectMedia.CONTROLS_MINI) },
+                        label = { Text(viewerStringResource("world_build_studio_media_controls_mini", "Mini")) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_media_controls_mini"),
                     )
                 }
+
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_interact))
+                MediaPermissionBitmaskRow(
+                    mask = permsInteract,
+                    enabled = authoringEnabled,
+                    tagPrefix = "build_media_interact",
+                    onToggleBit = onToggleInteractBit,
+                )
+
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_control))
+                MediaPermissionBitmaskRow(
+                    mask = permsControl,
+                    enabled = authoringEnabled,
+                    tagPrefix = "build_media_control",
+                    onToggleBit = onToggleControlBit,
+                )
             }
         }
     }
@@ -982,150 +932,102 @@ private fun BuildStudioMediaWhitelistAccordion(
     onAddPattern: () -> Unit,
     onRemovePattern: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
     val headerText = if (whitelistEnable) {
         stringResource(BuildStudioR.string.world_build_studio_media_whitelist_header_on, whitelistEntries.size)
     } else {
         stringResource(BuildStudioR.string.world_build_studio_media_whitelist_header_off)
     }
 
-    ThemedSurface(
-        containerColor = cs.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+    ThemedAccordionSection(
+        title = headerText,
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        modifier = Modifier.testTag("build_media_whitelist_accordion"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val headerInteractionSource = remember { MutableInteractionSource() }
-            val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
-            Row(
+        ThemedAccordionBodyContainer { contentPadding ->
+            val contentCs = MaterialTheme.colorScheme
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .themedInteractiveState(
-                        interactionSource = headerInteractionSource,
-                        shape = headerShape,
-                    )
-                    .audioClickable(
-                        interactionSource = headerInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = onToggleExpanded,
-                    )
-                    .linkpointExpandableState(
-                        expanded = expanded,
-                        expandedStateLabel = viewerStringResource("a11y_state_expanded", "Expanded"),
-                        collapsedStateLabel = viewerStringResource("a11y_state_collapsed", "Collapsed"),
-                    )
-                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding)
-                    .testTag("build_media_whitelist_accordion"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Text(
-                    text = headerText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                )
-            }
-
-            if (expanded) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Column(
+                ThemedSwitchRow(
+                    title = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_enable),
+                    checked = whitelistEnable,
+                    enabled = authoringEnabled,
+                    onCheckedChange = onWhitelistEnableChange,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                                look = LocalLinkpointLook.current,
-                                defaultHorizontal = cardPadding,
-                            ),
-                            vertical = cardPadding,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_media_whitelist_toggle"),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedSwitchRow(
-                        title = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_enable),
-                        checked = whitelistEnable,
+                    ThemedTextField(
+                        value = newPattern,
+                        onValueChange = onNewPatternChange,
                         enabled = authoringEnabled,
-                        onCheckedChange = onWhitelistEnableChange,
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
+                        placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                            .testTag("build_media_whitelist_input"),
+                    )
+                    ThemedButton(
+                        enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
+                        variant = ThemedButtonVariant.TONAL,
+                        onClick = onAddPattern,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_media_whitelist_toggle"),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .testTag("build_media_whitelist_add"),
                     ) {
-                        ThemedTextField(
-                            value = newPattern,
-                            onValueChange = onNewPatternChange,
-                            enabled = authoringEnabled,
-                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
-                            placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                                .testTag("build_media_whitelist_input"),
-                        )
-                        ThemedButton(
-                            enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
-                            variant = ThemedButtonVariant.TONAL,
-                            onClick = onAddPattern,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("build_media_whitelist_add"),
-                        ) {
-                            Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
-                        }
+                        Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
                     }
+                }
 
-                    if (whitelistEntries.isEmpty()) {
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            modifier = Modifier.testTag("build_media_whitelist_empty"),
-                        )
-                    } else {
-                        whitelistEntries.forEachIndexed { idx, pattern ->
-                            Row(
+                if (whitelistEntries.isEmpty()) {
+                    Text(
+                        text = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("build_media_whitelist_empty"),
+                    )
+                } else {
+                    whitelistEntries.forEachIndexed { idx, pattern ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = pattern,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = pattern,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = contentCs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("build_media_whitelist_item_$idx"),
-                                )
-                                ThemedEntityIconButton(
-                                    icon = LinkpointIcons.Action.Trash,
-                                    actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern"),
-                                    entityName = pattern,
-                                    onClick = { onRemovePattern(idx) },
-                                    enabled = authoringEnabled,
-                                    tint = contentCs.error,
-                                    modifier = Modifier.testTag("build_media_whitelist_remove_$idx"),
-                                )
-                            }
+                                    .weight(1f)
+                                    .testTag("build_media_whitelist_item_$idx"),
+                            )
+                            ThemedEntityIconButton(
+                                icon = LinkpointIcons.Action.Trash,
+                                actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern"),
+                                entityName = pattern,
+                                onClick = { onRemovePattern(idx) },
+                                enabled = authoringEnabled,
+                                tint = contentCs.error,
+                                modifier = Modifier.testTag("build_media_whitelist_remove_$idx"),
+                            )
                         }
                     }
                 }

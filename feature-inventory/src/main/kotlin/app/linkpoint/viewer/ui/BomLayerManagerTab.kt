@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +68,8 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.MovableFocusController
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -361,8 +367,14 @@ fun BomLayerManagerTab(
 
     val bomContentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom()
     val bomListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val controlsItems: LazyListScope.() -> Unit = {
-        item(key = "bom_manager_header") {
+    val controlsScrollState = rememberScrollState()
+    val stacksListState = rememberLazyListState()
+    val controlsFocusController = remember { MovableFocusController(null) }
+    val movableControlsSlot = rememberMovableSlot(focusController = controlsFocusController) { slotModifier ->
+        Column(
+            modifier = slotModifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(bomListSpacing),
+        ) {
             ThemedToolPanel(
                 title = bomHeaderTitle,
                 subtitle = stringResource(
@@ -547,13 +559,10 @@ fun BomLayerManagerTab(
                     )
                 }
             }
-        }
 
-        item(key = "bom_channel_matrix") {
             ThemedCard(
                 shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 Column(
@@ -634,9 +643,7 @@ fun BomLayerManagerTab(
                     }
                 }
             }
-        }
 
-        item(key = "bom_category_bar") {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -844,62 +851,16 @@ fun BomLayerManagerTab(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val adaptiveSheetSpec = resolveAdaptiveSheetSpec(
-            windowWidthDp = maxWidth,
-            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
-            windowHeightDp = maxHeight,
-        )
-        CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSheetSpec) {
-            MovableTwoPaneLayout(
-                primaryContent = { controlsModifier ->
-                    LazyColumn(
-                        modifier = controlsModifier.testTag("bom_layer_manager_controls_column"),
-                        contentPadding = bomContentPadding,
-                        verticalArrangement = Arrangement.spacedBy(bomListSpacing),
-                    ) {
-                        controlsItems()
-                    }
-                },
-                secondaryContent = { stacksModifier ->
-                    LazyColumn(
-                        modifier = stacksModifier,
-                        contentPadding = bomContentPadding,
-                        verticalArrangement = Arrangement.spacedBy(bomListSpacing),
-                    ) {
-                        if (!adaptiveSheetSpec.twoColumn) {
-                            controlsItems()
-                        }
-                        stackAndAttachmentItems()
-                    }
-                },
-                layoutKey = adaptiveSheetSpec.twoColumn,
-            ) { controlsPane, stacksPane ->
-                if (adaptiveSheetSpec.twoColumn) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("bom_layer_manager_two_column"),
-                        horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
-                    ) {
-                        controlsPane(
-                            Modifier
-                                .weight(0.44f)
-                                .fillMaxHeight(),
-                        )
-                        stacksPane(
-                            Modifier
-                                .weight(0.56f)
-                                .fillMaxHeight()
-                                .testTag("bom_layer_manager_stacks_column"),
-                        )
-                    }
-                } else {
-                    stacksPane(Modifier.fillMaxSize())
-                }
-            }
-        }
-    }
+    BomLayerManagerTwoPaneContainer(
+        modifier = modifier,
+        controlsScrollState = controlsScrollState,
+        stacksListState = stacksListState,
+        controlsFocusController = controlsFocusController,
+        bomContentPadding = bomContentPadding,
+        bomListSpacing = bomListSpacing,
+        movableControlsSlot = movableControlsSlot,
+        stackAndAttachmentItems = stackAndAttachmentItems,
+    )
 
     if (pickerOpen) {
         WardrobeLayerPickerSheet(
@@ -1068,5 +1029,66 @@ fun BomLayerManagerTab(
             },
             onDismiss = { pendingClearSlot = null },
         )
+    }
+}
+
+@Composable
+private fun BomLayerManagerTwoPaneContainer(
+    modifier: Modifier,
+    controlsScrollState: androidx.compose.foundation.ScrollState,
+    stacksListState: androidx.compose.foundation.lazy.LazyListState,
+    controlsFocusController: MovableFocusController,
+    bomContentPadding: androidx.compose.foundation.layout.PaddingValues,
+    bomListSpacing: androidx.compose.ui.unit.Dp,
+    movableControlsSlot: @Composable (Modifier) -> Unit,
+    stackAndAttachmentItems: LazyListScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val adaptiveSheetSpec = resolveAdaptiveSheetSpec(
+            windowWidthDp = maxWidth,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            windowHeightDp = maxHeight,
+        )
+        controlsFocusController.onTransitionKey(adaptiveSheetSpec.twoColumn)
+        PreserveScrollTopOnFold(
+            folded = !adaptiveSheetSpec.twoColumn,
+            isAtTop = { stacksListState.firstVisibleItemIndex == 0 && stacksListState.firstVisibleItemScrollOffset == 0 },
+            requestScrollToTop = { stacksListState.requestScrollToItem(0) },
+        )
+        CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSheetSpec) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (adaptiveSheetSpec.twoColumn) Modifier.testTag("bom_layer_manager_two_column") else Modifier),
+                horizontalArrangement = if (adaptiveSheetSpec.twoColumn) Arrangement.spacedBy(bomListSpacing) else Arrangement.Start,
+            ) {
+                if (adaptiveSheetSpec.twoColumn) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.44f)
+                            .fillMaxHeight()
+                            .verticalScroll(controlsScrollState)
+                            .padding(bomContentPadding)
+                            .testTag("bom_layer_manager_controls_column"),
+                    ) {
+                        movableControlsSlot(Modifier)
+                    }
+                }
+                LazyColumn(
+                    state = stacksListState,
+                    modifier = (if (adaptiveSheetSpec.twoColumn) Modifier.weight(0.56f).fillMaxHeight() else Modifier.fillMaxSize())
+                        .testTag("bom_layer_manager_stacks_column"),
+                    contentPadding = bomContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(bomListSpacing),
+                ) {
+                    if (!adaptiveSheetSpec.twoColumn) {
+                        item(key = "bom_controls_slot") {
+                            movableControlsSlot(Modifier)
+                        }
+                    }
+                    stackAndAttachmentItems()
+                }
+            }
+        }
     }
 }

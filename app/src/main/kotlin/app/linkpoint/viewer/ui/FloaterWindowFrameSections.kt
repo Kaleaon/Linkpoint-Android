@@ -121,15 +121,20 @@ internal fun Modifier.floaterHeaderDecoration(
             val ruleStrokeWidth = resolveRuleHeaderStrokeWidth(
                 isActive = chrome.isActive,
                 highContrast = look.highContrast,
+                shaded = shaded,
             )
-            this.drawBehind {
-                val stroke = ruleStrokeWidth.toPx()
-                drawLine(
-                    color = chrome.headerAccentRuleColor,
-                    start = Offset(0f, size.height - stroke / 2f),
-                    end = Offset(size.width, size.height - stroke / 2f),
-                    strokeWidth = stroke,
-                )
+            if (ruleStrokeWidth > 0.dp) {
+                this.drawBehind {
+                    val stroke = ruleStrokeWidth.toPx()
+                    drawLine(
+                        color = chrome.headerAccentRuleColor,
+                        start = Offset(0f, size.height - stroke / 2f),
+                        end = Offset(size.width, size.height - stroke / 2f),
+                        strokeWidth = stroke,
+                    )
+                }
+            } else {
+                this
             }
         }
 
@@ -275,6 +280,7 @@ internal fun FloaterTitleBarCaptionActions(
                                 contentDescription = null,
                             )
                         },
+                        // ui-audio-quiet: floater menu action delegates audio to caller handler
                         playInteractionSound = false,
                         stateDescription = geometryStateDescription,
                         onClick = {

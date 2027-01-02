@@ -50,7 +50,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -70,7 +69,6 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -106,14 +104,14 @@ fun resolveNotificationMarkAllReadButtonColors(
     colorScheme: ColorScheme,
     look: ResolvedLook,
 ): NotificationMarkAllReadButtonColors {
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeChrome = look.usesWireframeChromePolicy
     val containerColor = colorScheme.subtleContainerTint(
         tone = ContainerTone.PRIMARY,
         alpha = 0.18f,
         highContrast = look.highContrast,
-        brutalist = isBrutalist,
+        brutalist = usesWireframeChrome,
     )
-    val contentColor = if (isBrutalist) {
+    val contentColor = if (usesWireframeChrome) {
         ColorContrast.bestOnColor(
             container = containerColor,
             preferred = colorScheme.onPrimaryContainer,
@@ -351,23 +349,25 @@ fun NotificationHubSummaryBanner(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
-        ThemedCard( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
+        ThemedSurface( // guardrail-allow-non-overlay-surface: inner summary card inside NotificationHubSummaryBanner
+            role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
+            suppressTopRule = showHubHeader,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("notices_summary_banner"),
-            contentPadding = PaddingValues(
-                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                    look = LocalLinkpointLook.current,
-                    defaultHorizontal = densityTokens.cardPadding,
-                ),
-                vertical = bannerVerticalPadding,
-            ),
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = densityTokens.cardPadding,
+                        ),
+                        vertical = bannerVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
                 ThemedFlowActionRow(

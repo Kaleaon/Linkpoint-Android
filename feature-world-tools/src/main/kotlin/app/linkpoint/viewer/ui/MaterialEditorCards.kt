@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -170,10 +171,11 @@ fun MaterialStudioPreviewCard(
                 }
 
                 // Top-left "glTF 2.0 Preview" pill
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     shape = look.badgeShape,
-                    containerColor = cs.hudOverlaySurface(look),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(density.cardPadding)

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -218,6 +219,7 @@ fun AutoReplaceSettingsScreen(
         enabled = true,
         onBack = onBack,
         registerSoftKeys = !embeddedInModal,
+        backSound = if (LocalModalTransitionAudioActive.current) null else UiInteractionSound.BUTTON_TAP,
         modifier = modifier.fillMaxSize(),
     ) {
         Scaffold(

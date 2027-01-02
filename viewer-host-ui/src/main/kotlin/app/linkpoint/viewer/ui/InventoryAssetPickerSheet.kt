@@ -225,6 +225,7 @@ fun InventoryAssetPickerSheet(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("inventory_picker_close"),
+                    // ui-audio-quiet: closing asset picker sheet emits modal close transition audio
                     playInteractionSound = false,
                 ) {
                     Icon(

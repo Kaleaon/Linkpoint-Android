@@ -520,6 +520,7 @@ fun KeywordAlertsSettingsPanel(
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                // ui-audio-quiet: tone preview button avoids masking the previewed alert tone
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

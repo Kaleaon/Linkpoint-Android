@@ -73,7 +73,6 @@ import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
@@ -322,13 +322,25 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    ThemedCard(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
+                        suppressTopRule = selectedDestination == null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("grid_splash_card"),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -367,13 +379,25 @@ fun GridSplashPanel(
                         color = cs.onSurfaceVariant,
                     )
                 } else {
-                    ThemedCard(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
+                        suppressTopRule = selectedDestination == null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("grid_destinations_card"),
                     ) {
                         val frostedCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(

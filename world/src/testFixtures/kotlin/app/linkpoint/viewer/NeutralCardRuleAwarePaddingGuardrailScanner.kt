@@ -57,7 +57,7 @@ object NeutralCardRuleAwarePaddingGuardrailScanner {
         """\b(?:resolveThemedCardRuleAwareHorizontalPadding|resolveThemedCardContentPadding)\b""",
     )
     private val NAMED_ARG_RE = Regex("""^([A-Za-z_]\w*)\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
-    private val NESTED_SURFACE_RE = Regex("""(?<![.\w])(?:ThemedSurface|ThemedCard|ThemedHoldActionButton|Surface)\s*\(""")
+    private val NESTED_SURFACE_RE = Regex("""(?<![.\w])(?:ThemedSurface|ThemedCard|ThemedViewportOverlay|ThemedHoldActionButton|Surface)\s*\(""")
     private val HORIZONTAL_PADDING_KEYS = setOf("horizontal", "start", "end", "all")
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()

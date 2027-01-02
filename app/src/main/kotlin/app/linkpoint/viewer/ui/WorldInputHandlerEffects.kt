@@ -8,6 +8,8 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -18,6 +20,7 @@ import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -541,11 +544,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
             val hwTurnPrecheck = analogTurnDirection(activeHwTurnAxis)
-            val dpadStrafeActive = !vehicleCockpitActive && resolveDpadStrafeActive(
-                theaterCockpitActive = theaterCockpitActive,
-                mode = activeCamMode,
-                preferredHorizontalMode = joystickHorizontalMode,
-            )
+            val dpadStrafeActive = !vehicleCockpitActive &&
+                resolveDpadStrafeActive(theaterCockpitActive, activeCamMode, joystickHorizontalMode)
             val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
                 mode = activeCamMode,
                 stick = stick,
@@ -553,6 +553,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 stepStrafe = stepStrafe,
                 stepTurn = stepTurn,
                 dpadStrafeActive = dpadStrafeActive,
+                preserveTurnInMouselook = vehicleCockpitActive,
             )
             val effectiveVehicleTurn = resolveEffectiveVehicleTurnInput(
                 controlState = vehicleCockpitState,
@@ -635,33 +636,14 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             }
             val hwTurn = analogTurnDirection(remappedHw.turnAxis)
 
-            val autoFlyTransition = automaticFlyTracker.step(
+            stepAutomaticFly(
+                tracker = automaticFlyTracker,
                 enabled = cfg.automaticFly,
-                connected = host.session.state.value == ConnectionState.CONNECTED,
-                isSeated = host.session.isSeated.value,
                 isFlying = currentFly,
                 hasVerticalScriptCapture = currentScriptControls.hasVerticalCapture,
-                verticalInput = resolveAutomaticFlyVerticalInput(
-                    hwUp = hwUp,
-                    upPressed = upPressed,
-                    downPressed = downPressed,
-                ),
+                hwUp = hwUp,
                 elapsedMs = tickStep.elapsedMs,
             )
-            if (autoFlyTransition != null) {
-                val nextFly = autoFlyTransition == AutomaticFlyTransition.START_FLYING
-                host.session.setFlying(nextFly)
-                val applied = host.session.isFlying.value == nextFly
-                if (applied && !nextFly) {
-                    upStepJob?.cancel()
-                    stepUp = 0
-                }
-                resolveDiscreteWorldActionSound(
-                    action = WorldAction.TOGGLE_FLY,
-                    executed = applied,
-                    nextToggleState = nextFly,
-                )?.let(performUiAudio)
-            }
             val effectiveFly = host.session.isFlying.value
 
             val fwd = if (hwFwd != 0) hwFwd else touchFwd
@@ -749,6 +731,48 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     }
 }
 
+private fun WorldScreenState.stepAutomaticFly(
+    tracker: AutomaticFlyHoldTracker,
+    enabled: Boolean,
+    isFlying: Boolean,
+    hasVerticalScriptCapture: Boolean,
+    hwUp: Int,
+    elapsedMs: Long,
+) {
+    val verticalInput = resolveAutomaticFlyVerticalInput(
+        hwUp = hwUp,
+        upPressed = upPressed,
+        downPressed = downPressed,
+    )
+    val transition = tracker.step(
+        enabled = enabled,
+        connected = host.session.state.value == ConnectionState.CONNECTED,
+        isSeated = host.session.isSeated.value,
+        isFlying = isFlying,
+        hasVerticalScriptCapture = hasVerticalScriptCapture,
+        verticalInput = verticalInput,
+        elapsedMs = elapsedMs,
+        groundContact = resolveAutomaticFlyGroundContact(
+            isFlying = isFlying,
+            verticalInput = verticalInput,
+            selfId = host.session.selfId,
+            scene = host.session.scene,
+        ),
+    ) ?: return
+    val nextFly = transition == AutomaticFlyTransition.START_FLYING
+    host.session.setFlying(nextFly)
+    val applied = host.session.isFlying.value == nextFly
+    if (applied && !nextFly) {
+        upStepJob?.cancel()
+        stepUp = 0
+    }
+    resolveDiscreteWorldActionSound(
+        action = WorldAction.TOGGLE_FLY,
+        executed = applied,
+        nextToggleState = nextFly,
+    )?.let(performUiAudio)
+}
+
 internal const val MAX_WORLD_INPUT_STEP_MS: Long = 100L
 internal const val AUTOMATIC_FLY_HOLD_THRESHOLD_MS: Long = 500L
 private const val WORLD_INPUT_NANOS_PER_MS: Long = 1_000_000L
@@ -779,10 +803,31 @@ internal fun resolveAutomaticFlyVerticalInput(
 }
 
 /**
+ * Resolves the local avatar's simulator ground contact for Automatic Fly landing.
+ *
+ * Returns [PhysicsLocomotionResolver.GroundContact.UNKNOWN] without querying [scene] when the
+ * avatar is not flying, not descending (`verticalInput >= 0`), or when [selfId] is unavailable.
+ */
+internal fun resolveAutomaticFlyGroundContact(
+    isFlying: Boolean,
+    verticalInput: Int,
+    selfId: UUID?,
+    scene: SceneStore,
+): PhysicsLocomotionResolver.GroundContact {
+    if (!isFlying || verticalInput >= 0 || selfId == null) {
+        return PhysicsLocomotionResolver.GroundContact.UNKNOWN
+    }
+    val self = scene.findByFullId(selfId) ?: return PhysicsLocomotionResolver.GroundContact.UNKNOWN
+    val worldPos = scene.worldTransform(self)?.first
+    return PhysicsLocomotionResolver.evaluateGroundContact(self.collisionPlane, worldPos)
+}
+
+/**
  * Pure hold-duration state tracker for Second Life "Automatic Fly" behavior:
- * - Holding Jump (`verticalInput > 0`) for [thresholdMs] while grounded emits
+ * - Holding Jump (`verticalInput > 0`) for [thresholdMs] while not flying emits
  *   [AutomaticFlyTransition.START_FLYING].
- * - Holding Crouch (`verticalInput < 0`) for [thresholdMs] while flying emits
+ * - Holding Crouch (`verticalInput < 0`) for [thresholdMs] while flying with confirmed simulator
+ *   ground contact ([PhysicsLocomotionResolver.GroundContact.GROUNDED]) emits
  *   [AutomaticFlyTransition.STOP_FLYING].
  *
  * Each transition latches until `verticalInput` returns to `0`, preventing repeated triggers while
@@ -809,6 +854,7 @@ internal class AutomaticFlyHoldTracker(
         hasVerticalScriptCapture: Boolean,
         verticalInput: Int,
         elapsedMs: Long,
+        groundContact: PhysicsLocomotionResolver.GroundContact,
     ): AutomaticFlyTransition? {
         val dir = verticalInput.coerceIn(-1, 1)
         if (dir == 0) {
@@ -825,7 +871,10 @@ internal class AutomaticFlyHoldTracker(
         }
         val desiredTransition = when {
             dir > 0 && !isFlying -> AutomaticFlyTransition.START_FLYING
-            dir < 0 && isFlying -> AutomaticFlyTransition.STOP_FLYING
+
+            dir < 0 && isFlying && groundContact == PhysicsLocomotionResolver.GroundContact.GROUNDED ->
+                AutomaticFlyTransition.STOP_FLYING
+
             else -> null
         }
         if (desiredTransition == null) {

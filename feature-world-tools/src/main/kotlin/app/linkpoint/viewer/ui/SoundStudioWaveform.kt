@@ -57,7 +57,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -154,6 +153,7 @@ internal fun SoundStudioWaveformScrubber(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
+            enabled = enabled,
             containerColor = cs.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
@@ -470,7 +470,9 @@ internal fun SoundStudioAutoSplitCard(
     val chunkCount = chunkPlans.size
     val avgDurationSec = chunkPlans.firstOrNull()?.durationSec ?: 0f
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        enabled = enabled,
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
@@ -478,7 +480,14 @@ internal fun SoundStudioAutoSplitCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
