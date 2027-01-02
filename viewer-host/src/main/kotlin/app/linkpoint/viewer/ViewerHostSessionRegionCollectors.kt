@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.data.loadAssetBlacklist
 import app.linkpoint.viewer.data.loadContactSets
 import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadSafetyWatchlist
 import app.linkpoint.viewer.data.loadVipFriendIds
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
@@ -1087,6 +1088,11 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
+                    safetyWatchlistStore.load(
+                        newEntries = prefs.loadSafetyWatchlist(accountKey, legacyAccount),
+                        selfAvatarId = session.selfId,
+                    )
+                    latestWatchlistAlert.value = null
                     mediaDomainFilterStore.loadPermanent(
                         rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
                         clearSession = true,

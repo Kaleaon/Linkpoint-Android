@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -235,62 +236,64 @@ private fun WebSearchControlsHeader(
             .testTag("grid_search_web_header"),
         verticalArrangement = Arrangement.spacedBy(compactSpacing),
     ) {
-        Row(
+        AdaptiveInputActionRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(listSpacing),
-        ) {
-            ThemedTextField(
-                value = queryText,
-                onValueChange = onQueryChange,
-                placeholder = {
+            horizontalSpacing = listSpacing,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            input = { fieldModifier ->
+                ThemedTextField(
+                    value = queryText,
+                    onValueChange = onQueryChange,
+                    placeholder = {
+                        Text(
+                            text = stringResource(
+                                FeatureWorldToolsR.string.grid_search_web_input_placeholder,
+                                gridLabel,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    trailingIcon = if (queryText.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = onClearQuery,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("grid_search_web_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(UiComponentsR.string.commerce_grid_search_clear),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = fieldModifier
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("grid_search_web_input"),
+                )
+            },
+            action = { buttonModifier ->
+                ThemedButton(
+                    onClick = onSubmit,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_web_submit"),
+                ) {
                     Text(
-                        text = stringResource(
-                            FeatureWorldToolsR.string.grid_search_web_input_placeholder,
-                            gridLabel,
-                        ),
+                        text = stringResource(UiComponentsR.string.commerce_grid_search_find),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                trailingIcon = if (queryText.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = onClearQuery,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("grid_search_web_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(UiComponentsR.string.commerce_grid_search_clear),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("grid_search_web_input"),
-            )
-            ThemedButton(
-                onClick = onSubmit,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grid_search_web_submit"),
-            ) {
-                Text(
-                    text = stringResource(UiComponentsR.string.commerce_grid_search_find),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+                }
+            },
+        )
 
         WebSearchFilterChipsRow(
             selectedCategory = selectedCategory,

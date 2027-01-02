@@ -1105,6 +1105,7 @@
     <string name="sound_ui_event_offer_received">物品栏赠与</string>
     <string name="sound_ui_event_preview_cd">试听%1$s</string>
     <string name="sound_ui_event_radar_alert">雷达提醒</string>
+    <string name="sound_ui_event_radar_watchlist_alert">关注列表警报</string>
     <string name="sound_ui_event_snapshot_shutter">拍照快门</string>
     <string name="sound_ui_event_teleport">传送</string>
     <string name="sound_ui_event_vip_friend_im">VIP 好友私聊</string>
