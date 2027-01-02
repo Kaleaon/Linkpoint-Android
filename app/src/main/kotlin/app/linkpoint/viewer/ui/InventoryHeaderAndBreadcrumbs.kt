@@ -61,9 +61,10 @@ import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
-import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.themedInlineInputWell
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import java.util.UUID
 
 @Composable
@@ -1295,6 +1296,7 @@ internal fun ClassicInventoryStickyToolbar(
                             onLibraryPathChange = onLibraryPathChange,
                         )
                     }
+                    val isSkeuomorphInputWell = look.usesSkeuomorphTactileBevel()
                     ThemedSurface(
                         modifier = Modifier
                             .weight(1f)
@@ -1304,20 +1306,19 @@ internal fun ClassicInventoryStickyToolbar(
                                 interactionSource = searchInteractionSource,
                                 shape = look.inputShape,
                             )
-                            .then(
-                                if (look.retroControlBevel.enabled) {
-                                    Modifier.retroInputWell(
-                                        look = look,
-                                        testTag = "inventory_search_input_well",
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .themedInlineInputWell(
+                                look = look,
+                                shape = look.inputShape,
+                                containerColor = cs.surfaceContainerLow,
+                                borderColor = if (filterQuery.isNotEmpty()) cs.primary else null,
+                                enabled = !mutationBusy,
+                                applyNonBevelChrome = false,
+                                testTag = "inventory_search_input_well",
                             ),
                         shape = look.inputShape,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else null,
-                        useDefaultBorder = !look.retroControlBevel.enabled,
+                        borderColor = if (filterQuery.isNotEmpty() && !isSkeuomorphInputWell) cs.primary else null,
+                        useDefaultBorder = !look.retroControlBevel.enabled && !isSkeuomorphInputWell,
                         applySurfaceTreatment = false,
                     ) {
                         val contentCs = MaterialTheme.colorScheme
