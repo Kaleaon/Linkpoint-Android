@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import java.net.URI
 
 /** Re-exported from [app.linkpoint.core.tools.SlurlDestination] for backwards compatibility. */
 typealias SlurlDestination = app.linkpoint.core.tools.SlurlDestination
@@ -159,10 +160,23 @@ object GridInfoClient {
     const val DEFAULT_MAX_CONCURRENT_PROBES: Int = 4
     const val DEFAULT_HEALTH_CACHE_TTL_MS: Long = 60_000L
 
-    /** Returns true for Second Life grids (`AGNI` and `ADITI`), where cleartext HTTP is never allowed. */
+    /**
+     * Returns true for Second Life / Linden Lab grids (`AGNI`, `ADITI`, or any grid whose
+     * `loginUrl` targets a trusted Linden Lab host), where cleartext HTTP and unverified TLS
+     * are never allowed.
+     */
     fun isSecondLifeGrid(grid: Grid): Boolean {
         val key = grid.key.trim().lowercase()
-        return key == Grid.AGNI.key || key == Grid.ADITI.key
+        if (key == Grid.AGNI.key || key == Grid.ADITI.key) return true
+        val rawUrl = grid.loginUrl.trim()
+        if (rawUrl.isEmpty()) return false
+        val host = runCatching { URI(rawUrl).host }.getOrNull()
+            ?: if ("://" !in rawUrl) {
+                runCatching { URI("https://$rawUrl") }.getOrNull()?.takeIf { it.userInfo == null }?.host
+            } else {
+                null
+            }
+        return EndpointPolicy.isTrustedGridHost(host)
     }
 
     /** Effective cleartext allowance for a grid probe; always `false` for Second Life (`AGNI`/`ADITI`). */
