@@ -65,6 +65,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import kotlinx.coroutines.delay
@@ -969,6 +971,7 @@ internal fun WorldObjectBudgetXRayHudChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val chipScaleTokens = computeHudChipScaleTokens(
         scale = scale,
         densityTokens = LocalLinkpointLook.current.densityTokens,
@@ -986,11 +989,14 @@ internal fun WorldObjectBudgetXRayHudChip(
         ThemedHudChip(
             label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
             icon = LinkpointIcons.System.PerformanceFps,
-            checked = true,
+            active = true,
             accent = cs.tertiary,
             playInteractionSound = false,
             scale = scale,
-            onClick = onCycleMetric,
+            onClick = {
+                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                onCycleMetric()
+            },
             modifier = Modifier
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
                 .semantics { contentDescription = chipCd }
