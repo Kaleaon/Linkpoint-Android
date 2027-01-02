@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WaterRenderLayers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -1441,5 +1442,36 @@ class ProjectorShadowPassTest {
         assertEquals(0, scope.activeSwapCount)
         assertEquals("wall_opaque", bound[100 to 0])
         assertEquals("curtain_double_sided", bound[200 to 0])
+    }
+
+    @Test
+    fun configureViewLayersDisablesScreenOverlayAndNonCasterLayers() {
+        val layerStates = linkedMapOf<Int, Boolean>()
+        // Start with all 6 used layers enabled (default, water, mirror, non-caster, screen overlay, mouselook self).
+        var visibleLayerMask = WaterRenderLayers.DEFAULT_LAYER_MASK or
+            WaterRenderLayers.WATER_LAYER_MASK or
+            WaterRenderLayers.NON_CASTER_LAYER_MASK or
+            WaterRenderLayers.SCREEN_OVERLAY_LAYER_MASK or
+            WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER_MASK
+
+        ProjectorShadowPass.configureViewLayers { layer, enabled ->
+            layerStates[layer] = enabled
+            val bit = 1 shl layer
+            visibleLayerMask = if (enabled) {
+                visibleLayerMask or bit
+            } else {
+                visibleLayerMask and bit.inv()
+            }
+        }
+
+        assertEquals(false, layerStates[WaterRenderLayers.WATER_LAYER])
+        assertEquals(false, layerStates[WaterRenderLayers.NON_CASTER_LAYER])
+        assertEquals(false, layerStates[WaterRenderLayers.SCREEN_OVERLAY_LAYER])
+        assertEquals(false, layerStates[WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER])
+        assertFalse(
+            "Screen overlay domes must not rasterize into projector shadow maps",
+            WaterRenderLayers.screenOverlayVisible(visibleLayerMask),
+        )
+        assertEquals(WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS, visibleLayerMask)
     }
 }

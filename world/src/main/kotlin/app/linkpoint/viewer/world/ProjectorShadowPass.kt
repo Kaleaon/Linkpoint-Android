@@ -262,10 +262,11 @@ class ProjectorShadowPass(
     init {
         view.scene = scene
         view.camera = camera
-        // Exclude translucent water and non-shadow-casting effects/blend prims from the shadow pass.
-        view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
-        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, false)
-        view.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
+        // Exclude translucent water, non-shadow-casting effects/blend prims, mono screen-space
+        // overlays, and mouselook-hidden self geometry from the shadow pass.
+        configureViewLayers { layer, enabled ->
+            view.setLayerEnabled(layer, enabled)
+        }
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false
@@ -432,6 +433,19 @@ class ProjectorShadowPass(
         const val MIN_SLOT_SIZE: Int = 256
         const val MAX_SLOT_SIZE: Int = 1024
         const val MIN_SHADOW_DETAIL: Int = 2
+
+        /**
+         * Disable every non-shadow-casting layer on the projector shadow [View], matching
+         * [WaterRenderLayers.PROJECTOR_SHADOW_VIEW_LAYERS] (layer 0 casters only).
+         */
+        internal inline fun configureViewLayers(
+            setLayerEnabled: (layer: Int, enabled: Boolean) -> Unit,
+        ) {
+            setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
+            setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, false)
+            setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
+            setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
+        }
 
         /** Clamp a requested per-slot shadow resolution into the supported `[256, 1024]` range. */
         fun sanitizeSlotSize(slotSize: Int): Int = slotSize.coerceIn(MIN_SLOT_SIZE, MAX_SLOT_SIZE)

@@ -845,9 +845,15 @@ class SceneDepthPassAndMonoScopingTest {
             Materials.MATERIAL_PRIM_LIT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+            MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             Materials.MATERIAL_TERRAIN,
@@ -869,11 +875,17 @@ class SceneDepthPassAndMonoScopingTest {
             Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+            MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             "prim_blend",
             "prim_blend_2pass",
@@ -1076,6 +1088,168 @@ class SceneDepthPassAndMonoScopingTest {
             ?: throw AssertionError("depth_only.mat must declare variantFilter")
         assertFalse("depth_only.mat must keep skinning enabled", variantFilterLine.contains("skinning"))
         assertFalse("depth_only.mat must not filter ssr per Filament 1.82.0 guardrails", variantFilterLine.contains("ssr"))
+    }
+
+    @Test
+    fun depthOnlyOverrideSwapsAndRestoresSplitAvatarHeadNeighborDrawnAndNeighborTerrain() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+
+        // Map Filament entity IDs to renderable instances (0 = destroyed/absent).
+        val instancesByEntity = mapOf(
+            101 to 1001, // root classic avatar body
+            102 to 1002, // root classic avatar split headEntity
+            201 to 2001, // neighborDrawn opaque prim
+            202 to 0, // neighborDrawn unloaded/destroyed entity
+            301 to 3001, // root terrain chunk 0
+            401 to 4001, // neighbor terrain chunk 0 (active)
+            402 to 4002, // neighbor terrain chunk 1 (not in scene)
+            403 to 0, // neighbor terrain chunk 2 (destroyed entity)
+            501 to 5001, // static instanced extended PBR batch
+        )
+        val primCountsByRi = mapOf(
+            1001 to 2,
+            1002 to 2,
+            2001 to 1,
+            3001 to 1,
+            4001 to 1,
+            4002 to 1,
+            5001 to 2,
+        )
+        val bound = linkedMapOf(
+            (1001 to 0) to "avatar_body_skin_mi",
+            (1001 to 1) to "avatar_body_mask_mi",
+            (1002 to 0) to "avatar_head_skin_mi",
+            (1002 to 1) to "avatar_head_eyes_mask_mi",
+            (2001 to 0) to "neighbor_prim_ext_mi",
+            (3001 to 0) to "root_terrain_mi",
+            (4001 to 0) to "neighbor_terrain_mi",
+            (4002 to 0) to "neighbor_terrain_hidden_mi",
+            (5001 to 0) to "instanced_ext_fl3_mi",
+            (5001 to 1) to "instanced_ext_fl3_mask_mi",
+        )
+        val original = bound.toMap()
+        val snapshotDuringRender = mutableMapOf<Pair<Int, Int>, String>()
+
+        val avatarShaderPaths = arrayOf(
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+        )
+        val neighborShaderPaths = arrayOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)
+        val instancedShaderPaths = arrayOf(
+            MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
+        )
+
+        val rootTerrainEntities = intArrayOf(301, 0)
+        val rootTerrainInScene = booleanArrayOf(true, false)
+        val neighborTerrainEntities = intArrayOf(401, 402, 403, 0)
+        val neighborTerrainInScene = booleanArrayOf(true, false, true, true)
+
+        val swapped = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+            swapPrimitives = {
+                // Root split classic avatar (body + headEntity).
+                swapDrawnObject(
+                    isHiddenInScene = false,
+                    isInTargetScene = true,
+                    entity = 101,
+                    primaryFaceIndices = intArrayOf(0, 1),
+                    headEntity = 102,
+                    headFaceIndices = intArrayOf(2, 3),
+                    shaderPaths = avatarShaderPaths,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getPrimitiveCount = { ri -> primCountsByRi[ri] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+                // Active neighbor prim + destroyed neighbor prim.
+                swapDrawnObject(
+                    isHiddenInScene = false,
+                    isInTargetScene = true,
+                    entity = 201,
+                    primaryFaceIndices = intArrayOf(0),
+                    headEntity = 0,
+                    headFaceIndices = IntArray(0),
+                    shaderPaths = neighborShaderPaths,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getPrimitiveCount = { ri -> primCountsByRi[ri] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+                swapDrawnObject(
+                    isHiddenInScene = false,
+                    isInTargetScene = true,
+                    entity = 202,
+                    primaryFaceIndices = intArrayOf(0),
+                    headEntity = 0,
+                    headFaceIndices = IntArray(0),
+                    shaderPaths = neighborShaderPaths,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getPrimitiveCount = { ri -> primCountsByRi[ri] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+                // Root + neighbor terrain chunks.
+                swapTerrainChunks(
+                    chunkEntities = rootTerrainEntities,
+                    chunkInScene = rootTerrainInScene,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+                swapTerrainChunks(
+                    chunkEntities = neighborTerrainEntities,
+                    chunkInScene = neighborTerrainInScene,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+                // Static instanced extended PBR batch (opaque swapped, mask preserved).
+                swapRenderablePrimitives(
+                    entity = 501,
+                    faceIndices = intArrayOf(0, 1),
+                    shaderPaths = instancedShaderPaths,
+                    getInstance = { entity -> instancesByEntity[entity] ?: 0 },
+                    getPrimitiveCount = { ri -> primCountsByRi[ri] ?: 0 },
+                    getMaterial = { ri, primIdx -> bound[ri to primIdx] },
+                    isMaterialLive = { true },
+                    isDoubleSided = { false },
+                    setMaterial = { r, p, mi -> bound[r to p] = mi },
+                )
+            },
+            render = { snapshotDuringRender.putAll(bound) },
+        )
+
+        // Swapped: avatar body opaque, avatar head opaque, neighbor prim, root terrain, neighbor terrain, instanced FL3 opaque.
+        assertEquals(6, swapped)
+        assertEquals(0, scope.activeSwapCount)
+        assertEquals(depthOnly, snapshotDuringRender[1001 to 0])
+        assertEquals("avatar_body_mask_mi", snapshotDuringRender[1001 to 1])
+        assertEquals(depthOnly, snapshotDuringRender[1002 to 0])
+        assertEquals("avatar_head_eyes_mask_mi", snapshotDuringRender[1002 to 1])
+        assertEquals(depthOnly, snapshotDuringRender[2001 to 0])
+        assertEquals(depthOnly, snapshotDuringRender[3001 to 0])
+        assertEquals(depthOnly, snapshotDuringRender[4001 to 0])
+        assertEquals("neighbor_terrain_hidden_mi", snapshotDuringRender[4002 to 0])
+        assertEquals(depthOnly, snapshotDuringRender[5001 to 0])
+        assertEquals("instanced_ext_fl3_mask_mi", snapshotDuringRender[5001 to 1])
+
+        // Every swapped primitive is unconditionally restored after the pass.
+        assertEquals(original, bound)
     }
 
     @Test
