@@ -427,7 +427,7 @@
     <string name="automation_outbound_scope_local_lan">Local LAN</string>
     <string name="automation_outbound_send_test_button">Send Test Event</string>
     <string name="automation_outbound_sending_test">Sending test…</string>
-    <string name="automation_outbound_sign_hmac_label">Sign with Keystore HMAC</string>
+    <string name="automation_outbound_sign_hmac_label">Sign with device HMAC</string>
     <string name="automation_outbound_test_delivered_broadcast">Test broadcast sent (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">Test delivered · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">Test failed: %1$s</string>

@@ -429,7 +429,7 @@
     <string name="automation_outbound_scope_local_lan">LAN local</string>
     <string name="automation_outbound_send_test_button">Enviar evento de prueba</string>
     <string name="automation_outbound_sending_test">Enviando prueba…</string>
-    <string name="automation_outbound_sign_hmac_label">Firmar con HMAC de Keystore</string>
+    <string name="automation_outbound_sign_hmac_label">Firmar con HMAC del dispositivo</string>
     <string name="automation_outbound_test_delivered_broadcast">Difusión de prueba enviada (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">Prueba entregada · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">Prueba fallida: %1$s</string>
