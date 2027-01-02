@@ -6362,23 +6362,34 @@ class LookTokenAndControlContractTest {
                     when (pack.shadowPolicy) {
                         ShadowPolicy.BEVEL -> {
                             assertTrue("${pack.key} BEVEL must enable bevel frame", chrome.isBevelFrame)
-                            assertEquals("${pack.key} BEVEL must use 0dp RectangleShape", RectangleShape, chrome.shape)
-                            assertNull("${pack.key} BEVEL uses bevel frame instead of standard border", chrome.border)
                             assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
-                            assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
-                            assertEquals(0.dp, chrome.shadow.blurRadius)
-                            val expectedOffsetX = if (isActive) {
-                                wc.shadow.offsetX.coerceIn(3.dp, 4.dp)
+                            if (chrome.isWinampClassicChrome) {
+                                val expectedShape = if (wc.panelRadius <= 0.dp) {
+                                    RectangleShape
+                                } else {
+                                    RoundedCornerShape(wc.panelRadius)
+                                }
+                                assertEquals("${pack.key} single-bevel shape", expectedShape, chrome.shape)
+                                assertNotNull("${pack.key} single-bevel must emit frame border", chrome.border)
+                                assertEquals("${pack.key} single-bevel shadow", DesktopShadowSpec.NONE, chrome.shadow)
                             } else {
-                                wc.shadow.offsetX.coerceIn(1.dp, 2.dp)
+                                assertEquals("${pack.key} BEVEL must use 0dp RectangleShape", RectangleShape, chrome.shape)
+                                assertNull("${pack.key} BEVEL uses bevel frame instead of standard border", chrome.border)
+                                assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
+                                assertEquals(0.dp, chrome.shadow.blurRadius)
+                                val expectedOffsetX = if (isActive) {
+                                    wc.shadow.offsetX.coerceIn(3.dp, 4.dp)
+                                } else {
+                                    wc.shadow.offsetX.coerceIn(1.dp, 2.dp)
+                                }
+                                val expectedOffsetY = if (isActive) {
+                                    wc.shadow.offsetY.coerceIn(3.dp, 4.dp)
+                                } else {
+                                    wc.shadow.offsetY.coerceIn(1.dp, 2.dp)
+                                }
+                                assertEquals(expectedOffsetX, chrome.shadow.offsetX)
+                                assertEquals(expectedOffsetY, chrome.shadow.offsetY)
                             }
-                            val expectedOffsetY = if (isActive) {
-                                wc.shadow.offsetY.coerceIn(3.dp, 4.dp)
-                            } else {
-                                wc.shadow.offsetY.coerceIn(1.dp, 2.dp)
-                            }
-                            assertEquals(expectedOffsetX, chrome.shadow.offsetX)
-                            assertEquals(expectedOffsetY, chrome.shadow.offsetY)
                         }
 
                         ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
@@ -6490,7 +6501,7 @@ class LookTokenAndControlContractTest {
                         )
                     }
 
-                    if (isTitlebarChrome || chrome.isBevelFrame) {
+                    if (isTitlebarChrome || (chrome.isBevelFrame && !chrome.isWinampClassicChrome)) {
                         assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
                         assertEquals(28.dp, chrome.actionButtonSize)
                         assertEquals(RectangleShape, chrome.actionButtonShape)
