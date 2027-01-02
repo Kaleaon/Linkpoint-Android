@@ -88,7 +88,6 @@ app/src/test/kotlin/app/linkpoint/viewer/world/LitShaderContractTest.kt:2071
 app/src/test/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRendererTest.kt:3675
 app/src/test/kotlin/app/linkpoint/viewer/world/ProjectedWorldLabelsTest.kt:3385
 app/src/test/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorderTest.kt:3046
-core/src/test/kotlin/app/linkpoint/core/AgentWearablesAndCofSyncTest.kt:3174
 core/src/test/kotlin/app/linkpoint/core/AnimationPriorityPipelineTest.kt:2225
 core/src/test/kotlin/app/linkpoint/core/AppearanceBakeCoordinatorTest.kt:5270
 core/src/test/kotlin/app/linkpoint/core/AppearanceBakingPipelineTest.kt:8398
@@ -99,18 +98,15 @@ core/src/test/kotlin/app/linkpoint/core/AvatarSystemTest.kt:4687
 core/src/test/kotlin/app/linkpoint/core/BuildAndTaskInventoryTest.kt:3559
 core/src/test/kotlin/app/linkpoint/core/CameraRigCouplingTest.kt:3122
 core/src/test/kotlin/app/linkpoint/core/CapabilityAssetCacheTest.kt:2746
-core/src/test/kotlin/app/linkpoint/core/CofCoordinatorAndAttachmentTrackerTest.kt:5252
 core/src/test/kotlin/app/linkpoint/core/FilamentRenderPolicyTest.kt:3464
 core/src/test/kotlin/app/linkpoint/core/GroupAndOffersTest.kt:2767
 core/src/test/kotlin/app/linkpoint/core/InventoryBatchFetchTest.kt:2125
 core/src/test/kotlin/app/linkpoint/core/LLWearableCodecAndUploadTest.kt:3227
 core/src/test/kotlin/app/linkpoint/core/LegacyRebakeContextPreservationTest.kt:2218
-core/src/test/kotlin/app/linkpoint/core/LibraryAutoCopyBeforeWearTest.kt:2582
 core/src/test/kotlin/app/linkpoint/core/LocalGridServerTest.kt:9465
 core/src/test/kotlin/app/linkpoint/core/MobileNetworkRecoveryTest.kt:2788
 core/src/test/kotlin/app/linkpoint/core/MultiLayerBomWearablesTest.kt:2210
 core/src/test/kotlin/app/linkpoint/core/NotecardSafetyAndInventoryActionsTest.kt:2131
-core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt:7343
 core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt:4116
 core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt:2083
 core/src/test/kotlin/app/linkpoint/core/RegionSwitchTest.kt:2837
@@ -118,7 +114,6 @@ core/src/test/kotlin/app/linkpoint/core/RezAndDeRezTest.kt:2508
 core/src/test/kotlin/app/linkpoint/core/RlvaAttachmentPolicyGateTest.kt:3920
 core/src/test/kotlin/app/linkpoint/core/RlvaSharedFolderAndVisionTest.kt:3962
 core/src/test/kotlin/app/linkpoint/core/RlvaWornOutfitPipelineTest.kt:2145
-core/src/test/kotlin/app/linkpoint/core/SceneDiagnosticsTest.kt:3108
 core/src/test/kotlin/app/linkpoint/core/ServerDmHistoryTest.kt:2283
 core/src/test/kotlin/app/linkpoint/core/SessionFlightStateTest.kt:3247
 core/src/test/kotlin/app/linkpoint/core/ShapeSaveAndBakeStatusTest.kt:5068
@@ -145,7 +140,6 @@ viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/world/GlesEngineTest.kt:2119
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTest.kt:2101
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3446
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2461
-viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
 viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3409
 viewer-host/src/test/kotlin/app/linkpoint/viewer/world/FilamentVulkanBackendTest.kt:2393
 viewer-theme/src/test/kotlin/app/linkpoint/viewer/theme/MaterialYouDynamicColorTest.kt:2053
@@ -154,10 +148,8 @@ viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedCo
 world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt:4875
 world/src/test/kotlin/app/linkpoint/viewer/world/FilamentSharedCoreTest.kt:2098
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesDynamicPoseCacheTest.kt:3183
-world/src/test/kotlin/app/linkpoint/viewer/world/GlesHudPassTest.kt:3129
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLightingAndProjectorTest.kt:2019
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLocalProbeAndPlanarMirrorTest.kt:4155
-world/src/test/kotlin/app/linkpoint/viewer/world/GlesPipelineHygieneTest.kt:2018
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesPreparedTextureUploadTest.kt:2352
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesTerrainPbrArraysAndPruningTest.kt:2628
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesWaterPlanarReflectionAndRefractionTest.kt:2613
@@ -173,4 +165,3 @@ world/src/test/kotlin/app/linkpoint/viewer/world/SwapChainLifecycleTest.kt:2656
 world/src/test/kotlin/app/linkpoint/viewer/world/TerrainDetailLifecycleTest.kt:2561
 world/src/test/kotlin/app/linkpoint/viewer/world/ViewportTouchControllerTest.kt:2106
 world/src/test/kotlin/app/linkpoint/viewer/world/WorldRenderOptimizationTest.kt:8016
-world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt:4978

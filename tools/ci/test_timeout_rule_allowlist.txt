@@ -965,7 +965,6 @@ world/src/test/kotlin/app/linkpoint/viewer/world/GlesDynamicPoseCacheTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesEepV2ToneMapperExposureParityTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesFixedSurfaceGovernorTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesGpuTimerTest.kt
-world/src/test/kotlin/app/linkpoint/viewer/world/GlesHudPassTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLegacyMaterialTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLightingAndProjectorTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLocalProbeAndPlanarMirrorTest.kt
