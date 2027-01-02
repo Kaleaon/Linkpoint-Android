@@ -55,16 +55,21 @@ FIXTURE_FILES = (
     "app/src/main/cpp/linkpoint_texcomp.h",
     "app/src/test/cpp/linkpoint_texcomp_benchmark.cpp",
     # Mirrored design contracts: check_contract_provenance.py (run by the
-    # guardrails) requires all mirrored contracts in the fixture, or every fixture test
-    # fails on missing-contract errors masking the guardrail under test.
+    # guardrails) requires all mirrored contracts and release-manifest.json in
+    # the fixture, or every fixture test fails on missing-contract errors
+    # masking the guardrail under test.
     "app/src/main/design-tokens/canonical-tokens.json",
     "app/src/main/design-tokens/icon-registry.v1.json",
+    "app/src/main/design-tokens/release-manifest.json",
     "app/src/main/design-tokens/skin-contracts.v1.json",
     "app/src/main/design-tokens/skin-contracts.v2.json",
     "app/src/test/resources/navigation/declutter-contracts.v1.json",
     "app/src/test/resources/navigation/navigation-taxonomy.v1.json",
     "app/src/test/resources/screen-catalog.json",
     "app/src/test/resources/android-overlay-allowlist.json",
+    "wear/src/test/resources/contracts/wear-companion-tokens.v1.json",
+    "wear/src/test/resources/contracts/wearable-component-states.v1.json",
+    "wear/src/test/resources/contracts/wearable-ergonomics.v1.json",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
