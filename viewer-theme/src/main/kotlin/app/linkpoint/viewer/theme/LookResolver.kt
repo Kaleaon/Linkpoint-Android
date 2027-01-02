@@ -619,8 +619,8 @@ object LookResolver {
     /**
      * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
      * `3.dp` bottom accent bar for [NavChrome.TOP_PIVOT], [wireframeBorderWidth] (default `1.dp`)
-     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]), and
-     * `2.dp` active border for all other framed packs.
+     * for flat wireframe HUD chrome ([NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL]) and
+     * hairline rule rail ([NavChrome.LEFT_RAIL]), and `2.dp` active border for all other framed packs.
      */
     fun hudChipActiveCueThicknessFor(
         navChrome: NavChrome,

@@ -22,6 +22,29 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 
+/**
+ * Computes `(cos(radians), sin(radians))` for a Filament `float2` UV rotation uniform, using a
+ * `(1f, 0f)` fast path when `radians == 0f` to avoid trig work on unrotated faces.
+ */
+internal inline fun bindUvRotation(
+    name: String,
+    radians: Float,
+    setFloat2: (String, Float, Float) -> Unit,
+) {
+    if (radians == 0f) {
+        setFloat2(name, 1f, 0f)
+    } else {
+        val angle = radians.toDouble()
+        setFloat2(name, kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+    }
+}
+
+internal fun MaterialInstance.setUvRotationParameter(name: String, radians: Float) {
+    bindUvRotation(name, radians) { uniformName, cosVal, sinVal ->
+        setParameter(uniformName, cosVal, sinVal)
+    }
+}
+
 internal fun Materials.ensureInstancedTintMaterial(assetName: String): Material? {
     if (destroyed) return null
     instancedTintMaterials[assetName]?.let { return it }
@@ -156,9 +179,9 @@ internal fun Materials.faceImpl(
                 ),
             )
             mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-            mi.setParameter("uRotation", app.rotation)
+            mi.setUvRotationParameter("uRotation", app.rotation)
             mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
-            mi.setParameter("uKhrRotation", k.rotation)
+            mi.setUvRotationParameter("uKhrRotation", k.rotation)
             mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
             mi.setParameter("uTexture", validTex ?: white, sampler)
             mi.setParameter("uEmissive", key.emissiveR, key.emissiveG, key.emissiveB)
@@ -170,7 +193,7 @@ internal fun Materials.faceImpl(
                 ),
             )
             mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
-            mi.setParameter("uKhrEmissiveRotation", ke.rotation)
+            mi.setUvRotationParameter("uKhrEmissiveRotation", ke.rotation)
             mi.setParameter("uEmissiveMap", validEmissive ?: white, sampler)
             if (!useTwoPass) {
                 mi.setDoubleSided(doubleSided)
@@ -1281,9 +1304,9 @@ internal fun Materials.applyLitParams(
         TextureRebindLogic.resolveLitColorUseFlag(texture != null, baseTextureRequiresShaderSrgbDecode),
     )
     mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-    mi.setParameter("uRotation", app.rotation)
+    mi.setUvRotationParameter("uRotation", app.rotation)
     mi.setParameter("uKhrXform", khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
-    mi.setParameter("uKhrRotation", khr.rotation)
+    mi.setUvRotationParameter("uKhrRotation", khr.rotation)
     mi.setParameter("uTexture", texture ?: white, sampler)
     trackTextureBinding(texture, mi, cacheKind, cacheKey, "uTexture", "uUseTexture")
     val normalModeFlag = TextureRebindLogic.resolveNormalMapUseFlag(
@@ -1294,7 +1317,7 @@ internal fun Materials.applyLitParams(
     mi.setParameter("uNormalScale", resolved.normalScale)
     mi.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
     mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
-    mi.setParameter("uKhrNormalRotation", kn.rotation)
+    mi.setUvRotationParameter("uKhrNormalRotation", kn.rotation)
     mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
     trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
     val legacySpec = resolved.legacySpecular
@@ -1331,12 +1354,12 @@ internal fun Materials.applyLitParams(
     mi.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
     mi.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
     mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
-    mi.setParameter("uKhrMrRotation", km.rotation)
+    mi.setUvRotationParameter("uKhrMrRotation", km.rotation)
     mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
     trackTextureBinding(mrTexture, mi, cacheKind, cacheKey, "uMetallicRoughnessMap", "uUseMetallicRoughnessMap")
     if (!useExtendedPbr) {
         mi.setParameter("uKhrOcclusionXform", ko.offsetU, ko.offsetV, ko.scaleU, ko.scaleV)
-        mi.setParameter("uKhrOcclusionRotation", ko.rotation)
+        mi.setUvRotationParameter("uKhrOcclusionRotation", ko.rotation)
         mi.setParameter("uOcclusionMap", separateOcclusionTex ?: white, sampler)
         trackTextureBinding(separateOcclusionTex, mi, cacheKind, cacheKey, "uOcclusionMap", "uUseOcclusionMap")
     }
@@ -1345,7 +1368,7 @@ internal fun Materials.applyLitParams(
         TextureRebindLogic.resolveLitColorUseFlag(emissiveTexture != null, emissiveTextureRequiresShaderSrgbDecode),
     )
     mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
-    mi.setParameter("uKhrEmissiveRotation", ke.rotation)
+    mi.setUvRotationParameter("uKhrEmissiveRotation", ke.rotation)
     mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)
     trackTextureBinding(emissiveTexture, mi, cacheKind, cacheKey, "uEmissiveMap", "uUseEmissiveMap")
     val boundSpecularTexture = if (legacySpec != null) null else specularTexture
@@ -1366,7 +1389,7 @@ internal fun Materials.applyLitParams(
         if (boundSpecularTexture != null) specularChannelMask else 0f,
     )
     mi.setParameter("uKhrSpecularXform", ks.offsetU, ks.offsetV, ks.scaleU, ks.scaleV)
-    mi.setParameter("uKhrSpecularRotation", ks.rotation)
+    mi.setUvRotationParameter("uKhrSpecularRotation", ks.rotation)
     mi.setParameter("uSpecularMap", boundSpecularTexture ?: white, sampler)
     trackTextureBinding(boundSpecularTexture, mi, cacheKind, cacheKey, "uSpecularMap", "uUseSpecularMap")
     mi.setParameter("uClearCoat", resolved.clearcoatFactor)
@@ -1406,13 +1429,13 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uUseClearcoatMap", if (boundClearcoat != null) 1f else 0f)
         mi.setParameter("uClearcoatChannelMask", if (boundClearcoat != null) clearcoatChannelMask else 0f)
         mi.setParameter("uKhrClearcoatXform", kcc.offsetU, kcc.offsetV, kcc.scaleU, kcc.scaleV)
-        mi.setParameter("uKhrClearcoatRotation", kcc.rotation)
+        mi.setUvRotationParameter("uKhrClearcoatRotation", kcc.rotation)
         mi.setParameter("uClearcoatMap", boundClearcoat ?: white, sampler)
         trackTextureBinding(boundClearcoat, mi, cacheKind, cacheKey, "uClearcoatMap", "uUseClearcoatMap")
         mi.setParameter("uIridescenceThicknessMin", resolveIridescenceThicknessMin(resolved))
         mi.setParameter("uIridescenceChannelMask", effectiveIridMask)
         mi.setParameter("uKhrIridescenceXform", kir.offsetU, kir.offsetV, kir.scaleU, kir.scaleV)
-        mi.setParameter("uKhrIridescenceRotation", kir.rotation)
+        mi.setUvRotationParameter("uKhrIridescenceRotation", kir.rotation)
 
         val boundClearcoatNormal = if (legacySpec != null) null else clearcoatNormalTexture
         val ccNormalModeFlag = TextureRebindLogic.resolveNormalMapUseFlag(
@@ -1422,7 +1445,7 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uUseClearcoatNormalMap", ccNormalModeFlag)
         mi.setParameter("uClearcoatNormalScale", resolved.clearcoatNormalScale)
         mi.setParameter("uKhrClearcoatNormalXform", kccn.offsetU, kccn.offsetV, kccn.scaleU, kccn.scaleV)
-        mi.setParameter("uKhrClearcoatNormalRotation", kccn.rotation)
+        mi.setUvRotationParameter("uKhrClearcoatNormalRotation", kccn.rotation)
         mi.setParameter("uClearcoatNormalMap", boundClearcoatNormal ?: white, sampler)
         trackTextureBinding(boundClearcoatNormal, mi, cacheKind, cacheKey, "uClearcoatNormalMap", "uUseClearcoatNormalMap")
 
@@ -1433,7 +1456,7 @@ internal fun Materials.applyLitParams(
         )
         mi.setParameter("uSheenChannelMask", if (boundSheen != null) sheenChannelMask else 0f)
         mi.setParameter("uKhrSheenXform", ksh.offsetU, ksh.offsetV, ksh.scaleU, ksh.scaleV)
-        mi.setParameter("uKhrSheenRotation", ksh.rotation)
+        mi.setUvRotationParameter("uKhrSheenRotation", ksh.rotation)
         mi.setParameter("uSheenMap", boundSheen ?: white, sampler)
         trackTextureBinding(boundSheen, mi, cacheKind, cacheKey, "uSheenMap", "uUseSheenMap")
         mi.setParameter(
@@ -1441,7 +1464,7 @@ internal fun Materials.applyLitParams(
             if (boundSheen != null) diffuseTransmissionChannelMask else 0f,
         )
         mi.setParameter("uKhrDiffuseTransmissionXform", kdt.offsetU, kdt.offsetV, kdt.scaleU, kdt.scaleV)
-        mi.setParameter("uKhrDiffuseTransmissionRotation", kdt.rotation)
+        mi.setUvRotationParameter("uKhrDiffuseTransmissionRotation", kdt.rotation)
 
         mi.setParameter("uUseProjector", 0f)
         mi.setParameter("uUseProjector1", 0f)
@@ -1455,7 +1478,7 @@ internal fun Materials.applyLitParams(
             val boundAnisotropy = if (legacySpec != null) null else anisotropyTexture
             mi.setParameter("uUseAnisotropyMap", if (boundAnisotropy != null) 1f else 0f)
             mi.setParameter("uKhrAnisotropyXform", kan.offsetU, kan.offsetV, kan.scaleU, kan.scaleV)
-            mi.setParameter("uKhrAnisotropyRotation", kan.rotation)
+            mi.setUvRotationParameter("uKhrAnisotropyRotation", kan.rotation)
             mi.setParameter("uAnisotropyMap", boundAnisotropy ?: white, sampler)
             trackTextureBinding(boundAnisotropy, mi, cacheKind, cacheKey, "uAnisotropyMap", "uUseAnisotropyMap")
         } else if (useExtendedPbrFl2) {
@@ -1468,7 +1491,7 @@ internal fun Materials.applyLitParams(
             val boundAnisotropy = if (legacySpec != null) null else anisotropyTexture
             mi.setParameter("uUseAnisotropyMap", if (boundAnisotropy != null) 1f else 0f)
             mi.setParameter("uKhrAnisotropyXform", kan.offsetU, kan.offsetV, kan.scaleU, kan.scaleV)
-            mi.setParameter("uKhrAnisotropyRotation", kan.rotation)
+            mi.setUvRotationParameter("uKhrAnisotropyRotation", kan.rotation)
             mi.setParameter("uAnisotropyMap", boundAnisotropy ?: white, sampler)
             trackTextureBinding(boundAnisotropy, mi, cacheKind, cacheKey, "uAnisotropyMap", "uUseAnisotropyMap")
         } else if (useExtendedPbrProj) {
@@ -1485,7 +1508,7 @@ internal fun Materials.applyLitParams(
             val boundAnisotropy = if (legacySpec != null) null else anisotropyTexture
             mi.setParameter("uUseAnisotropyMap", if (boundAnisotropy != null) 1f else 0f)
             mi.setParameter("uKhrAnisotropyXform", kan.offsetU, kan.offsetV, kan.scaleU, kan.scaleV)
-            mi.setParameter("uKhrAnisotropyRotation", kan.rotation)
+            mi.setUvRotationParameter("uKhrAnisotropyRotation", kan.rotation)
             mi.setParameter("uAnisotropyMap", boundAnisotropy ?: white, sampler)
             trackTextureBinding(boundAnisotropy, mi, cacheKind, cacheKey, "uAnisotropyMap", "uUseAnisotropyMap")
         }
@@ -1509,9 +1532,9 @@ internal fun Materials.applyLitParams(
                 if (boundTransmissionThickness != null) transmissionThicknessChannelMask else 0f,
             )
             mi.setParameter("uKhrTransmissionXform", ktr.offsetU, ktr.offsetV, ktr.scaleU, ktr.scaleV)
-            mi.setParameter("uKhrTransmissionRotation", ktr.rotation)
+            mi.setUvRotationParameter("uKhrTransmissionRotation", ktr.rotation)
             mi.setParameter("uKhrThicknessXform", kth.offsetU, kth.offsetV, kth.scaleU, kth.scaleV)
-            mi.setParameter("uKhrThicknessRotation", kth.rotation)
+            mi.setUvRotationParameter("uKhrThicknessRotation", kth.rotation)
             mi.setParameter("uTransmissionThicknessMap", boundTransmissionThickness ?: white, sampler)
             trackTextureBinding(
                 boundTransmissionThickness,
@@ -1601,9 +1624,9 @@ internal fun Materials.faceMirrorImpl(
                 TextureRebindLogic.resolveLitColorUseFlag(validTex != null, baseNeedsSrgbDecode),
             )
             created.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-            created.setParameter("uRotation", app.rotation)
+            created.setUvRotationParameter("uRotation", app.rotation)
             created.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
-            created.setParameter("uKhrRotation", k.rotation)
+            created.setUvRotationParameter("uKhrRotation", k.rotation)
             created.setParameter("uTexture", validTex ?: white, sampler)
             trackTextureBinding(validTex, created, CacheKind.MIRROR, key, "uTexture", "uUseTexture")
 
@@ -1615,7 +1638,7 @@ internal fun Materials.faceMirrorImpl(
             created.setParameter("uNormalScale", resolved.normalScale)
             created.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
             created.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
-            created.setParameter("uKhrNormalRotation", kn.rotation)
+            created.setUvRotationParameter("uKhrNormalRotation", kn.rotation)
             created.setParameter("uNormalMap", validNormal ?: white, sampler)
             trackTextureBinding(validNormal, created, CacheKind.MIRROR, key, "uNormalMap", "uUseNormalMap")
 
@@ -1631,7 +1654,7 @@ internal fun Materials.faceMirrorImpl(
             created.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
             created.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
             created.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
-            created.setParameter("uKhrMrRotation", km.rotation)
+            created.setUvRotationParameter("uKhrMrRotation", km.rotation)
             created.setParameter("uMetallicRoughnessMap", validMr ?: white, sampler)
             trackTextureBinding(validMr, created, CacheKind.MIRROR, key, "uMetallicRoughnessMap", "uUseMetallicRoughnessMap")
 

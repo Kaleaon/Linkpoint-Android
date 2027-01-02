@@ -591,7 +591,9 @@
     <string name="settings_graphics_phototools_postfx_thermal_notice">熱保護が有効です — 端末が冷めるまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">ゲームモード（バッテリー）が有効です — バッテリーモードを解除するまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <string name="settings_graphics_phototools_weather_governor_conserve_notice">フレームガバナーが節約モードです — フレームペーシングを保護するため、降水、風、雷、シェルターの操作は一時停止しています。</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS省電力モードが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>

@@ -676,17 +676,17 @@ fun ParcelAudioBar(
     }
 }
 
-private fun resolveParcelAudioBarFallbackGlossSheenModifier(
+private fun Modifier.parcelAudioBarFallbackGlossSheen(
     enabled: Boolean,
     baseContainerColor: Color,
     highlightColor: Color,
     ruleWidth: Dp,
 ): Modifier {
-    if (!enabled) return Modifier
+    if (!enabled) return this
     val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
     val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
     val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-    return Modifier.drawWithCache {
+    return drawWithCache {
         val sheenHeight = size.height * 0.48f
         val sheenBrush = Brush.verticalGradient(
             colorStops = arrayOf(
@@ -940,7 +940,7 @@ fun ParcelAudioBarContent(
     }
 
     val useFallbackGlossSheen = isAeroGlossSurface && !glassEnabled
-    val fallbackGlossSheenModifier = resolveParcelAudioBarFallbackGlossSheenModifier(
+    val fallbackGlossSheenModifier = Modifier.parcelAudioBarFallbackGlossSheen(
         enabled = useFallbackGlossSheen,
         baseContainerColor = baseContainerColor,
         highlightColor = aeroGlossColors.highlight,

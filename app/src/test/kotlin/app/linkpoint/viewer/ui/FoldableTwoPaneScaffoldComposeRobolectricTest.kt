@@ -58,6 +58,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -1092,6 +1093,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
             isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
         )
         var showSecondary by mutableStateOf(true)
         var observedPrimaryClass: WindowLayoutClass? = null
@@ -2787,6 +2789,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
             isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
         )
         var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
         var posture by mutableStateOf(tabletopPosture)

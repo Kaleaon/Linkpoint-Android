@@ -490,6 +490,13 @@ fun rememberPreImeBottomChromeHeightDp(
 val LocalShellLeadingPaneBottomDock = compositionLocalOf { false }
 
 /**
+ * Indicates whether the active split host has collapsed its secondary pane, allowing outer
+ * `BOOK` shell chrome to unclamp to full width on non-occluding flexible foldables while
+ * staying bounded to the leading half-pane on occluding dual-screen hinges.
+ */
+val LocalBookSplitCollapsed = compositionLocalOf { false }
+
+/**
  * Optional callback provided by [Main] so floating overlay shells can report their measured
  * top-chrome height (including status bar / cutout padding) for positioning [TopOverlayStack]
  * cleanly below the floating top canopy without overlapping glass chrome.
