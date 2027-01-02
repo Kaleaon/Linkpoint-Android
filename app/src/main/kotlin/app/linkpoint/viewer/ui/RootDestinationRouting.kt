@@ -340,7 +340,11 @@ internal fun shouldShowShellParcelAudioBar(
     voiceState: VoiceSessionState,
     voicePttActive: Boolean,
     parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
+    suppressWorldFloatingOverlays: Boolean = false,
 ): Boolean {
+    if (destination == NavDestination.WORLD && suppressWorldFloatingOverlays) {
+        return false
+    }
     if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
         return false
     }
@@ -357,6 +361,7 @@ internal fun ShellBodyWithOverlayInsets(
     shellHeight: Dp,
     splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     isSplitCockpitOpen: Boolean = false,
+    suppressWorldFloatingOverlays: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val imeVisible = rememberImeVisible()
@@ -379,6 +384,7 @@ internal fun ShellBodyWithOverlayInsets(
         voiceState = voiceState,
         voicePttActive = voicePttActive,
         parcelVideoState = parcelVideoState,
+        suppressWorldFloatingOverlays = suppressWorldFloatingOverlays,
     )
     popOutVideoUrl?.let { url ->
         ParcelVideoPlayerDialog(

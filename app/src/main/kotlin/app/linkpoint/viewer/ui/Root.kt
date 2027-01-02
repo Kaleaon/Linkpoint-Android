@@ -826,6 +826,7 @@ internal fun Main(
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
     val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
     var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
+    var suppressWorldFloatingOverlays by remember(host) { mutableStateOf(false) }
     val worldViewportFocusController = remember(host, worldViewportOverride) { MovableFocusController(initialKey = null) }
     val worldViewportNestedFocusCoordinator = remember(host, worldViewportOverride) { NestedMovableFocusCoordinator() }
     val worldViewport =
@@ -892,6 +893,7 @@ internal fun Main(
                             desktopCameraHudOverlayBridge = camHudBridge,
                             desktopDockedToolOverlayBridge = dockedToolBridge,
                             onHud2dEditLayoutModeChanged = { active -> hud2dEditLayoutMode = active },
+                            onSuppressWorldFloatingOverlaysChanged = { suppressWorldFloatingOverlays = it },
                         )
                     }
                 }
@@ -1270,6 +1272,7 @@ internal fun Main(
                     hasOpenModal = hasOpenModal,
                     hasOpenModalState = hasOpenModalState,
                     hasOpenWorldOverlay = hasOpenWorldOverlay,
+                    suppressWorldFloatingOverlays = suppressWorldFloatingOverlays,
                     desktopMenuBarActivationNonce = desktopMenuBarActivationNonce,
                     subscreenHeaderController = subscreenHeaderController,
                     onSetDesktopTaskbarActive = { desktopTaskbarActive = it },
@@ -1302,17 +1305,12 @@ internal fun Main(
                     shellTopCenterClearance = shellTopCenterClearance,
                     dismissedRestartId = dismissedTopOverlayRestartId,
                     onDismissRestartId = { dismissedTopOverlayRestartId = it },
-                    onOpenOptions = if (!zenMode) {
-                        {
-                            if (destination != NavDestination.MORE) {
-                                handleSelectDestination(NavDestination.MORE)
-                            } else {
-                                showAppearanceSheet = true
-                            }
-                        }
-                    } else {
-                        null
-                    },
+                    onOpenOptions = resolveTopOverlayOpenOptions(
+                        zenMode = zenMode,
+                        destination = destination,
+                        onSelectMore = { handleSelectDestination(NavDestination.MORE) },
+                        onOpenAppearanceSheet = { showAppearanceSheet = true },
+                    ),
                 )
             }
         }
@@ -1335,6 +1333,23 @@ internal fun Main(
             onOpenSettingsDestination = openSettingsDestination,
         )
     }
+}
+
+private fun resolveTopOverlayOpenOptions(
+    zenMode: Boolean,
+    destination: NavDestination,
+    onSelectMore: () -> Unit,
+    onOpenAppearanceSheet: () -> Unit,
+): (() -> Unit)? = if (!zenMode) {
+    {
+        if (destination != NavDestination.MORE) {
+            onSelectMore()
+        } else {
+            onOpenAppearanceSheet()
+        }
+    }
+} else {
+    null
 }
 
 @Composable
