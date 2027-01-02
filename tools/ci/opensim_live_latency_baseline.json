@@ -294,29 +294,37 @@
   },
   "telemetry": {
     "OpenSimLiveSessionTest.ais3OutfitOperationsMeasureLatencyOrMarkUnsupported": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0,
       "assetCompletionRatio": 1.0
     },
     "OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.profileRequestReturnsWithoutBreakingTheSession": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.riggedMeshServedByOpenSimKeepsItsRig": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0,
       "assetCompletionRatio": 1.0
     },
     "OpenSimLiveSessionTest.teleportHome": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName": {
@@ -324,15 +332,19 @@
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.teleportWithinTheRegionIsAnnounced": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.theParcelsMusicAndMediaArriveFromOpenSim": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSessionTest.walkingAcrossTheEastBorderEntersTheNeighbour": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder": {
@@ -340,18 +352,23 @@
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.anotherResidentsProfileIsAnswered": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.instantMessagesTravelBothWays": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveSocialTest.theOtherAvatarShowsUpOnTheRadarWithItsName": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveTest.logsInAndStreamsTheRegion": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0
     },
     "OpenSimLiveTest.streamsAndDecodesRegionContent": {
+      "lastPingRttMs": 0.0,
       "packetLossRatio": 0.0,
       "assetCompletionRatio": 1.0
     }

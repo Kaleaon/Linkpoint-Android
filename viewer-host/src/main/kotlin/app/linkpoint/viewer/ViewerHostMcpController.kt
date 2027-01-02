@@ -918,6 +918,12 @@ class ViewerHostMcpController(
     fun dismissAutomationBanner() {
         host.automationBannerStateFlow.value = null
     }
+
+    fun clearUndoSnapshots() {
+        lastUndoSnapshot = null
+        lastManualUndoSnapshot = null
+        host.canUndoQuickRoutineStateFlow.value = false
+    }
 }
 
 /** Compute an on-demand snapshot of simulator, UDP circuit, and EventQueueGet diagnostics telemetry. */

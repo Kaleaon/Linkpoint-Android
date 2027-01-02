@@ -112,9 +112,11 @@ fun MyEnvironmentsPickerSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureWorldToolsR.string.my_environments_title),
+        subtitle = stringResource(FeatureWorldToolsR.string.my_environments_subtitle),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureWorldToolsR.string.my_environments_title),
-        compactBodyHeaderReserve = 420.dp,
+        scrollableBody = false,
+        compactBodyHeaderReserve = 360.dp,
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -127,19 +129,6 @@ fun MyEnvironmentsPickerSheet(
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.my_environments_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.my_environments_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-
             if (envLockedByRlva) {
                 Text(
                     text = stringResource(ViewerResourceBridge.stringResByName("world_phototools_sky_env_locked_rlva", "Sky & environment edits locked by RLVa (@setenv=n)")),

@@ -991,10 +991,7 @@ object OverlayRegistry {
 
     /**
      * All 22 canonical overlays from `screen-catalog.json` (synced from
-     * `linkpoint-design/docs/screen-catalog.json`).
-     */
-    /**
-     * Primary 22 canonical overlays with committed Roborazzi golden PNGs.
+     * `linkpoint-design/docs/screen-catalog.json`) with committed Roborazzi golden PNGs.
      */
     val PRIMARY_CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(
         // --- world-hud-drawer (5) ---

@@ -462,6 +462,8 @@ fun WearCompanionScreen(
     LinkpointWearTheme(
         paletteKey = norm.paletteKey,
         layoutPackKey = norm.layoutPackKey,
+        highContrast = norm.highContrast,
+        colorVisionMode = norm.colorVisionMode,
     ) {
         val palette = LocalWearStatusColors.current
         AppScaffold(

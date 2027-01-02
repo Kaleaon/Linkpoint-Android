@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui.components
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopShadowSpec
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
@@ -295,4 +298,45 @@ fun shouldDrawDesktopChromeInteractiveBorder(
         !isSharpBevel &&
         !isRoundedBevel &&
         !look.usesSkeuomorphTactileBevel()
+}
+
+/**
+ * Applies Skeuomorph rounded tactile bevel chrome to compact desktop chrome buttons
+ * ([DesktopStatusActionButton] and desktop overflow chevron buttons) when [look] uses
+ * Skeuomorph tactile bevels and high-contrast mode is disabled.
+ *
+ * Suppresses tactile bevel attachment whenever [highContrast] or [ResolvedLook.highContrast]
+ * is active, and leaves non-Skeuomorph looks (including sharp retro bevel packs) untouched.
+ */
+@Composable
+fun Modifier.desktopSkeuomorphTactileBevelChrome(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    shape: Shape,
+    fallbackCornerRadius: Dp = look.desktopAdaptation.windowChrome.controlRadius.coerceAtLeast(8.dp),
+    selectedOrActive: Boolean = false,
+    enabled: Boolean = true,
+    drawRim: Boolean = true,
+    clipToShape: Boolean = true,
+    highContrast: Boolean = LocalHighContrastEnabled.current,
+): Modifier {
+    val effectiveHighContrast = highContrast || look.highContrast
+    if (!look.usesSkeuomorphTactileBevel() || effectiveHighContrast) {
+        return this
+    }
+    val raised = rememberBevelRaised(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrActive = selectedOrActive,
+        enabled = enabled,
+    )
+    return skeuomorphRoundedBevelForShape(
+        shape = shape,
+        fallbackCornerRadius = fallbackCornerRadius,
+        raised = raised,
+        drawRim = drawRim,
+        omitBottomEdgeWhenFlat = false,
+        clipToShape = clipToShape,
+        enabled = enabled,
+    )
 }

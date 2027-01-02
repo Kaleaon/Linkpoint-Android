@@ -79,6 +79,57 @@ class WearDataLayerContractTest {
     }
 
     @Test
+    fun `snapshot round-trips highContrast and colorVisionMode and defaults cleanly for legacy payloads`() {
+        for (mode in WearColorVisionMode.entries) {
+            val connected = WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                paletteKey = "amber",
+                highContrast = true,
+                colorVisionMode = mode,
+                updatedAtMs = 5_000L,
+            )
+            val encoded = connected.toPayloadMap()
+            assertEquals(true, encoded[WearPresenceKeys.KEY_HIGH_CONTRAST])
+            assertEquals(mode.storageKey, encoded[WearPresenceKeys.KEY_COLOR_VISION_MODE])
+
+            val decoded = WearPresenceSnapshot.fromPayloadMap(encoded)
+            assertTrue(decoded.highContrast)
+            assertEquals(mode, decoded.colorVisionMode)
+        }
+
+        // Disconnected snapshots still retain accessibility preferences.
+        val offlineWithPrefs = WearPresenceSnapshot(
+            connected = false,
+            paletteKey = "cobalt",
+            highContrast = true,
+            colorVisionMode = WearColorVisionMode.TRITANOPIA,
+            updatedAtMs = 6_000L,
+        )
+        val decodedOffline = WearPresenceSnapshot.fromPayloadMap(offlineWithPrefs.toPayloadMap())
+        assertFalse(decodedOffline.connected)
+        assertTrue(decodedOffline.highContrast)
+        assertEquals(WearColorVisionMode.TRITANOPIA, decodedOffline.colorVisionMode)
+
+        // Legacy payload omitting highContrast and colorVisionMode defaults safely.
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "Morris",
+            WearPresenceKeys.KEY_PALETTE_KEY to "cobalt",
+        )
+        val decodedLegacy = WearPresenceSnapshot.fromPayloadMap(legacyPayload)
+        assertFalse(decodedLegacy.highContrast)
+        assertEquals(WearColorVisionMode.OFF, decodedLegacy.colorVisionMode)
+
+        // Unknown color vision mode string falls back to OFF.
+        val unknownModePayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.KEY_COLOR_VISION_MODE to "unknown_cvd_mode",
+        )
+        assertEquals(WearColorVisionMode.OFF, WearPresenceSnapshot.fromPayloadMap(unknownModePayload).colorVisionMode)
+    }
+
+    @Test
     fun `wear commands encode and decode cleanly`() {
         val commands = listOf(
             WearCommand.ToggleVoiceMute,

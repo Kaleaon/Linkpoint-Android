@@ -20,6 +20,7 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearGestureItem
@@ -42,6 +43,7 @@ import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.viewer.LocaleRefreshCoordinator
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
@@ -207,6 +209,46 @@ class WearDataLayerBridgeTest {
         val decoded = SessionPresenceDataMapCodec.fromDataMap(dataMap)
         assertEquals(SessionPresenceSnapshot.OFFLINE, decoded)
         assertNull(decoded.regionName)
+    }
+
+    @Test
+    fun `codec and publisher propagate highContrast and colorVisionMode into DataMap`() {
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+        )
+        val encoded = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = snapshot,
+            updatedAtMs = 12_345L,
+            paletteKey = "amber",
+            highContrast = true,
+            colorVisionMode = WearColorVisionMode.PROTANOPIA,
+        )
+        assertTrue(encoded.getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST))
+        assertEquals(
+            WearColorVisionMode.PROTANOPIA.storageKey,
+            encoded.getString(WearPresenceKeys.KEY_COLOR_VISION_MODE),
+        )
+
+        val published = mutableListOf<DataMap>()
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.highContrastProvider = { true }
+        WearPresencePublisher.colorVisionModeProvider = { WearColorVisionMode.TRITANOPIA }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            if (path == WearDataLayerPaths.PRESENCE_DATA_PATH) {
+                published += map
+            }
+        }
+
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, published.size)
+        assertTrue(published.single().getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST))
+        assertEquals(
+            WearColorVisionMode.TRITANOPIA.storageKey,
+            published.single().getString(WearPresenceKeys.KEY_COLOR_VISION_MODE),
+        )
     }
 
     @Test
@@ -2640,6 +2682,81 @@ class WearDataLayerBridgeTest {
             WearLocalChatSnapshot.EMPTY,
             WearCompanionSnapshotMapper.mapLocalChat(ConnectionState.DISCONNECTED, entries),
         )
+    }
+
+    @Test
+    fun `mapLocalChat redacts SLURLs, region names, and parcel names when hideLocation is true`() {
+        val senderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val entries = listOf(
+            ChatEntry(
+                id = 10L,
+                kind = ChatKind.LOCAL,
+                fromId = senderId,
+                fromName = "Alice Resident",
+                text = "Meet at SecretRegion / HiddenGarden via secondlife://SecretRegion/128/128/25",
+                timestampMs = 1_000L,
+                chatType = 1,
+            ),
+            ChatEntry(
+                id = 11L,
+                kind = ChatKind.LOCAL,
+                fromId = senderId,
+                fromName = "Bob Resident",
+                text = "Map link: http://maps.secondlife.com/secondlife/SecretRegion/64/64/22 near hiddengarden",
+                timestampMs = 2_000L,
+                chatType = 1,
+            ),
+        )
+
+        val hideLocationPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowLocation = false,
+        )
+        assertTrue(hideLocationPolicy.hideLocation)
+
+        val redacted = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = hideLocationPolicy,
+            regionName = "SecretRegion",
+            parcelName = "HiddenGarden",
+        )
+        assertTrue(redacted.connected)
+        assertEquals(2, redacted.messages.size)
+        val mapMsg = redacted.messages.first { it.id == 11L }
+        val slurlMsg = redacted.messages.first { it.id == 10L }
+        assertTrue(slurlMsg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        assertTrue(mapMsg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        val serialized = redacted.toJsonString()
+        assertFalse(serialized.contains("SecretRegion", ignoreCase = true))
+        assertFalse(serialized.contains("HiddenGarden", ignoreCase = true))
+        assertFalse(serialized.contains("secondlife://", ignoreCase = true))
+        assertFalse(serialized.contains("maps.secondlife.com", ignoreCase = true))
+
+        // Without regionName/parcelName metadata, SLURLs are still stripped under hideLocation.
+        val redactedSlurlsOnly = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = hideLocationPolicy,
+        )
+        val slurlsOnlyJson = redactedSlurlsOnly.toJsonString()
+        assertFalse(slurlsOnlyJson.contains("secondlife://", ignoreCase = true))
+        assertFalse(slurlsOnlyJson.contains("maps.secondlife.com", ignoreCase = true))
+        assertTrue(slurlsOnlyJson.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+
+        // Unrestricted policy preserves location details.
+        val unrestricted = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+            regionName = "SecretRegion",
+            parcelName = "HiddenGarden",
+        )
+        val unrestrictedJson = unrestricted.toJsonString()
+        assertTrue(unrestrictedJson.contains("SecretRegion"))
+        assertTrue(unrestrictedJson.contains("HiddenGarden"))
+        assertTrue(unrestrictedJson.contains("secondlife://SecretRegion/128/128/25"))
+        assertTrue(unrestrictedJson.contains("maps.secondlife.com"))
     }
 
     @Test

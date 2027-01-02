@@ -1163,9 +1163,12 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(673f, WindowPostureState.FLAT, 841f))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(800f, WindowPostureState.FLAT, 800f))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT, 479f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT, 480f))
@@ -1431,12 +1434,21 @@ class ResponsiveModifierOrderContractTest {
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
-            assertFalse(
-                "Expected $dest to disable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
+            assertTrue(
+                "Expected $dest to enable Ctrl+Shift+K on 920x600 landscape tablet with 760dp post-rail width",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
                     windowClass = landscape920Class,
                     containerWidthDp = 760f,
+                    sidePaneVisible = true,
+                ),
+            )
+            assertFalse(
+                "Expected $dest to disable Ctrl+Shift+K when post-rail width falls below 600dp",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    windowClass = landscape920Class,
+                    containerWidthDp = 599f,
                     sidePaneVisible = true,
                 ),
             )

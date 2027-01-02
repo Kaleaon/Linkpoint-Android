@@ -31,7 +31,9 @@ import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
@@ -231,6 +233,38 @@ class MemoryBudgetProfileTest {
                 assertEquals(
                     RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
                     profile.gpuSplitSheenCacheEntries,
+                )
+                assertEquals(
+                    ClearcoatIridescencePackCache.DEFAULT_MAX_BYTES,
+                    profile.clearcoatIridescencePackCacheBytes,
+                )
+                assertEquals(
+                    ClearcoatIridescencePackCache.DEFAULT_MAX_ENTRIES,
+                    profile.clearcoatIridescencePackCacheEntries,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES,
+                    profile.gpuClearcoatIridescenceCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
+                    profile.gpuClearcoatIridescenceCacheEntries,
+                )
+                assertEquals(
+                    DiffuseTransmissionPackCache.DEFAULT_MAX_BYTES,
+                    profile.diffuseTransmissionPackCacheBytes,
+                )
+                assertEquals(
+                    DiffuseTransmissionPackCache.DEFAULT_MAX_ENTRIES,
+                    profile.diffuseTransmissionPackCacheEntries,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+                    profile.gpuDiffuseTransmissionCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+                    profile.gpuDiffuseTransmissionCacheEntries,
                 )
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
@@ -1069,7 +1103,9 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.splitTransmissionThicknessPackCacheBytes +
             constrainedLowRam.ormRepackPackCacheBytes +
             constrainedLowRam.splitClearcoatPackCacheBytes +
-            constrainedLowRam.splitSheenPackCacheBytes
+            constrainedLowRam.splitSheenPackCacheBytes +
+            constrainedLowRam.clearcoatIridescencePackCacheBytes +
+            constrainedLowRam.diffuseTransmissionPackCacheBytes
         assertEquals(expectedSum, constrainedLowRam.totalJvmHeapCacheBytes)
         assertTrue(
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",
@@ -1190,6 +1226,64 @@ class MemoryBudgetProfileTest {
                 profile.jvmHeapCacheBreakdownBytes.values.sum(),
                 profile.totalJvmHeapCacheBytes,
             )
+        }
+    }
+
+    @Test
+    fun `clearcoatIridescence and diffuseTransmission caches are accounted in all 27 weights and scale monotonically within 55 percent`() {
+        assertEquals(27, MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.size)
+        assertEquals(100L, MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.values.sum())
+
+        val tiers = listOf(
+            Triple(128L * MIB, 2L * GIB, true),
+            Triple(192L * MIB, 2L * GIB, false),
+            Triple(256L * MIB, 3L * GIB, false),
+            Triple(384L * MIB, 4L * GIB, false),
+            Triple(448L * MIB, 6L * GIB, false),
+        )
+        var prevClearcoatIridBytes = 0L
+        var prevDiffuseTransBytes = 0L
+        for ((expectedEffectiveHeap, ramBytes, isLowRam) in tiers) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                isLowRamDevice = isLowRam,
+                deviceTier = if (ramBytes <= 4L * GIB) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+            )
+            val breakdown = profile.jvmHeapCacheBreakdownBytes
+            assertEquals(27, breakdown.size)
+            assertEquals(MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.keys, breakdown.keys)
+
+            assertTrue(profile.clearcoatIridescencePackCacheBytes >= 512L * 1024L)
+            assertTrue(profile.diffuseTransmissionPackCacheBytes >= 512L * 1024L)
+            assertTrue(profile.gpuClearcoatIridescenceCacheBytes >= 1L * MIB)
+            assertTrue(profile.gpuDiffuseTransmissionCacheBytes >= 1L * MIB)
+            assertEquals(
+                profile.clearcoatIridescencePackCacheBytes,
+                breakdown["clearcoatIridescencePackCacheBytes"],
+            )
+            assertEquals(
+                profile.diffuseTransmissionPackCacheBytes,
+                breakdown["diffuseTransmissionPackCacheBytes"],
+            )
+            assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
+
+            assertTrue(
+                "clearcoatIridescencePackCacheBytes must scale monotonically across tiers",
+                profile.clearcoatIridescencePackCacheBytes > prevClearcoatIridBytes,
+            )
+            assertTrue(
+                "diffuseTransmissionPackCacheBytes must scale monotonically across tiers",
+                profile.diffuseTransmissionPackCacheBytes > prevDiffuseTransBytes,
+            )
+            val maxAllowed = (expectedEffectiveHeap * 55L) / 100L
+            assertTrue(
+                "totalJvmHeapCacheBytes (${profile.totalJvmHeapCacheBytes}) must stay <= 55% ($maxAllowed) of $expectedEffectiveHeap",
+                profile.totalJvmHeapCacheBytes <= maxAllowed,
+            )
+            prevClearcoatIridBytes = profile.clearcoatIridescencePackCacheBytes
+            prevDiffuseTransBytes = profile.diffuseTransmissionPackCacheBytes
         }
     }
 

@@ -322,6 +322,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_GRID_DENSITY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_SNAP_TO_GRID, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_scale_top_essentials", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_movement_pad", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_action_cluster", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -978,23 +980,44 @@ private fun extractNotificationToneContentUri(raw: String?): String? {
     return clean.takeIf { uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
 }
 
+private fun extractSavedAccountToneContentUris(raw: String?): Sequence<String> {
+    if (raw.isNullOrBlank()) return emptySequence()
+    return SavedAccountCodec.decode(raw)
+        .asSequence()
+        .mapNotNull { extractNotificationToneContentUri(it.notificationToneUri) }
+}
+
 /** Returns all normalized `content://` notification tone URIs held by this rollback snapshot. */
 fun SettingsRollbackSnapshot.notificationToneContentUris(): Set<String> = previousValues.values
     .asSequence()
     .flatMap { it.entries.asSequence() }
-    .filter { (key, _) -> key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) }
-    .mapNotNull { (_, value) ->
+    .flatMap { (key, value) ->
         val raw = (value as? TypedPrefValue.StringVal)?.value
-        extractNotificationToneContentUri(raw)
+        when {
+            key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) -> {
+                extractNotificationToneContentUri(raw)?.let(::sequenceOf) ?: emptySequence()
+            }
+
+            key == "saved_account_profiles" -> extractSavedAccountToneContentUris(raw)
+
+            else -> emptySequence()
+        }
     }
     .toSet()
 
-/** Returns the normalized `content://` notification tone URI held by this debug setting rollback, if any. */
+/** Returns the normalized `content://` notification tone URIs held by this debug setting rollback, if any. */
 fun DebugSettingRollback.notificationToneContentUris(): Set<String> {
-    if (!key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX)) return emptySet()
     val raw = (previousValue as? TypedPrefValue.StringVal)?.value ?: return emptySet()
-    val uri = extractNotificationToneContentUri(raw) ?: return emptySet()
-    return setOf(uri)
+    return when {
+        key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) -> {
+            val uri = extractNotificationToneContentUri(raw) ?: return emptySet()
+            setOf(uri)
+        }
+
+        key == "saved_account_profiles" -> extractSavedAccountToneContentUris(raw).toSet()
+
+        else -> emptySet()
+    }
 }
 
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {

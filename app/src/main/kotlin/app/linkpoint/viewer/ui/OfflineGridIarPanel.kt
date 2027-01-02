@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -392,7 +391,7 @@ internal fun OfflineGridIarPanelContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 280.dp)
+                                .adaptivePanelListHeight(fallbackMaxHeight = 280.dp)
                                 .verticalScroll(rememberScrollState())
                                 .testTag("offline_grid_iar_folder_list"),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
