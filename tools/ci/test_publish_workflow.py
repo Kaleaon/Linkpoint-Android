@@ -2171,6 +2171,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             restore_keys,
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],

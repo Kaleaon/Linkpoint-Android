@@ -3052,12 +3052,12 @@ else
     end
   end
 
-  stage1b_release_jobs = %w[
-    app-build
-    app-lint-release
-    lib-lint-release
-  ]
-  stage1b_release_jobs.each do |rel_job_id|
+  stage1b_release_jobs = {
+    "app-build" => %w[detect-changes],
+    "app-lint-release" => %w[detect-changes app-compile-release],
+    "lib-lint-release" => %w[detect-changes app-compile-release],
+  }
+  stage1b_release_jobs.each do |rel_job_id, expected_needs|
     rel_job = reusable_jobs[rel_job_id]
     if !rel_job.is_a?(Hash)
       errors << "reusable-verify.yml: must define Stage-1b release job #{rel_job_id}"
@@ -3065,7 +3065,6 @@ else
     end
     rel_needs = Array(rel_job["needs"]).map(&:to_s)
     rel_if = rel_job["if"].to_s
-    expected_needs = %w[detect-changes]
     if rel_needs != expected_needs
       errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel with debug warm-up (got #{rel_needs.inspect})"
     end
@@ -3913,7 +3912,7 @@ end
 expected_sdk_action_jobs = {
   "gradle-memory-budget.yml" => ["verify-memory-budget"],
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-compile-release", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "warm-lint-caches.yml" => ["warm-app-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
