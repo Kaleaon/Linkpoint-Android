@@ -27,6 +27,7 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -35,7 +36,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -272,6 +275,39 @@ internal fun PeopleHubTabBar(
     content(nearbyCount)
 }
 
+@Composable
+internal fun rememberPeopleTwoPaneWidthPolicy(
+    host: ViewerHost,
+    isTwoPaneActive: Boolean,
+    onWidthPolicyChanged: ((PanelContentWidthPolicy) -> Unit)?,
+    setLegacyTwoPaneActive: (ViewerHost, Boolean) -> Unit,
+): PanelContentWidthPolicy {
+    val activeWidthPolicy = if (isTwoPaneActive) {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+    val canReportMainShellWidthPolicy = !LocalEmbeddedInFloater.current && !LocalInSplitCockpitPane.current
+    val latestOnWidthPolicyChanged by rememberUpdatedState(onWidthPolicyChanged)
+    DisposableEffect(host, isTwoPaneActive, canReportMainShellWidthPolicy) {
+        if (canReportMainShellWidthPolicy) {
+            setLegacyTwoPaneActive(host, isTwoPaneActive)
+        }
+        onDispose {
+            if (canReportMainShellWidthPolicy) {
+                setLegacyTwoPaneActive(host, false)
+            }
+        }
+    }
+    DisposableEffect(activeWidthPolicy) {
+        latestOnWidthPolicyChanged?.invoke(activeWidthPolicy)
+        onDispose {
+            latestOnWidthPolicyChanged?.invoke(PanelContentWidthPolicy.READING)
+        }
+    }
+    return activeWidthPolicy
+}
+
 /**
  * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
@@ -291,6 +327,7 @@ fun PeopleHubScreen(host: ViewerHost) {
     val autoPilot by host.session.autoPilot.collectAsStateWithLifecycle()
     val requestedSubTab by host.peopleHubTab.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(PeopleHubTab.FRIENDS) }
+    var activeChildWidthPolicy by remember { mutableStateOf(PanelContentWidthPolicy.READING) }
 
     LaunchedEffect(requestedSubTab) {
         requestedSubTab?.let { target ->
@@ -300,9 +337,28 @@ fun PeopleHubScreen(host: ViewerHost) {
     }
     LaunchedEffect(selectedTab) {
         host.activePeopleHubTab.value = selectedTab.name
+        if (selectedTab != PeopleHubTab.FRIENDS &&
+            selectedTab != PeopleHubTab.NEARBY &&
+            selectedTab != PeopleHubTab.RECENT
+        ) {
+            activeChildWidthPolicy = PanelContentWidthPolicy.READING
+        }
     }
     DisposableEffect(Unit) {
         onDispose { host.activePeopleHubTab.value = null }
+    }
+    val canReportMainShellWidthPolicy = !LocalEmbeddedInFloater.current && !LocalInSplitCockpitPane.current
+    if (canReportMainShellWidthPolicy) {
+        val reportedWidthPolicy = activeChildWidthPolicy.toSubViewBarWidthPolicy()
+        DisposableEffect(host, reportedWidthPolicy) {
+            host.subViews.setActiveWidthPolicy(
+                ScreenSubViewRegistry.SCREEN_PEOPLE,
+                reportedWidthPolicy,
+            )
+            onDispose {
+                host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_PEOPLE)
+            }
+        }
     }
 
     val localizedLabels = PeopleHubTab.entries.map { stringResource(it.labelRes) }
@@ -347,7 +403,7 @@ fun PeopleHubScreen(host: ViewerHost) {
         if (selectedTab != PeopleHubTab.NEARBY) {
             val autoPilotStoppedMessage =
                 stringResource(R.string.world_chat_status_autopilot_stopped)
-            ResponsiveReadingChromeContainer {
+            ResponsiveReadingChromeContainer(widthPolicy = activeChildWidthPolicy) {
                 AutoPilotStatusBanner(
                     autoPilot = autoPilot,
                     onStop = { host.session.stopAutoPilot(autoPilotStoppedMessage) },
@@ -355,7 +411,10 @@ fun PeopleHubScreen(host: ViewerHost) {
             }
         }
         if (!dockParentTabsAtBottom) {
-            ResponsiveReadingChromeContainer {
+            ResponsiveReadingChromeContainer(
+                widthPolicy = activeChildWidthPolicy,
+                contentModifier = Modifier.testTag("people_hub_tab_bar_container"),
+            ) {
                 renderParentHubTabs()
             }
         }
@@ -363,10 +422,25 @@ fun PeopleHubScreen(host: ViewerHost) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             saveableStateHolder.SaveableStateProvider(selectedTab.name) {
                 when (selectedTab) {
-                    PeopleHubTab.FRIENDS -> FriendsScreen(host, showSubViewFilterBar = true)
-                    PeopleHubTab.NEARBY -> RadarScreen(host, showSubViewFilterBar = true)
+                    PeopleHubTab.FRIENDS -> FriendsScreen(
+                        host = host,
+                        showSubViewFilterBar = true,
+                        onWidthPolicyChanged = { activeChildWidthPolicy = it },
+                    )
+
+                    PeopleHubTab.NEARBY -> RadarScreen(
+                        host = host,
+                        showSubViewFilterBar = true,
+                        onWidthPolicyChanged = { activeChildWidthPolicy = it },
+                    )
+
                     PeopleHubTab.GROUPS -> GroupsScreen(host, showSubViewFilterBar = true)
-                    PeopleHubTab.RECENT -> RecentPeopleScreen(host)
+
+                    PeopleHubTab.RECENT -> RecentPeopleScreen(
+                        host = host,
+                        onWidthPolicyChanged = { activeChildWidthPolicy = it },
+                    )
+
                     PeopleHubTab.CONTACTS -> ContactsScreen(host, showSubViewFilterBar = true)
                 }
             }
@@ -377,7 +451,10 @@ fun PeopleHubScreen(host: ViewerHost) {
                     .fillMaxWidth()
                     .testTag("people_hub_pipboy_bottom_tabs"),
             ) {
-                ResponsiveReadingChromeContainer {
+                ResponsiveReadingChromeContainer(
+                    widthPolicy = activeChildWidthPolicy,
+                    contentModifier = Modifier.testTag("people_hub_tab_bar_container"),
+                ) {
                     renderParentHubTabs()
                 }
             }

@@ -167,10 +167,12 @@ internal fun rememberRadarDwellNowMs(active: Boolean): Long {
 fun RadarScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    onWidthPolicyChanged: ((PanelContentWidthPolicy) -> Unit)? = null,
 ) {
     RadarScreenContent(
         host = host,
         showSubViewFilterBar = showSubViewFilterBar,
+        onWidthPolicyChanged = onWidthPolicyChanged,
     )
 }
 
@@ -216,6 +218,7 @@ internal fun RadarScreenContent(
     host: ViewerHost,
     onRadarPlotRecompose: (() -> Unit)? = null,
     showSubViewFilterBar: Boolean = false,
+    onWidthPolicyChanged: ((PanelContentWidthPolicy) -> Unit)? = null,
 ) {
     val splitSelection = LocalNonWorldSplitSelection.current
     val uiState = remember(splitSelection) { RadarUiState(splitSelection) }
@@ -773,21 +776,15 @@ internal fun RadarScreenContent(
         val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val useTwoPaneRadar = windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
-            DisposableEffect(host, useTwoPaneRadar) {
-                host.subViews.setRadarTwoPaneActive(useTwoPaneRadar)
-                onDispose {
-                    host.subViews.setRadarTwoPaneActive(false)
-                }
-            }
+            val activeWidthPolicy = rememberPeopleTwoPaneWidthPolicy(
+                host = host,
+                isTwoPaneActive = useTwoPaneRadar,
+                onWidthPolicyChanged = onWidthPolicyChanged,
+                setLegacyTwoPaneActive = { viewerHost, active -> viewerHost.subViews.setRadarTwoPaneActive(active) },
+            )
             Column(Modifier.fillMaxSize()) {
                 if (showSubViewFilterBar) {
-                    ResponsiveReadingChromeContainer(
-                        widthPolicy = if (useTwoPaneRadar) {
-                            PanelContentWidthPolicy.FULL_WORKSPACE
-                        } else {
-                            PanelContentWidthPolicy.READING
-                        },
-                    ) {
+                    ResponsiveReadingChromeContainer(widthPolicy = activeWidthPolicy) {
                         PeopleSubScreenFilterStrip(
                             host = host,
                             screenKey = ScreenSubViewRegistry.SCREEN_RADAR,

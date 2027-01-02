@@ -82,6 +82,7 @@ internal const val DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED = false
 fun FriendsScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    onWidthPolicyChanged: ((PanelContentWidthPolicy) -> Unit)? = null,
 ) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -242,21 +243,15 @@ fun FriendsScreen(
         val availableWidth = maxWidth
         val isExpanded = windowLayoutClass.canUseInternalTwoPaneSplitInPane(availableWidth, splitSelection)
         val isTwoPaneActive = isExpanded && selectedFriend != null
-        DisposableEffect(host, isTwoPaneActive) {
-            host.subViews.setFriendsTwoPaneActive(isTwoPaneActive)
-            onDispose {
-                host.subViews.setFriendsTwoPaneActive(false)
-            }
-        }
+        val activeWidthPolicy = rememberPeopleTwoPaneWidthPolicy(
+            host = host,
+            isTwoPaneActive = isTwoPaneActive,
+            onWidthPolicyChanged = onWidthPolicyChanged,
+            setLegacyTwoPaneActive = { viewerHost, active -> viewerHost.subViews.setFriendsTwoPaneActive(active) },
+        )
         Column(Modifier.fillMaxSize()) {
             if (showSubViewFilterBar) {
-                ResponsiveReadingChromeContainer(
-                    widthPolicy = if (isTwoPaneActive) {
-                        PanelContentWidthPolicy.FULL_WORKSPACE
-                    } else {
-                        PanelContentWidthPolicy.READING
-                    },
-                ) {
+                ResponsiveReadingChromeContainer(widthPolicy = activeWidthPolicy) {
                     PeopleSubScreenFilterStrip(
                         host = host,
                         screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
