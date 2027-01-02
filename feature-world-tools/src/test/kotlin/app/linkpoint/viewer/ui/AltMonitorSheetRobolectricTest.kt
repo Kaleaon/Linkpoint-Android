@@ -28,6 +28,7 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.CompanionStartResult
@@ -381,7 +382,7 @@ class AltMonitorSheetRobolectricTest {
 
     @Test
     fun rendersEmptyStateWhenNoCompanionsActive() {
-        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<app.linkpoint.viewer.TestLinkpointApp>()
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
         var manageClicked = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
