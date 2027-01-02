@@ -472,22 +472,6 @@ class RegionWorldStore(
         bumpTerrainRevision()
     }
 
-    /** Remove all neighbor entries except [keepHandles]. */
-    fun retainOnly(keepHandles: Set<Long>) {
-        var changed = false
-        for (handle in entries.keys.toList()) {
-            if (handle !in keepHandles) {
-                val _ = activeStorageHandles.remove(handle)
-                entries.remove(handle)?.clear()
-                changed = true
-            }
-        }
-        if (changed) {
-            bumpRevision()
-            bumpTerrainRevision()
-        }
-    }
-
     fun notifyUpdated() {
         bumpRevision()
     }
