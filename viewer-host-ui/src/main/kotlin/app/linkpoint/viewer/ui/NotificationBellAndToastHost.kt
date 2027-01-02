@@ -37,7 +37,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
@@ -232,9 +234,17 @@ fun AlertToastHost(
 ) {
     val toasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val displayPrivacy = LocalDisplayPrivacyPolicy.current
     if (toasts.isEmpty()) return
     val redactedTitle = stringResource(ViewerResourceBridge.stringResByName("privacy_shield_redacted_notification_title"))
     val redactedBody = stringResource(ViewerResourceBridge.stringResByName("privacy_shield_redacted_notification_body"))
+    val anonymousResidentLabel = stringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT))
+    val conferenceFallback = stringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE))
+    val lureFallback = stringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK))
+    val teleportRequestFallback = stringResource(ViewerResourceBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK))
+    val hiddenLocationLabel = stringResource(
+        ViewerResourceBridge.stringResByName("shell_root_location_hidden", PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION),
+    )
 
     Column(
         modifier = modifier
@@ -264,7 +274,7 @@ fun AlertToastHost(
                 val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
                 val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
                 val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
-                val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
+                val friendUuid = if (isFriendPresence && !privacyShield.isActive && !displayPrivacy.hideNames) {
                     notificationIdentityUuid(item.senderId)
                 } else {
                     null
@@ -291,12 +301,14 @@ fun AlertToastHost(
                             }
 
                             isFriendPresence -> {
-                                host.dismissAlertToast(item.id, markRead = false)
                                 if (friendUuid != null) {
+                                    host.dismissAlertToast(item.id, markRead = false)
                                     host.openProfile(
                                         friendUuid,
                                         item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
                                     )
+                                } else {
+                                    host.dismissAlertToast(item.id)
                                 }
                             }
 
@@ -339,12 +351,59 @@ fun AlertToastHost(
                                 .padding(top = 2.dp)
                                 .size(20.dp),
                         )
-                        val resolvedTitle = localizedNotificationTitle(item)
-                        val resolvedSubtitle = localizedNotificationSubtitle(item)
-                        val resolvedBody = localizedNotificationBody(item)
-                        val displayTitle = if (privacyShield.isActive) redactedTitle else resolvedTitle
-                        val displaySubtitle = if (privacyShield.isActive) "" else resolvedSubtitle
-                        val displayBody = if (privacyShield.isActive) redactedBody else resolvedBody
+                        val resolvedTitle = localizedNotificationTitle(
+                            record = item,
+                            hideNames = displayPrivacy.hideNames,
+                            anonymousResidentLabel = anonymousResidentLabel,
+                        )
+                        val resolvedSubtitle = localizedNotificationSubtitle(
+                            record = item,
+                            hideNames = displayPrivacy.hideNames,
+                            anonymousResidentLabel = anonymousResidentLabel,
+                        )
+                        val resolvedBody = localizedNotificationBody(
+                            record = item,
+                            hideNames = displayPrivacy.hideNames,
+                            anonymousResidentLabel = anonymousResidentLabel,
+                        )
+                        val displayTitle = if (privacyShield.isActive) {
+                            redactedTitle
+                        } else if (displayPrivacy.hideNames) {
+                            PrivacyShieldPolicy.redactNotificationTitle(
+                                item = item.copy(title = resolvedTitle),
+                                hideNames = true,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                                conferenceFallback = conferenceFallback,
+                            )
+                        } else {
+                            resolvedTitle
+                        }
+                        val displaySubtitle = if (privacyShield.isActive) {
+                            ""
+                        } else if (displayPrivacy.hideNames) {
+                            PrivacyShieldPolicy.redactNotificationSubtitle(
+                                item = item.copy(subtitle = resolvedSubtitle),
+                                hideNames = true,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                            )
+                        } else {
+                            resolvedSubtitle
+                        }
+                        val displayBody = if (privacyShield.isActive) {
+                            redactedBody
+                        } else if (displayPrivacy.requiresPrivateVisibility) {
+                            PrivacyShieldPolicy.redactNotificationBody(
+                                item = item.copy(body = resolvedBody),
+                                hideNames = displayPrivacy.hideNames,
+                                hideLocation = displayPrivacy.hideLocation,
+                                anonymousResidentLabel = anonymousResidentLabel,
+                                lureFallback = lureFallback,
+                                teleportRequestFallback = teleportRequestFallback,
+                                hiddenLocationLabel = hiddenLocationLabel,
+                            )
+                        } else {
+                            resolvedBody
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)

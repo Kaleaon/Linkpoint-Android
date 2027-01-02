@@ -1150,6 +1150,7 @@ fun BugReportCard(
                 entityName = report.title,
                 onClick = onDelete,
                 tint = cs.error,
+                modifier = Modifier.testTag("bug_card_delete_${report.fingerprint}"),
             )
         }
     }

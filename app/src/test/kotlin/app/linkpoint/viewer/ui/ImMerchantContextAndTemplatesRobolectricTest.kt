@@ -68,6 +68,7 @@ import java.util.UUID
 import app.linkpoint.core.net.Messages as CoreMessages
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImMerchantContextAndTemplatesRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -455,7 +456,6 @@ class ImMerchantContextAndTemplatesRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w320dp-h533dp")
     fun merchantReplyTemplateManagerStacksActionsBelowFullWidthTextAt320dp() {
         val templates = listOf(
