@@ -1153,6 +1153,7 @@
     <string name="core_notice_rlva_flying_restricted">Restrição RLVa ativa: voar está desativado</string>
     <string name="core_notice_rlva_gesture_restricted">Reproduzir gestos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentar no chão está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restrição RLVa ativa: ações de localização estão bloqueadas</string>
     <string name="core_notice_rlva_outfit_restricted">Trocar de traje está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrição RLVa ativa: o chat público está bloqueado</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordenar camadas de %1$s está bloqueado por restrições de RLVa.</string>
@@ -2630,6 +2631,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA pararam enquanto Battery Saver está ativa.</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES oferece suporte a FXAA e 4x MSAA (ES 2.0 oferece suporte a 4x MSAA); TAA exige Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 usa FXAA em vez de 4x MSAA enquanto SSAO, SSR ou profundidade de campo estiverem ativados</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA e MSAA pausados enquanto o regulador de quadros estiver no modo Econômico</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA pausados enquanto a proteção térmica estiver ativa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausado enquanto a Economia de bateria está ativa para proteger a bateria</string>

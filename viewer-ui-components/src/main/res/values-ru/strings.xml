@@ -1170,6 +1170,7 @@
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_gesture_restricted">Воспроизведение жестов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Активно ограничение RLVa: действия с местоположением заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Изменение порядка слоёв «%1$s» заблокировано ограничениями RLVa.</string>
@@ -2726,6 +2727,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES поддерживает FXAA и 4x MSAA (ES 2.0 поддерживает 4x MSAA); для TAA требуется Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 использует FXAA вместо 4x MSAA, пока включены SSAO, SSR или глубина резкости</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA и MSAA приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>

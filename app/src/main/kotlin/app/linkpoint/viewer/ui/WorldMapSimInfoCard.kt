@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -243,17 +244,15 @@ internal fun WorldMapSimInfoCard(
     }
     val statusTone = if (snapshot.isOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR
 
-    ThemedSurface(
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_map_sim_info_card"),
-        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

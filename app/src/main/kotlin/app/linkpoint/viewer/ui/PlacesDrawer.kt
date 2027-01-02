@@ -70,6 +70,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldUseCompactQuickTeleportIconButton(
     isCompactBar: Boolean,
@@ -626,7 +627,12 @@ private fun PlacesQuickHeaderContent(
                         ok = host.session.setHomeHere()
                     }
                 ) {
-                    onStatus(!ok, if (ok) homeSetSuccessMsg else homeSetFailedMsg)
+                    val failureMsg = if (host.rlvaEnabled.value && !host.session.rlva.canShowLocation()) {
+                        context.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+                    } else {
+                        homeSetFailedMsg
+                    }
+                    onStatus(!ok, if (ok) homeSetSuccessMsg else failureMsg)
                 }
             },
         )

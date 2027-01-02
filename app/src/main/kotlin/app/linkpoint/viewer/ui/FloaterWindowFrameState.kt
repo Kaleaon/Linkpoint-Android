@@ -416,7 +416,8 @@ internal fun rememberFloaterWindowFrameSnapshot(
     val isGeometricSteppedChrome = chrome.isGeometricStepped &&
         !isSharpBevel &&
         !chrome.isStargateTacticalFrame &&
-        !chrome.isCyberpunkCornerTicksFrame
+        !chrome.isCyberpunkCornerTicksFrame &&
+        !chrome.isPipBoyBracketsFrame
 
     return FloaterWindowFrameSnapshot(
         state = state,

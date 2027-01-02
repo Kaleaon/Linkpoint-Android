@@ -918,5 +918,15 @@ internal fun ThemedScreenHeaderDivider(
             accentColor = style.accentBandColor,
             surfaceBackground = style.opaqueReferenceBackground,
         )
+
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> PipBoyHeaderTelemetryRule(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .testTag(dividerTestTag ?: "themed_screen_header_pipboy_divider")
+                .clearAndSetSemantics {},
+            accentColor = style.accentBandColor,
+            surfaceBackground = style.opaqueReferenceBackground,
+        )
     }
 }

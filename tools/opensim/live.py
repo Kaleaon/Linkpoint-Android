@@ -1163,14 +1163,23 @@ def run_workload_profile(profile_name, args, work_dir=None):
             rc = 0
         else:
             rc = 0
-            for idx, sample_path in enumerate(sample_report_paths, start=1):
-                if samples > 1:
-                    log(f"running workload sample {idx}/{samples} ({profile_name}) -> {sample_path}")
-                sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_path)
-                sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
-                if sample_rc != 0:
-                    rc = sample_rc
-                    break
+            uses_pbr = int(spec.get("tier", {}).get("pbrMaterialCount", 0)) > 0
+            if uses_pbr:
+                log(f"running untimed PBR material pre-warm pass ({profile_name}) before measured samples")
+                prewarm_env = {k: v for k, v in env.items() if k != "OPENSIM_WORKLOAD_REPORT"}
+                prewarm_env["OPENSIM_PBR_PREWARM_ONLY"] = "1"
+                rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=prewarm_env)
+            if rc == 0:
+                for idx, sample_path in enumerate(sample_report_paths, start=1):
+                    if samples > 1:
+                        log(f"running workload sample {idx}/{samples} ({profile_name}) -> {sample_path}")
+                    sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_path)
+                    if uses_pbr:
+                        sample_env["OPENSIM_DENSE_PBR_REQUIRE_PRELOADED_BINDINGS"] = "1"
+                    sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
+                    if sample_rc != 0:
+                        rc = sample_rc
+                        break
     finally:
         if args.keep or args.no_tests:
             log(f"leaving OpenSim running ({profile_name}): login http://127.0.0.1:{args.login_port}/  user '{primary_user}' / '{primary_pass}'  log {sim.logfile}")

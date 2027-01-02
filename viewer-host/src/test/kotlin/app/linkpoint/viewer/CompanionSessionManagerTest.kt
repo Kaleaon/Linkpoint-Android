@@ -5,6 +5,10 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginResult
@@ -23,6 +27,8 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.resolveLocalBakedTextureData
+import app.linkpoint.core.setLocalBakedTextureEvictionListener
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -155,6 +161,50 @@ class CompanionSessionManagerTest {
         val field = ViewerSession::class.java.getDeclaredField("errorRecoveryManager")
         field.isAccessible = true
         return field.get(session) as? ErrorRecoveryManager
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedLegacyBakeEntry(
+        session: ViewerSession,
+        bakeIndex: Int,
+        assetId: UUID,
+        hashId: UUID,
+    ): Pair<Map<Int, UUID>, Map<Int, UUID>> {
+        val appearanceStateField = ViewerSession::class.java.getDeclaredField("appearanceState")
+        appearanceStateField.isAccessible = true
+        val appearanceState = requireNotNull(appearanceStateField.get(session))
+        val cacheField = appearanceState.javaClass.getDeclaredField("legacyBakeCache")
+        cacheField.isAccessible = true
+        val cache = requireNotNull(cacheField.get(appearanceState))
+        val lockField = cache.javaClass.getDeclaredField("lock")
+        lockField.isAccessible = true
+        val lock = requireNotNull(lockField.get(cache))
+        val bakedField = cache.javaClass.getDeclaredField("bakedTextures")
+        bakedField.isAccessible = true
+        val bakedTextures = bakedField.get(cache) as MutableMap<Int, UUID>
+        val hashesField = cache.javaClass.getDeclaredField("bakeCacheHashes")
+        hashesField.isAccessible = true
+        val bakeCacheHashes = hashesField.get(cache) as MutableMap<Int, UUID>
+        val rgbaField = cache.javaClass.getDeclaredField("localBakedRgba")
+        rgbaField.isAccessible = true
+        val localBakedRgba = rgbaField.get(cache) as MutableMap<UUID, TextureData>
+        synchronized(lock) {
+            bakedTextures[bakeIndex] = assetId
+            bakeCacheHashes[bakeIndex] = hashId
+            localBakedRgba[assetId] = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 255.toByte() }),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+                targetMaxDimension = 4,
+                pixelFormat = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = true,
+            )
+        }
+        return bakedTextures to bakeCacheHashes
     }
 
     private fun fakeLoginResult(firstName: String = "Aria", lastName: String = "Trader"): LoginResult = LoginResult(
@@ -794,6 +844,51 @@ class CompanionSessionManagerTest {
 
         manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
         assertEquals(0, companionSession.localMeshes.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun trimMemoryTrimsLegacyBakeCacheOnRetainedCompanionSessions() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            maxCompanionSessionsProvider = { 2 },
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+            isAltActivelyViewed = { true },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val companionSession = requireNotNull(sessions[ariaScope])
+        val evictedIds = ArrayList<UUID>()
+        companionSession.setLocalBakedTextureEvictionListener { id ->
+            val _ = evictedIds.add(id)
+        }
+
+        for (tier in MemoryTrimTier.entries) {
+            evictedIds.clear()
+            val assetId = UUID.randomUUID()
+            val hashId = UUID.randomUUID()
+            val (bakedTextures, bakeCacheHashes) = seedLegacyBakeEntry(
+                session = companionSession,
+                bakeIndex = BakedTextureLayer.UPPER.bakeIndex,
+                assetId = assetId,
+                hashId = hashId,
+            )
+            assertNotNull(companionSession.resolveLocalBakedTextureData(assetId))
+
+            manager.trimMemory(tier)
+
+            assertEquals(1, manager.activeSessionCount())
+            assertNull(
+                "CompanionSessionManager.trimMemory($tier) must clear retained companion LegacyBakeCache RGBA buffers",
+                companionSession.resolveLocalBakedTextureData(assetId),
+            )
+            assertEquals(listOf(assetId), evictedIds)
+            assertEquals(assetId, bakedTextures[BakedTextureLayer.UPPER.bakeIndex])
+            assertEquals(hashId, bakeCacheHashes[BakedTextureLayer.UPPER.bakeIndex])
+        }
 
         manager.disconnectAll()
     }

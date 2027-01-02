@@ -682,6 +682,7 @@ private fun WorldScreenState.WorldHudThumbArcUtilityRail(
                             },
                             modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                             minSize = railButtonSize,
+                            scale = hudOverlayLayout.topEssentialsScale,
                         )
                     }
                     if (railSpec.showZenControls) {
@@ -713,6 +714,7 @@ private fun WorldScreenState.WorldHudThumbArcUtilityRail(
                                 host.showAllHudClusters()
                             },
                             minSize = railButtonSize,
+                            scale = hudOverlayLayout.topEssentialsScale,
                         )
                     }
                     if (railSpec.showZenToggle) {
@@ -801,6 +803,7 @@ private fun WorldScreenState.WorldHudZenAndMcpSlot(
                         },
                         modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                         minSize = topEndButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 if (zenMode) {
@@ -832,6 +835,7 @@ private fun WorldScreenState.WorldHudZenAndMcpSlot(
                             host.showAllHudClusters()
                         },
                         minSize = topEndButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 WorldZenToggleButton(
@@ -945,6 +949,7 @@ private fun WorldScreenState.WorldHudFloatingMiniMapSlot(
                         collapsedToPill = effectiveMinimapBudget.collapsedToPill,
                         maxHeightDp = effectiveMinimapBudget.totalHeightDp,
                         showHintLine = effectiveMinimapBudget.showHintLine,
+                        minimapScale = hudOverlayLayout.minimapScale,
                     )
                 } else {
                     Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
@@ -1047,6 +1052,8 @@ private fun WorldScreenState.WorldHudTopBannerAndLeaseSlot(
                     active2dDragGuide = active2dDragGuide,
                     topBannerBoundsDp = topBannerBoundsDp,
                     dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                    movementPadScale = hudOverlayLayout.movementPadScale,
+                    hudScale = hudOverlayLayout.topEssentialsScale,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,

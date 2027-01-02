@@ -88,7 +88,9 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
@@ -435,6 +437,22 @@ private fun FloaterWindowSurface(
                                 topColor = tickColors.topColor,
                             )
                             .testTag("floater_cyberpunk_frame_$panelId")
+                    }
+
+                    chrome.isPipBoyBracketsFrame -> {
+                        val highContrast = LocalHighContrastEnabled.current || look.highContrast
+                        val bracketColor = resolvePipBoyTacticalAccentColor(
+                            accentColor = if (isFocused) cs.primary else cs.outlineVariant,
+                            surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
+                            highContrast = highContrast,
+                        )
+                        Modifier
+                            .pipBoyCornerBrackets(
+                                color = bracketColor,
+                                armLength = if (shaded) 6.dp else 10.dp,
+                                strokeWidth = if (highContrast) 2.dp else 1.5.dp,
+                            )
+                            .testTag("floater_pip_boy_frame_$panelId")
                     }
 
                     snapshot.isGeometricSteppedChrome -> {

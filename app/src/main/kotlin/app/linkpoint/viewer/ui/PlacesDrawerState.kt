@@ -531,7 +531,7 @@ internal fun rememberPlacesDrawerSnapshot(
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
-    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
     val hasTrashFolder = placesSnapshot.hasTrashFolder
     val landmarkTree = placesSnapshot.landmarkTree

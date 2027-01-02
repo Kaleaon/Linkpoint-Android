@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
@@ -449,153 +450,17 @@ internal fun WorldMapCanvasPanel(
                 suppressExplorationOverlays = suppressExplorationOverlays,
             )
 
-            // Live Friend Beacon Pin when a friend has been located via FindAgent
-            trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }?.let { friendLoc ->
-                val beaconPt = effectiveViewport.gridToScreen(
-                    friendLoc.gridX + friendLoc.localX / 256f,
-                    friendLoc.gridY + friendLoc.localY / 256f,
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .offset { IntOffset((beaconPt.x - 40f).roundToInt(), (beaconPt.y - 46f).roundToInt()) }
-                        .testTag("map_friend_beacon"),
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = mapLook.chipShape,
-                        containerColor = cs.tertiaryContainer,
-                        contentColor = cs.onTertiaryContainer,
-                        borderColor = cs.tertiary,
-                    ) {
-                        Text(
-                            text = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                        )
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = mapLook.badgeShape,
-                        containerColor = cs.tertiaryContainer,
-                        contentColor = cs.onTertiaryContainer,
-                        borderColor = cs.tertiary,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = LinkpointIcons.Avatar.ResidentRound,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Interactive Landmark Pins for resolved user landmarks in the visible viewport
-            val visibleLandmarks = remember(displayLandmarks, visibleBounds) {
-                WorldMapLandmarksLogic.visibleLandmarkPins(displayLandmarks, visibleBounds)
-            }
-            for (lm in visibleLandmarks) {
-                val lmGridX = lm.gridX ?: continue
-                val lmGridY = lm.gridY ?: continue
-                val lmPt = effectiveViewport.gridToScreen(
-                    lmGridX + (lm.localX / 256f).coerceIn(0f, 1f),
-                    lmGridY + (lm.localY / 256f).coerceIn(0f, 1f),
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
-                val lmFallbackRegionName = stringResource(R.string.world_map_region_coords_fallback, lmGridX, lmGridY)
-                ThemedClickableSurface(
-                    onClick = {
-                        val blk = mapBlocks[lmGridX to lmGridY]
-                        val regionName = lm.regionName?.takeIf { it.isNotBlank() }
-                            ?: blk?.name?.takeIf { it.isNotBlank() }
-                            ?: lmFallbackRegionName
-                        val handle = lm.regionHandle ?: MapTiles.regionHandle(lmGridX, lmGridY)
-                        selectedTarget = MapTapResult.OnlineRegion(
-                            gridX = lmGridX,
-                            gridY = lmGridY,
-                            localX = lm.localX,
-                            localY = lm.localY,
-                            regionName = regionName,
-                            access = blk?.access,
-                            regionHandle = handle,
-                        )
-                        onDestinationChange("$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}")
-                    },
-                    shape = mapLook.badgeShape,
-                    color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
-                    contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
-                    borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
-                    allowRuleBorderRouting = false,
-                    modifier = Modifier
-                        .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
-                        .size(28.dp)
-                        .testTag("map_landmark_pin_${lm.itemId}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.World.LocationPlace,
-                            contentDescription = lm.name,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            // Highlighted Destination Pin when an online region is tapped
-            selectedTarget?.let { target ->
-                val pinPt = effectiveViewport.gridToScreen(
-                    target.gridX + target.localX / 256f,
-                    target.gridY + target.localY / 256f,
-                    canvasSize.width.toFloat().coerceAtLeast(1f),
-                    canvasSize.height.toFloat().coerceAtLeast(1f),
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .offset { IntOffset((pinPt.x - 40f).roundToInt(), (pinPt.y - 46f).roundToInt()) }
-                        .testTag("map_destination_pin"),
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = mapLook.chipShape,
-                        containerColor = cs.surfaceContainerHigh,
-                        borderColor = cs.primary,
-                    ) {
-                        val contentCs = MaterialTheme.colorScheme
-                        Text(
-                            text = target.regionName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                        )
-                    }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = mapLook.badgeShape,
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = LinkpointIcons.World.LandmarkPin,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            WorldMapCanvasPinsOverlay(
+                effectiveViewport = effectiveViewport,
+                canvasSize = canvasSize,
+                trackedFriend = trackedFriend,
+                displayLandmarks = displayLandmarks,
+                visibleBounds = visibleBounds,
+                mapBlocks = mapBlocks,
+                selectedTarget = selectedTarget,
+                onSelectTarget = { selectedTarget = it },
+                onDestinationChange = onDestinationChange,
+            )
 
             val resolvedZoomStackLayout = MapScreenAccessibility.resolveZoomStackLayout(
                 availableCanvasHeightDp = maxHeight.value,
@@ -1020,5 +885,173 @@ internal fun WorldMapReticleOverlay(
         }
         drawCircle(color = haloColor, radius = 3.dp.toPx(), center = Offset(cx, cy))
         drawCircle(color = reticleColor, radius = 1.8.dp.toPx(), center = Offset(cx, cy))
+    }
+}
+
+@Composable
+private fun WorldMapCanvasPinsOverlay(
+    effectiveViewport: WorldMapViewport,
+    canvasSize: IntSize,
+    trackedFriend: TrackedFriendLocation?,
+    displayLandmarks: List<ResolvedLandmark>,
+    visibleBounds: GridBounds,
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+    selectedTarget: MapTapResult.OnlineRegion?,
+    onSelectTarget: (MapTapResult.OnlineRegion) -> Unit,
+    onDestinationChange: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val mapLook = LocalLinkpointLook.current
+
+    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+        // Live Friend Beacon Pin when a friend has been located via FindAgent
+        trackedFriend?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }?.let { friendLoc ->
+            val beaconPt = effectiveViewport.gridToScreen(
+                friendLoc.gridX + friendLoc.localX / 256f,
+                friendLoc.gridY + friendLoc.localY / 256f,
+                canvasSize.width.toFloat().coerceAtLeast(1f),
+                canvasSize.height.toFloat().coerceAtLeast(1f),
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .absoluteOffset { IntOffset((beaconPt.x - 40f).roundToInt(), (beaconPt.y - 46f).roundToInt()) }
+                    .testTag("map_friend_beacon"),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = mapLook.chipShape,
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer,
+                    borderColor = cs.tertiary,
+                ) {
+                    Text(
+                        text = friendLoc.friendName?.takeIf { it.isNotBlank() } ?: "—",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                    )
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = mapLook.badgeShape,
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer,
+                    borderColor = cs.tertiary,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.ResidentRound,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Interactive Landmark Pins for resolved user landmarks in the visible viewport
+        val visibleLandmarks = remember(displayLandmarks, visibleBounds) {
+            WorldMapLandmarksLogic.visibleLandmarkPins(displayLandmarks, visibleBounds)
+        }
+        for (lm in visibleLandmarks) {
+            val lmGridX = lm.gridX ?: continue
+            val lmGridY = lm.gridY ?: continue
+            val lmPt = effectiveViewport.gridToScreen(
+                lmGridX + (lm.localX / 256f).coerceIn(0f, 1f),
+                lmGridY + (lm.localY / 256f).coerceIn(0f, 1f),
+                canvasSize.width.toFloat().coerceAtLeast(1f),
+                canvasSize.height.toFloat().coerceAtLeast(1f),
+            )
+            val lmFallbackRegionName = stringResource(R.string.world_map_region_coords_fallback, lmGridX, lmGridY)
+            ThemedClickableSurface(
+                onClick = {
+                    val blk = mapBlocks[lmGridX to lmGridY]
+                    val regionName = lm.regionName?.takeIf { it.isNotBlank() }
+                        ?: blk?.name?.takeIf { it.isNotBlank() }
+                        ?: lmFallbackRegionName
+                    val handle = lm.regionHandle ?: MapTiles.regionHandle(lmGridX, lmGridY)
+                    onSelectTarget(
+                        MapTapResult.OnlineRegion(
+                            gridX = lmGridX,
+                            gridY = lmGridY,
+                            localX = lm.localX,
+                            localY = lm.localY,
+                            regionName = regionName,
+                            access = blk?.access,
+                            regionHandle = handle,
+                        ),
+                    )
+                    onDestinationChange("$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}")
+                },
+                shape = mapLook.badgeShape,
+                color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
+                contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
+                borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
+                allowRuleBorderRouting = false,
+                modifier = Modifier
+                    .absoluteOffset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
+                    .size(28.dp)
+                    .testTag("map_landmark_pin_${lm.itemId}"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (lm.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.World.LocationPlace,
+                        contentDescription = lm.name,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+
+        // Highlighted Destination Pin when an online region is tapped
+        selectedTarget?.let { target ->
+            val pinPt = effectiveViewport.gridToScreen(
+                target.gridX + target.localX / 256f,
+                target.gridY + target.localY / 256f,
+                canvasSize.width.toFloat().coerceAtLeast(1f),
+                canvasSize.height.toFloat().coerceAtLeast(1f),
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .absoluteOffset { IntOffset((pinPt.x - 40f).roundToInt(), (pinPt.y - 46f).roundToInt()) }
+                    .testTag("map_destination_pin"),
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = mapLook.chipShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.primary,
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = target.regionName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                    )
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = mapLook.badgeShape,
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.LandmarkPin,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
