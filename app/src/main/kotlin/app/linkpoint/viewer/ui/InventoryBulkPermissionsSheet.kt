@@ -149,38 +149,76 @@ internal fun InventoryBulkPermissionsSheet(
 
     ThemedBottomSheet(
         onDismissRequest = { if (!applying) onDismiss() },
+        title = stringResource(R.string.inventory_bulk_permissions_title),
+        subtitle = summaryText,
+        subtitleTestTag = "inventory_bulk_permissions_summary",
         sheetState = sheetState,
-        paneTitleText = stringResource(R.string.inventory_bulk_permissions_title),
         canDismiss = !applying,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 140.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = {
+                        if (applying) {
+                            onCancelApply()
+                        } else {
+                            onDismiss()
+                        }
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_bulk_permissions_cancel"),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                val applyLabel = if (matchedItems.isEmpty()) {
+                    stringResource(R.string.inventory_bulk_permissions_apply_none)
+                } else {
+                    pluralStringResource(
+                        R.plurals.inventory_bulk_permissions_apply,
+                        matchedItems.size,
+                        matchedItems.size,
+                    )
+                }
+                ThemedButton(
+                    onClick = {
+                        if (!canApply) return@ThemedButton
+                        onApply(
+                            BulkPermissionsApplyRequest(
+                                itemIds = matchedItems.map { it.id },
+                                nextOwnerMask = nextOwnerMask,
+                                groupMask = groupMask,
+                                everyoneMask = everyoneMask,
+                                groupEditableBits = InventoryPermissions.PERM_COPY,
+                                everyoneEditableBits = InventoryPermissions.PERM_COPY,
+                            ),
+                        )
+                    },
+                    enabled = canApply,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_bulk_permissions_apply"),
+                ) {
+                    Text(applyLabel)
+                }
+            }
+        },
     ) {
         val densityTokens = LocalLinkpointLook.current.densityTokens
         val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Sheet Header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
-                    .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.inventory_bulk_permissions_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("inventory_bulk_permissions_summary"),
-                )
-            }
-
             // Scrollable Body
             Column(
                 modifier = Modifier
@@ -416,63 +454,6 @@ internal fun InventoryBulkPermissionsSheet(
                 }
 
                 Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-            }
-
-            // Pinned Footer Bar
-            ThemedHorizontalDivider()
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (applying) {
-                            onCancelApply()
-                        } else {
-                            onDismiss()
-                        }
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_bulk_permissions_cancel"),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-                val applyLabel = if (matchedItems.isEmpty()) {
-                    stringResource(R.string.inventory_bulk_permissions_apply_none)
-                } else {
-                    pluralStringResource(
-                        R.plurals.inventory_bulk_permissions_apply,
-                        matchedItems.size,
-                        matchedItems.size,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        if (!canApply) return@ThemedButton
-                        onApply(
-                            BulkPermissionsApplyRequest(
-                                itemIds = matchedItems.map { it.id },
-                                nextOwnerMask = nextOwnerMask,
-                                groupMask = groupMask,
-                                everyoneMask = everyoneMask,
-                                groupEditableBits = InventoryPermissions.PERM_COPY,
-                                everyoneEditableBits = InventoryPermissions.PERM_COPY,
-                            ),
-                        )
-                    },
-                    enabled = canApply,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_bulk_permissions_apply"),
-                ) {
-                    Text(applyLabel)
-                }
             }
         }
     }

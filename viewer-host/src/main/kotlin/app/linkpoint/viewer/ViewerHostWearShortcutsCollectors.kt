@@ -312,7 +312,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     session.state,
                     session.chat,
                     wearPrivacyPolicyFlow,
-                ) { state, chat, privacyPolicy ->
+                    wearLocationContextFlow,
+                ) { state, chat, privacyPolicy, (regionName, parcelName) ->
                     val connectionTransition = isWearConnectionTransition(lastConnected, state)
                     lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
@@ -322,6 +323,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         chatEntries = chat,
                         knownNameLookup = { id -> session.knownName(id) },
                         privacyPolicy = privacyPolicy,
+                        regionName = regionName,
+                        parcelName = parcelName,
                     )
                     snapshot to (privacyChanged || connectionTransition)
                 }
@@ -504,6 +507,8 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
             chatEntries = session.chat.value,
             knownNameLookup = { id -> session.knownName(id) },
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
+            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+            parcelName = session.parcel.value?.name?.takeIf { it.isNotBlank() },
         )
     }
     WearCompanionPublisher.activeGesturesProvider = { _ ->
