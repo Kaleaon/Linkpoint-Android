@@ -943,7 +943,6 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             tagPrefix = "build_diffuse",
             expanded = state.diffuseNumericExpanded || state.repUError != null || state.repVError != null || state.diffuseRpmError != null,
             onToggleExpanded = { state.diffuseNumericExpanded = !state.diffuseNumericExpanded },
-            embeddedInAccordion = true,
         ) {
             val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
             AdaptiveContentActionRow(

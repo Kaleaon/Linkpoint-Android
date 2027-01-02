@@ -206,6 +206,7 @@ fun LiveSpatialMixerSection(
                             }
                             ThemedIconButton(
                                 onClick = { onToggleSessionMute(sourceKey) },
+                                // ui-audio-quiet: live mixer mute toggle avoids emitting audio while muting source
                                 playInteractionSound = false,
                                 modifier = Modifier
                                     .defaultMinSize(48.dp, 48.dp)
@@ -552,6 +553,7 @@ fun SoundExplorerSection(
                                 modifier = Modifier
                                     .defaultMinSize(48.dp, 48.dp)
                                     .testTag("sound_explorer_quick_preview_${entry.id}"),
+                                // ui-audio-quiet: sound explorer preview button avoids masking the previewed sound
                                 playInteractionSound = false,
                             ) {
                                 Icon(
@@ -603,6 +605,7 @@ fun SoundExplorerSection(
                                                 "sound_explorer_play_local_${entry.id}"
                                             },
                                         ),
+                                    // ui-audio-quiet: sound explorer local play button avoids masking the played sound
                                     playInteractionSound = false,
                                 ) {
                                     Icon(

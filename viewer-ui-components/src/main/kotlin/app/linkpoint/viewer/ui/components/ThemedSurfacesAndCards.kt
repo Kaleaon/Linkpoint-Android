@@ -231,6 +231,7 @@ fun ThemedSurface(
     backdropColor: Color? = null,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    suppressTopRule: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -294,6 +295,7 @@ fun ThemedSurface(
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
         hostBackdropColor = effectiveParentHostBackdrop,
+        suppressTopRule = suppressTopRule,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
