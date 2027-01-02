@@ -230,6 +230,7 @@ class Prefs private constructor(
         const val KEY_PLAY_TYPING_ANIMATION = "play_typing_animation"
         const val KEY_SEND_LOCAL_TYPING_INDICATORS = "send_local_typing_indicators"
         const val KEY_SEND_IM_TYPING_INDICATORS = "send_im_typing_indicators"
+        const val KEY_CHAT_TYPING_SOUND_ON = "chat_typing_sound_on"
         const val KEY_CHAT_ALLOW_MU_POSE = "chat_allow_mu_pose"
         const val KEY_REZ_PLATFORM_SIZE_METERS = "rez_platform_size_meters"
         const val DEFAULT_REZ_PLATFORM_SIZE_METERS = 5f

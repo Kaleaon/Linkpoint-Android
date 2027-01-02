@@ -5,6 +5,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.audioDopplerFactor
 import app.linkpoint.viewer.data.audioRolloffFactor
 import app.linkpoint.viewer.data.audioUnderwaterRolloffFactor
+import app.linkpoint.viewer.data.chatTypingSoundOn
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
@@ -242,6 +243,9 @@ data class AudioSettings(
     val radarAlertSoundOn: Boolean
         get() = UiSoundEffect.RADAR_ALERT !in mutedUiSoundEffects
 
+    val chatTypingSoundOn: Boolean
+        get() = UiSoundEffect.CHAT_TYPING !in mutedUiSoundEffects
+
     val effectiveHealthReductionThreshold: Float
         get() = healthReductionThreshold.coerceIn(MIN_HEALTH_REDUCTION_THRESHOLD, MAX_HEALTH_REDUCTION_THRESHOLD)
 
@@ -300,6 +304,9 @@ data class AudioSettings(
             }
             if (!p.damageAlertSoundOn) {
                 val _ = mutedUiSoundEffects.add(UiSoundEffect.HEALTH_REDUCTION)
+            }
+            if (!p.chatTypingSoundOn) {
+                val _ = mutedUiSoundEffects.add(UiSoundEffect.CHAT_TYPING)
             }
             if (!p.radarAlertSound) {
                 val _ = mutedUiSoundEffects.add(UiSoundEffect.RADAR_ALERT)

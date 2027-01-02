@@ -672,6 +672,13 @@
     <string name="settings_chat_translation_title">ترجمة الدردشة على الجهاز</string>
     <string name="settings_chat_translation_wifi_only_summary">السؤال قبل تنزيل نماذج الترجمة غير المتصلة (~30 ميغابايت) عبر الشبكات المحدودة</string>
     <string name="settings_chat_translation_wifi_only_title">تنزيل حزم اللغات عبر Wi-Fi فقط</string>
+    <string name="settings_chat_typing_sound_customize">تخصيص</string>
+    <string name="settings_chat_typing_sound_preview">معاينة</string>
+    <string name="settings_chat_typing_sound_status_custom">صوت الكتابة: صوت مخصص</string>
+    <string name="settings_chat_typing_sound_status_default">صوت الكتابة: النغمة الافتراضية</string>
+    <string name="settings_chat_typing_sound_summary_off">متوقف — البقاء صامتاً عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_summary_on">مفعّل — تشغيل نغمة هادئة عندما يبدأ المقيمون القريبون في الكتابة بالدردشة المحلية</string>
+    <string name="settings_chat_typing_sound_title">تشغيل صوت الكتابة في الدردشة القريبة</string>
     <string name="settings_clear_history_cancel">إلغاء</string>
     <string name="settings_clear_history_cat_chat_logs">سجلات الدردشة والرسائل الفورية</string>
     <string name="settings_clear_history_cat_linden_tx">سجل معاملات ليندن</string>

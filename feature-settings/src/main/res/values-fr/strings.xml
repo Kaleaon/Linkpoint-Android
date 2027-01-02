@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
     <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
     <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_chat_typing_sound_customize">Personnaliser</string>
+    <string name="settings_chat_typing_sound_preview">Aperçu</string>
+    <string name="settings_chat_typing_sound_status_custom">Son de saisie : son personnalisé</string>
+    <string name="settings_chat_typing_sound_status_default">Son de saisie : carillon par défaut</string>
+    <string name="settings_chat_typing_sound_summary_off">Désactivé — reste silencieux lorsque des résidents proches commencent à écrire dans le chat local</string>
+    <string name="settings_chat_typing_sound_summary_on">Activé — joue un son discret lorsque des résidents proches commencent à écrire dans le chat local</string>
+    <string name="settings_chat_typing_sound_title">Jouer le son de saisie du chat de proximité</string>
     <string name="settings_clear_history_cancel">Annuler</string>
     <string name="settings_clear_history_cat_chat_logs">Journaux de chat et MI</string>
     <string name="settings_clear_history_cat_linden_tx">Historique des transactions Linden</string>
