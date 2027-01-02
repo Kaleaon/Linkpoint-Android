@@ -140,11 +140,13 @@ class AdaptiveFrameGovernor(
             batterySaverEnabled: Boolean = false,
             thermalThrottling: Boolean = false,
             gpuOverloaded: Boolean = false,
+            thermalPreThrottle: Boolean = false,
         ): FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy(
             batterySaverEnabled = batterySaverEnabled,
             gpuOverloaded = gpuOverloaded,
             thermalThrottling = thermalThrottling,
             conserveMode = tier == BudgetTier.CONSERVE,
+            thermalPreThrottle = thermalPreThrottle,
         )
     }
 

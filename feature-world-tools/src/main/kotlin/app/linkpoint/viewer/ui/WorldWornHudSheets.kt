@@ -365,6 +365,7 @@ fun WorldWornHudSheet(
             },
             onDetachHud = { option ->
                 if (!canMutateAttachments) return@WornHudPanel
+                val isTemporary = option.isTemporaryOnRez || host.session.scene.get(option.localId)?.isTemporaryOnRez == true
                 val result = host.session.detachWornObjectResult(
                     localId = option.localId,
                     attachmentPointName = option.pointName,
@@ -372,8 +373,10 @@ fun WorldWornHudSheet(
                 performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
                 val errorMessage = formatHudOutfitActionError(ctx, result)
                 if (errorMessage == null) {
-                    onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
-                    hudHydrator.hydrateMissing(listOf(option))
+                    if (!isTemporary) {
+                        onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
+                        hudHydrator.hydrateMissing(listOf(option))
+                    }
                     hudPanelStatusMessage = null
                     hudPanelStatusIsError = false
                 } else {
@@ -384,13 +387,17 @@ fun WorldWornHudSheet(
             onDetachAllHuds = {
                 if (!canMutateAttachments) return@WornHudPanel
                 val hudsBeforeDetach = wornHuds
+                val temporaryLocalIds = hudsBeforeDetach.asSequence()
+                    .filter { it.isTemporaryOnRez || host.session.scene.get(it.localId)?.isTemporaryOnRez == true }
+                    .map { it.localId }
+                    .toHashSet()
                 val result = host.session.detachAllHudsResult()
                 performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
                 if (result is OutfitActionResult.Success) {
                     val newlyDetached = selectDetachedHudsFromBatchResult(
                         hudsBeforeDetach = hudsBeforeDetach,
                         result = result,
-                    )
+                    ).filterNot { it.isTemporaryOnRez || it.localId in temporaryLocalIds }
                     if (newlyDetached.isNotEmpty()) {
                         val updatedDetached = newlyDetached.fold(detachedSessionHuds) { acc, option ->
                             recordDetachedHud(acc, option)
@@ -406,7 +413,7 @@ fun WorldWornHudSheet(
                 }
             },
             canDropHud = { option ->
-                host.session.scene.get(option.localId)?.isTemporaryOnRez != true
+                !option.isTemporaryOnRez && host.session.scene.get(option.localId)?.isTemporaryOnRez != true
             },
             rlvaAllowsRez = rlvaAllowsRez,
             onDropHud = { option ->

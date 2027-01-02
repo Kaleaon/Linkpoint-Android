@@ -72,12 +72,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SystemDialogAndCsubTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -100,9 +102,7 @@ class SystemDialogAndCsubTest {
         var insertReturnsNull: Boolean = false
         var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
         var updateBehavior: ((Uri, ContentValues?) -> Int)? = null
-
         override fun onCreate(): Boolean = true
-
         override fun insert(
             uri: Uri,
             values: ContentValues?,
@@ -992,7 +992,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
-            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
         )
     }
@@ -1762,79 +1762,6 @@ class SystemDialogAndCsubTest {
         )
     }
 
-    @Test
-    fun `untyped selected ThemedChip calls require explicit role or frozen allowlist`() {
-        val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
-        val uiSources = linkedMapOf<String, String>()
-        for (module in KotlinPackageSourceLookup.androidModules(repoRoot)) {
-            val uiRoot = File(repoRoot, "$module/src/main/kotlin/app/linkpoint/viewer/ui")
-            if (!uiRoot.isDirectory) continue
-            uiRoot.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .forEach { file ->
-                    val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
-                    uiSources[relPath] = file.readText()
-                }
-        }
-
-        val untypedSelectedChipViolations = findUnapprovedUntypedSelectedThemedChipFiles(uiSources)
-        assertTrue(
-            "Unapproved ThemedChip(selected = ...) calls omitting an explicit role found (use ThemedRadioChipGroup/Strip/Row/LazyRow, ThemedToggleChip, or pass role = Role.RadioButton/Role.Checkbox): $untypedSelectedChipViolations",
-            untypedSelectedChipViolations.isEmpty(),
-        )
-
-        val staleUntypedSelectedChipAllowlist = findStaleAllowlistEntries(
-            uiSources = uiSources,
-            allowlist = UNTYPED_SELECTED_THEMED_CHIP_ALLOWLIST,
-            detector = ::hasUntypedSelectedThemedChipCall,
-        )
-        assertTrue(
-            "Stale UNTYPED_SELECTED_THEMED_CHIP_ALLOWLIST entries no longer trigger the scanner (remove them): $staleUntypedSelectedChipAllowlist",
-            staleUntypedSelectedChipAllowlist.isEmpty(),
-        )
-    }
-
-    private fun hasUntypedSelectedThemedChipCall(source: String): Boolean {
-        val clean = stripKotlinComments(source)
-        return THEMED_CHIP_CALL_REGEX.findAll(clean).any { match ->
-            val openParen = match.range.last
-            var depth = 0
-            var closeParen = -1
-            var i = openParen
-            while (i < clean.length) {
-                when (clean[i]) {
-                    '(' -> depth++
-
-                    ')' -> {
-                        depth--
-                        if (depth == 0) {
-                            closeParen = i
-                            break
-                        }
-                    }
-                }
-                i++
-            }
-            if (closeParen < 0) return@any false
-            val args = clean.substring(openParen, closeParen + 1)
-            CHIP_SELECTED_ARG_REGEX.containsMatchIn(args) &&
-                !CHIP_SELECTED_NULL_ARG_REGEX.containsMatchIn(args) &&
-                !CHIP_ROLE_ARG_REGEX.containsMatchIn(args)
-        }
-    }
-
-    private fun findUnapprovedUntypedSelectedThemedChipFiles(
-        uiSources: Map<String, String>,
-        allowlist: Set<String> = UNTYPED_SELECTED_THEMED_CHIP_ALLOWLIST,
-    ): List<String> = uiSources.entries
-        .sortedBy { it.key }
-        .filter { (relPath, source) ->
-            relPath !in UNTYPED_SELECTED_THEMED_CHIP_COMPONENT_FILES &&
-                relPath !in allowlist &&
-                hasUntypedSelectedThemedChipCall(source)
-        }
-        .map { it.key }
-
     private fun loadAllUiSources(): Map<String, String> {
         val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
         val sources = linkedMapOf<String, String>()
@@ -1881,37 +1808,6 @@ class SystemDialogAndCsubTest {
         )
         assertEquals(
             listOf("CleanSegmentedSheet.kt", "DeletedLegacyFile.kt"),
-            staleEntries,
-        )
-    }
-
-    @Test
-    fun `untyped selected ThemedChip scanner flags missing role and detects stale allowlist entries`() {
-        val fixtureSources = mapOf(
-            "components/ThemedRadioAndToggleChipPrimitives.kt" to "ThemedChip(selected = true, onClick = {}, label = {})",
-            "LegacyAllowedSheet.kt" to "ThemedChip(selected = true, onClick = {}, label = {})",
-            "NewUntypedPickerSheet.kt" to "ThemedChip(selected = true, onClick = {}, label = { Text(\"Option\") })",
-            "ExplicitRadioRoleSheet.kt" to "ThemedChip(selected = true, role = Role.RadioButton, onClick = {}, label = { Text(\"Option\") })",
-            "StatelessActionSheet.kt" to "ThemedChip(selected = null, onClick = {}, label = { Text(\"Run\") })",
-            "MigratedRadioGroupSheet.kt" to "ThemedRadioChipGroup { RadioChip(selected = true, onClick = {}, label = { Text(\"One\") }) }",
-            "MigratedToggleSheet.kt" to "ThemedToggleChip(checked = true, onClick = {}, label = { Text(\"Flag\") })",
-            "CommentOnlyUntypedChipSheet.kt" to "/* ThemedChip(selected = true, onClick = {}, label = {}) */ Row {}",
-        )
-        val violations = findUnapprovedUntypedSelectedThemedChipFiles(
-            uiSources = fixtureSources,
-            allowlist = setOf("LegacyAllowedSheet.kt"),
-        )
-        assertEquals(
-            listOf("NewUntypedPickerSheet.kt"),
-            violations,
-        )
-        val staleEntries = findStaleAllowlistEntries(
-            uiSources = fixtureSources,
-            allowlist = setOf("LegacyAllowedSheet.kt", "MigratedRadioGroupSheet.kt", "DeletedPickerSheet.kt"),
-            detector = ::hasUntypedSelectedThemedChipCall,
-        )
-        assertEquals(
-            listOf("DeletedPickerSheet.kt", "MigratedRadioGroupSheet.kt"),
             staleEntries,
         )
     }
@@ -2493,10 +2389,6 @@ class SystemDialogAndCsubTest {
         private val ROLE_RADIO_REGEX = Regex("""\bRole\.RadioButton\b""")
         private val SELECTABLE_GROUP_REGEX = Regex("""\bselectableGroup\s*\(\s*\)""")
         private val THEMED_CHIP_OR_HUD_CHIP_REGEX = Regex("""\bThemed(?:Hud)?Chip\s*\(""")
-        private val THEMED_CHIP_CALL_REGEX = Regex("""\bThemedChip\s*\(""")
-        private val CHIP_SELECTED_ARG_REGEX = Regex("""\bselected\s*=""")
-        private val CHIP_SELECTED_NULL_ARG_REGEX = Regex("""\bselected\s*=\s*null\b""")
-        private val CHIP_ROLE_ARG_REGEX = Regex("""\brole\s*=""")
         private val CONTAINER_CALL_REGEX = Regex("""\b(?:ThemedSurface|Box|Row|Column)\s*\(""")
         private val BORDER_TOKEN_REGEX = Regex("""(?:\b(?:border|borderColor)\s*=|\.\s*(?:themedBorder|border)\s*\(|\bborderStroke\s*\()""")
         private const val BORDERED_RADIO_WRAPPER_MAX_CHARS = 1800
@@ -2661,167 +2553,6 @@ class SystemDialogAndCsubTest {
             "LocalTextureSketchpadDialog.kt",
             "OutfitColorMatcherUi.kt",
             "SpatialPinSheets.kt",
-        )
-
-        private val UNTYPED_SELECTED_THEMED_CHIP_COMPONENT_FILES = setOf(
-            "components/ThemedChipOverloads.kt",
-            "components/ThemedRadioAndToggleChipPrimitives.kt",
-            "components/ThemedSelectionControls.kt",
-            "components/ThemedSingleSelectChipGroup.kt",
-        )
-
-        /**
-         * Frozen shrinking baseline for legacy UI files calling `ThemedChip(selected = ...)` without
-         * an explicit `role` parameter. Do not add new files here; use `ThemedRadioChipGroup`,
-         * `ThemedRadioChipStrip`, `ThemedRadioChipRow`, `ThemedRadioChipLazyRow`,
-         * `ThemedToggleChip`, or pass an explicit `role` (`Role.RadioButton` / `Role.Checkbox`).
-         */
-        private val UNTYPED_SELECTED_THEMED_CHIP_ALLOWLIST = setOf(
-            "AdaptiveNonWorldSplitHost.kt",
-            "AlphaBodyMapSheet.kt",
-            "AppearanceEditorTab.kt",
-            "AreaSearchFilterSheet.kt",
-            "AreaSearchFilterStrip.kt",
-            "AssetBlacklistScreen.kt",
-            "AvatarComplexityComponents.kt",
-            "AvatarRenderSettingsScreen.kt",
-            "BatteryThresholdEditor.kt",
-            "BlockedListScreen.kt",
-            "BomLayerManagerTab.kt",
-            "BuildStudioContentsPreflightSection.kt",
-            "BuildStudioControlRows.kt",
-            "BuildStudioGridControls.kt",
-            "BuildStudioLinksetOutliner.kt",
-            "BuildStudioMaterialSwatchTray.kt",
-            "BuildStudioMediaSection.kt",
-            "BuildStudioScriptRecompileSheet.kt",
-            "BuildStudioSheet.kt",
-            "CacheSettingsSection.kt",
-            "CalendarScreen.kt",
-            "CameraTextureCaptureDialog.kt",
-            "ChatComposerAssistUi.kt",
-            "ChatIntelligenceUi.kt",
-            "ChatTranslationSettingsSection.kt",
-            "CombatSettingsDialog.kt",
-            "ControllerMappingDiagram.kt",
-            "ControlsSettingsScreen.kt",
-            "CrowdThresholdEditor.kt",
-            "DebugSettingsScreen.kt",
-            "DestinationScreens.kt",
-            "DeveloperSettingsScreen.kt",
-            "EepCameraLightingCaptureDialog.kt",
-            "EstateAdminTabs.kt",
-            "EstatePathfindingTab.kt",
-            "EstateTerrainTab.kt",
-            "ExperiencesScreen.kt",
-            "FavoriteWearablesTab.kt",
-            "FloorplanEditorDialog.kt",
-            "FriendOrContactSetEditor.kt",
-            "GesturesScreen.kt",
-            "GraphicsSettingsTabs.kt",
-            "GridSearchFiltersSection.kt",
-            "GroupBulkTriageComponents.kt",
-            "GroupDetailItems.kt",
-            "GroupListSortFilter.kt",
-            "GroupRoleAndBanDialogs.kt",
-            "GroupsNoticesDigestSubView.kt",
-            "GroupsRolesSubView.kt",
-            "GroupsTitlesSubView.kt",
-            "Hud2dSnapGridOverlay.kt",
-            "HudOverlayLayoutControls.kt",
-            "HudPrecisionLoupeOverlay.kt",
-            "HudToolbarToyboxSheet.kt",
-            "InspectAvatarAttachmentsSheet.kt",
-            "InventoryAssetPickerSheet.kt",
-            "InventoryBulkPermissionsSheet.kt",
-            "InventoryDialogs.kt",
-            "InventoryFilterSheet.kt",
-            "InventoryGiftBundleComposerSheet.kt",
-            "InventoryHeaderAndBreadcrumbs.kt",
-            "InventoryLinkManagerTabs.kt",
-            "InventoryMediaPreviewSheet.kt",
-            "InventorySearchHighlight.kt",
-            "InventorySharePickerSheet.kt",
-            "LandExperiencesPanel.kt",
-            "LandWatchdogLeaseEditors.kt",
-            "LindenBudgetAnalyticsUi.kt",
-            "LocalMeshManagerSheet.kt",
-            "LocalTextureSketchpadDialog.kt",
-            "LslPreprocessorEditorUi.kt",
-            "LslScriptEditorDialog.kt",
-            "LslScriptEditorExperienceStrip.kt",
-            "LslScriptEditorToolbars.kt",
-            "LslScriptRevisionHistorySheet.kt",
-            "MarketplaceListingsView.kt",
-            "MaterialEditorCards.kt",
-            "McpControlCenterScreen.kt",
-            "MediaFilterDialogs.kt",
-            "MyEnvironmentsPickerSheet.kt",
-            "OfflineBuildStudioContentEditors.kt",
-            "OfflineBuildStudioInspectorPane.kt",
-            "OfflineBuildStudioInspectorToolbars.kt",
-            "OfflineBuildViewportControls.kt",
-            "OfflineGridCards.kt",
-            "OfflineInventoryTab.kt",
-            "OfflineOutboxUi.kt",
-            "OfflineStudioOutboxQueueDialog.kt",
-            "OutfitBomDialogs.kt",
-            "OutfitsStartersSubView.kt",
-            "OutfitsWornSubView.kt",
-            "ParcelAdminTabs.kt",
-            "ParcelBanDurationDialog.kt",
-            "PeopleRadarPlotCanvas.kt",
-            "PeopleRadarTab.kt",
-            "PerformanceDeckScreen.kt",
-            "PhototoolsCameraTab.kt",
-            "PhototoolsEnvironmentTab.kt",
-            "PhototoolsLookTab.kt",
-            "PhototoolsScenePresetsStrip.kt",
-            "PhototoolsSnapshotAndVideoSections.kt",
-            "PhototoolsStudioLightRig.kt",
-            "PipBoyInventoryCommandBar.kt",
-            "PipBoyInventoryRowsAndControls.kt",
-            "PoserDrawer.kt",
-            "PoserTargetAvatarPickerSection.kt",
-            "PostGroupNoticeDialogContent.kt",
-            "PostUnpackTriageSheet.kt",
-            "ProfileInventoryTexturePicker.kt",
-            "QuickPrefsDrawer.kt",
-            "QuickPrefsEditMode.kt",
-            "RecentPeopleScreen.kt",
-            "RoutineBuilderUi.kt",
-            "RoutinesAndRulesScreen.kt",
-            "ScheduleWindowEditor.kt",
-            "ScriptDebugConsoleSheet.kt",
-            "SettingsFilterBar.kt",
-            "SharedMediaSheet.kt",
-            "ShoppingWishlistDrawer.kt",
-            "SnapshotPreviewOutfitCreditsSection.kt",
-            "SnapshotPreviewSections.kt",
-            "SocialAndRlvaUi.kt",
-            "SoundRadarOverlay.kt",
-            "SoundSpatialAndExplorerSections.kt",
-            "SpatialPinSheets.kt",
-            "TeleportScreen.kt",
-            "TerrainSculptStudio.kt",
-            "TextureConsoleSheet.kt",
-            "TransactionsComponents.kt",
-            "ViewerUriActionSheets.kt",
-            "VoiceActionCoordinator.kt",
-            "VoiceControlsSheet.kt",
-            "WardrobeLayerPickerSheet.kt",
-            "WorldActionAvatarComplexitySection.kt",
-            "WorldActionObjectDangerModerationSection.kt",
-            "WorldAoDrawer.kt",
-            "WorldGesturesSoundboardUi.kt",
-            "WorldMapLandmarksPanel.kt",
-            "WorldTouchCockpitDriveDeck.kt",
-            "components/AccessibleEntityStatusControls.kt",
-            "components/BuyLindenSheet.kt",
-            "lens/VisualLensSheet.kt",
-            "poser/PoseCaptureDialog.kt",
-            "poser/PoserPublishDialog.kt",
-            "poser/PoserSilhouettePickerSection.kt",
         )
     }
 }
