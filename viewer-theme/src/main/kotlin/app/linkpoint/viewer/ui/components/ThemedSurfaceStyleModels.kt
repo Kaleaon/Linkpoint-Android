@@ -23,10 +23,16 @@ import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.ShimmerEffect
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.isContrastExemptBorder
+import app.linkpoint.viewer.theme.resolvePaletteShimmerTokens
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
 
@@ -636,27 +642,90 @@ data class ArtDecoMetallicStyle(
     val intensity: Float,
     // Calibrated solid perimeter when the frame replaces a functional surface border.
     val perimeterColor: Color? = null,
+    val shimmerEnabled: Boolean = false,
+    val shimmerSpeed: Float = 0f,
+    val shimmerIntensity: Float = 0f,
+    val shimmerAngleDegrees: Float = 90f,
+    val shimmerHighlightColor: Color = solidColor,
 ) {
-    /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
-    fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.linearGradient(
-            colors = gradientStops,
-            start = Offset.Zero,
-            end = Offset(size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f)),
+    /**
+     * Computes contrast-calibrated `(offset, color)` gradient stops for the specular shimmer sweep
+     * at normalized [shimmerPhase] in `[0f, 1f)`.
+     */
+    fun shimmerSweepStops(shimmerPhase: Float): List<Pair<Float, Color>> {
+        val phase = if (shimmerPhase.isFinite()) ((shimmerPhase % 1f) + 1f) % 1f else 0f
+        val shadow = gradientStops.firstOrNull() ?: solidColor
+        val base = gradientStops.getOrElse(1) { solidColor }
+        val highlight = gradientStops.getOrElse(2) { base }
+        val peak = (0.15f + phase * 0.70f).coerceIn(0.10f, 0.90f)
+        val band = (0.10f + 0.12f * shimmerIntensity.coerceIn(0f, 1f)).coerceIn(0.08f, 0.22f)
+        val leftShoulder = (peak - band).coerceAtLeast(0.02f)
+        val rightShoulder = (peak + band).coerceAtMost(0.98f)
+        return listOf(
+            0f to shadow,
+            leftShoulder to base,
+            peak to shimmerHighlightColor,
+            rightShoulder to highlight,
+            1f to base,
         )
-    } else {
-        SolidColor(solidColor)
+    }
+
+    /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
+    fun strokeBrush(size: Size): Brush = strokeBrush(size, shimmerPhase = 0f)
+
+    /**
+     * Builds an angled linear [Brush] across [size], applying the contrast-calibrated specular
+     * shimmer sweep at [shimmerPhase] when [shimmerEnabled] and [useGradient] are active.
+     */
+    fun strokeBrush(size: Size, shimmerPhase: Float): Brush {
+        if (!useGradient || gradientStops.size < 2) return SolidColor(solidColor)
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        if (!shimmerEnabled) {
+            return Brush.linearGradient(
+                colors = gradientStops,
+                start = Offset.Zero,
+                end = Offset(w, h),
+            )
+        }
+        val radians = shimmerAngleDegrees.toDouble() * PI / 180.0
+        val dx = sin(radians).toFloat()
+        val dy = -cos(radians).toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val halfSpan = ((abs(dx) * w + abs(dy) * h) / 2f).coerceAtLeast(1f)
+        return Brush.linearGradient(
+            colorStops = shimmerSweepStops(shimmerPhase).toTypedArray(),
+            start = Offset(cx - dx * halfSpan, cy - dy * halfSpan),
+            end = Offset(cx + dx * halfSpan, cy + dy * halfSpan),
+        )
     }
 
     /** Builds a horizontal [Brush] across `(0, 0) -> (width, 0)` or a [SolidColor] fallback. */
-    fun horizontalBrush(width: Float): Brush = if (useGradient && gradientStops.size >= 2) {
-        Brush.horizontalGradient(
-            colors = gradientStops,
+    fun horizontalBrush(width: Float): Brush = horizontalBrush(width, shimmerPhase = 0f)
+
+    /**
+     * Builds a horizontal [Brush] across `(0, 0) -> (width, 0)`, applying the contrast-calibrated
+     * specular shimmer sweep at [shimmerPhase] when [shimmerEnabled] and [useGradient] are active.
+     */
+    fun horizontalBrush(width: Float, shimmerPhase: Float): Brush {
+        if (!useGradient || gradientStops.size < 2) return SolidColor(solidColor)
+        val w = width.coerceAtLeast(1f)
+        if (!shimmerEnabled) {
+            return Brush.horizontalGradient(
+                colors = gradientStops,
+                startX = 0f,
+                endX = w,
+            )
+        }
+        val radians = shimmerAngleDegrees.toDouble() * PI / 180.0
+        val normalizedPhase = if (shimmerPhase.isFinite()) ((shimmerPhase % 1f) + 1f) % 1f else 0f
+        val effectivePhase = if (sin(radians) < 0.0) 1f - normalizedPhase else normalizedPhase
+        return Brush.horizontalGradient(
+            colorStops = shimmerSweepStops(effectivePhase).toTypedArray(),
             startX = 0f,
-            endX = width.coerceAtLeast(1f),
+            endX = w,
         )
-    } else {
-        SolidColor(solidColor)
     }
 }
 
@@ -688,6 +757,7 @@ fun resolveArtDecoMetallicStyle(
     highContrast: Boolean = false,
     isFocused: Boolean = true,
     surfaceBackground: Color? = null,
+    shimmer: ShimmerEffect? = null,
 ): ArtDecoMetallicStyle {
     val visibleSurface = surfaceBackground?.takeIf { it != Color.Unspecified && it.alpha > 0f }
     val opaqueSurface = visibleSurface?.copy(alpha = 1f)
@@ -733,6 +803,10 @@ fun resolveArtDecoMetallicStyle(
                 useGradient = false,
                 gradientStops = listOf(perimeter),
                 perimeterColor = perimeter,
+                shimmerEnabled = false,
+                shimmerSpeed = 0f,
+                shimmerIntensity = 0f,
+                shimmerHighlightColor = perimeter,
             )
         } else {
             style.copy(perimeterColor = perimeter)
@@ -784,6 +858,22 @@ fun resolveArtDecoMetallicStyle(
         calibrate(preferredSubtle)
     }
 
+    val resolvedShimmer = if (useGradient) {
+        resolvePaletteShimmerTokens(shimmer = shimmer, highContrast = highContrast)
+    } else {
+        resolvePaletteShimmerTokens(shimmer = null, highContrast = highContrast)
+    }
+    val shimmerHighlightColor = if (resolvedShimmer.enabled) {
+        val rawShimmerHighlight = ColorContrast.blend(
+            a = rawBaseColor,
+            b = Color(active.gradient.shimmer),
+            fraction = resolvedShimmer.intensity.coerceIn(0f, 1f),
+        )
+        calibrate(rawShimmerHighlight)
+    } else {
+        baseColor
+    }
+
     return applyPerimeter(
         ArtDecoMetallicStyle(
             useGradient = useGradient,
@@ -792,6 +882,11 @@ fun resolveArtDecoMetallicStyle(
             gradientStops = stops,
             variant = active.variant,
             intensity = clampedIntensity,
+            shimmerEnabled = resolvedShimmer.enabled,
+            shimmerSpeed = resolvedShimmer.speed,
+            shimmerIntensity = resolvedShimmer.intensity,
+            shimmerAngleDegrees = if (resolvedShimmer.enabled) resolvedShimmer.angleDegrees else 90f,
+            shimmerHighlightColor = shimmerHighlightColor,
         ),
     )
 }

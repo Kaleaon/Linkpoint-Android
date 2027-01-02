@@ -31,7 +31,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +55,7 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -59,6 +63,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LCARS_PANEL_SPINE_TAG
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInPanelSpine
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -926,5 +932,159 @@ class TerrainSculptStudioComposeRobolectricTest {
             viewportHeightDp = 800f,
             fontScales = listOf(1.0f, 1.5f, 2.0f),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun lcarsDockedPanelRendersPanelSpineWithoutLayoutViolations() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_tng"),
+                    layout = CanonicalLayoutPacks.LCARS,
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            TerrainSculptDockedPanel(
+                                action = TerraformAction.RAISE,
+                                brushSize = 1,
+                                radiusMeters = 4f,
+                                strengthFraction = 0.25f,
+                                cameraMode = false,
+                                sampleMode = false,
+                                lockedHeightMeters = null,
+                                canTerraform = true,
+                                regionBlocksTerraform = false,
+                                onSelectAction = {},
+                                onSelectBrushSize = {},
+                                onRadiusChange = {},
+                                onStrengthChange = {},
+                                onCameraModeChange = {},
+                                onToggleSampleMode = {},
+                                onClearLockedHeight = {},
+                                onHaptic = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelBounds = composeRule.onNodeWithTag("terrain_sculpt_docked_panel", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val spineBounds = composeRule.onNode(
+            hasTestTag(LCARS_PANEL_SPINE_TAG) and hasAnyAncestor(hasTestTag("terrain_sculpt_docked_panel")),
+            useUnmergedTree = true,
+        )
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+
+        assertTrue(
+            "Expected LCARS panel spine to have positive width, got ${spineBounds.width}",
+            spineBounds.width > 0.dp,
+        )
+        assertTrue(
+            "Expected LCARS panel spine height (${spineBounds.height}) to span docked panel height (${panelBounds.height})",
+            spineBounds.height >= panelBounds.height - 1.dp,
+        )
+        assertTrue(
+            "Expected LCARS panel spine to stay within panel horizontal bounds ($panelBounds), got $spineBounds",
+            spineBounds.left >= panelBounds.left - 1.dp && spineBounds.right <= panelBounds.right + 1.dp,
+        )
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "terrain_sculpt_docked_lcars",
+            surfaceDisplayName = "Terrain Sculpt Docked Panel (LCARS)",
+            configName = "terrain_sculpt_lcars_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.0f,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations in LCARS mode, got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nonSpinePackOmitsLcarsPanelSpine() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = CanonicalLayoutPacks.POLISHED,
+            ) {
+                TerrainSculptDockedPanel(
+                    action = TerraformAction.RAISE,
+                    brushSize = 1,
+                    radiusMeters = 4f,
+                    strengthFraction = 0.25f,
+                    cameraMode = false,
+                    sampleMode = false,
+                    lockedHeightMeters = null,
+                    canTerraform = true,
+                    regionBlocksTerraform = false,
+                    onSelectAction = {},
+                    onSelectBrushSize = {},
+                    onRadiusChange = {},
+                    onStrengthChange = {},
+                    onCameraModeChange = {},
+                    onToggleSampleMode = {},
+                    onClearLockedHeight = {},
+                    onHaptic = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_docked_panel", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun lcarsDockedPanelEmbeddedInPanelSpineDoesNotRenderDuplicateSpine() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = CanonicalLayoutPacks.LCARS,
+            ) {
+                CompositionLocalProvider(LocalEmbeddedInPanelSpine provides true) {
+                    TerrainSculptDockedPanel(
+                        action = TerraformAction.RAISE,
+                        brushSize = 1,
+                        radiusMeters = 4f,
+                        strengthFraction = 0.25f,
+                        cameraMode = false,
+                        sampleMode = false,
+                        lockedHeightMeters = null,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        onSelectAction = {},
+                        onSelectBrushSize = {},
+                        onRadiusChange = {},
+                        onStrengthChange = {},
+                        onCameraModeChange = {},
+                        onToggleSampleMode = {},
+                        onClearLockedHeight = {},
+                        onHaptic = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("terrain_sculpt_docked_panel", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG, useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 }

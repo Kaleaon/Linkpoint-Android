@@ -772,6 +772,32 @@ object LookResolver {
         lcars = lcars,
     )
 
+    private data class ResolvedPaletteEffectsBundle(
+        val overlayEnabled: Boolean,
+        val overlayColor: Color,
+        val overlayOpacity: Float,
+        val overlayBlendMode: String?,
+        val shadow: ResolvedPaletteShadowTokens,
+        val shimmer: ResolvedPaletteShimmerTokens,
+    )
+
+    private fun resolvePaletteEffectsBundle(
+        paletteEffects: PaletteEffects?,
+        highContrast: Boolean,
+    ): ResolvedPaletteEffectsBundle {
+        val rawOverlay = paletteEffects?.overlays
+        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
+        val overlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
+        return ResolvedPaletteEffectsBundle(
+            overlayEnabled = overlayEnabled,
+            overlayColor = if (overlayEnabled) Color(rawOverlay.color) else Color.Unspecified,
+            overlayOpacity = if (overlayEnabled) clampedOverlayOpacity else 0f,
+            overlayBlendMode = if (overlayEnabled) rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() } else null,
+            shadow = resolvePaletteShadowTokens(shadows = paletteEffects?.shadows, highContrast = highContrast),
+            shimmer = resolvePaletteShimmerTokens(shimmer = paletteEffects?.shimmer, highContrast = highContrast),
+        )
+    }
+
     fun resolve(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -836,16 +862,13 @@ object LookResolver {
             layout = layout,
             adaptation = sanitizedDesktopAdaptation,
         )
-        val rawOverlay = paletteEffects?.overlays
-        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
-        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
-        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
-        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
-        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
-            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
-        } else {
-            null
-        }
+        val effectsBundle = resolvePaletteEffectsBundle(paletteEffects = paletteEffects, highContrast = highContrast)
+        val paletteOverlayEnabled = effectsBundle.overlayEnabled
+        val paletteOverlayColor = effectsBundle.overlayColor
+        val paletteOverlayOpacity = effectsBundle.overlayOpacity
+        val paletteOverlayBlendMode = effectsBundle.overlayBlendMode
+        val paletteShadow = effectsBundle.shadow
+        val paletteShimmer = effectsBundle.shimmer
         val lcarsTokens = lcarsTokensFor(layout)
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
@@ -925,6 +948,7 @@ object LookResolver {
             highContrast = highContrast,
             textFloor = textFloor,
             chromeFloor = chromeFloor,
+            paletteShadowElevation = paletteShadow.elevation,
         )
         val tileShape = surfaceTokens.tileShape
         val feedShape = surfaceTokens.feedShape
@@ -1272,6 +1296,8 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
+            paletteShadow = paletteShadow,
+            paletteShimmer = paletteShimmer,
             isLight = extra.isLight,
             highContrast = highContrast,
             textFloor = textFloor,
