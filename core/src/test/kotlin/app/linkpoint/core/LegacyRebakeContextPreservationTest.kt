@@ -5,6 +5,7 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.ConnectionState
@@ -1886,6 +1887,328 @@ class LegacyRebakeContextPreservationTest {
                     // Expected publication guard rejection.
                 }
                 assertTrue("Stale performLegacyBake must send zero AgentSetAppearance packets", sim.appearancePackets.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trackedLegacyBakeRetriesSameModeSupersessionAndPreservesActiveContext() = runBlocking {
+        val tracker = LegacyBakeTracker()
+        val mutex = Mutex()
+        val scope = CoroutineScope(SupervisorJob())
+        val upperIdx = BakedTextureLayer.UPPER.bakeIndex
+        val lowerIdx = BakedTextureLayer.LOWER.bakeIndex
+        try {
+            val attempts = AtomicInteger(0)
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val deferredDispatched = CopyOnWriteArrayList<LegacyBakeTracker.DeferredLegacySync>()
+
+            val ctx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = setOf(upperIdx),
+                bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                successOutcome = AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                persistedAfterUpload = true,
+                onState = { states += it },
+                hasActiveSaveJob = { true },
+                shouldRetrySupersession = { true },
+                maxSupersessionRetries = LegacyBakeTracker.DEFAULT_MAX_SUPERSESSION_RETRIES,
+                runBake = {
+                    assertTrue("legacyBakeMutex must remain held during retries", mutex.isLocked)
+                    val attempt = attempts.incrementAndGet()
+                    if (attempt == 1) {
+                        val deferredOutcome = tracker.scheduleOrDefer(
+                            isRebake = true,
+                            forcedRebakeIndices = setOf(lowerIdx),
+                            allowEmptyFastPath = false,
+                            hasUploadCap = true,
+                        ) { error("Unsolicited sync must defer behind active save bake") }
+                        assertEquals(LegacyBakeTracker.ScheduleOutcome.Deferred, deferredOutcome)
+                        throw LegacyBakeSupersededException()
+                    }
+                    assertNotNull("ActiveBakeContext must stay installed across same-mode retries", tracker.currentContext())
+                },
+                onDeferredSync = { deferredDispatched += it },
+            )
+            val _ = tracker.installExplicit(ctx)
+            val _ = ctx.job.start()
+            ctx.job.join()
+
+            assertFalse("Retried same-mode supersession must not cancel job", ctx.job.isCancelled)
+            assertEquals(2, attempts.get())
+            assertEquals(
+                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                ctx.terminalState.await(),
+            )
+            assertEquals(
+                listOf(
+                    AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE),
+                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                ),
+                states,
+            )
+            assertEquals(
+                listOf(LegacyBakeTracker.DeferredLegacySync(isRebake = true, forcedRebakeIndices = setOf(lowerIdx))),
+                deferredDispatched,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trackedLegacyBakeSupersessionExhaustionEmitsNullDetailFailure() = runBlocking {
+        val tracker = LegacyBakeTracker()
+        val mutex = Mutex()
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            for (persisted in listOf(true, false)) {
+                val attempts = AtomicInteger(0)
+                val states = CopyOnWriteArrayList<AppearanceSyncState>()
+                val ctx = tracker.createTrackedBakeContext(
+                    scope = scope,
+                    legacyBakeMutex = mutex,
+                    forcedRebakeIndices = emptySet(),
+                    bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                    persistedAfterUpload = persisted,
+                    onState = { states += it },
+                    hasActiveSaveJob = { persisted },
+                    shouldRetrySupersession = { true },
+                    maxSupersessionRetries = 2,
+                    runBake = {
+                        val _ = attempts.incrementAndGet()
+                        throw LegacyBakeSupersededException()
+                    },
+                    onDeferredSync = {},
+                )
+                val _ = tracker.installExplicit(ctx)
+                val _ = ctx.job.start()
+                ctx.job.join()
+
+                assertFalse("Retry exhaustion must finish as Failed, not cancelled", ctx.job.isCancelled)
+                assertEquals("Expected 1 initial attempt + 2 retries", 3, attempts.get())
+                val expectedFailed = AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(detail = null),
+                    retryable = true,
+                    persisted = persisted,
+                )
+                assertEquals(expectedFailed, ctx.terminalState.await())
+                assertEquals(
+                    listOf(
+                        AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE),
+                        expectedFailed,
+                    ),
+                    states,
+                )
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trackedLegacyBakeSupersessionCancelsCleanlyOnModeOrRegionTransition() = runBlocking {
+        val tracker = LegacyBakeTracker()
+        val mutex = Mutex()
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            // 1. Explicit save SSA handoff: cancels without Failed or premature Idle when hasActiveSaveJob() is true.
+            val explicitAttempts = AtomicInteger(0)
+            val explicitStates = CopyOnWriteArrayList<AppearanceSyncState>()
+            val explicitCtx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex),
+                bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                persistedAfterUpload = true,
+                onState = { explicitStates += it },
+                hasActiveSaveJob = { true },
+                shouldRetrySupersession = { false },
+                maxSupersessionRetries = 2,
+                runBake = {
+                    val _ = explicitAttempts.incrementAndGet()
+                    throw LegacyBakeSupersededException()
+                },
+                onDeferredSync = { fail("Cancelled bake must not dispatch deferred sync") },
+            )
+            val _ = tracker.installExplicit(explicitCtx)
+            val _ = explicitCtx.job.start()
+            explicitCtx.job.join()
+
+            assertTrue("Non-retryable supersession must cancel the bake job", explicitCtx.job.isCancelled)
+            assertEquals(1, explicitAttempts.get())
+            assertNull(explicitCtx.terminalState.await())
+            assertEquals(
+                listOf(AppearanceSyncState.Baking(AppearanceBakeStage.BAKING_APPEARANCE)),
+                explicitStates,
+            )
+
+            // 2. Background rebake on disconnect/region change: cancels without Failed and resets to Idle.
+            val bgAttempts = AtomicInteger(0)
+            val bgStates = CopyOnWriteArrayList<AppearanceSyncState>()
+            val bgCtx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = emptySet(),
+                bakingStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
+                persistedAfterUpload = false,
+                onState = { bgStates += it },
+                hasActiveSaveJob = { false },
+                shouldRetrySupersession = { false },
+                maxSupersessionRetries = 2,
+                runBake = {
+                    val _ = bgAttempts.incrementAndGet()
+                    throw LegacyBakeSupersededException()
+                },
+                onDeferredSync = {},
+            )
+            val _ = tracker.installExplicit(bgCtx)
+            val _ = bgCtx.job.start()
+            bgCtx.job.join()
+
+            assertTrue("Background supersession on region change/disconnect must cancel job", bgCtx.job.isCancelled)
+            assertEquals(1, bgAttempts.get())
+            assertNull(bgCtx.terminalState.await())
+            assertEquals(
+                listOf(
+                    AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE),
+                    AppearanceSyncState.Idle,
+                ),
+                bgStates,
+            )
+
+            // 3. Coroutine cancellation stops supersession retries immediately.
+            val cancelAttempts = AtomicInteger(0)
+            val firstAttemptEntered = CompletableDeferred<Unit>()
+            val releaseFirstAttempt = CompletableDeferred<Unit>()
+            val cancelCtx = tracker.createTrackedBakeContext(
+                scope = scope,
+                legacyBakeMutex = mutex,
+                forcedRebakeIndices = emptySet(),
+                onState = {},
+                hasActiveSaveJob = { false },
+                shouldRetrySupersession = { true },
+                maxSupersessionRetries = 2,
+                runBake = {
+                    val _ = cancelAttempts.incrementAndGet()
+                    val _ = firstAttemptEntered.complete(Unit)
+                    try {
+                        releaseFirstAttempt.await()
+                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        throw LegacyBakeSupersededException()
+                    }
+                },
+                onDeferredSync = {},
+            )
+            val _ = tracker.installExplicit(cancelCtx)
+            val _ = cancelCtx.job.start()
+            firstAttemptEntered.await()
+            cancelCtx.job.cancel()
+            cancelCtx.job.join()
+
+            assertTrue("Cancelled coroutine must remain cancelled even if runBake throws LegacyBakeSupersededException", cancelCtx.job.isCancelled)
+            assertEquals("Cancelled coroutine must not retry runBake", 1, cancelAttempts.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun trackedLegacyBakeEndToEndRetriesMidBakeAuthoritativeAppearanceSupersession() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val skinTexId = UUID.randomUUID()
+        val cachedByIndex = BakedTextureLayer.entries.associate { it.bakeIndex to UUID.randomUUID() }
+        val skinWearable = WornWearable(WearableType.SKIN, UUID.randomUUID(), skinAssetId, "Base Skin")
+        val wornList = listOf(skinWearable)
+        val skinText = """
+            LLWearable version 22
+            Base Skin
+            type 1
+            textures 3
+            ${AvatarTextureSlots.HEAD_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.UPPER_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.LOWER_BODYPAINT} $skinTexId
+        """.trimIndent().toByteArray()
+        val j2kBytes = solidJ2k(210, 175, 145)
+        val http = buildNonSsaHttp(
+            seedUrl = "http://127.0.0.1/seed",
+            uploadBakedCap = "http://127.0.0.1/cap/upload-baked",
+            uploaderUrl = "http://127.0.0.1/cap/upload-baked/tx",
+            viewerAssetCap = "http://127.0.0.1/cap/viewer-asset",
+            getTextureCap = "http://127.0.0.1/cap/get-texture",
+            assets = mapOf(
+                "bodypart_id=$skinAssetId" to skinText,
+                "texture_id=$skinTexId" to j2kBytes,
+            ),
+            uploadedAssets = CopyOnWriteArrayList(),
+        )
+        val serialCounter = AtomicInteger(1)
+        val injectSupersessionOnce = AtomicBoolean(false)
+        val sessionRef = AtomicReference<ViewerSession?>(null)
+        val updatedParams = VisualParams.defaultParams().apply {
+            this[VisualParams.IDX_HEIGHT] = 198.toByte()
+        }
+
+        NonSsaRebakeSim(
+            onWearablesRequest = { sim ->
+                sim.sendWearablesUpdate(serialCounter.incrementAndGet().toLong(), wornList)
+            },
+            onCachedTexture = { sim, serial, items ->
+                if (injectSupersessionOnce.compareAndSet(true, false)) {
+                    val _ = sessionRef.get()?.scene?.applyAvatarAppearance(
+                        avatarId = sim.agent,
+                        textureEntryBytes = ByteArray(0),
+                        visualParams = updatedParams,
+                        appearanceVersion = 2,
+                        cofVersion = 2,
+                        hoverHeight = Vec3.ZERO,
+                    )
+                }
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(idx, cachedByIndex.getValue(idx), "sim.opensim.test")
+                }
+                sim.send(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            sessionRef.set(session)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.wearablesSynced.awaitState(what = "initial wearables synced") { it }
+                sim.activitySignal.awaitCondition(what = "initial sync") { sim.appearancePackets.isNotEmpty() }
+
+                sim.cachedTextureQueries.clear()
+                sim.appearancePackets.clear()
+                injectSupersessionOnce.set(true)
+
+                val ctx = session.launchTrackedLegacyBakeContext(
+                    forcedRebakeIndices = emptySet(),
+                    bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                    successOutcome = AppearanceSyncSuccessReason.SavedAndSyncedShape,
+                    persistedAfterUpload = true,
+                )
+                ctx.job.join()
+
+                assertFalse("Same-mode supersession must retry instead of cancelling", ctx.job.isCancelled)
+                assertEquals(
+                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                    ctx.terminalState.await(),
+                )
+                assertEquals(
+                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape),
+                    session.appearanceSyncState.value,
+                )
+                assertEquals("Expected 2 cached-texture queries (initial superseded attempt + retry)", 2, sim.cachedTextureQueries.size)
+                sim.activitySignal.awaitCondition(what = "retry AgentSetAppearance") { sim.appearancePackets.isNotEmpty() }
+                assertEquals("Expected exactly 1 AgentSetAppearance packet from the successful retry", 1, sim.appearancePackets.size)
             } finally {
                 session.logout()
                 scope.cancel()
