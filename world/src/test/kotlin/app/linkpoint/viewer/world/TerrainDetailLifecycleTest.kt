@@ -2127,38 +2127,40 @@ class TerrainDetailLifecycleTest {
 
     @Test
     fun selectTerrainPbrArrayFormatProfilePrioritizesAstcFallsBackToEtc2AndUncompressed() {
-        // 1. ASTC 4x4 preferred when both sRGB and linear ASTC are supported.
+        // 1. ASTC 4x4 + EAC_RG11 preferred when ASTC and EAC_RG11 are supported.
         val astc = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
                 fmt == Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 ||
                     fmt == Texture.InternalFormat.RGBA_ASTC_4x4 ||
                     fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
-                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8
+                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8 ||
+                    fmt == Texture.InternalFormat.EAC_RG11
             },
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, astc.srgbFormat)
-        assertEquals(TexturePixelFormat.RGBA8, astc.normalFormat)
+        assertEquals(TexturePixelFormat.EAC_RG11, astc.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, astc.mrFormat)
         assertTrue(astc.srgbHardwareDecode)
         assertTrue(astc.isAnyCompressed)
 
-        // 2. ETC2-only GPU -> sRGB/MR use 4-channel ETC2 EAC while normal stays uncompressed RGBA8.
+        // 2. ETC2 + EAC_RG11 GPU -> sRGB/MR use 4-channel ETC2 EAC and normal uses 2-channel EAC_RG11.
         val etc2All = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
                 fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
-                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8
+                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8 ||
+                    fmt == Texture.InternalFormat.EAC_RG11
             },
             allowEtc2NormalCompression = true,
         )
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.srgbFormat)
-        assertEquals(TexturePixelFormat.RGBA8, etc2All.normalFormat)
+        assertEquals(TexturePixelFormat.EAC_RG11, etc2All.normalFormat)
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.mrFormat)
         assertTrue(etc2All.srgbHardwareDecode)
 
-        // 3. ETC2-only GPU with normal ETC2 disabled -> normal remains uncompressed RGBA8 while sRGB/MR stay ETC2 EAC.
-        val etc2UncompressedNormal = selectTerrainPbrArrayFormatProfile(
+        // 3. ETC2-only GPU without EAC_RG11 support -> normal falls back to uncompressed RGBA8 while sRGB/MR stay ETC2 EAC.
+        val etc2NoEacRg11 = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
                 fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
@@ -2166,17 +2168,18 @@ class TerrainDetailLifecycleTest {
             },
             allowEtc2NormalCompression = false,
         )
-        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2UncompressedNormal.srgbFormat)
-        assertEquals(TexturePixelFormat.RGBA8, etc2UncompressedNormal.normalFormat)
-        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2UncompressedNormal.mrFormat)
-        assertTrue(etc2UncompressedNormal.srgbHardwareDecode)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2NoEacRg11.srgbFormat)
+        assertEquals(TexturePixelFormat.RGBA8, etc2NoEacRg11.normalFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2NoEacRg11.mrFormat)
+        assertTrue(etc2NoEacRg11.srgbHardwareDecode)
 
-        // 4. Linear ASTC supported without sRGB ASTC -> srgbHardwareDecode is false (shader decodes sRGB).
+        // 4. Linear ASTC supported without sRGB ASTC or EAC_RG11 -> srgbHardwareDecode is false and normal falls back to RGBA8.
         val linearAstcOnly = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt -> fmt == Texture.InternalFormat.RGBA_ASTC_4x4 },
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, linearAstcOnly.srgbFormat)
+        assertEquals(TexturePixelFormat.RGBA8, linearAstcOnly.normalFormat)
         assertFalse(linearAstcOnly.srgbHardwareDecode)
 
         // 5. Compressor unavailable -> falls back to uncompressed SRGB8_A8 / RGBA8.
@@ -2199,7 +2202,9 @@ class TerrainDetailLifecycleTest {
     @Test
     fun compressedTerrainPbrArrayByteAccountingReducesVramByFourX() {
         val levels512 = resolveTerrainPbrArrayMipLevels(512)
+        val levels256 = resolveTerrainPbrArrayMipLevels(256)
         assertEquals(10, levels512)
+        assertEquals(9, levels256)
 
         val uncompressedOneArray = computeTerrainPbrArrayTextureBytes(
             dim = 512,
@@ -2216,34 +2221,48 @@ class TerrainDetailLifecycleTest {
             levels = levels512,
             format = TexturePixelFormat.ETC2_EAC_RGBA8,
         )
+        val eacRg11OneArray512 = computeTerrainPbrArrayTextureBytes(
+            dim = 512,
+            levels = levels512,
+            format = TexturePixelFormat.EAC_RG11,
+        )
+        val eacRg11OneArray256 = computeTerrainPbrArrayTextureBytes(
+            dim = 256,
+            levels = levels256,
+            format = TexturePixelFormat.EAC_RG11,
+        )
 
         // 512x512 10-mip 4-layer RGBA8 = 5,592,400 bytes per array (22,369,600 bytes / ~21.33 MiB for 4 arrays).
         assertEquals(5_592_400L, uncompressedOneArray)
         assertEquals(22_369_600L, uncompressedOneArray * 4L)
 
-        // 512x512 10-mip 4-layer ASTC 4x4 or ETC2 EAC = 1,398,208 bytes per array (5,592,832 bytes / ~5.33 MiB for 4 arrays).
+        // 512x512 10-mip 4-layer ASTC 4x4, ETC2 EAC, or EAC_RG11 = 1,398,208 bytes per array (5,592,832 bytes / ~5.33 MiB for 4 arrays).
         assertEquals(1_398_208L, astcOneArray)
         assertEquals(astcOneArray, etc2OneArray)
+        assertEquals(1_398_208L, eacRg11OneArray512)
+        assertEquals(349_632L, eacRg11OneArray256)
         assertEquals(5_592_832L, astcOneArray * 4L)
         assertTrue(
             "4 compressed arrays (${astcOneArray * 4L}) should be ~4x smaller than 4 uncompressed arrays (${uncompressedOneArray * 4L})",
             astcOneArray * 4L < uncompressedOneArray * 4L / 3L,
         )
 
-        // Verify TerrainPbrArrayUploader reports exact compressed estimatedGpuBytes when all 4 arrays are resident.
+        // Verify TerrainPbrArrayUploader reports exact compressed estimatedGpuBytes when all 4 arrays (including EAC_RG11 normal) are resident.
         val astcProfile = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
                 fmt == Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 ||
-                    fmt == Texture.InternalFormat.RGBA_ASTC_4x4
+                    fmt == Texture.InternalFormat.RGBA_ASTC_4x4 ||
+                    fmt == Texture.InternalFormat.EAC_RG11
             },
         )
+        assertEquals(TexturePixelFormat.EAC_RG11, astcProfile.normalFormat)
         val nextId = AtomicInteger(0)
         val uploader = TerrainPbrArrayUploader<String>(
             dim = 512,
             supportsRgba8Mipmaps = true,
             formatProfile = astcProfile,
-            createTexture = { _, _ -> "uncompressed-${nextId.incrementAndGet()}" },
+            createTexture = { _, _ -> error("Uncompressed createTexture must not be called when all 4 arrays are compressed") },
             createCompressedTexture = { _, _, _, _, _ -> "compressed-${nextId.incrementAndGet()}" },
             bindTexture = { _, _ -> },
             uploadSlice = { _, _, _, _, _, _, _, onComplete -> onComplete.run() },
@@ -2275,26 +2294,48 @@ class TerrainDetailLifecycleTest {
             buffer = pool.acquire(16),
             pool = pool,
         )
-        val uncompressedNormalMipSlice = TerrainPreparedSlice.UncompressedMipChain(
+        val compressedNormalSlice = TerrainPreparedSlice.Compressed(
             CompressedTerrainSlice(
                 dim = 512,
-                format = TexturePixelFormat.RGBA8,
+                format = TexturePixelFormat.EAC_RG11,
                 mipLevels = listOf(dummyNormalMip),
+            ),
+        )
+        val dummyNormalMip256 = PooledMipBuffer(
+            level = 0,
+            width = 256,
+            height = 256,
+            sizeInBytes = 16,
+            buffer = pool.acquire(16),
+            pool = pool,
+        )
+        val compressedNormalSlice256 = TerrainPreparedSlice.Compressed(
+            CompressedTerrainSlice(
+                dim = 256,
+                format = TexturePixelFormat.EAC_RG11,
+                mipLevels = listOf(dummyNormalMip256),
             ),
         )
         try {
             uploader.uploadDetailPreparedSlice(0, compressedSlice)
             assertEquals(astcOneArray, uploader.estimatedGpuBytes)
-            uploader.uploadNormalPreparedSlice(0, uncompressedNormalMipSlice)
-            assertEquals(astcOneArray + uncompressedOneArray, uploader.estimatedGpuBytes)
+            uploader.uploadNormalPreparedSlice(0, compressedNormalSlice)
+            assertEquals(astcOneArray + eacRg11OneArray512, uploader.estimatedGpuBytes)
             uploader.uploadMrPreparedSlice(0, compressedSlice)
-            assertEquals(astcOneArray * 2L + uncompressedOneArray, uploader.estimatedGpuBytes)
+            assertEquals(astcOneArray * 2L + eacRg11OneArray512, uploader.estimatedGpuBytes)
             uploader.uploadEmissivePreparedSlice(0, compressedSlice)
-            assertEquals(astcOneArray * 3L + uncompressedOneArray, uploader.estimatedGpuBytes)
+            assertEquals(astcOneArray * 3L + eacRg11OneArray512, uploader.estimatedGpuBytes)
             uploader.flushDirtyMipmaps()
+
+            // Verify 256x256 CONSTRAINED tier normal array reports 349,632 bytes under EAC_RG11.
+            uploader.destroy()
+            uploader.updateDimension(256)
+            uploader.uploadNormalPreparedSlice(0, compressedNormalSlice256)
+            assertEquals(349_632L, uploader.estimatedGpuBytes)
         } finally {
             compressedSlice.slice.releaseAll()
-            uncompressedNormalMipSlice.slice.releaseAll()
+            compressedNormalSlice.slice.releaseAll()
+            compressedNormalSlice256.slice.releaseAll()
             uploader.destroy()
             pool.clear()
         }

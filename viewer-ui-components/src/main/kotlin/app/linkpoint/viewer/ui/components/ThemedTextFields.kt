@@ -817,7 +817,7 @@ private fun RetroBevelTextFieldDecoration(
         focusRingStyle = focusRingStyle,
         highContrast = highContrast,
     )
-    val bevelInset = resolveRetroTextFieldBevelInset(retroBevel)
+    val bevelInset = resolveRetroTextFieldBevelInset(retroBevel, highContrast)
     val indicatorStrokeWidth = resolveThemedTextFieldBorderThickness(
         look = look,
         highContrast = highContrast,

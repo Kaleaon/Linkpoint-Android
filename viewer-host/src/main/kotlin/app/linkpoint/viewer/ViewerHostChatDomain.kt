@@ -12,6 +12,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.ui.AppearanceDraftController
@@ -139,6 +141,7 @@ interface ViewerHostChatDomain {
     val pendingChatDropPayload: MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>
     val chatSentHistory: ChatSentHistoryStore
     val dismissedImThreads: ImDismissedThreadStore
+    val imInboxTriageStore: app.linkpoint.viewer.data.ImInboxTriageStore
     val imInboxTriage: ImInboxTriageController
     val chatNavigationState: ChatNavigationStateStore
     val chatTabTarget: MutableStateFlow<Pair<Long, Int>?>
@@ -667,21 +670,31 @@ internal class ViewerHostChatDomainImpl(
         nativeMlKitAllowedProvider = { with(host) { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled } },
     )
 
-    override val chatIntelligenceController = ChatIntelligenceController(
-        engine = MlKitChatIntelligenceEngine(
-            context = app,
+    override val chatIntelligenceController: ChatIntelligenceController by lazy {
+        ChatIntelligenceController(
+            engine = MlKitChatIntelligenceEngine(
+                context = app,
+                governance = chatAiModelGovernance,
+                nativeMlKitAllowedProvider = { with(host) { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled } },
+                displayPrivacyPolicyProvider = { with(host) { displayPrivacyPolicy.value } },
+            ),
+            scope = scope,
+            digestEnabledProvider = { with(host) { chatAiDigestEnabled.value } },
+            smartReplyEnabledProvider = { with(host) { chatAiSmartReplyEnabled.value } },
+            unreadThresholdProvider = { with(host) { chatAiDigestUnreadThreshold.value } },
+            optedOutThreadsProvider = { with(host) { chatAiOptOutThreadIds.value } },
+            selfDisplayNameProvider = { with(host) { session.selfName } },
             governance = chatAiModelGovernance,
-            nativeMlKitAllowedProvider = { with(host) { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled } },
-        ),
-        scope = scope,
-        digestEnabledProvider = { with(host) { chatAiDigestEnabled.value } },
-        smartReplyEnabledProvider = { with(host) { chatAiSmartReplyEnabled.value } },
-        unreadThresholdProvider = { with(host) { chatAiDigestUnreadThreshold.value } },
-        optedOutThreadsProvider = { with(host) { chatAiOptOutThreadIds.value } },
-        selfDisplayNameProvider = { with(host) { session.selfName } },
-        governance = chatAiModelGovernance,
-        maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
-    )
+            maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
+            displayPrivacyPolicy = host.displayPrivacyPolicy,
+            canShowNameFor = { avatarId ->
+                with(host) {
+                    !privacyShieldState.value.isActive &&
+                        RlvaPrivacyRedactor.resolve(rlvaEnabled.value, session.rlva).canShowNameFor(avatarId)
+                }
+            },
+        )
+    }
 
     override val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -817,8 +830,18 @@ internal class ViewerHostChatDomainImpl(
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     override val dismissedImThreads = ImDismissedThreadStore()
 
+    /** Account-scoped persistent store for IM thread pins, snoozed threads, and message bookmarks. */
+    override val imInboxTriageStore = ImSnoozeReminderScheduler.defaultStore(
+        context = runtime.app,
+        maxBookmarksPerAccount = prefs.deviceTierDefaults.imInboxTriageMaxBookmarksPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.imInboxTriageMaxBytes,
+    ).also { runtime.imInboxTriageStoreRef = it }
+
     /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
-    override val imInboxTriage = ImInboxTriageController(appContext = runtime.app)
+    override val imInboxTriage = ImInboxTriageController(
+        appContext = runtime.app,
+        store = imInboxTriageStore,
+    )
 
     /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
     override val chatNavigationState = ChatNavigationStateStore()
@@ -1160,6 +1183,7 @@ internal class ViewerHostChatDomainImpl(
             runtime._effectiveCellularDataSaverPreset.value = thermalState.effectivePreset
 
             val baseStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTierState.value)
+            val baseTextureTier = TextureMemoryTier.fromDeviceTier(deviceTierState.value)
             val resolved = CellularDataSaverPolicy.resolveRuntime(
                 savedMaxTextureDimension = prefs.maxTextureDimension,
                 savedPredictivePreloading = prefs.predictiveTexturePreloading,
@@ -1167,8 +1191,19 @@ internal class ViewerHostChatDomainImpl(
                 baseMeshMaxDecodeConcurrent = baseStreamingTier.meshMaxDecodeConcurrent,
                 saverActive = thermalState.effectiveSaverActive,
                 preset = thermalState.effectivePreset,
+                baseTextureMaxConcurrent = baseTextureTier.maxConcurrent,
+                baseTextureMaxAvatarConcurrent = baseTextureTier.maxAvatarConcurrent,
+                baseTextureMaxPreloadConcurrent = baseTextureTier.maxPreloadConcurrent,
+                baseTextureMaxHttpConcurrent = baseTextureTier.maxHttpConcurrent,
             )
             applyRuntimeMaxTextureDimension(resolved.maxTextureDimension)
+            textures.updateDataSaverConcurrencyCeiling(
+                if (resolved.saverActive) {
+                    resolved.effectivePreset.toTextureConcurrencyLimits()
+                } else {
+                    null
+                },
+            )
             meshes.updateRuntimeConcurrencyLimits(
                 maxConcurrent = resolved.meshMaxConcurrent,
                 maxDecodeConcurrent = resolved.meshMaxDecodeConcurrent,

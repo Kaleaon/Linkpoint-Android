@@ -179,6 +179,12 @@ private fun PathfindingError.toSpec(): LocalizedStringSpec = when (this) {
 
     PathfindingError.TerrainWalkabilityUpdateFailed ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_error_terrain_walkability_update_failed", "Failed to update terrain walkability."))
+
+    PathfindingError.RlvaEditRestricted ->
+        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_edit_restricted", "Editing objects is blocked by RLVa restrictions."))
+
+    PathfindingError.RlvaInteractRestricted ->
+        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_interact_restricted", "World interaction is blocked by RLVa restrictions."))
 }
 
 fun PathfindingError.formatLocalized(context: Context): String = toSpec().resolve(context)

@@ -767,6 +767,10 @@ SCENE_REZ_REQUIRED_METRICS = (
     "sceneRez90Ms",
     "sceneRez100Ms",
 )
+SCENE_REZ_REQUIRED_WARM_CASE_TOKENS = (
+    "WarmLogin",
+    "WarmReturnTeleport",
+)
 # Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
@@ -2104,6 +2108,20 @@ def validate_baseline_document(
                     f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of median {entry_median}); "
                     f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
                 )
+            unit_floor = unit_floors.get(unit, 0.0)
+            if (
+                "workloadContract" not in data
+                and (require_max_spread or default_max_spread is not None)
+                and entry_min_delta_abs is None
+                and unit_floor > 0.0
+                and abs(entry_median) < unit_floor
+            ):
+                raise ValueError(
+                    f"Baseline entry {key!r} has median ({entry_median} {unit}) below "
+                    f"minDeltaAbsByUnit[{unit!r}] ({unit_floor} {unit}); "
+                    f"switch to a finer unit (e.g. 'us'), increase per-sample batching, "
+                    f"or set 'allowUncappedNoiseFloor': true."
+                )
 
         entry_p95_soft = default_p95_soft
         if "p95SoftThresholdPct" in entry:
@@ -2245,6 +2263,16 @@ def validate_baseline_document(
             raise ValueError(
                 f"Baseline file {source!r} contains no SceneRezBenchmark cases to satisfy "
                 "--require-scene-rez-baselines"
+            )
+        missing_warm_tokens = [
+            token
+            for token in SCENE_REZ_REQUIRED_WARM_CASE_TOKENS
+            if not any(token in case_name for _, case_name in scene_rez_cases)
+        ]
+        if missing_warm_tokens:
+            raise ValueError(
+                f"Baseline file {source!r} is missing required warm SceneRezBenchmark case(s) "
+                f"matching {', '.join(missing_warm_tokens)} to satisfy --require-scene-rez-baselines"
             )
         missing_scene_rez_keys: list[str] = []
         for suite_name, case_name in sorted(scene_rez_cases):
@@ -4274,9 +4302,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--require-scene-rez-baselines",
         action="store_true",
         help=(
-            "When used with --validate-baseline, require at least one SceneRezBenchmark case in "
-            "a macrobenchmark baseline and require every SceneRezBenchmark case to define "
-            "timeToFirst3DFrameMs, sceneRez90Ms, and sceneRez100Ms."
+            "When used with --validate-baseline, require SceneRezBenchmark cases (including "
+            "warm WarmLogin and WarmReturnTeleport cases) in a macrobenchmark baseline and "
+            "require every SceneRezBenchmark case to define timeToFirst3DFrameMs, sceneRez90Ms, "
+            "and sceneRez100Ms."
         ),
     )
     ap.add_argument(

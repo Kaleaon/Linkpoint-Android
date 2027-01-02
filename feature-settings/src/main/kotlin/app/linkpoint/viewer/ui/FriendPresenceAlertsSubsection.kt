@@ -17,6 +17,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -116,7 +117,13 @@ fun FriendPresenceAlertsSubsection(
                 text = stringResource(FeatureSettingsR.string.friend_presence_local_chat_preview),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                ),
             )
         }
     }

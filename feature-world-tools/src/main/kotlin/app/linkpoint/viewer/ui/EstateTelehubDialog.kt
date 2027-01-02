@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -394,7 +395,13 @@ fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(LocalLinkpointDensity.current.cardPadding)
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                )
                                 .linkpointPoliteStatus()
                                 .testTag("estate_telehub_no_objects_text"),
                         )
@@ -528,7 +535,13 @@ fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(LocalLinkpointDensity.current.cardPadding)
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                )
                                 .testTag("estate_telehub_no_spawnpoints_text"),
                         )
                     } else {

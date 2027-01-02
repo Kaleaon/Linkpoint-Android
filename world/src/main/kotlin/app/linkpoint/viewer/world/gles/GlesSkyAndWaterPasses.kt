@@ -3,9 +3,12 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.RegionWaterMeshConfig
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
@@ -129,16 +132,37 @@ internal object GlesWaterUniformPolicy {
 
     fun resolveRegionVertexWaves(
         usesLodGrid: Boolean,
-        deviceTier: DeviceTier,
+        config: RegionWaterMeshConfig,
     ): VertexWaveUniformState {
-        if (!usesLodGrid) return FLAT_VERTEX_WAVES
-        val scale = WaterMaterialDriver.waveDisplacementScaleForTier(deviceTier)
+        if (!usesLodGrid || !config.usesLodGrid) return FLAT_VERTEX_WAVES
+        val scale = if (config.waveDisplacementScale.isFinite()) config.waveDisplacementScale.coerceAtLeast(0f) else 0f
+        if (scale <= 0f) return FLAT_VERTEX_WAVES
         return VertexWaveUniformState(
             cameraFollow = 1f,
             displacementScale = scale,
-            dynamicWaves = if (scale > 0f) 1f else 0f,
+            dynamicWaves = 1f,
         )
     }
+
+    fun resolveRegionVertexWaves(
+        usesLodGrid: Boolean,
+        deviceTier: DeviceTier,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
+    ): VertexWaveUniformState = resolveRegionVertexWaves(
+        usesLodGrid = usesLodGrid,
+        config = RegionWaterMeshPolicy.resolve(
+            deviceTier = deviceTier,
+            effectsBudgetTier = effectsBudgetTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            conserveMode = conserveMode,
+            gpuOverloaded = gpuOverloaded,
+        ),
+    )
 
     fun resolvePrimVertexWaves(): VertexWaveUniformState = FLAT_VERTEX_WAVES
 
@@ -506,13 +530,18 @@ internal object DefaultGlesWaterMeshGlOps : GlesWaterMeshGlOps {
 internal class GlesWaterMeshTierController(
     initialTier: DeviceTier = DeviceTier.STANDARD,
     private val glOps: GlesWaterMeshGlOps = DefaultGlesWaterMeshGlOps,
+    private val upgradeHysteresisFrames: Int = RegionWaterMeshTierState.DEFAULT_UPGRADE_HYSTERESIS_FRAMES,
 ) {
     private class UploadFailedException : RuntimeException()
 
-    private var tierState = RegionWaterMeshTierState<GlesWaterPlaneBuffers>(initialTier = initialTier)
+    private var tierState = RegionWaterMeshTierState<GlesWaterPlaneBuffers>(
+        initialTier = initialTier,
+        upgradeHysteresisFrames = upgradeHysteresisFrames,
+    )
     private var allocatedBuffers: GlesWaterPlaneBuffers? = null
 
     val currentDeviceTier: DeviceTier get() = tierState.currentDeviceTier
+    val activeConfig: RegionWaterMeshConfig get() = tierState.activeConfig
     val usesLodGrid: Boolean get() = tierState.usesLodGrid
     val waterCameraFollow: Boolean get() = tierState.waterCameraFollow
     val waveDisplacementScale: Float get() = tierState.waveDisplacementScale
@@ -563,15 +592,43 @@ internal class GlesWaterMeshTierController(
         false
     }
 
+    fun updatePolicy(
+        config: RegionWaterMeshConfig,
+        hasCurrentGlContext: Boolean = true,
+    ): Boolean = try {
+        tierState.updatePolicy(
+            config = config,
+            canSwapGeometry = hasCurrentGlContext && hasAllocatedBuffers,
+            upload = { mesh -> glOps.upload(mesh) ?: throw UploadFailedException() },
+            bindGeometry = { next, _ ->
+                if (next.vbo == 0 || next.ibo == 0) {
+                    throw UploadFailedException()
+                }
+                allocatedBuffers = next
+            },
+            destroy = { old -> glOps.delete(old) },
+        )
+    } catch (_: UploadFailedException) {
+        false
+    }
+
     fun handleContextLost() {
         allocatedBuffers = null
-        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
+        tierState = RegionWaterMeshTierState(
+            initialTier = tierState.currentDeviceTier,
+            initialConfig = tierState.activeConfig,
+            upgradeHysteresisFrames = upgradeHysteresisFrames,
+        )
     }
 
     fun destroy() {
         allocatedBuffers?.let(glOps::delete)
         allocatedBuffers = null
-        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
+        tierState = RegionWaterMeshTierState(
+            initialTier = tierState.currentDeviceTier,
+            initialConfig = tierState.activeConfig,
+            upgradeHysteresisFrames = upgradeHysteresisFrames,
+        )
     }
 }
 
@@ -1251,7 +1308,7 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     }
     val regionVertexWaves = GlesWaterUniformPolicy.resolveRegionVertexWaves(
         usesLodGrid = waterMeshController.usesLodGrid,
-        deviceTier = waterMeshController.currentDeviceTier,
+        config = waterMeshController.activeConfig,
     )
     uploadVertexWaves(regionVertexWaves)
 

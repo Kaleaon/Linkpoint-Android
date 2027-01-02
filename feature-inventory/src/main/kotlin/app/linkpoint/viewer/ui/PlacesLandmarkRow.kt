@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 
 @Composable
 fun PlacesLandmarkRow(
@@ -52,7 +53,15 @@ fun PlacesLandmarkRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(
+                    start = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    ),
+                    end = LocalLinkpointDensity.current.microSpacing,
+                    top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                    bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             PlacesLandmarkCardHeader(

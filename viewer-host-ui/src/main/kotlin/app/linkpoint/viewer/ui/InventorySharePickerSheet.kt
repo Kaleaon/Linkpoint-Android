@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1669,84 +1670,15 @@ fun InventoryPickerBrowserContent(
                     val folderAction = remember(inv, folder, folderActionFor) {
                         folderActionFor?.invoke(folder)
                     }
-                    ThemedSurface(
-                        containerColor = cs.surfaceContainerLow,
-                        shape = LocalLinkpointLook.current.tileShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_folder_${folder.id}"),
-                    ) {
-                        val frostedCs = MaterialTheme.colorScheme
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = LocalLinkpointDensity.current.screenPadding,
-                                    end = if (folderAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
-                                    top = LocalLinkpointDensity.current.microSpacing,
-                                    bottom = LocalLinkpointDensity.current.microSpacing,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .themedAudioClickable(drawBorder = false, role = Role.Button) {
-                                        currentFolderId = folder.id
-                                        searchQuery = ""
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Inventory.Folder,
-                                    contentDescription = null,
-                                    tint = frostedCs.primary,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = folder.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = frostedCs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (folderAction?.blockedReason != null) {
-                                        Text(
-                                            text = folderAction.blockedReason,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = frostedCs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                            if (folderAction != null) {
-                                val stateTokens = rememberThemedControlStateTokens()
-                                ThemedIconButton(
-                                    enabled = folderAction.enabled,
-                                    onClick = folderAction.onClick,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("${testTagPrefix}_share_folder_${folder.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Share,
-                                        contentDescription = folderAction.contentDescription,
-                                        tint = if (folderAction.canTrigger) {
-                                            frostedCs.primary
-                                        } else {
-                                            stateTokens.iconButtonDisabledContentColor
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    InventoryPickerFolderRow(
+                        folder = folder,
+                        folderAction = folderAction,
+                        testTagPrefix = testTagPrefix,
+                        onOpenFolder = {
+                            currentFolderId = folder.id
+                            searchQuery = ""
+                        },
+                    )
                 }
 
                 items(visible.items, key = { "item_${it.id}" }) { item ->
@@ -1857,6 +1789,95 @@ fun InventoryPickerBrowserContent(
                             content = rowContent,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InventoryPickerFolderRow(
+    folder: InventoryFolder,
+    folderAction: InventoryPickerFolderAction?,
+    testTagPrefix: String,
+    onOpenFolder: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLow,
+        shape = LocalLinkpointLook.current.tileShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("${testTagPrefix}_folder_${folder.id}"),
+    ) {
+        val frostedCs = MaterialTheme.colorScheme
+        val rowHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+            look = LocalLinkpointLook.current,
+            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = rowHorizontalPadding,
+                    end = if (folderAction != null) LocalLinkpointDensity.current.microSpacing else rowHorizontalPadding,
+                    top = LocalLinkpointDensity.current.microSpacing,
+                    bottom = LocalLinkpointDensity.current.microSpacing,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onOpenFolder),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Inventory.Folder,
+                    contentDescription = null,
+                    tint = frostedCs.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = frostedCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (folderAction?.blockedReason != null) {
+                        Text(
+                            text = folderAction.blockedReason,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = frostedCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (folderAction != null) {
+                val stateTokens = rememberThemedControlStateTokens()
+                ThemedIconButton(
+                    enabled = folderAction.enabled,
+                    onClick = folderAction.onClick,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_share_folder_${folder.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Share,
+                        contentDescription = folderAction.contentDescription,
+                        tint = if (folderAction.canTrigger) {
+                            frostedCs.primary
+                        } else {
+                            stateTokens.iconButtonDisabledContentColor
+                        },
+                    )
                 }
             }
         }

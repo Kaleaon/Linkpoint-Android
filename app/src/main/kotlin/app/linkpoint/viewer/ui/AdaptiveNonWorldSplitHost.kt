@@ -55,6 +55,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -940,6 +941,16 @@ internal fun NonWorldDetailSidePane(
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedRegionName = privacy.redactRegionName(
+        rawRegionName = region?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
+    val redactedParcelName = privacy.redactParcelName(
+        rawParcelName = parcel?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
 
     val activeSelectionKey: Any? = resolveNonWorldDetailSelectionKey(destination, selectionState)
 
@@ -955,61 +966,61 @@ internal fun NonWorldDetailSidePane(
     val (panelTitle, panelSubtitle, staticSummary) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.split_detail_chat_thread_context_title),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.INVENTORY -> Triple(
             stringResource(R.string.tab_inventory),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.OUTFITS -> Triple(
             stringResource(R.string.tab_outfits),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.OBJECTS -> Triple(
             stringResource(R.string.tab_objects),
-            region?.name ?: "—",
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedRegionName,
+            redactedParcelName,
         )
 
         NavDestination.PARCEL -> Triple(
             stringResource(R.string.tab_parcel),
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedParcelName,
             "${parcel?.areaSqm ?: 0} m²",
         )
 
         NavDestination.TRANSACTIONS -> Triple(
             stringResource(R.string.dest_transactions_title),
             balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.MUTE_LIST -> Triple(
             stringResource(R.string.tab_mute_list),
             "${mutes.size}",
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         else -> Triple(
             stringResource(destination.labelRes),
-            region?.name ?: "—",
+            redactedRegionName,
             "—",
         )
     }
@@ -1082,6 +1093,7 @@ internal fun NonWorldDetailSidePane(
                     accentColor = cs.primary,
                     headerActions = headerActions,
                     bodyPaddingOverride = bodyPaddingOverride,
+                    suppressOuterBorder = LocalLinkpointLook.current.look.card == CardStyle.RULE,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Column(

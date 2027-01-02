@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -24,13 +26,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
+import app.linkpoint.viewer.ui.CrtScanlineOverlay
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 
@@ -154,6 +159,8 @@ fun ThemedDockedSheetSurface(
         frameContainerColor = frameContainerColor,
     )
 
+    val showPipBoyCrtScanlines = pack.navChrome == NavChrome.PIP_BOY && LocalCrtEffectsEnabled.current
+
     Surface(
         modifier = baseSurfaceModifier,
         shape = sheetShape,
@@ -163,79 +170,89 @@ fun ThemedDockedSheetSurface(
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .rememberThemedChromeSurfaceDecoration(
-                    pack = pack,
-                    accentColor = accentColor,
-                    colorScheme = cs,
-                    glassAlpha = 0.88f,
-                    bottomCornerRadius = shaderBottomCornerRadius,
-                    drawRim = tokens.border == null,
-                    glassEnabled = glassEnabled,
-                    cornerRadii = shaderCornerRadii,
-                    topSurfaceColor = frameSurfaceColors.topSurfaceColor,
-                    frameContainerColor = frameSurfaceColors.frameContainerColor,
-                    frameSurfaceBackground = tokens.opaqueSurfaceRef,
-                    showChevronNotches = frameSurfaceColors.showChevronNotches,
-                    allowFrostedBackdropInHost = true,
-                )
-                .then(
-                    when {
-                        insetsModifier != null -> insetsModifier.then(
-                            if (applyImePadding) Modifier.imePadding() else Modifier,
-                        )
+        Box(propagateMinConstraints = true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .rememberThemedChromeSurfaceDecoration(
+                        pack = pack,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        glassAlpha = 0.88f,
+                        bottomCornerRadius = shaderBottomCornerRadius,
+                        drawRim = tokens.border == null,
+                        glassEnabled = glassEnabled,
+                        cornerRadii = shaderCornerRadii,
+                        topSurfaceColor = frameSurfaceColors.topSurfaceColor,
+                        frameContainerColor = frameSurfaceColors.frameContainerColor,
+                        frameSurfaceBackground = tokens.opaqueSurfaceRef,
+                        showChevronNotches = frameSurfaceColors.showChevronNotches,
+                        allowFrostedBackdropInHost = true,
+                    )
+                    .then(
+                        when {
+                            insetsModifier != null -> insetsModifier.then(
+                                if (applyImePadding) Modifier.imePadding() else Modifier,
+                            )
 
-                        applyNavigationBarsPadding && applyImePadding -> Modifier.safeBottomBarOrImePadding()
+                            applyNavigationBarsPadding && applyImePadding -> Modifier.safeBottomBarOrImePadding()
 
-                        applyNavigationBarsPadding -> Modifier.safeBottomBarPadding()
+                            applyNavigationBarsPadding -> Modifier.safeBottomBarPadding()
 
-                        applyImePadding -> Modifier.imePadding()
+                            applyImePadding -> Modifier.imePadding()
 
-                        else -> Modifier
-                    },
-                )
-                .then(contentModifier),
-        ) {
-            if (dragHandle != null) {
-                dragHandle(dragHandleStyle, tokens.dragHandleColor)
-            } else if (showDragHandle) {
-                ThemedSheetDragHandle(
-                    style = dragHandleStyle,
-                    color = tokens.dragHandleColor,
-                    secondaryColor = cs.secondary,
-                    surfaceBackground = tokens.opaqueSurfaceRef,
-                    modifier = Modifier.padding(
-                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
-                    ),
-                )
-            }
-            val sheetTonalTier = resolveTonalSurfaceTier(
-                containerColor = tokens.opaqueSurfaceRef,
-                colorScheme = cs,
-                fallback = LocalTonalContainerTier.current,
-            )
-            CompositionLocalProvider(
-                LocalTonalContainerTier provides sheetTonalTier,
-                LocalAeroGlossHost provides (isAeroGlossHost && glassEnabled),
+                            else -> Modifier
+                        },
+                    )
+                    .then(contentModifier),
             ) {
-                FrostedBackdropScope(
-                    active = isFrostedHost,
-                    containerTint = cs.surfaceContainerHigh,
-                    rawContentColor = resolvedLook.liquidGlassForeground,
-                    glassAlpha = 0.88f,
-                    refractionStrength = 0.95f,
+                if (dragHandle != null) {
+                    dragHandle(dragHandleStyle, tokens.dragHandleColor)
+                } else if (showDragHandle) {
+                    ThemedSheetDragHandle(
+                        style = dragHandleStyle,
+                        color = tokens.dragHandleColor,
+                        secondaryColor = cs.secondary,
+                        surfaceBackground = tokens.opaqueSurfaceRef,
+                        modifier = Modifier.padding(
+                            top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
+                        ),
+                    )
+                }
+                val sheetTonalTier = resolveTonalSurfaceTier(
+                    containerColor = tokens.opaqueSurfaceRef,
+                    colorScheme = cs,
+                    fallback = LocalTonalContainerTier.current,
+                )
+                CompositionLocalProvider(
+                    LocalTonalContainerTier provides sheetTonalTier,
+                    LocalAeroGlossHost provides (isAeroGlossHost && glassEnabled),
                 ) {
-                    GlossedBackdropScope(
-                        active = isAeroGlossHost,
-                        containerColor = cs.surfaceContainerHigh,
-                        rawContentColor = tokens.contentColor,
-                        containerAlpha = cs.surfaceContainerHigh.alpha,
+                    FrostedBackdropScope(
+                        active = isFrostedHost,
+                        containerTint = cs.surfaceContainerHigh,
+                        rawContentColor = resolvedLook.liquidGlassForeground,
+                        glassAlpha = 0.88f,
+                        refractionStrength = 0.95f,
                     ) {
-                        content()
+                        GlossedBackdropScope(
+                            active = isAeroGlossHost,
+                            containerColor = cs.surfaceContainerHigh,
+                            rawContentColor = tokens.contentColor,
+                            containerAlpha = cs.surfaceContainerHigh.alpha,
+                        ) {
+                            content()
+                        }
                     }
                 }
+            }
+            if (showPipBoyCrtScanlines) {
+                CrtScanlineOverlay(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(sheetShape),
+                    enabled = true,
+                )
             }
         }
     }

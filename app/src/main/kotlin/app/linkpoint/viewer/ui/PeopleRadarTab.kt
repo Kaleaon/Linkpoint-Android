@@ -281,8 +281,8 @@ internal fun RadarScreenContent(
         val groups by host.session.groups.collectAsStateWithLifecycle()
         val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
         val parcelBannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
-        val canModerateLand = remember(parcel, groups, estateCovenant) {
-            host.session.canManageParcel(parcel)
+        val canModerateLand = remember(parcel, groups, estateCovenant, rlvaEnabled, rlvaRestrictions) {
+            host.session.canManageParcel(parcel) && host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled) == null
         }
         val canModerateParcelAvatars = remember(parcel, region, groups, estateCovenant) {
             host.session.canModerateParcelAvatars(parcel, region)

@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,6 +44,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -1110,6 +1114,118 @@ class MoreHubNavigationComposeRobolectricTest {
             "Expected single-column Swiss Grid tiles to align horizontally " +
                 "(outfits.left=${outfitsBounds.left}, teleport.left=${teleportBounds.left})",
             kotlin.math.abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
+        )
+    }
+
+    @Test
+    fun resolveMoreSectionContentPaddingZeroesHorizontalPaddingOnlyForUnframedSwissRuleSections() {
+        val darkPalette = Palettes.byKey("ink")
+        val darkColorScheme = buildLinkpointColorScheme(darkPalette)
+        val darkExtraColors = buildLinkpointExtraColors(darkPalette)
+
+        fun resolvePaddingFor(
+            pack: LayoutPack,
+            highContrast: Boolean = false,
+            glassEnabled: Boolean = true,
+        ): Pair<PaddingValues, PaddingValues> {
+            val look = LookResolver.resolve(
+                layout = pack,
+                colorScheme = darkColorScheme,
+                extra = darkExtraColors,
+                highContrast = highContrast,
+            )
+            val hubChrome = resolveMoreHubChromeConfig(
+                layout = pack,
+                look = look,
+                glassEnabled = glassEnabled,
+            )
+            val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+            val drawsTopRule = shouldMoreSectionDrawTopHairlineRule(
+                hasCardBorder = hubChrome.sectionCardBorder != null,
+                topRuleWidth = hubChrome.topRuleWidth,
+                headStyle = look.look.head,
+            )
+            val resolved = resolveMoreSectionContentPadding(
+                look = look,
+                hubChrome = hubChrome,
+                isFrosted = isFrosted,
+                drawsSectionTopRule = drawsTopRule,
+            )
+            return resolved to look.densityTokens.cardContentPadding
+        }
+
+        // Swiss standard: transparent, borderless, unruled CardStyle.RULE -> 0.dp horizontal, preserved vertical
+        val (swissPadding, swissDefault) = resolvePaddingFor(LayoutPacks.SWISS, highContrast = false)
+        assertEquals(0.dp, swissPadding.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(0.dp, swissPadding.calculateEndPadding(LayoutDirection.Ltr))
+        assertEquals(swissDefault.calculateTopPadding(), swissPadding.calculateTopPadding())
+        assertEquals(swissDefault.calculateBottomPadding(), swissPadding.calculateBottomPadding())
+
+        // Swiss high-contrast: sectionCardBorder != null -> keeps full cardContentPadding
+        val (swissHighContrastPadding, swissHighContrastDefault) = resolvePaddingFor(
+            LayoutPacks.SWISS,
+            highContrast = true,
+        )
+        assertEquals(swissHighContrastDefault, swissHighContrastPadding)
+
+        // Art Deco (RULE_RAIL): HeadStyle.RULE draws outer top rule -> keeps full cardContentPadding
+        val (artDecoPadding, artDecoDefault) = resolvePaddingFor(LayoutPacks.RULE_RAIL)
+        assertEquals(artDecoDefault, artDecoPadding)
+
+        // Press: CardStyle.QUIET with bottom rule -> keeps full cardContentPadding
+        val (pressPadding, pressDefault) = resolvePaddingFor(LayoutPacks.PRESS)
+        assertEquals(pressDefault, pressPadding)
+
+        // Boxed and frosted packs keep full cardContentPadding
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.POLISHED, LayoutPacks.TERMINAL, LayoutPacks.LIQUID_GLASS)) {
+            val (padding, defaultPadding) = resolvePaddingFor(pack)
+            assertEquals("Expected ${pack.key} to keep default cardContentPadding", defaultPadding, padding)
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp")
+    fun swissGridMoreHubAlignsTileEdgesFlushWithProfileCardAt360dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileBounds = composeRule.onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inventoryBounds = composeRule.onNodeWithTag("more_item_inventory")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Swiss inventory tile left (${inventoryBounds.left}) to match profile card left (${profileBounds.left})",
+            kotlin.math.abs(inventoryBounds.left.value - profileBounds.left.value) <= 1f,
+        )
+        assertTrue(
+            "Expected Swiss inventory tile right (${inventoryBounds.right}) to match profile card right (${profileBounds.right})",
+            kotlin.math.abs(inventoryBounds.right.value - profileBounds.right.value) <= 1f,
+        )
+        assertTrue(
+            "Expected Swiss outfits tile left (${outfitsBounds.left}) to match profile card left (${profileBounds.left})",
+            kotlin.math.abs(outfitsBounds.left.value - profileBounds.left.value) <= 1f,
+        )
+        assertTrue(
+            "Expected Swiss outfits tile right (${outfitsBounds.right}) to match profile card right (${profileBounds.right})",
+            kotlin.math.abs(outfitsBounds.right.value - profileBounds.right.value) <= 1f,
         )
     }
 

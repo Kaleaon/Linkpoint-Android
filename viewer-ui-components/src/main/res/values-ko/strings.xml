@@ -1119,6 +1119,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
     <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 제한 활성화됨: 위치 작업이 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s 레이어 순서 변경이 RLVa 제한으로 차단되었습니다.</string>
@@ -2438,6 +2439,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES는 FXAA 및 4x MSAA를 지원합니다(ES 2.0은 4x MSAA 지원). TAA는 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0에서는 SSAO, SSR 또는 피사계 심도가 활성화된 동안 4x MSAA 대신 FXAA를 사용합니다</string>
     <string name="settings_graphics_aa_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 TAA 및 MSAA가 일시 중지됨</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>

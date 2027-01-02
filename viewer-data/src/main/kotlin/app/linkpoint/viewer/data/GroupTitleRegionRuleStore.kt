@@ -151,10 +151,31 @@ open class GroupTitleRegionRuleStore(
     private val storageDir: File,
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
-    constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+    constructor(context: Context, maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES) : this(
+        storageDir = File(context.filesDir, DIRECTORY_NAME),
+        maxTotalBytes = maxTotalBytes,
+    )
 
-    private val effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(16L * 1024L)
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(MIN_MAX_TOTAL_BYTES)
     private val lock = Any()
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the global byte cap in place and immediately evicts oldest account directories
+     * across all grids if total usage exceeds [maxTotalBytes].
+     */
+    open fun updateLimits(maxTotalBytes: Long) {
+        synchronized(lock) {
+            effectiveMaxTotalBytes = maxTotalBytes.coerceAtLeast(MIN_MAX_TOTAL_BYTES)
+            val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = storageDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                allowProtectedEviction = true,
+            )
+        }
+    }
 
     open fun load(accountScope: String): GroupTitleRegionRulesSnapshot = synchronized(lock) {
         val target = fileForAccount(accountScope) ?: return GroupTitleRegionRulesSnapshot()
@@ -279,6 +300,7 @@ open class GroupTitleRegionRuleStore(
     companion object {
         private const val DIRECTORY_NAME = "group_title_region_rules"
         const val RULES_FILENAME = "group_title_region_rules.json"
+        const val MIN_MAX_TOTAL_BYTES: Long = 16L * 1024L
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
         const val CURRENT_SCHEMA_VERSION: Int = 1
 

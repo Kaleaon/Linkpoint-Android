@@ -8170,6 +8170,83 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             [],
         )
 
+    def test_filament_sun_shadow_far_tier_ceiling_wiring_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_filament_sun_shadow_far_tier_ceiling_violations,
+        )
+
+        env_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
+        )
+        scene_sync_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt"
+        )
+
+        valid_sources = {
+            env_rel: """
+fun syncSunShadows() {
+    syncSunShadows(host.viewportWidth, host.viewportHeight)
+}
+fun syncSunShadows(activeWidth: Int, activeHeight: Int) {
+    val shadowFar = WorldRenderOptimization.resolveFilamentSunShadowFar(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        deviceTier = deviceTier,
+        budgetTier = budget.tier,
+        batterySaverEnabled = effectiveBatterySaver,
+        cameraFar = CAMERA_FAR,
+    )
+}
+""",
+            scene_sync_rel: """
+private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes(
+    effectiveDrawDist: Float,
+) {
+    val sunShadowRange = WorldRenderOptimization.resolveFilamentSunShadowFar(
+        drawDistanceMeters = effectiveDrawDist,
+        deviceTier = deviceTier,
+        budgetTier = currentBudget.tier,
+        batterySaverEnabled = effectiveBatterySaver,
+        cameraFar = CAMERA_FAR,
+    )
+}
+""",
+        }
+        self.assertEqual(
+            find_filament_sun_shadow_far_tier_ceiling_violations(valid_sources),
+            [],
+        )
+
+        broken_sources = {
+            env_rel: """
+fun syncSunShadows(activeWidth: Int, activeHeight: Int) {
+    val shadowFar = resolveSunShadowFar(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+        cameraFar = CAMERA_FAR,
+    )
+}
+""",
+            scene_sync_rel: """
+private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes(
+    effectiveDrawDist: Float,
+) {
+    val sunShadowRange = resolveSunShadowFar(
+        drawDistanceMeters = effectiveDrawDist,
+        casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+        cameraFar = CAMERA_FAR,
+    )
+}
+""",
+        }
+        violations = find_filament_sun_shadow_far_tier_ceiling_violations(broken_sources)
+        self.assertEqual(len(violations), 4, violations)
+        self.assertTrue(any(env_rel in v and "resolveFilamentSunShadowFar" in v for v in violations))
+        self.assertTrue(any(env_rel in v and "resolveSunShadowFar" in v for v in violations))
+        self.assertTrue(
+            any(scene_sync_rel in v and "resolveFilamentSunShadowFar" in v for v in violations)
+        )
+        self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
+
 
 if __name__ == "__main__":
     unittest.main()

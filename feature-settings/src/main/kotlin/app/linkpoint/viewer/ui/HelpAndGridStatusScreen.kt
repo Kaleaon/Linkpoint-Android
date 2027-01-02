@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -412,7 +413,13 @@ fun HelpAndGridStatusScreen(
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.padding(density.cardPadding),
+                            modifier = Modifier.padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(

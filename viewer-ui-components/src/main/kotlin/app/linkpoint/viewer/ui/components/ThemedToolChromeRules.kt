@@ -69,6 +69,7 @@ internal fun resolveToolPanelFooterDivider(
     PanelDividerStyle.SINGLE,
     PanelDividerStyle.DOUBLE_EDITORIAL,
     PanelDividerStyle.STARGATE_TACTICAL_RULE,
+    PanelDividerStyle.PIP_BOY_TELEMETRY_RULE,
     -> ToolChromeFooterDivider.Horizontal(resolveToolChromeFooterDividerStyle(navChrome))
 }
 

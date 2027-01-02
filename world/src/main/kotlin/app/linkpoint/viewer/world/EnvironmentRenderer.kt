@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.RegionWaterMeshConfig
 import app.linkpoint.core.env.StarField
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterRippleTierConfig
@@ -993,22 +994,48 @@ class EnvironmentRenderer(
             tier = tier,
             canSwapGeometry = inst != 0,
             upload = ::uploadWaterMesh,
-            bindGeometry = { buffers, indexCount ->
-                engine.renderableManager.setGeometryAt(
-                    inst,
-                    0,
-                    RenderableManager.PrimitiveType.TRIANGLES,
-                    buffers.vb,
-                    buffers.ib,
-                    0,
-                    indexCount,
-                )
-            },
+            bindGeometry = { buffers, indexCount -> bindWaterGeometry(inst, buffers, indexCount) },
             destroy = { buffers -> buffers.destroy(engine) },
         )
         if (!changed) return
         waterDriver.setWaterCameraFollow(waterMeshState.waterCameraFollow)
         waterDriver.setWaveDisplacementScale(waterMeshState.waveDisplacementScale)
+    }
+
+    /**
+     * Applies the per-frame resolved [RegionWaterMeshConfig] to region water geometry and vertex
+     * wave uniforms. Downgrades to the flat quad apply immediately, while upgrades back to the
+     * 8-ring LOD grid are debounced by [RegionWaterMeshTierState].
+     */
+    fun updateWaterMeshPolicy(config: RegionWaterMeshConfig): Boolean {
+        val inst = if (waterEntity != 0) engine.renderableManager.getInstance(waterEntity) else 0
+        val changed = waterMeshState.updatePolicy(
+            config = config,
+            canSwapGeometry = inst != 0,
+            upload = ::uploadWaterMesh,
+            bindGeometry = { buffers, indexCount -> bindWaterGeometry(inst, buffers, indexCount) },
+            destroy = { buffers -> buffers.destroy(engine) },
+        )
+        if (!changed) return false
+        waterDriver.setWaterCameraFollow(waterMeshState.waterCameraFollow)
+        waterDriver.setWaveDisplacementScale(waterMeshState.waveDisplacementScale)
+        return true
+    }
+
+    private fun bindWaterGeometry(
+        renderableInstance: Int,
+        buffers: WaterGpuBuffers,
+        indexCount: Int,
+    ) {
+        engine.renderableManager.setGeometryAt(
+            renderableInstance,
+            0,
+            RenderableManager.PrimitiveType.TRIANGLES,
+            buffers.vb,
+            buffers.ib,
+            0,
+            indexCount,
+        )
     }
 
     /** Enable or disable directional CSM shadow reception on the region water plane. */

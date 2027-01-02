@@ -376,6 +376,23 @@ jobs:
             --strict-pending-calibration \
             --max-pending-calibration-age-days 14
 
+      - name: Compare live latency metrics against baseline
+        id: compare-workload-latency
+        if: always() && steps.select.outputs.run_profile == 'true'
+        env:
+          STEP_OUTCOME: ${{ steps.run-workload.outcome }}
+        run: |
+          if [ ! -f tools/opensim/report_junit.py ]; then
+            exit 0
+          fi
+          python3 tools/opensim/report_junit.py \
+            --results-dir core/build/test-results/liveTest \
+            --latency-dir core/build/reports/live-latency \
+            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --fail-on-latency-regression \
+            --opensim-log /tmp/linkpoint-opensim/opensim.log \
+            --step-outcome "$STEP_OUTCOME"
+
       - name: Upload workload benchmark JSON report
         if: always() && steps.select.outputs.run_profile == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

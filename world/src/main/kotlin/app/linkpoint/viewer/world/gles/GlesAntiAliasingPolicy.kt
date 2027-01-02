@@ -33,6 +33,63 @@ internal data class GlesAntiAliasingPlan(
 )
 
 /**
+ * Asymmetric recovery cooldown state for OpenGL ES 2.0 default-framebuffer MSAA reconciliation.
+ *
+ * Entering thermal throttling or `BudgetTier.CONSERVE` sheds 4x EGL window MSAA immediately to
+ * protect thermal headroom and frame pacing. Once pressure clears, re-enabling 4x EGL window MSAA
+ * (which requires destroying and rebuilding the EGL context and GPU caches) is deferred until
+ * pressure stays inactive for [cooldownNanos]. Explicit user mode toggles or fresh
+ * `surfaceCreated` attachments bypass this recovery cooldown when pressure is inactive.
+ */
+internal class Es2WindowMsaaRecoveryCooldown(
+    private val cooldownNanos: Long = GlesAntiAliasingPolicy.ES2_WINDOW_MSAA_RECOVERY_COOLDOWN_NANOS,
+) {
+    private var pressureCooldownArmed: Boolean = false
+    private var healthySinceNanos: Long = UNSET_NANOS
+
+    val isRecoveryPending: Boolean
+        get() = pressureCooldownArmed
+
+    /**
+     * Records the current pressure state and returns `true` when re-enabling ES 2.0 window MSAA
+     * must be suppressed until the sustained healthy [cooldownNanos] window completes.
+     */
+    fun shouldSuppressReenable(
+        pressureActive: Boolean,
+        nowNanos: Long,
+        bypassCooldown: Boolean = false,
+    ): Boolean {
+        if (pressureActive) {
+            pressureCooldownArmed = true
+            healthySinceNanos = UNSET_NANOS
+            return false
+        }
+        if (bypassCooldown || !pressureCooldownArmed || cooldownNanos <= 0L) {
+            reset()
+            return false
+        }
+        if (healthySinceNanos == UNSET_NANOS) {
+            healthySinceNanos = nowNanos
+            return true
+        }
+        if (nowNanos - healthySinceNanos < cooldownNanos) {
+            return true
+        }
+        reset()
+        return false
+    }
+
+    fun reset() {
+        pressureCooldownArmed = false
+        healthySinceNanos = UNSET_NANOS
+    }
+
+    private companion object {
+        private const val UNSET_NANOS: Long = Long.MIN_VALUE
+    }
+}
+
+/**
  * Pure-Kotlin anti-aliasing policy for Linkpoint's OpenGL ES renderer.
  *
  * Resolves [AntiAliasingMode], OpenGL ES major version, driver `GL_MAX_SAMPLES`, `fboBroken`,
@@ -43,6 +100,7 @@ internal data class GlesAntiAliasingPlan(
 internal object GlesAntiAliasingPolicy {
     const val DEFAULT_MSAA_SAMPLES: Int = 4
     const val MIN_MSAA_SAMPLES: Int = 2
+    const val ES2_WINDOW_MSAA_RECOVERY_COOLDOWN_NANOS: Long = 10_000_000_000L
 
     fun clampMsaaSamples(requestedSamples: Int, maxSamples: Int): Int {
         if (requestedSamples < MIN_MSAA_SAMPLES || maxSamples < MIN_MSAA_SAMPLES) return 0
@@ -55,15 +113,20 @@ internal object GlesAntiAliasingPolicy {
      *
      * Because OpenGL ES 2.0 has no runtime `glDisable(GL_MULTISAMPLE)` toggle, window-surface
      * MSAA is permitted only when the user explicitly requested [AntiAliasingMode.MSAA_4X] on a
-     * non-constrained device with battery saver disabled.
+     * non-constrained device with battery saver, thermal throttling, and `BudgetTier.CONSERVE`
+     * all inactive.
      */
     fun shouldAllowEs2WindowMsaa(
         requestedMode: AntiAliasingMode,
         deviceTier: DeviceTier,
         batterySaverEnabled: Boolean,
+        thermalThrottling: Boolean = false,
+        conserveBudget: Boolean = false,
     ): Boolean = requestedMode == AntiAliasingMode.MSAA_4X &&
         deviceTier != DeviceTier.CONSTRAINED &&
-        !batterySaverEnabled
+        !batterySaverEnabled &&
+        !thermalThrottling &&
+        !conserveBudget
 
     /**
      * Pure-Kotlin helper identifying whether an ES 2.0 `chooseConfig` probe that requested
@@ -103,6 +166,11 @@ internal object GlesAntiAliasingPolicy {
     /**
      * Pure-Kotlin coordinator evaluating whether an initialized EGL context needs an ES 2.0
      * window-MSAA rebuild and invoking [onRebuild] at most once when mismatched.
+     *
+     * Shedding MSAA on pressure entry (`thermalThrottling` or `conserveBudget`) happens
+     * immediately. When [recoveryCooldown] is supplied, re-enabling MSAA after pressure clears
+     * is suppressed until the sustained healthy cooldown window elapses unless
+     * [bypassRecoveryCooldown] is `true`.
      */
     inline fun reconcileEs2WindowMsaa(
         isInitialized: Boolean,
@@ -112,14 +180,30 @@ internal object GlesAntiAliasingPolicy {
         batterySaverEnabled: Boolean,
         eglConfigSamples: Int,
         es2WindowMsaaHardwareFallback: Boolean,
+        thermalThrottling: Boolean = false,
+        conserveBudget: Boolean = false,
+        recoveryCooldown: Es2WindowMsaaRecoveryCooldown? = null,
+        nowNanos: Long = 0L,
+        bypassRecoveryCooldown: Boolean = false,
         onRebuild: (allowEs2WindowMsaa: Boolean) -> Unit,
     ): Boolean {
-        if (!isInitialized) return false
+        if (!isInitialized || isEs3) return false
+        val pressureActive = thermalThrottling || conserveBudget
+        val suppressReenable = recoveryCooldown?.shouldSuppressReenable(
+            pressureActive = pressureActive,
+            nowNanos = nowNanos,
+            bypassCooldown = bypassRecoveryCooldown,
+        ) == true
         val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa(
             requestedMode = requestedMode,
             deviceTier = deviceTier,
             batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            conserveBudget = conserveBudget,
         )
+        if (allowEs2WindowMsaa && suppressReenable) {
+            return false
+        }
         if (!shouldReinitializeEs2ContextForWindowMsaa(
                 isEs3 = isEs3,
                 allowEs2WindowMsaa = allowEs2WindowMsaa,
@@ -148,7 +232,7 @@ internal object GlesAntiAliasingPolicy {
         maxHdrSamples: Int = maxSamples,
         hdrMsaaUnsupported: Boolean = false,
     ): GlesAntiAliasingPlan {
-        if (requestedMode == AntiAliasingMode.NONE || isSoftwareRenderer || !allowOptionalPost) {
+        if (requestedMode == AntiAliasingMode.NONE || isSoftwareRenderer) {
             return disabledPlan(requestedMode)
         }
         if (!isEs3) {
@@ -166,7 +250,7 @@ internal object GlesAntiAliasingPolicy {
                 disabledPlan(requestedMode)
             }
         }
-        if (fboBroken) {
+        if (!allowOptionalPost || fboBroken) {
             return disabledPlan(requestedMode)
         }
         return when (requestedMode) {

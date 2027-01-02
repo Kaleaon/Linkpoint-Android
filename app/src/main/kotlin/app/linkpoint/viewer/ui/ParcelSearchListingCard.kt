@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +17,11 @@ import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 
 @Composable
@@ -38,7 +36,7 @@ internal fun ParcelSearchListingCard(
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
 
-    ThemedSurface(
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier
@@ -48,8 +46,7 @@ internal fun ParcelSearchListingCard(
         Column(
             modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 /**
@@ -153,6 +154,7 @@ internal fun WorldMapRouteGuidancePill(
             )
             if (passportBadgePercent != null) {
                 ThemedSurface(
+                    onClick = onOpenPassport,
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = innerCs.secondaryContainer,
@@ -162,7 +164,6 @@ internal fun WorldMapRouteGuidancePill(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .semantics { contentDescription = openPassportCd }
-                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onOpenPassport)
                         .testTag("world_map_route_guidance_passport_badge"),
                 ) {
                     Row(
@@ -236,7 +237,13 @@ internal fun ExplorationPassportSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(density.cardPadding),
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
@@ -273,7 +280,13 @@ internal fun ExplorationPassportSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(density.cardPadding),
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {

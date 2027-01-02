@@ -920,6 +920,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Paused while Battery Saver is active to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Disabled on constrained devices to avoid dual-eye GPU load</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Runtime: %1$s · Off</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_pbr_materials_title">PBR Materials &amp; Terrain</string>

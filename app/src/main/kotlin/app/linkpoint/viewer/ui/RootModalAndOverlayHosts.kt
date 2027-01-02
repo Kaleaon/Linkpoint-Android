@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -370,7 +371,13 @@ internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 text = cmd.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
             )
         }
     }

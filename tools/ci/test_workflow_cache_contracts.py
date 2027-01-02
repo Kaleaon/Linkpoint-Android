@@ -1049,12 +1049,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                     f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
                                 )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
+                        raw_excludes = str(with_cfg.get("gradle-home-cache-excludes") or "")
+                        exclude_entries = [
+                            line.strip() for line in raw_excludes.splitlines() if line.strip()
+                        ]
                         with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
-                            self.assertEqual(
-                                with_cfg.get("gradle-home-cache-excludes"),
+                            self.assertIn(
                                 "caches/build-cache-1",
+                                exclude_entries,
                                 f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
                             )
+                            if wf_name == "reusable-verify.yml" and job_id in {
+                                "core-and-mockgrid",
+                                "android-spotless",
+                                "benchmarks",
+                            }:
+                                self.assertIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/*/transforms",
+                                )
+                                self.assertIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/transforms-*",
+                                )
+                            elif wf_name == "reusable-verify.yml" and job_id == "app-checks":
+                                self.assertNotIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/*/transforms",
+                                )
+                                self.assertNotIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/transforms-*",
+                                )
                         if with_cfg.get("cache-read-only") is not True:
                             non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
 
@@ -1073,6 +1103,34 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
                 )
                 self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
+        app_checks_steps = workflows["reusable-verify.yml"]["jobs"]["app-checks"]["steps"]
+        warmup_idx = next(
+            idx
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "warmup-verification-dependencies"
+        )
+        prune_steps = [
+            (idx, s)
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "prune-gradle-transforms-cache"
+        ]
+        self.assertEqual(
+            len(prune_steps),
+            1,
+            "reusable-verify.yml:app-checks must define a prune-gradle-transforms-cache step",
+        )
+        prune_idx, prune_step = prune_steps[0]
+        self.assertGreater(
+            prune_idx,
+            warmup_idx,
+            "reusable-verify.yml:app-checks must prune transforms after warmup-verification-dependencies",
+        )
+        prune_if = str(prune_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", prune_if)
+        self.assertIn("github.ref == 'refs/heads/main'", prune_if)
+        prune_run = str(prune_step.get("run") or "")
+        self.assertIn("tools/ci/prune_gradle_transforms_cache.py", prune_run)
 
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
@@ -2536,6 +2594,67 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
 
+    def test_app_compile_release_warms_release_lint_build_cache_without_pr_overhead(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        jobs = wf["jobs"]
+
+        compile_job = jobs["app-compile-release"]
+        self.assertEqual(compile_job.get("needs"), ["detect-changes"])
+        self.assertIn("github.event_name != 'pull_request'", str(compile_job.get("if") or ""))
+        compile_steps = compile_job.get("steps") or []
+
+        setup_gradle_steps = [
+            step
+            for step in compile_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(setup_gradle_steps), 1)
+        self.assertIs((setup_gradle_steps[0].get("with") or {}).get("cache-read-only"), True)
+
+        expected_release_key = (
+            "gradle-build-cache-v2-${{ runner.os }}-app-release-"
+            "${{ github.sha }}-${{ github.run_attempt }}"
+        )
+        build_save_steps = [
+            step
+            for step in compile_steps
+            if isinstance(step, dict)
+            and _is_cache_save_step(step)
+            and (step.get("with") or {}).get("path") == "~/.gradle/caches/build-cache-1"
+        ]
+        self.assertEqual(len(build_save_steps), 1)
+        self.assertEqual((build_save_steps[0].get("with") or {}).get("key"), expected_release_key)
+
+        for lint_job_id in ("app-lint-release", "lib-lint-release"):
+            lint_job = jobs[lint_job_id]
+            self.assertEqual(lint_job.get("needs"), ["detect-changes", "app-compile-release"])
+            restore_steps = [
+                step
+                for step in lint_job.get("steps") or []
+                if isinstance(step, dict) and step.get("id") == "restore-build-cache"
+            ]
+            self.assertEqual(len(restore_steps), 1)
+            restore_with = restore_steps[0].get("with") or {}
+            self.assertEqual(restore_with.get("key"), expected_release_key)
+            restore_keys = [
+                line.strip()
+                for line in str(restore_with.get("restore-keys") or "").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(
+                restore_keys,
+                [
+                    "gradle-build-cache-v2-${{ runner.os }}-app-release-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-core-",
+                ],
+            )
+
     def test_synthetic_missing_lib_debug_fallback_keys_are_rejected(self) -> None:
         synthetic_wf = {
             "jobs": {
@@ -2633,6 +2752,97 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertFalse(any("valid-lib-then-app" in e for e in errors), errors)
         self.assertFalse(any("valid-core-only" in e for e in errors), errors)
         self.assertFalse(any("valid-different-path" in e for e in errors), errors)
+
+    def test_roborazzi_record_workflow_uses_parallel_builds_and_shared_caches(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "roborazzi-record.yml"])["roborazzi-record.yml"]
+        record_job = wf["jobs"]["record"]
+        steps = record_job["steps"]
+
+        build_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and s.get("id") == "restore-build-cache"
+        ]
+        self.assertEqual(len(build_cache_steps), 1)
+        restore_keys = [
+            line.strip()
+            for line in str((build_cache_steps[0].get("with") or {}).get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        app_debug_key = "gradle-build-cache-v2-${{ runner.os }}-app-debug-"
+        lib_debug_key = "gradle-build-cache-v2-${{ runner.os }}-lib-debug-"
+        app_build_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+        self.assertIn(lib_debug_key, restore_keys)
+        self.assertLess(
+            restore_keys.index(app_debug_key),
+            restore_keys.index(lib_debug_key),
+            f"lib-debug- fallback must follow app-debug- in restore-keys: {restore_keys}",
+        )
+        self.assertLess(
+            restore_keys.index(lib_debug_key),
+            restore_keys.index(app_build_key),
+            f"lib-debug- fallback must precede app-build- in restore-keys: {restore_keys}",
+        )
+
+        config_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_steps), 1)
+        cc_with = config_cache_steps[0].get("with") or {}
+        self.assertEqual(cc_with.get("scope"), "roborazzi-record")
+        self.assertEqual(cc_with.get("key-version"), "v5")
+        task_sig_tokens = set(str(cc_with.get("task-signature") or "").split())
+        expected_sig_tokens = {
+            ":app:recordRoborazziDebug",
+            "-Plinkpoint.roborazziOnly=true",
+            "-Plinkpoint.unitTestTimeoutMinutes=35",
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "-Plinkpoint.maxConcurrentKotlinCompileModules=2",
+        }
+        self.assertTrue(
+            expected_sig_tokens.issubset(task_sig_tokens),
+            f"roborazzi-record.yml task-signature missing tokens: {sorted(expected_sig_tokens - task_sig_tokens)}",
+        )
+
+        record_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Record Roborazzi snapshots"
+        ]
+        self.assertEqual(len(record_steps), 1)
+        record_run = str(record_steps[0].get("run") or "")
+        self.assertNotIn("-Dorg.gradle.parallel=false", record_run)
+        self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", record_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", record_run)
+        self.assertNotIn("-Plinkpoint.unitTestTimeoutMinutes=45", record_run)
+        self.assertIn("snapshot_config_cache", record_run)
+        self.assertIn("save_config_cache=true", record_run)
+
+        save_config_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and "configuration cache" in str(s.get("name") or "").lower()
+        ]
+        self.assertEqual(len(save_config_steps), 1)
+        save_step = save_config_steps[0]
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", save_if)
+        self.assertIn("steps.record-roborazzi.outputs.save_config_cache == 'true'", save_if)
+        self.assertEqual(
+            (save_step.get("with") or {}).get("key"),
+            "${{ steps.restore-config-cache.outputs.cache-key }}",
+        )
 
 
 if __name__ == "__main__":

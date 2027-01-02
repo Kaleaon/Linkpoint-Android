@@ -109,7 +109,7 @@ class PromotedFloaterChromeResolutionTest {
     }
 
     @Test
-    fun winampClassicDecouplesFromWin95BevelFrameWhilePreservingNonFloaterIsSharpBevel() {
+    fun winampClassicResolvesCrispSingleBevelFrameAndTokenDrivenCaptionRadii() {
         assertTrue(
             "Non-floater LookResolver.isSharpBevel must remain true for WINAMP",
             LookResolver.isSharpBevel(LayoutPacks.WINAMP),
@@ -126,12 +126,14 @@ class PromotedFloaterChromeResolutionTest {
                 assertTrue(chrome.isWinampClassicChrome)
                 assertFalse(chrome.isPspXmbChrome)
                 assertFalse(chrome.isCompactDockChrome)
-                assertFalse("WINAMP floater must not enter Win95 isBevelFrame path", chrome.isBevelFrame)
+                assertTrue("WINAMP floater must enable crisp single-bevel framing", chrome.isBevelFrame)
                 assertEquals(2.dp, chrome.panelRadius)
                 assertEquals(2.dp, chrome.controlRadius)
                 assertEquals(RoundedCornerShape(2.dp), chrome.shape)
                 assertEquals(1.5.dp, chrome.borderWidth)
                 assertNotNull("WINAMP floater must render explicit 1.5dp frame border", chrome.border)
+                assertEquals(0.dp, chrome.elevation)
+                assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
                 assertEquals(FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                 assertEquals(24.dp, chrome.actionButtonSize)
                 assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
@@ -143,6 +145,33 @@ class PromotedFloaterChromeResolutionTest {
                 )
             }
         }
+
+        // Caption button shape reads effectiveControlRadius directly from tokens without a 2.dp floor.
+        val zeroRadiusAdaptation = LayoutPacks.WINAMP.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.WINAMP.desktopAdaptation.windowChrome.copy(controlRadius = 0.dp),
+        )
+        val zeroRadiusChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = zeroRadiusAdaptation,
+        )
+        assertEquals(0.dp, zeroRadiusChrome.controlRadius)
+        assertEquals(RectangleShape, zeroRadiusChrome.actionButtonShape)
+
+        val oneDpRadiusAdaptation = LayoutPacks.WINAMP.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.WINAMP.desktopAdaptation.windowChrome.copy(controlRadius = 1.dp),
+        )
+        val oneDpRadiusChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = oneDpRadiusAdaptation,
+        )
+        assertEquals(1.dp, oneDpRadiusChrome.controlRadius)
+        assertEquals(RoundedCornerShape(1.dp), oneDpRadiusChrome.actionButtonShape)
     }
 
     @Test
@@ -271,6 +300,22 @@ class PromotedFloaterChromeResolutionTest {
                             }
                         }
 
+                        if (chrome.isWinampClassicChrome) {
+                            assertTrue("$tag Winamp must enable single-bevel framing", chrome.isBevelFrame)
+                            assertEquals("$tag Winamp elevation must be 0.dp", 0.dp, chrome.elevation)
+                            assertEquals("$tag Winamp shadow must be NONE", DesktopShadowSpec.NONE, chrome.shadow)
+                            assertEquals(
+                                "$tag Winamp borderWidth",
+                                if (highContrast) 2.dp else 1.5.dp,
+                                chrome.borderWidth,
+                            )
+                            assertEquals(
+                                "$tag Winamp caption button shape",
+                                RoundedCornerShape(2.dp),
+                                chrome.actionButtonShape,
+                            )
+                        }
+
                         if (chrome.isWinampClassicChrome && !highContrast) {
                             val topGrad = ColorContrast.compositeOver(
                                 ColorContrast.WHITE.copy(alpha = 0.10f),
@@ -314,6 +359,64 @@ class PromotedFloaterChromeResolutionTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun pipBoyResolvesBracketsFrameAcrossStandardAndStylizedPalettesAndIsolatesOtherPacks() {
+        assertTrue(isPipBoyLayout(LayoutPacks.PIP_BOY))
+        val palettesToTest = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+            "vaporwave",
+            "deco",
+            "bauhaus",
+            "paper",
+            "aero",
+            "lcars",
+        )
+        for (paletteKey in palettesToTest) {
+            val palette = Palettes.byKey(paletteKey)
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, scheme, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, scheme, extra, highContrast = highContrast)
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val tag = "pipboy × $paletteKey (hc=$highContrast active=$isActive shaded=$isShaded)"
+                        val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        assertTrue("$tag must enable isPipBoyBracketsFrame", chrome.isPipBoyBracketsFrame)
+                        assertFalse("$tag must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                        assertFalse("$tag must not enable glass chrome", chrome.isGlassChrome)
+                        assertFalse("$tag must not enable orbital HUD chrome", chrome.isOrbitalHudChrome)
+                        assertFalse("$tag must not enable cyberpunk ticks frame", chrome.isCyberpunkCornerTicksFrame)
+                        assertFalse("$tag must not enable stargate tactical frame", chrome.isStargateTacticalFrame)
+                        assertEquals("$tag must keep TERMINAL_BAR header", DesktopHeaderStyle.TERMINAL_BAR, chrome.headerStyle)
+                        assertEquals("$tag must keep SHARP corners", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                        assertEquals("$tag must keep 2dp panelRadius", 2.dp, chrome.panelRadius)
+                        assertEquals(
+                            "$tag must keep expected borderWidth",
+                            if (highContrast) 2.dp else 1.5.dp,
+                            chrome.borderWidth,
+                        )
+                        assertNotNull("$tag must preserve outer border", chrome.border)
+                    }
+                }
+            }
+        }
+
+        val defaultPalette = Palettes.byKey("pipboy_green")
+        for (pack in CanonicalLayoutPacks.ALL) {
+            if (pack.key == LayoutPacks.PIP_BOY.key) continue
+            assertFalse("${pack.key} must not match isPipBoyLayout", isPipBoyLayout(pack))
+            val scheme = buildLinkpointColorScheme(defaultPalette, pack)
+            val extra = buildLinkpointExtraColors(defaultPalette, pack, scheme)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            assertFalse("${pack.key} must not enable isPipBoyBracketsFrame", chrome.isPipBoyBracketsFrame)
         }
     }
 }

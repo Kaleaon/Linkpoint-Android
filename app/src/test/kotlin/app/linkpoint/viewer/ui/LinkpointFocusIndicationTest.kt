@@ -1309,7 +1309,20 @@ class LinkpointFocusIndicationTest {
         assertFocusRingPrecedesBevel("win95_window_pill_order")
         assertFocusRingPrecedesBevel("win95_taskbar_toggle_order")
         assertFocusRingPrecedesBevel("win95_status_action_order")
-        assertFocusRingPrecedesBevel("win95_seg_one")
+        val segModifiers = composeRule.onNodeWithTag("win95_seg_one", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        assertTrue(
+            "Expected Bevel3DFrameElement in modifier chain for win95_seg_one",
+            segModifiers.any { it is Bevel3DFrameElement },
+        )
+        assertEquals(
+            "win95_seg_one relies on LocalIndication.current and must not attach redundant LinkpointFocusRingElement",
+            0,
+            segModifiers.count { it.javaClass.simpleName == "LinkpointFocusRingElement" },
+        )
     }
 
     @Test

@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.components.themedDashedBorder
 import kotlin.math.roundToInt
 
@@ -88,6 +89,7 @@ fun AutoPilotFloatingChip(
 ) {
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
@@ -112,10 +114,10 @@ fun AutoPilotFloatingChip(
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = LocalLinkpointLook.current.chipShape,
+        shape = look.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = resolveViewportOverlayAccentBorder(look, cs.primary),
     ) {
         Row(
             modifier = Modifier.padding(

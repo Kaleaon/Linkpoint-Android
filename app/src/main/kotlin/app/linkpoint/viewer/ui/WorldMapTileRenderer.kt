@@ -153,7 +153,7 @@ internal fun WorldMapTileLayer(
         MapScreenAccessibility.localizedMapGridDescription(region.name, region.gridX, region.gridY)
 
     // mapGridSummarySemantics keeps TalkBack concise instead of clearing descendant tile semantics
-    Box(
+    PhysicalCanvasOverlayBox(
         modifier = Modifier
             .fillMaxSize()
             .mapGridSummarySemantics(mapGridDescription),
@@ -303,7 +303,7 @@ internal fun WorldMapTile(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
+            .absoluteOffset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
             .themedBorder(
                 color = resolveWorldMapTileBorderColor(
