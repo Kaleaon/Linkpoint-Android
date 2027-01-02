@@ -63,7 +63,13 @@ internal fun ViewerSession.scheduleFavoriteLandmarksResolution(
     if (!favoritesLoaded && landmarks.isEmpty()) return
     favoriteResolutionJob = scope.launch(Dispatchers.IO) {
         val resolved = resolveFavoriteLandmarksList(landmarks)
-        val authoritative = favoritesLoaded && (landmarks.isEmpty() || resolved.isNotEmpty() || viewerAssetCap.isNotBlank())
+        // The combine() inputs are derived asynchronously from the same
+        // inventory, so favoritesLoaded can be stale by publish time;
+        // re-derive it from the current inventory before publishing.
+        val inv = _inventory.value
+        val favId = favoritesFolderId(inv)
+        val currentlyLoaded = favId != null && favId in inv.loaded
+        val authoritative = (favoritesLoaded || currentlyLoaded) && (landmarks.isEmpty() || resolved.isNotEmpty() || viewerAssetCap.isNotBlank())
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot(
             loaded = authoritative,
             items = resolved,
