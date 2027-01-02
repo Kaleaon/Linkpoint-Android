@@ -2847,8 +2847,16 @@
     <string name="world_radial_pie_state_rlva_blocked">Bloccato da RLVa</string>
     <string name="world_radial_pie_state_unavailable">Non disponibile</string>
     <string name="world_radial_resident_fallback_id">Residente #%1$d</string>
+    <string name="world_render_metadata_lod">Livello di dettaglio %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (Alto)</string>
+    <string name="world_render_metadata_lod_low">1 (Basso)</string>
+    <string name="world_render_metadata_lod_med">2 (Medio)</string>
+    <string name="world_render_metadata_lod_min">0 (Minimo)</string>
     <string name="world_render_metadata_range_label">Portata metadati</string>
     <string name="world_render_metadata_section_title">Metadati di rendering</string>
+    <string name="world_render_metadata_texture_density">%1$d pixel/m</string>
+    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <string name="world_render_metadata_tris_k">%1$sk tri.</string>
     <string name="world_rlva_inventory_locked_message">L’accesso all’inventario è attualmente limitato da una sessione RLVa attiva.</string>
     <string name="world_rlva_location_locked_message">I dettagli della posizione della regione sono attualmente nascosti da una sessione RLVa attiva.</string>
     <string name="world_rlva_location_locked_title">Posizione nascosta</string>

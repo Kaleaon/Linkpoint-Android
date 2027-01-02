@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_backup_size_unit_bytes">%1$s Б</string>
+    <string name="settings_backup_size_unit_kb">%1$s КБ</string>
+    <string name="settings_backup_size_unit_mb">%1$s МБ</string>
     <string name="settings_backup_store_chat_social_summary">Журналы чата, ЛС, черновики групп</string>
     <string name="settings_backup_store_chat_social_title">Чат и социальные журналы</string>
     <string name="settings_backup_store_economy_summary">Журнал L$, аренда и договоры жильцов</string>

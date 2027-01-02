@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
+    <string name="settings_backup_size_unit_bytes">%1$s بايت</string>
+    <string name="settings_backup_size_unit_kb">%1$s ك.ب</string>
+    <string name="settings_backup_size_unit_mb">%1$s م.ب</string>
     <string name="settings_backup_store_chat_social_summary">سجلات المحادثة والرسائل الخاصة ومسودات المجموعات</string>
     <string name="settings_backup_store_chat_social_title">سجلات المحادثة والاجتماعيات</string>
     <string name="settings_backup_store_economy_summary">دفتر ⁦L$⁩ وعقود الإيجار والمستأجرين</string>

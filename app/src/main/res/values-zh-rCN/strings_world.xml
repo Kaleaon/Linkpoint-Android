@@ -2463,8 +2463,16 @@
     <string name="world_radial_pie_state_rlva_blocked">已被 RLVa 阻止</string>
     <string name="world_radial_pie_state_unavailable">不可用</string>
     <string name="world_radial_resident_fallback_id">居民 #%1$d</string>
+    <string name="world_render_metadata_lod">细节层次 %1$s</string>
+    <string name="world_render_metadata_lod_high">3（高）</string>
+    <string name="world_render_metadata_lod_low">1（低）</string>
+    <string name="world_render_metadata_lod_med">2（中）</string>
+    <string name="world_render_metadata_lod_min">0（最低）</string>
     <string name="world_render_metadata_range_label">元数据范围</string>
     <string name="world_render_metadata_section_title">渲染元数据</string>
+    <string name="world_render_metadata_texture_density">%1$d 像素/米</string>
+    <string name="world_render_metadata_tris">%1$d 三角面</string>
+    <string name="world_render_metadata_tris_k">%1$sk 三角面</string>
     <string name="world_rlva_inventory_locked_message">当前有效的 RLVa 会话限制了物品栏访问。</string>
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
