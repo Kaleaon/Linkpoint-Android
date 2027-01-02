@@ -1025,6 +1025,7 @@ fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             label = label,
             colors = colors,
             interactionSource = interactionSource,
+            // ui-audio-quiet: destination switch audio is dispatched centrally on route change
             playInteractionSound = false,
             modifier = modifier.railItemModifier(
                 selected = selected,
