@@ -25,7 +25,16 @@ data class HopItineraryStop(
     val landmarkAssetId: String? = null,
     val status: HopStopStatus = HopStopStatus.PENDING,
     val visitedAtMs: Long? = null,
-)
+    val clueText: String? = null,
+    val primSearchKeyword: String? = null,
+    val maxPriceLinden: Int? = null,
+    val prizeClaimed: Boolean = false,
+    val eventEndsAtMs: Long? = null,
+) {
+    /** True when this stop carries a hunt clue, hidden-prim search hint, or max L$ price cap. */
+    val hasHuntHint: Boolean
+        get() = !clueText.isNullOrBlank() || !primSearchKeyword.isNullOrBlank() || maxPriceLinden != null
+}
 
 /** A persistent multi-stop hop itinerary scoped to a resident account and grid. */
 data class HopItinerary(
@@ -34,10 +43,14 @@ data class HopItinerary(
     val stops: List<HopItineraryStop> = emptyList(),
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
+    val eventEndsAtMs: Long? = null,
 ) {
     val visitedCount: Int get() = stops.count { it.status == HopStopStatus.VISITED }
     val deferredCount: Int get() = stops.count { it.status == HopStopStatus.DEFERRED }
     val pendingCount: Int get() = stops.count { it.status == HopStopStatus.PENDING }
+    val claimedPrizeCount: Int get() = stops.count { it.prizeClaimed }
+    val isHunt: Boolean
+        get() = eventEndsAtMs != null || stops.any { it.hasHuntHint || it.prizeClaimed || it.eventEndsAtMs != null }
     val isCompleted: Boolean get() = stops.isNotEmpty() && stops.all { it.status == HopStopStatus.VISITED }
 
     /**
@@ -52,6 +65,7 @@ data class HopItinerary(
 data class DecodedHopTour(
     val name: String,
     val stops: List<HopItineraryStop>,
+    val eventEndsAtMs: Long? = null,
 )
 
 /**
@@ -98,8 +112,11 @@ object HopTourShareCodec {
     /** Encodes [itinerary] as a human-readable plain-text SLURL bundle for clipboard sharing. */
     fun encodePlainText(itinerary: HopItinerary): String {
         val title = itinerary.name.trim().ifEmpty { DEFAULT_TOUR_NAME }
-        val lines = ArrayList<String>(itinerary.stops.size + 1)
+        val lines = ArrayList<String>(itinerary.stops.size + 2)
         lines.add("# $title")
+        itinerary.eventEndsAtMs?.takeIf { it > 0L }?.let { endsAt ->
+            lines.add("# Ends: $endsAt")
+        }
         itinerary.stops.forEachIndexed { index, stop ->
             val slurl = stop.slurl.trim().ifEmpty {
                 canonicalSlurl(
@@ -111,7 +128,14 @@ object HopTourShareCodec {
                 )
             }
             val label = stop.title.trim().ifEmpty { stop.regionName.trim() }
-            lines.add("${index + 1}. $label - $slurl")
+            val meta = buildList {
+                stop.clueText?.trim()?.takeIf { it.isNotEmpty() }?.let { add("clue: ${sanitizePlainMeta(it)}") }
+                stop.primSearchKeyword?.trim()?.takeIf { it.isNotEmpty() }?.let { add("prim: ${sanitizePlainMeta(it)}") }
+                stop.maxPriceLinden?.takeIf { it >= 0 }?.let { add("max: L\$$it") }
+                stop.eventEndsAtMs?.takeIf { it > 0L }?.let { add("ends: $it") }
+            }
+            val suffix = if (meta.isNotEmpty()) " | ${meta.joinToString(" | ")}" else ""
+            lines.add("${index + 1}. $label - $slurl$suffix")
         }
         return lines.joinToString("\n")
     }
@@ -132,19 +156,33 @@ object HopTourShareCodec {
             val cy = stop.y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
             val cz = stop.z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
             val grid = sanitizeComponent(stop.gridScope)
-            val fields = listOf(
-                encodePart(region),
-                cx.toString(),
-                cy.toString(),
-                cz.toString(),
-                encodePart(title),
-                encodePart(grid),
-            )
+            val clue = stop.clueText?.let(::sanitizeComponent).orEmpty()
+            val prim = stop.primSearchKeyword?.let(::sanitizeComponent).orEmpty()
+            val maxPrice = stop.maxPriceLinden?.takeIf { it >= 0 }?.toString().orEmpty()
+            val stopEnds = stop.eventEndsAtMs?.takeIf { it > 0L }?.toString().orEmpty()
+            val hasHuntFields = clue.isNotEmpty() || prim.isNotEmpty() || maxPrice.isNotEmpty() || stopEnds.isNotEmpty()
+            val fields = buildList {
+                add(encodePart(region))
+                add(cx.toString())
+                add(cy.toString())
+                add(cz.toString())
+                add(encodePart(title))
+                add(encodePart(grid))
+                if (hasHuntFields) {
+                    add(encodePart(clue))
+                    add(encodePart(prim))
+                    add(maxPrice)
+                    if (stopEnds.isNotEmpty()) {
+                        add(stopEnds)
+                    }
+                }
+            }
             fields.joinToString(FIELD_SEPARATOR)
         }
         if (encodedStops.isEmpty()) return null
+        val endsParam = itinerary.eventEndsAtMs?.takeIf { it > 0L }?.let { "&ends=$it" }.orEmpty()
         val payload =
-            "$SCHEME_LINKPOINT://$HOST_TOUR?name=${encodeQuery(cleanName)}&s=${encodedStops.joinToString(STOP_SEPARATOR)}"
+            "$SCHEME_LINKPOINT://$HOST_TOUR?name=${encodeQuery(cleanName)}&s=${encodedStops.joinToString(STOP_SEPARATOR)}$endsParam"
         if (payload.toByteArray(Charsets.UTF_8).size > MAX_QR_PAYLOAD_BYTES) {
             return null
         }
@@ -175,6 +213,7 @@ object HopTourShareCodec {
         }
 
         val name = params["name"]?.let(::decodeQuery)?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_TOUR_NAME
+        val tourEndsAtMs = params["ends"]?.toLongOrNull()?.takeIf { it > 0L }
         val rawStops = params["s"]?.takeIf { it.isNotBlank() } ?: return null
         val stops = ArrayList<HopItineraryStop>()
         for (token in rawStops.split(STOP_SEPARATOR)) {
@@ -188,6 +227,10 @@ object HopTourShareCodec {
             val z = parts[3].toIntOrNull()?.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z) ?: SlurlParser.DEFAULT_Z
             val title = parts.getOrNull(4)?.let(::decodePart)?.trim()?.takeIf { it.isNotEmpty() } ?: region
             val gridScope = parts.getOrNull(5)?.let(::decodePart)?.trim().orEmpty()
+            val clueText = parts.getOrNull(6)?.let(::decodePart)?.trim()?.takeIf { it.isNotEmpty() }
+            val primKeyword = parts.getOrNull(7)?.let(::decodePart)?.trim()?.takeIf { it.isNotEmpty() }
+            val maxPriceLinden = parts.getOrNull(8)?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
+            val stopEndsAtMs = parts.getOrNull(9)?.trim()?.toLongOrNull()?.takeIf { it > 0L }
             val gridHost = gridScope.takeIf { it.contains('.') || it.contains(':') }
             stops.add(
                 HopItineraryStop(
@@ -198,11 +241,15 @@ object HopTourShareCodec {
                     z = z,
                     slurl = canonicalSlurl(region, x, y, z, gridHost = gridHost),
                     gridScope = gridScope,
+                    clueText = clueText,
+                    primSearchKeyword = primKeyword,
+                    maxPriceLinden = maxPriceLinden,
+                    eventEndsAtMs = stopEndsAtMs,
                 ),
             )
         }
         if (stops.isEmpty()) return null
-        return DecodedHopTour(name = name, stops = stops)
+        return DecodedHopTour(name = name, stops = stops, eventEndsAtMs = tourEndsAtMs)
     }
 
     /**
@@ -217,15 +264,21 @@ object HopTourShareCodec {
         }
 
         var tourName: String? = null
+        var tourEndsAtMs: Long? = null
         val stops = ArrayList<HopItineraryStop>()
         for (rawLine in trimmed.lineSequence()) {
             if (stops.size >= MAX_IMPORT_STOPS) break
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             if (line.startsWith("#")) {
-                if (tourName == null) {
-                    val candidate = line.removePrefix("#").trim()
-                    if (candidate.isNotEmpty()) tourName = candidate
+                val candidate = line.removePrefix("#").trim()
+                if (candidate.startsWith("ends:", ignoreCase = true)) {
+                    val parsedEnds = candidate.substringAfter(':').trim().toLongOrNull()?.takeIf { it > 0L }
+                    if (parsedEnds != null && tourEndsAtMs == null) {
+                        tourEndsAtMs = parsedEnds
+                    }
+                } else if (tourName == null && candidate.isNotEmpty()) {
+                    tourName = candidate
                 }
                 continue
             }
@@ -248,6 +301,42 @@ object HopTourShareCodec {
             } else {
                 ""
             }
+            val afterUrl = if (slurlMatch != null) {
+                line.substring(slurlMatch.range.last + 1).trim()
+            } else {
+                ""
+            }
+            var clueText: String? = null
+            var primKeyword: String? = null
+            var maxPriceLinden: Int? = null
+            var stopEndsAtMs: Long? = null
+            if (afterUrl.isNotEmpty()) {
+                for (segment in afterUrl.split('|')) {
+                    val token = segment.trim()
+                    if (token.isEmpty()) continue
+                    when {
+                        token.startsWith("clue:", ignoreCase = true) -> {
+                            clueText = token.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+                        }
+
+                        token.startsWith("prim:", ignoreCase = true) -> {
+                            primKeyword = token.substringAfter(':').trim().takeIf { it.isNotEmpty() }
+                        }
+
+                        token.startsWith("max:", ignoreCase = true) -> {
+                            val rawPrice = token.substringAfter(':').trim()
+                                .removePrefix("L$")
+                                .removePrefix("l$")
+                                .trim()
+                            maxPriceLinden = rawPrice.toIntOrNull()?.takeIf { it >= 0 }
+                        }
+
+                        token.startsWith("ends:", ignoreCase = true) -> {
+                            stopEndsAtMs = token.substringAfter(':').trim().toLongOrNull()?.takeIf { it > 0L }
+                        }
+                    }
+                }
+            }
             val title = beforeUrl.ifEmpty { dest.region }
             val gridHost = dest.gridHost?.trim().orEmpty()
             val slurl = if (slurlMatch != null) {
@@ -264,6 +353,10 @@ object HopTourShareCodec {
                     z = dest.z,
                     slurl = slurl,
                     gridScope = gridHost,
+                    clueText = clueText,
+                    primSearchKeyword = primKeyword,
+                    maxPriceLinden = maxPriceLinden,
+                    eventEndsAtMs = stopEndsAtMs,
                 ),
             )
         }
@@ -271,10 +364,13 @@ object HopTourShareCodec {
         return DecodedHopTour(
             name = tourName ?: DEFAULT_TOUR_NAME,
             stops = stops,
+            eventEndsAtMs = tourEndsAtMs,
         )
     }
 
     private fun sanitizeComponent(raw: String): String = raw.trim().replace("\n", " ").replace("\r", " ")
+
+    private fun sanitizePlainMeta(raw: String): String = sanitizeComponent(raw).replace("|", "/")
 
     private fun encodeQuery(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
