@@ -455,15 +455,42 @@ class AndroidBackgroundNotificationPoster(
                     prefs = prefs,
                 )
             }
+            val orphanedGroupIds = runCatching { nm.notificationChannelGroups.orEmpty() }
+                .getOrDefault(emptyList())
+                .asSequence()
+                .mapNotNull { group -> group.id?.trim()?.takeIf { it.isNotEmpty() } }
+                .filter { groupId ->
+                    groupId.startsWith(BackgroundNotificationChannel.ACCOUNT_GROUP_ID_PREFIX) &&
+                        groupId !in activeGroupIds
+                }
+                .toCollection(LinkedHashSet())
+            val orphanedChannelIds = LinkedHashSet<String>()
+            if (orphanedGroupIds.isNotEmpty()) {
+                val existingChannels = runCatching { nm.notificationChannels.orEmpty() }
+                    .getOrDefault(emptyList())
+                for (channel in existingChannels) {
+                    val channelGroupId = channel.group?.trim()
+                    val channelId = channel.id?.trim()
+                    if (channelGroupId != null &&
+                        channelGroupId in orphanedGroupIds &&
+                        !channelId.isNullOrEmpty() &&
+                        channelId !in activeChannelIds
+                    ) {
+                        val _ = orphanedChannelIds.add(channelId)
+                    }
+                }
+            }
             val _ = RetiredNotificationChannelCleanupQueue.drain(
                 context = context,
                 protectedChannelIds = activeChannelIds,
                 prefs = prefs,
+                extraCandidateIds = orphanedChannelIds,
             )
             val _ = RetiredNotificationChannelCleanupQueue.drainGroups(
                 context = context,
                 protectedGroupIds = activeGroupIds,
                 prefs = prefs,
+                extraCandidateGroupIds = orphanedGroupIds,
             )
         }
     }
