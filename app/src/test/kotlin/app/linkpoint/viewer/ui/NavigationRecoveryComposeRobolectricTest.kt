@@ -92,6 +92,142 @@ class NavigationRecoveryComposeRobolectricTest {
     }
 
     @Test
+    fun moreScreen_socialPresetOmitsGroupsTileWhileKeepingNonPromotedTiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val socialVisible = NavigationLayoutPreset.SOCIAL.toSettings().toProjection().compactItems
+        assertTrue(NavDestination.GROUPS in socialVisible)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MoreScreen(
+                    host = app.host,
+                    visibleNavDestinations = socialVisible,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_groups").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun moreScreen_builderPresetOmitsPromotedInventoryObjectsAndParcelTiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val builderVisible = NavigationLayoutPreset.BUILDER.toSettings().toProjection().compactItems
+        assertTrue(NavDestination.INVENTORY in builderVisible)
+        assertTrue(NavDestination.OBJECTS in builderVisible)
+        assertTrue(NavDestination.PARCEL in builderVisible)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MoreScreen(
+                    host = app.host,
+                    visibleNavDestinations = builderVisible,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_inventory").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_area_search").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_parcel").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("more_item_groups").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun moreScreen_customPromotionOmitsOutfitsTransactionsAndBlockedTiles() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customVisible = listOf(
+            NavDestination.WORLD,
+            NavDestination.OUTFITS,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+            NavDestination.MORE,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MoreScreen(
+                    host = app.host,
+                    visibleNavDestinations = customVisible,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_outfits").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_transactions").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("more_item_blocked").fetchSemanticsNodes().size)
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_inventory"))
+        val _ = composeRule.onNodeWithTag("more_item_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_groups"))
+        val _ = composeRule.onNodeWithTag("more_item_groups").assertIsDisplayed()
+    }
+
+    @Test
+    fun moreScreen_emptyDesktopVisibleListKeepsAllSevenPromotableTilesVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                MoreScreen(
+                    host = app.host,
+                    visibleNavDestinations = emptyList(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTags = listOf(
+            "more_item_inventory",
+            "more_item_outfits",
+            "more_item_area_search",
+            "more_item_parcel",
+            "more_item_groups",
+            "more_item_transactions",
+            "more_item_blocked",
+        )
+        for (tag in expectedTags) {
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun moreScreen_pendingMoreNavigationStillOpensPromotedSubscreenRoute() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selectedPrimary = mutableListOf<NavDestination>()
+        val socialVisible = NavigationLayoutPreset.SOCIAL.toSettings().toProjection().compactItems
+        assertTrue(NavDestination.GROUPS in socialVisible)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    MoreScreen(
+                        host = app.host,
+                        visibleNavDestinations = socialVisible,
+                        onSelectNavDestination = { selectedPrimary += it },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.runOnIdle {
+                app.host.pendingMoreNavigation.value = 7701L to MoreScreen.GROUPS.name
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(MoreScreen.GROUPS.name, app.host.activeMoreSubscreen.value)
+            assertNull(app.host.pendingMoreNavigation.value)
+            assertTrue("pendingMoreNavigation must not redirect to primary tab", selectedPrimary.isEmpty())
+        } finally {
+            app.host.pendingMoreNavigation.value = null
+            app.host.activeMoreSubscreen.value = null
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun headerActionIcons_expandedTopBarKeepsSettingsInsideAccountHubWithoutExtraTopBarIcon() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

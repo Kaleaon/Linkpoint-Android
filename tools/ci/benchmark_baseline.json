@@ -23,7 +23,7 @@
   },
   "commit": {
     "sha": "a05f31f210e1178f8c37fb31ad0ea231916ed34d",
-    "ref": "stitch/add-astc-jvm-hotpath-benchmarks-jm0-d4400de1-2f91-4a86-96b0-12ebad875c4f",
+    "ref": "main",
     "timestampUtc": "2027-01-01T00:30:21Z",
     "benchmarksSha256": "68f23d977d008a3aca1f5bd99f6d6484b0c863eaaedad6d17b9c30d7eb7048b8"
   },

@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -51,8 +52,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -521,9 +520,8 @@ fun InventoryLandmarkInspectorSheet(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CrystalLoader(
-                            size = 16.dp,
-                            variant = CrystalLoaderVariant.Inline,
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
                             contentDescription = null,
                         )
                         Text(
@@ -751,9 +749,8 @@ fun InventoryLandmarkInspectorSheet(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
                                 contentDescription = null,
                             )
                             Text(

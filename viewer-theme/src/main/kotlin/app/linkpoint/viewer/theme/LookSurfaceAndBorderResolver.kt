@@ -250,6 +250,7 @@ fun resolveSurfaceAndBorderTokens(
     highContrast: Boolean,
     textFloor: Double,
     chromeFloor: Double,
+    paletteShadowElevation: Dp = 0.dp,
 ): ResolvedSurfaceAndBorderTokens {
     val tileShape = when (look.card) {
         CardStyle.FLAT -> RectangleShape
@@ -415,6 +416,7 @@ fun resolveSurfaceAndBorderTokens(
             overlayOpacity = paletteOverlayOpacity,
             overlayBlendMode = paletteOverlayBlendMode,
             minTextContrast = textFloor,
+            accent = colorScheme.primary,
         )
     } else {
         emptyList()
@@ -641,18 +643,25 @@ fun resolveSurfaceAndBorderTokens(
     }
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-    val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
+    val effectivePaletteShadowElevation = if (look.card == CardStyle.BEVEL) 0.dp else paletteShadowElevation
+    val cardShadowElevation = resolveCardShadowElevation(
+        layout = layout,
+        highContrast = highContrast,
+        paletteShadowElevation = effectivePaletteShadowElevation,
+    )
     val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
     val overlayShadowPolicy = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
     val chromeShadowElevation = resolveChromeShadowElevation(
         overlayShadowPolicy = overlayShadowPolicy,
         cardShadowElevation = cardShadowElevation,
         highContrast = highContrast,
+        paletteShadowElevation = effectivePaletteShadowElevation,
     )
     val overlayShadowElevation = resolveOverlayShadowElevation(
         overlayShadowPolicy = overlayShadowPolicy,
         cardShadowElevation = cardShadowElevation,
         highContrast = highContrast,
+        paletteShadowElevation = effectivePaletteShadowElevation,
     )
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
@@ -1521,6 +1530,87 @@ fun resolveHeaderColors(
  */
 val DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION: Dp = 4.dp
 
+/** Safe mobile upper bound for palette-declared drop-shadow elevation. */
+val MAX_PALETTE_SHADOW_ELEVATION: Dp = 12.dp
+
+/** Safe mobile upper bound for palette-declared drop-shadow blur radius. */
+val MAX_PALETTE_SHADOW_BLUR_RADIUS: Dp = 24.dp
+
+/** Minimum shimmer sweep cycle duration (seconds) allowed for decorative shimmer animations. */
+const val MIN_PALETTE_SHIMMER_SPEED: Float = 0.5f
+
+/** Maximum shimmer sweep cycle duration (seconds) allowed for decorative shimmer animations. */
+const val MAX_PALETTE_SHIMMER_SPEED: Float = 12f
+
+/** Clamps a palette shadow elevation to the safe mobile range `[0.dp, MAX_PALETTE_SHADOW_ELEVATION]`. */
+fun clampPaletteShadowElevation(elevation: Dp): Dp = if (!elevation.value.isFinite() || elevation <= 0.dp) {
+    0.dp
+} else {
+    elevation.coerceAtMost(MAX_PALETTE_SHADOW_ELEVATION)
+}
+
+/** Normalizes a shimmer gradient angle in degrees into `[0f, 360f)`. */
+fun normalizeShimmerAngleDegrees(angle: Float): Float {
+    if (!angle.isFinite()) return 90f
+    return ((angle % 360f) + 360f) % 360f
+}
+
+/**
+ * Resolves clamped, high-contrast-gated [ResolvedPaletteShadowTokens] from a palette's
+ * [ShadowEffect].
+ */
+fun resolvePaletteShadowTokens(
+    shadows: ShadowEffect?,
+    highContrast: Boolean = false,
+): ResolvedPaletteShadowTokens {
+    if (highContrast || shadows == null || !shadows.enabled) {
+        return ResolvedPaletteShadowTokens()
+    }
+    val elevation = clampPaletteShadowElevation(shadows.elevation.dp)
+    val blurRadius = if (!shadows.blur.isFinite() || shadows.blur <= 0f) {
+        0.dp
+    } else {
+        shadows.blur.dp.coerceAtMost(MAX_PALETTE_SHADOW_BLUR_RADIUS)
+    }
+    if (elevation <= 0.dp && blurRadius <= 0.dp) {
+        return ResolvedPaletteShadowTokens()
+    }
+    return ResolvedPaletteShadowTokens(
+        enabled = true,
+        elevation = elevation,
+        blurRadius = blurRadius,
+        color = Color(shadows.color),
+    )
+}
+
+/**
+ * Resolves clamped, high-contrast-gated [ResolvedPaletteShimmerTokens] from a palette's
+ * [ShimmerEffect].
+ */
+fun resolvePaletteShimmerTokens(
+    shimmer: ShimmerEffect?,
+    highContrast: Boolean = false,
+): ResolvedPaletteShimmerTokens {
+    if (highContrast || shimmer == null || !shimmer.enabled) {
+        return ResolvedPaletteShimmerTokens()
+    }
+    val intensity = if (shimmer.intensity.isFinite()) shimmer.intensity.coerceIn(0f, 1f) else 0f
+    val speed = if (shimmer.speed.isFinite() && shimmer.speed > 0f) {
+        shimmer.speed.coerceIn(MIN_PALETTE_SHIMMER_SPEED, MAX_PALETTE_SHIMMER_SPEED)
+    } else {
+        0f
+    }
+    if (intensity <= 0f || speed <= 0f) {
+        return ResolvedPaletteShimmerTokens()
+    }
+    return ResolvedPaletteShimmerTokens(
+        enabled = true,
+        speed = speed,
+        intensity = intensity,
+        angleDegrees = normalizeShimmerAngleDegrees(shimmer.angle),
+    )
+}
+
 private fun resolveSoftCardShadowElevation(navChrome: NavChrome): Dp = when (navChrome) {
     NavChrome.ORBITAL_HUD -> 8.dp
 
@@ -1547,14 +1637,19 @@ private fun resolveSoftCardShadowElevation(navChrome: NavChrome): Dp = when (nav
     -> 4.dp
 }
 
-/** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
+/**
+ * Resolves card drop-shadow elevation for [layout] from its canonical card style, shadow policy,
+ * and optional clamped [paletteShadowElevation] when [ShadowPolicy.ELEVATED] is active and
+ * [highContrast] is `false`.
+ */
 fun resolveCardShadowElevation(
     layout: LayoutPack,
     highContrast: Boolean = false,
+    paletteShadowElevation: Dp = 0.dp,
 ): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
     0.dp
 } else {
-    when (layout.look.card) {
+    val baseElevation = when (layout.look.card) {
         CardStyle.FROSTED -> 6.dp
         CardStyle.SOFT -> resolveSoftCardShadowElevation(layout.navChrome)
         CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
@@ -1563,40 +1658,62 @@ fun resolveCardShadowElevation(
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp
     }
+    if (
+        layout.shadowPolicy == ShadowPolicy.ELEVATED &&
+        layout.look.card != CardStyle.BEVEL &&
+        !highContrast &&
+        baseElevation > 0.dp
+    ) {
+        maxOf(baseElevation, clampPaletteShadowElevation(paletteShadowElevation))
+    } else {
+        baseElevation
+    }
 }
 
 /**
  * Resolves opaque shell chrome drop-shadow elevation from [overlayShadowPolicy],
- * [cardShadowElevation], and [highContrast].
+ * [cardShadowElevation], [highContrast], and optional clamped [paletteShadowElevation].
  *
  * Flat overlay packs (`overlayShadowPolicy != ShadowPolicy.ELEVATED`), `ShadowPolicy.NONE`, and
- * `ShadowPolicy.BEVEL` resolve to `0.dp`. Elevated packs reuse positive [cardShadowElevation] and
- * fall back to [DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION] in standard contrast mode when inline
- * cards stay flat (`0.dp`), while keeping `0.dp` in [highContrast] mode.
+ * `ShadowPolicy.BEVEL` resolve to `0.dp`. Elevated packs apply positive [cardShadowElevation] or
+ * [paletteShadowElevation] (in standard contrast mode) and fall back to
+ * [DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION] when inline cards stay flat (`0.dp`), while keeping
+ * `0.dp` in [highContrast] mode.
  */
 fun resolveChromeShadowElevation(
     overlayShadowPolicy: ShadowPolicy,
     cardShadowElevation: Dp,
     highContrast: Boolean = false,
-): Dp = when {
-    overlayShadowPolicy != ShadowPolicy.ELEVATED -> 0.dp
-    cardShadowElevation > 0.dp -> cardShadowElevation
-    highContrast -> 0.dp
-    else -> DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION
+    paletteShadowElevation: Dp = 0.dp,
+): Dp {
+    if (overlayShadowPolicy != ShadowPolicy.ELEVATED) return 0.dp
+    val clampedPaletteElevation = if (highContrast) {
+        0.dp
+    } else {
+        clampPaletteShadowElevation(paletteShadowElevation)
+    }
+    return when {
+        cardShadowElevation > 0.dp -> maxOf(cardShadowElevation, clampedPaletteElevation)
+        highContrast -> 0.dp
+        clampedPaletteElevation > 0.dp -> clampedPaletteElevation
+        else -> DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION
+    }
 }
 
 /**
  * Resolves opaque modal and floating overlay drop-shadow elevation from [overlayShadowPolicy],
- * [cardShadowElevation], and [highContrast].
+ * [cardShadowElevation], [highContrast], and optional clamped [paletteShadowElevation].
  */
 fun resolveOverlayShadowElevation(
     overlayShadowPolicy: ShadowPolicy,
     cardShadowElevation: Dp,
     highContrast: Boolean = false,
+    paletteShadowElevation: Dp = 0.dp,
 ): Dp = resolveChromeShadowElevation(
     overlayShadowPolicy = overlayShadowPolicy,
     cardShadowElevation = cardShadowElevation,
     highContrast = highContrast,
+    paletteShadowElevation = paletteShadowElevation,
 )
 
 /**

@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
 import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun WorldScreenState.WorldViewportLabelsAndReticle(
@@ -276,7 +277,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                             ctx.getString(R.string.world_terrain_sculpt_undo_sent)
                         } else {
                             performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
-                            ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                            ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
                         }
                     },
                     onClose = {
