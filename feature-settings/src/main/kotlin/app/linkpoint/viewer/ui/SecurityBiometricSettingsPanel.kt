@@ -387,6 +387,7 @@ fun SecurityBiometricSettingsPanel(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_clear_history_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.DeleteOutline,
