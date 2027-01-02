@@ -9,7 +9,6 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt::AreaSearchFilterSheet 635
-app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt::AreaSearchPanel 985
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt::AreaSearchResultRow 502
 app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt::AddBlockDialog 551
 app/src/main/kotlin/app/linkpoint/viewer/ui/CalendarScreen.kt::CalendarScreen 665
@@ -21,13 +20,9 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt::Conferenc
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSheetStudioSheet.kt::ContactSheetStudioSheet 617
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt::LiquidGlassShell 631
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButtonsRow 522
-app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 892
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
-app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineChatLogsTab.kt::OfflineChatLogsTab 559
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridScreen.kt::OfflineGridScreen 545
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt::ParcelBoundsSelectorSection 728
@@ -41,7 +36,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLook
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsoleShell 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt::PipBoyInventoryInspectorPane 595
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyInventoryTerminalBody 736
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt::PlacesDrawer 848
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
@@ -57,10 +51,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt::TeleportScreen 54
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 620
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 773
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 881
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 705
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
