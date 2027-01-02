@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1085,11 +1086,9 @@ fun AvatarHealthCrowdDietCard(
             )
 
             val labelMaxLines = currentScaledControlLabelMaxLines()
-            ThemedFlowActionRow(
+            AdaptiveActionButtonGroup(
                 horizontalSpacing = densityTokens.listSpacing,
-                verticalSpacing = densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
+            ) { itemModifier ->
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
                     enabled = !crowdDietState.isBusy,
@@ -1102,7 +1101,7 @@ fun AvatarHealthCrowdDietCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_arc"),
                 )
@@ -1118,7 +1117,7 @@ fun AvatarHealthCrowdDietCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_scripts"),
                 )

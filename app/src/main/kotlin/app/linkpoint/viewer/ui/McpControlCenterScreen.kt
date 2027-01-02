@@ -229,6 +229,11 @@ fun McpControlCenterScreen(
             ExternalRoutineIntentSection(host = host, onCopyToken = { label, value -> copyText(label, value, isSensitive = true) })
         }
 
+        // ---- Opt-In Outbound Event Bridge (Broadcasts & Smart-Home Webhooks) ----
+        item {
+            OutboundEventBridgeSection(host = host, onCopySecret = { label, value -> copyText(label, value, isSensitive = true) })
+        }
+
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
             McpServerEndpointCard(
@@ -937,6 +942,7 @@ private fun McpServerCredentialsAndActions(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("mcp_show_qr_button"),
             variant = ThemedButtonVariant.TONAL,
+            playInteractionSound = false,
         ) {
             Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))

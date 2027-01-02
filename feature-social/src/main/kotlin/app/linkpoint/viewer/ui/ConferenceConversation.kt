@@ -266,7 +266,6 @@ fun ConferenceConversationView(
         paused = confSearchState.isOpen,
         initialAtBottom = persistedList.initialAtBottom,
     )
-
     var showConferenceOverflowMenu by remember(conference.sessionId) { mutableStateOf(false) }
     val shellHeaderController = LocalShellSubscreenHeaderController.current
     val inSplitCockpitPane = LocalInSplitCockpitPane.current
@@ -312,6 +311,7 @@ fun ConferenceConversationView(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("conference_add_participants_menu_item"),
+                    playInteractionSound = false,
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(FeatureSocialR.string.chat_conference_roster)) },
@@ -405,7 +405,6 @@ fun ConferenceConversationView(
             shellHeaderController?.set("chat_conference", null)
         }
     }
-
     Column(
         modifier = modifier
             .transcriptSearchKeyShortcuts(
@@ -779,6 +778,7 @@ fun ConferenceConversationView(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("conference_roster_add_participant_button"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Avatar.AddFriend,

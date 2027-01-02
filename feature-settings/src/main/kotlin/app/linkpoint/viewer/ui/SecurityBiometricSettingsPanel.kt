@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +37,7 @@ import app.linkpoint.viewer.setGuestHandoffScreenPinningEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -164,37 +163,35 @@ fun SecurityBiometricSettingsPanel(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = customThresholdInput,
-                    onValueChange = { raw ->
-                        customThresholdInput = BiometricGatePolicy.sanitizeThresholdInput(raw)
-                    },
-                    label = { Text(stringResource(FeatureSettingsR.string.settings_security_threshold_custom_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("settings_biometric_threshold_input"),
-                )
-                ThemedButton(
-                    onClick = {
-                        val parsed = customThresholdInput.toIntOrNull() ?: paymentThreshold
-                        val clamped = BiometricGatePolicy.clampThreshold(parsed)
-                        host.setBiometricPaymentThresholdLinden(clamped)
-                        customThresholdInput = clamped.toString()
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("settings_biometric_threshold_apply"),
-                ) {
-                    Text(stringResource(FeatureSettingsR.string.settings_security_threshold_apply))
-                }
-            }
+            AdaptiveInputActionRow(
+                input = { fieldModifier ->
+                    ThemedTextField(
+                        value = customThresholdInput,
+                        onValueChange = { raw ->
+                            customThresholdInput = BiometricGatePolicy.sanitizeThresholdInput(raw)
+                        },
+                        label = { Text(stringResource(FeatureSettingsR.string.settings_security_threshold_custom_label)) },
+                        singleLine = true,
+                        modifier = fieldModifier.testTag("settings_biometric_threshold_input"),
+                    )
+                },
+                action = { buttonModifier ->
+                    ThemedButton(
+                        onClick = {
+                            val parsed = customThresholdInput.toIntOrNull() ?: paymentThreshold
+                            val clamped = BiometricGatePolicy.clampThreshold(parsed)
+                            host.setBiometricPaymentThresholdLinden(clamped)
+                            customThresholdInput = clamped.toString()
+                        },
+                        shape = buttonShape,
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_biometric_threshold_apply"),
+                    ) {
+                        Text(stringResource(FeatureSettingsR.string.settings_security_threshold_apply))
+                    }
+                },
+            )
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
@@ -390,6 +387,7 @@ fun SecurityBiometricSettingsPanel(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_clear_history_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.DeleteOutline,

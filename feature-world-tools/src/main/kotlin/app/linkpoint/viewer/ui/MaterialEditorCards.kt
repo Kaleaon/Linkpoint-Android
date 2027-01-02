@@ -43,6 +43,8 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
@@ -660,54 +662,53 @@ fun MaterialUvTransformsCard(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = repeatUText,
-                        onValueChange = { raw ->
-                            repeatUText = raw
-                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = v)))
-                            }
-                        },
-                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_u", "Repeat U"))) },
-                        enabled = enabled,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(textInputModifier)
-                            .testTag("material_editor_uv_repeat_u"),
-                    )
-                    ThemedTextField(
-                        value = repeatVText,
-                        onValueChange = { raw ->
-                            repeatVText = raw
-                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = v)))
-                            }
-                        },
-                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_v", "Repeat V"))) },
-                        enabled = enabled,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(textInputModifier)
-                            .testTag("material_editor_uv_repeat_v"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = repeatUText,
+                            onValueChange = { raw ->
+                                repeatUText = raw
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = v)))
+                                }
+                            },
+                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_u", "Repeat U"))) },
+                            enabled = enabled,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .then(textInputModifier)
+                                .testTag("material_editor_uv_repeat_u"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = repeatVText,
+                            onValueChange = { raw ->
+                                repeatVText = raw
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = v)))
+                                }
+                            },
+                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_v", "Repeat V"))) },
+                            enabled = enabled,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .then(textInputModifier)
+                                .testTag("material_editor_uv_repeat_v"),
+                        )
+                    },
+                )
 
                 val isFlippedH = (LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale) ?: currentTransform.scaleU) < 0f
                 val isFlippedV = (LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale) ?: currentTransform.scaleV) < 0f
                 val labelMaxLines = currentScaledControlLabelMaxLines()
-                ThemedFlowActionRow(
+                AdaptiveActionButtonGroup(
                     horizontalSpacing = density.listSpacing,
-                    verticalSpacing = density.compactSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
+                ) { itemModifier ->
                     ThemedChip(
                         selected = isFlippedH,
                         enabled = enabled,
@@ -736,7 +737,7 @@ fun MaterialUvTransformsCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        modifier = Modifier
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("material_editor_uv_flip_h"),
                     )
@@ -766,51 +767,52 @@ fun MaterialUvTransformsCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        modifier = Modifier
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("material_editor_uv_flip_v"),
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = offsetUText,
-                        onValueChange = { raw ->
-                            offsetUText = raw
-                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetU = v)))
-                            }
-                        },
-                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_u", "Offset U"))) },
-                        enabled = enabled,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(textInputModifier)
-                            .testTag("material_editor_uv_offset_u"),
-                    )
-                    ThemedTextField(
-                        value = offsetVText,
-                        onValueChange = { raw ->
-                            offsetVText = raw
-                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetV = v)))
-                            }
-                        },
-                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_v", "Offset V"))) },
-                        enabled = enabled,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(textInputModifier)
-                            .testTag("material_editor_uv_offset_v"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = offsetUText,
+                            onValueChange = { raw ->
+                                offsetUText = raw
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetU = v)))
+                                }
+                            },
+                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_u", "Offset U"))) },
+                            enabled = enabled,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = fieldModifier
+                                .then(textInputModifier)
+                                .testTag("material_editor_uv_offset_u"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = offsetVText,
+                            onValueChange = { raw ->
+                                offsetVText = raw
+                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetV = v)))
+                                }
+                            },
+                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_v", "Offset V"))) },
+                            enabled = enabled,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = fieldModifier
+                                .then(textInputModifier)
+                                .testTag("material_editor_uv_offset_v"),
+                        )
+                    },
+                )
 
                 ThemedTextField(
                     value = rotationText,

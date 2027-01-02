@@ -182,7 +182,7 @@
         <item quantity="other">%1$d quadros salvos em Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Folha de contato salva: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma grade com suporte a envio para enviar ao Álbum de Fotos do SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma região compatível com envios para enviar ao Álbum de Fotos do SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Folha de contato enviada para o Álbum de Fotos do SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Trocar</string>
