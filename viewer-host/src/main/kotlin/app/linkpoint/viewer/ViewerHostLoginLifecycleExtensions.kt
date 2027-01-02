@@ -626,6 +626,9 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         }
     }
     quickRoutineRunner.stop("Session ended")
+    automationBannerStateFlow.value = null
+    mcpController.clearUndoSnapshots()
+    parcelVenueProfileController.resetTransientState()
     shutdownLocalHandoffSourceServer()
     mcpPolicy.resetSessionState(
         reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
@@ -696,6 +699,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     pendingMapRegionQuery.value = null
     clearSessionNotifications()
     privacyShieldController.resetTransientNotices()
+    griefGuard.onSessionOrRegionReset()
+    griefPanicShieldController.reset()
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     voiceLiveCaptions.resetForDisconnect()

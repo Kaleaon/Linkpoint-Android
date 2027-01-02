@@ -69,13 +69,13 @@ import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -301,13 +301,14 @@ internal fun RadarPlotPanel(
                                 horizontalArrangement = Arrangement.spacedBy(portraitGap),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
+                                ThemedViewportOverlay(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
                                     shape = LocalLinkpointLook.current.tileShape,
-                                    containerColor = cs.hudOverlaySurface(look),
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 0.dp,
+                                    allowTacticalFrame = false,
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -333,13 +334,14 @@ internal fun RadarPlotPanel(
                                 }
                             }
                         } else {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
+                            ThemedViewportOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
                                 shape = LocalLinkpointLook.current.tileShape,
-                                containerColor = cs.hudOverlaySurface(look),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                allowTacticalFrame = false,
                             ) {
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -361,13 +363,14 @@ internal fun RadarPlotPanel(
                                 }
                             }
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             val contentCs = MaterialTheme.colorScheme
                             Text(
@@ -483,13 +486,14 @@ internal fun RadarPlotPanel(
                                 modifier = Modifier.testTag("radar_toggle_tap_mode"),
                             )
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             val frostedCs = MaterialTheme.colorScheme
                             Text(
@@ -501,13 +505,14 @@ internal fun RadarPlotPanel(
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             )
                         }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
+                        ThemedViewportOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.hudOverlaySurface(look),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            allowTacticalFrame = false,
                         ) {
                             FlowRow(
                                 modifier = Modifier
@@ -800,14 +805,15 @@ internal fun RadarScope(
             )
             if (showRingLegend) {
                 // Top-right stacked micro ring legend
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = contentCs.hudOverlaySurface(look),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -832,19 +838,20 @@ internal fun RadarScope(
 
             if (showNearestReadout) {
                 // Bottom-left quiet nearest-target readout
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedViewportOverlay(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = contentCs.hudOverlaySurface(look),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowTacticalFrame = false,
                 ) {
                     Text(
                         text = nearestReadoutText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(

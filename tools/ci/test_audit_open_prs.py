@@ -3778,6 +3778,7 @@ class WorkflowConfigTest(unittest.TestCase):
                         "event": {
                             "pull_request": {
                                 "number": 42,
+                                "state": "open",
                                 "draft": False,
                                 "head": {"repo": {"full_name": base_repo}},
                             }
@@ -3788,7 +3789,29 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-pr-42",
         )
-        # Non-qualifying pull_request_review (draft or fork) must not contend with sweep or PR groups.
+        # Non-qualifying pull_request_review (closed/merged, draft, or fork) must not contend with sweep or PR groups.
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "run_id": 1013,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "state": "closed",
+                                "draft": False,
+                                "head": {"repo": {"full_name": base_repo}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1013",
+        )
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3800,6 +3823,7 @@ class WorkflowConfigTest(unittest.TestCase):
                         "event": {
                             "pull_request": {
                                 "number": 42,
+                                "state": "open",
                                 "draft": True,
                                 "head": {"repo": {"full_name": base_repo}},
                             }
@@ -3821,6 +3845,7 @@ class WorkflowConfigTest(unittest.TestCase):
                         "event": {
                             "pull_request": {
                                 "number": 42,
+                                "state": "open",
                                 "draft": False,
                                 "head": {"repo": {"full_name": "contributor/Linkpoint-Android"}},
                             }
@@ -3959,6 +3984,95 @@ class WorkflowConfigTest(unittest.TestCase):
                         "ref": "refs/heads/feature/untrusted",
                         "repository": "Kaleaon/Linkpoint-Android",
                         "event": {"repository": {"default_branch": "main"}},
+                    }
+                },
+            ),
+            "False",
+        )
+        self.assertIn("github.event.pull_request.state == 'open'", job_if)
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "ref": "refs/pull/8828/merge",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {
+                            "repository": {"default_branch": "main"},
+                            "pull_request": {
+                                "number": 8828,
+                                "state": "open",
+                                "draft": False,
+                                "head": {"repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                            },
+                        },
+                    }
+                },
+            ),
+            "True",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "ref": "refs/pull/8893/merge",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {
+                            "repository": {"default_branch": "main"},
+                            "pull_request": {
+                                "number": 8893,
+                                "state": "closed",
+                                "draft": False,
+                                "head": {"repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                            },
+                        },
+                    }
+                },
+            ),
+            "False",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "ref": "refs/pull/8828/merge",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {
+                            "repository": {"default_branch": "main"},
+                            "pull_request": {
+                                "number": 8828,
+                                "state": "open",
+                                "draft": True,
+                                "head": {"repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                            },
+                        },
+                    }
+                },
+            ),
+            "False",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "pull_request_review",
+                        "ref": "refs/pull/8828/merge",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {
+                            "repository": {"default_branch": "main"},
+                            "pull_request": {
+                                "number": 8828,
+                                "state": "open",
+                                "draft": False,
+                                "head": {"repo": {"full_name": "contributor/Linkpoint-Android"}},
+                            },
+                        },
                     }
                 },
             ),
@@ -8428,8 +8542,30 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", triggers)
 
         job = wf["jobs"]["audit-open-prs"]
-        self.assertIn("pr-automation", str(job.get("environment") or ""))
-        self.assertIn("github.event.repository.default_branch", str(job.get("environment") or ""))
+        env_expr = str(job.get("environment") or "")
+        self.assertIn("pr-automation", env_expr)
+        self.assertIn("github.event.repository.default_branch", env_expr)
+        for case_name, event_name, ref, expected_env in (
+            ("schedule on main", "schedule", "refs/heads/main", "pr-automation"),
+            ("workflow_dispatch on main", "workflow_dispatch", "refs/heads/main", "pr-automation"),
+            ("workflow_dispatch on feature branch", "workflow_dispatch", "refs/heads/feature/untrusted", ""),
+            ("pull_request_review on main ref", "pull_request_review", "refs/heads/main", ""),
+            ("pull_request_review on pr merge ref", "pull_request_review", "refs/pull/8893/merge", ""),
+        ):
+            with self.subTest(case=case_name):
+                self.assertEqual(
+                    WorkflowConfigTest._eval_gha_concurrency_group(
+                        env_expr,
+                        {
+                            "github": {
+                                "event_name": event_name,
+                                "ref": ref,
+                                "event": {"repository": {"default_branch": "main"}},
+                            }
+                        },
+                    ),
+                    expected_env,
+                )
         steps = job["steps"]
         checkout_steps = [s for s in steps if str(s.get("uses") or "").startswith("actions/checkout@")]
         self.assertEqual(len(checkout_steps), 1)

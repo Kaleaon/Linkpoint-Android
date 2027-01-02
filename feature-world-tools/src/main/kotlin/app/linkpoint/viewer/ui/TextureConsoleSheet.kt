@@ -445,16 +445,19 @@ fun TextureConsoleSheet(
                 val sortContainerColor = if (tonalSortExpanded) frostedCs.secondaryContainer else frostedCs.surfaceContainer
                 val sortContentColor = if (tonalSortExpanded) frostedCs.onSecondaryContainer else frostedCs.onSurface
                 val sortIconTint = if (tonalSortExpanded) frostedCs.onSecondaryContainer else frostedCs.onSurfaceVariant
+                val sortBorder = when {
+                    look.look.card == CardStyle.TONAL && !look.highContrast -> null
+                    sortMenuExpanded -> look.borderStroke(color = frostedCs.primary)
+                    else -> look.borderStroke(color = frostedCs.outlineVariant)
+                }
                 Box {
                     ThemedClickableSurface(
                         onClick = { sortMenuExpanded = true },
                         shape = look.inputShape,
                         color = sortContainerColor,
-                        border = if (sortMenuExpanded) {
-                            look.borderStroke(color = frostedCs.primary)
-                        } else {
-                            null
-                        },
+                        border = sortBorder,
+                        allowRuleBorderRouting = false,
+                        allowNeutralCardFillNormalization = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointExpandableSemantics(

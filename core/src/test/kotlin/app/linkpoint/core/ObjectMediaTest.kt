@@ -1068,6 +1068,59 @@ class ObjectMediaTest {
         }
     }
 
+    @Test
+    fun checkObjectMediaPrunesKilledPrimsAndExpiredCooldowns() = runBlocking {
+        val monoClock = java.util.concurrent.atomic.AtomicLong(50_000L)
+        val sc = liveIoTestScope()
+        val session = createTestViewerSession(
+            http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+            scope = sc,
+            monotonicClock = monoClock::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val killedId = UUID(0xA100L, 1L)
+            val survivorId = UUID(0xA100L, 2L)
+            val expiredCooldownId = UUID(0xA100L, 3L)
+
+            val face0 = MediaEntry(homeUrl = "https://example.org/live", currentUrl = "https://example.org/live")
+            session.scene.process(objectUpdatePacket(ObjectSpec(101, fullId = killedId, position = Vec3(1f, 2f, 3f), mediaVersion = version1)))
+            session.scene.process(objectUpdatePacket(ObjectSpec(102, fullId = survivorId, position = Vec3(4f, 5f, 6f), mediaVersion = version1)))
+            session.scene.applyObjectMedia(killedId, listOf(face0), version1)
+            session.scene.applyObjectMedia(survivorId, listOf(face0), version1)
+            session.startObjectMedia(killedId, listOf(face0))
+            session.startObjectMedia(survivorId, listOf(face0))
+
+            session.lastFetchedMediaVersion[killedId] = MediaVersion(1L, updateId)
+            session.lastFetchedMediaVersion[survivorId] = MediaVersion(1L, updateId)
+            session.mediaFetchCooldownUntil[killedId] = monoClock.get() + 30_000L
+            session.mediaFetchCooldownUntil[survivorId] = monoClock.get() + 30_000L
+            session.mediaFetchCooldownUntil[expiredCooldownId] = monoClock.get() - 1L
+
+            session.checkObjectMedia(killed = setOf(killedId))
+
+            assertNull("Killed prim impl must be removed", session.mediaImplFor(killedId, 0))
+            assertFalse("Killed prim version must be removed", session.lastFetchedMediaVersion.containsKey(killedId))
+            assertFalse("Killed prim cooldown must be removed", session.mediaFetchCooldownUntil.containsKey(killedId))
+
+            assertNotNull("Surviving prim impl must remain", session.mediaImplFor(survivorId, 0))
+            assertTrue("Surviving prim version must remain", session.lastFetchedMediaVersion.containsKey(survivorId))
+            assertTrue("Surviving active cooldown must remain", session.mediaFetchCooldownUntil.containsKey(survivorId))
+            assertFalse("Expired cooldown must be pruned", session.mediaFetchCooldownUntil.containsKey(expiredCooldownId))
+
+            // Advance monotonic clock past survivor cooldown and verify next checkObjectMedia prunes it.
+            monoClock.addAndGet(30_001L)
+            session.checkObjectMedia()
+            assertFalse(
+                "Survivor cooldown must be pruned once expired",
+                session.mediaFetchCooldownUntil.containsKey(survivorId),
+            )
+        } finally {
+            session.logout()
+            sc.cancel()
+        }
+    }
+
     private fun loginResult(sim: FakeSim, seedCap: String = "") = app.linkpoint.core.login.LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
