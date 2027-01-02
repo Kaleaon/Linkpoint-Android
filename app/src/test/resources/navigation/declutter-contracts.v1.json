@@ -1,11 +1,11 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, Vehicle HUD row wrapping, and progressive disclosure for profile quick actions, friend detail sheets, group notification rules, event detail dialogs, and merchant reply templates.",
-  "sourceCommit": "b9dab38aedf2585a339bcacf1913a43fe1c0d8e8",
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
   "contentHash": "sha256:f21d5bacbb0b6e8d6fa76a276889b63f1468d38210b88227811c4e7777747709",
   "sourceContentHash": "sha256:f21d5bacbb0b6e8d6fa76a276889b63f1468d38210b88227811c4e7777747709",
+  "id": "linkpoint-declutter-contracts-v1",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, Vehicle HUD row wrapping, and progressive disclosure for profile quick actions, friend detail sheets, group notification rules, event detail dialogs, and merchant reply templates.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
