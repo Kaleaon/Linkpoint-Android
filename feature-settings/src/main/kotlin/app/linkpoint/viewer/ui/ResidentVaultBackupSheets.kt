@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -262,8 +263,9 @@ fun ExportResidentVaultSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_settings_summary,
+                                text = pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
+                                    SettingsCategory.entries.size,
                                     selectedCategories.size,
                                     SettingsCategory.entries.size,
                                     totalSelectedSettingsEntries,
@@ -621,8 +623,9 @@ fun RestoreResidentVaultSheet(
                             }
                             first = false
                             val summaryText = "${stringResource(group.summaryResId())} · ${
-                                stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_file_count_summary,
+                                pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_file_count_summary,
+                                    summary.fileCount,
                                     summary.fileCount,
                                     formatVaultByteSize(
                                         bytes = summary.totalBytes,
