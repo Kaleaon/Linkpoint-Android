@@ -627,7 +627,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         null
     }
     val optimisticCofAddIds = LinkedHashSet<UUID>()
-    try {
+    withOptimisticCofAddCleanup(optimisticCofAddIds) {
         for (candidate in budgetedKnownAttachments) {
             val resolvedKnownPt = candidate.resolvedKnownPt ?: continue
             val shouldReplacePoint = eff.replaceExisting && resolvedKnownPt !in clearedAttachmentPoints
@@ -786,38 +786,14 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
                 }
             },
             cofMutation = {
-                val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
-                val effectiveItemsToLink = if (earlyDetachedIds.isEmpty()) {
-                    itemsToLink
-                } else {
-                    itemsToLink.filterNot { inv.linkTargetId(it) in earlyDetachedIds }
-                }
-                val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) {
-                    replacedItemIds
-                } else {
-                    replacedItemIds + earlyDetachedIds
-                }
-                cofCoordinator.syncAddItems(
-                    itemsToLink = effectiveItemsToLink,
-                    replacedItemIds = effectiveReplacedIds,
+                syncAddItems(
+                    itemsToLink = itemsToLink,
+                    replacedItemIds = replacedItemIds,
                     wearableOrderDescriptions = stackableOrderDescriptions,
                 )
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
-    } finally {
-        attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
-        val lateDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(optimisticCofAddIds)
-        if (lateDetachedIds.isNotEmpty()) {
-            val cofId = currentOutfitFolderId()
-            if (cofId != null) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, lateDetachedIds)
-                }
-            } else {
-                attachmentStateReconciler.enqueueDeferredCofRemovals(lateDetachedIds)
-            }
-        }
     }
 }
 

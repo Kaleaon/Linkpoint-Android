@@ -55,12 +55,11 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -271,10 +270,9 @@ fun EepCameraLightingCaptureDialog(
                     .testTag("eep_camera_match_capture_btn"),
             ) {
                 if (captureBusy) {
-                    CrystalLoader(
-                        size = 18.dp,
-                        variant = CrystalLoaderVariant.Inline,
-                        modifier = Modifier.testTag("eep_camera_match_busy"),
+                    ThemedCircularProgressIndicator(
+                        modifier = Modifier.testTag("eep_camera_match_busy").size(18.dp),
+                        contentDescription = null,
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.world_eep_match_analyzing))

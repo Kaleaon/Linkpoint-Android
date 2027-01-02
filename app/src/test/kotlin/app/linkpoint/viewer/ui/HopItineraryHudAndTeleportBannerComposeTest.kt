@@ -506,4 +506,68 @@ class HopItineraryHudAndTeleportBannerComposeTest {
             )
         }
     }
+
+    @Test
+    fun hudPillRendersHuntClueCountdownHuntPrimAndClaimPrizeToggle() {
+        val nowMs = 1_750_000_000_000L
+        var huntPrimStopId: String? = null
+        var claimedStopId: String? = null
+
+        val huntStop = HopItineraryStop(
+            id = "hunt-stop-1",
+            title = "Velvet Fox Booth",
+            regionName = "Moonlit Market",
+            x = 128,
+            y = 64,
+            z = 25,
+            clueText = "Hidden behind the glowing lantern",
+            primSearchKeyword = "Pumpkin #12",
+            maxPriceLinden = 1,
+            prizeClaimed = false,
+            eventEndsAtMs = nowMs + 3L * 60L * 60L * 1000L,
+        )
+        val itinerary = HopItinerary(
+            id = "hunt-tour-1",
+            name = "Autumn Grid Hunt",
+            eventEndsAtMs = nowMs + 5L * 60L * 60L * 1000L,
+            stops = listOf(huntStop),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HopItineraryHudPill(
+                    itinerary = itinerary,
+                    paused = false,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    onNextStop = {},
+                    onSkipStop = {},
+                    onTogglePause = {},
+                    onExit = {},
+                    displayStopOverride = huntStop,
+                    nowMs = nowMs,
+                    onHuntPrim = { huntPrimStopId = it.id },
+                    onTogglePrizeClaimed = { claimedStopId = it.id },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("hop_hud_event_countdown")
+            .assertIsDisplayed()
+            .assertTextContains("3h", substring = true)
+        val _ = composeRule.onNodeWithTag("hop_hud_clue_box")
+            .assertIsDisplayed()
+            .assertTextContains("Hidden behind the glowing lantern", substring = true)
+        val _ = composeRule.onNodeWithTag("hop_hud_hunt_prim")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("hop_hud_claim_prize")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals("hunt-stop-1", huntPrimStopId)
+        assertEquals("hunt-stop-1", claimedStopId)
+    }
 }

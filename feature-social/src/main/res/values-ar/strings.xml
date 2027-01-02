@@ -203,7 +203,7 @@
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">اتصل بمنطقة تدعم الرفع للرفع إلى ألبوم صور SL.</string>
     <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">تبديل</string>
@@ -1397,7 +1397,14 @@
         <item quantity="many">%1$s · %2$d صديقاً</item>
         <item quantity="other">%1$s · %2$d صديق</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="zero">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
+        <item quantity="one">%1$s محلي، %2$s SLT، %3$d من %4$d صديق متصل عادةً</item>
+        <item quantity="two">%1$s محلي، %2$s SLT، %3$d من %4$d صديقان متصلان عادةً</item>
+        <item quantity="few">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلين عادةً</item>
+        <item quantity="many">%1$s محلي، %2$s SLT، %3$d من %4$d صديقًا متصلًا عادةً</item>
+        <item quantity="other">%1$s محلي، %2$s SLT، %3$d من %4$d صديق متصل عادةً</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">دعوة الأصدقاء بعد الوصول</string>
     <string name="social_meetup_invite_copied_feedback">تم نسخ دعوة SLT إلى الحافظة.</string>
     <string name="social_meetup_invite_sent_feedback">تم إرسال دعوة SLT ونسخها إلى الحافظة.</string>

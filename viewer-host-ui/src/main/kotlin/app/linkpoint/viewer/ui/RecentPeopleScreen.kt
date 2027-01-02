@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
@@ -489,6 +490,13 @@ fun RecentPeopleScreen(host: ViewerHost) {
                 ).displayName(rawName)
             }
         }.orEmpty()
+        val detailPaneWidth = computeAdaptiveSidePaneWidth(
+            containerWidth = maxWidth,
+            fraction = FRIEND_DETAIL_PANE_WIDTH_FRACTION,
+            minWidth = FRIEND_DETAIL_PANE_MIN_WIDTH,
+            maxWidth = FRIEND_DETAIL_PANE_MAX_WIDTH,
+            minPrimaryWidth = FRIEND_LIST_MIN_PRIMARY_WIDTH,
+        )
         val density = LocalLinkpointDensity.current
         MovableListDetailContainer(
             useTwoPane = isExpanded,
@@ -496,18 +504,19 @@ fun RecentPeopleScreen(host: ViewerHost) {
             onDismissDetail = { selectedPersonId = null },
             detailSheetTitle = detailSheetTitle,
             layoutKey = isExpanded,
-            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight() },
+            primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("recent_people_primary_pane") },
             detailTwoPaneModifier = {
                 Modifier
-                    .weight(0.95f)
+                    .width(detailPaneWidth)
                     .fillMaxHeight()
+                    .testTag("recent_people_detail_pane")
                     .padding(density.listSpacing)
             },
             detailSheetContentModifier = Modifier.padding(
                 horizontal = density.screenPadding,
                 vertical = density.menuItemVerticalPadding,
             ),
-            showVerticalDivider = false,
+            showVerticalDivider = true,
             wrapExpandedEmptyListInResponsiveContainer = true,
             sheetScrollableBody = false,
             primaryContent = listContent,

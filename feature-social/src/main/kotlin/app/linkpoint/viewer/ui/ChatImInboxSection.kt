@@ -58,6 +58,7 @@ import app.linkpoint.viewer.data.computeImSnoozeUntilMs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -84,6 +85,7 @@ import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
 import app.linkpoint.viewer.ui.components.matchesImInboxQuery
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -279,6 +281,8 @@ fun ChatImInboxSection(
             ThemedButton(
                 onClick = onComposeNewMessage,
                 variant = ThemedButtonVariant.TONAL,
+                // ui-audio-quiet: opens new IM modal sheet which emits DRAWER_OPEN
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = newMessageCd }
@@ -629,6 +633,7 @@ private fun InboxGroupHeader(
     testTag: String,
 ) {
     val density = LocalLinkpointDensity.current
+    val layout = LocalLinkpointLayout.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -647,7 +652,7 @@ private fun InboxGroupHeader(
             )
         }
         Text(
-            text = title.uppercase(),
+            text = if (layout.uppercaseHeaders) title.uppercase(Locale.getDefault()) else title,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -908,6 +913,7 @@ private fun ImInboxThreadRowCard(
                                     onRequestSnooze()
                                 }
                             },
+                            playInteractionSound = snooze != null,
                             sound = if (snooze != null) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.BUTTON_TAP,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

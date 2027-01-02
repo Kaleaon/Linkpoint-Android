@@ -356,6 +356,7 @@ jobs:
             --profile "${WORKLOAD_PROFILE}" \
             --samples "${WORKLOAD_SAMPLES}" \
             --report-dir "build/opensim-workload-reports/${WORKLOAD_PROFILE}" \
+            --latency-report-dir "build/opensim-workload-latency-reports/${WORKLOAD_PROFILE}" \
             "${BUDGET_FLAGS[@]}"
 
       - name: Compare workload benchmark against baseline
@@ -381,15 +382,20 @@ jobs:
         if: always() && steps.select.outputs.run_profile == 'true'
         env:
           STEP_OUTCOME: ${{ steps.run-workload.outcome }}
+          WORKLOAD_PROFILE: ${{ matrix.profile }}
+          WORKLOAD_SAMPLES: ${{ steps.run-workload.outputs.samples || '5' }}
         run: |
           if [ ! -f tools/opensim/report_junit.py ]; then
             exit 0
           fi
           python3 tools/opensim/report_junit.py \
             --results-dir core/build/test-results/liveTest \
-            --latency-dir core/build/reports/live-latency \
-            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --latency-dir "build/opensim-workload-latency-reports/${WORKLOAD_PROFILE}" \
+            --latency-baseline tools/ci/opensim_workload_latency_baseline.json \
+            --test-name "${WORKLOAD_PROFILE}" \
+            --min-latency-samples "${WORKLOAD_SAMPLES}" \
             --fail-on-latency-regression \
+            --fail-on-new \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 
@@ -400,6 +406,7 @@ jobs:
           name: opensim-workload-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             build/opensim-workload-reports/**/*.json
+            build/opensim-workload-latency-reports/**/*.json
             core/build/reports/live-latency/**/*.json
           if-no-files-found: ignore
 

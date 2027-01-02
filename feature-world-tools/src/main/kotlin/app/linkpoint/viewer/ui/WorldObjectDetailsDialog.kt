@@ -620,6 +620,8 @@ fun ObjectDetailsDialog(
                                     }
                                     .testTag("object_dialog_buy"),
                                 variant = ThemedButtonVariant.OUTLINED,
+                                // ui-audio-quiet: opens buy sheet which emits DRAWER_OPEN
+                                playInteractionSound = false,
                             ) { Text(stringResource(FeatureWorldToolsR.string.world_action_buy_linden, buyProps.salePrice)) }
                             FeatureWorldToolsHostBridge.modals.WorldActionPinWishlistDialogButton(
                                 host,
