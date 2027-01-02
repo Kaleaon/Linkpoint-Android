@@ -33,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,7 +53,7 @@ class BulkContentPermissionsSessionTest {
             if (deferred.isCompleted) return
             scheduler.advanceTimeBy(100L)
             scheduler.runCurrent()
-            Thread.sleep(10L)
+            CountDownLatch(1).await(10L, TimeUnit.MILLISECONDS)
         }
         scheduler.runCurrent()
     }
