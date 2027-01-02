@@ -229,6 +229,36 @@
     <string name="filament_api_opengl_es_subtitle">Forces Filament to use the OpenGL ES 3.0+ backend</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="outbound_bridge_add_package_button">Add package</string>
+    <string name="outbound_bridge_add_webhook_button">Save webhook</string>
+    <string name="outbound_bridge_card_summary">Send explicit Android broadcasts (Tasker, MacroDroid) and signed local/HTTPS webhooks from routines and rules. Disabled by default.</string>
+    <string name="outbound_bridge_card_title">Outbound Event Bridge</string>
+    <string name="outbound_bridge_copy_secret">Copy secret</string>
+    <string name="outbound_bridge_deliveries_clear">Clear</string>
+    <string name="outbound_bridge_deliveries_title">Recent deliveries</string>
+    <string name="outbound_bridge_delivery_test_tag">TEST</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC signing secret</string>
+    <string name="outbound_bridge_kill_switch_blocked">Kill Switch is engaged. Outbound broadcasts and webhooks are blocked until reset.</string>
+    <string name="outbound_bridge_package_label_input">Display label (optional)</string>
+    <string name="outbound_bridge_package_name_label">Android package name</string>
+    <string name="outbound_bridge_packages_empty">No packages allowlisted yet. Broadcasts always target explicit packages.</string>
+    <string name="outbound_bridge_packages_title">Allowlisted Android packages</string>
+    <string name="outbound_bridge_quick_add_macrodroid" translatable="false">MacroDroid</string>
+    <string name="outbound_bridge_quick_add_tasker" translatable="false">Tasker</string>
+    <string name="outbound_bridge_remove_cd">Remove target</string>
+    <string name="outbound_bridge_rotate_secret">Rotate secret</string>
+    <string name="outbound_bridge_test_button">Test Event</string>
+    <string name="outbound_bridge_toggle_label">Enable outbound event bridge</string>
+    <string name="outbound_bridge_webhook_allow_private_http">Allow cleartext HTTP on Local LAN / loopback</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer Token</string>
+    <string name="outbound_bridge_webhook_auth_hmac" translatable="false">HMAC-SHA256</string>
+    <string name="outbound_bridge_webhook_auth_label">Authentication</string>
+    <string name="outbound_bridge_webhook_auth_none">None</string>
+    <string name="outbound_bridge_webhook_label_input">Endpoint label</string>
+    <string name="outbound_bridge_webhook_secret_input">Signing secret / Bearer token (optional)</string>
+    <string name="outbound_bridge_webhook_url_input">Webhook URL (HTTPS or Local LAN)</string>
+    <string name="outbound_bridge_webhooks_empty">No webhook endpoints saved yet.</string>
+    <string name="outbound_bridge_webhooks_title">Saved webhook endpoints</string>
     <string name="outfits_choose_starter_avatar">Choose a Starter Avatar</string>
     <string name="quick_routine_photo_studio_name">Photo Studio</string>
     <string name="quick_routine_photo_studio_step_0">Front Camera</string>
@@ -330,8 +360,8 @@
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d encrypted account password stored in Android Keystore.</item>
-        <item quantity="other">%1$d encrypted account passwords stored in Android Keystore.</item>
+        <item quantity="one">%1$d encrypted account password stored on this device.</item>
+        <item quantity="other">%1$d encrypted account passwords stored on this device.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Purged %1$d older cached file (%2$s).</item>
@@ -364,6 +394,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Shopping Wishlists</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Sound Studio Staging</string>
     <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build Studio Sync Manifests</string>
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
@@ -686,6 +717,8 @@
     <string name="settings_mcp_appfunctions_title">On-Device AI Agents (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">Emergency Kill Switch</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">Re-arm MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">Outbound blocked</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">Outbound event</string>
     <string name="settings_mcp_audit_action_permission_profile">Permission profile</string>
     <string name="settings_mcp_audit_action_resource_read">Read %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">Routine blocked</string>
@@ -712,6 +745,8 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">Rejected external routine intent with missing or invalid trigger token</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">Halted agent actions &amp; avatar movement</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">Emergency Kill Switch reset</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s blocked: %3$s</string>
+    <string name="settings_mcp_audit_summary_outbound_dispatched" translatable="false">%1$s → %2$s (%3$s)</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">Applied permission profile: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s blocked by Emergency Kill Switch</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s cancelled at step %2$d/%3$d</string>
@@ -1138,6 +1173,7 @@
     <string name="sound_ui_event_offer_received">Inventory offer</string>
     <string name="sound_ui_event_preview_cd">Preview %1$s</string>
     <string name="sound_ui_event_radar_alert">Radar alert</string>
+    <string name="sound_ui_event_radar_watchlist_alert">Watchlist alert</string>
     <string name="sound_ui_event_snapshot_shutter">Snapshot shutter</string>
     <string name="sound_ui_event_teleport">Teleport</string>
     <string name="sound_ui_event_vip_friend_im">VIP friend IM</string>

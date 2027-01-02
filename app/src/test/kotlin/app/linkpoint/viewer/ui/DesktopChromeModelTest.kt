@@ -1283,8 +1283,7 @@ class DesktopChromeModelTest {
             viewport = LpViewport(widthDp = 1440, heightDp = 900),
         )
 
-        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0;
-        // canonical focus resolves to the last tied floater ("friends").
+        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0; canonical focus resolves to the last tied floater ("friends").
         assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
 
         // Forward cycling wraps from friends -> radar; reverse cycling steps friends -> chat.
@@ -2061,95 +2060,6 @@ class DesktopChromeModelTest {
                 performUiAudio = { events += "sound:$it" },
                 onCyclePersistentPane = { events += "cycle" },
                 onDispatchDesktopMenuAction = { events += "action:$it" },
-            ),
-        )
-        assertTrue(events.isEmpty())
-    }
-
-    @Test
-    fun dispatchRootPreviewKeyEventHandlesEscapeTopOverlayDismissalAndRespectsBlockingOverlays() {
-        val floaters = defaultDesktopFloaters()
-        val events = mutableListOf<String>()
-
-        // 1. Escape on KeyDown with active top overlay dismisses and emits DRAWER_CLOSE
-        val dismissed = dispatchRootPreviewKeyEvent(
-            key = Key.Escape,
-            type = KeyEventType.KeyDown,
-            isCtrlPressed = false,
-            isShiftPressed = false,
-            isAltPressed = false,
-            textInputFocused = true,
-            hasOpenModal = false,
-            hasOpenWorldOverlay = false,
-            isPersistentRadarMapVisible = false,
-            floaters = floaters,
-            isDesktopFloatersMode = false,
-            performUiAudio = { events += "sound:$it" },
-            onCyclePersistentPane = { events += "cycle" },
-            onDispatchDesktopMenuAction = { events += "action:$it" },
-            hasActiveTopOverlay = true,
-            onDismissTopOverlay = {
-                events += "dismiss_top_overlay"
-                true
-            },
-        )
-        assertTrue(dismissed)
-        assertEquals(listOf("dismiss_top_overlay", "sound:DRAWER_CLOSE"), events)
-
-        // 2. Escape yields to blocking modals, world overlays, inactive top overlays, KeyUp, or modifiers
-        events.clear()
-        val suppressedCases = listOf(
-            Triple(true, false, true),
-            Triple(false, true, true),
-            Triple(true, true, true),
-            Triple(false, false, false),
-        )
-        for ((modalOpen, worldOverlayOpen, hasTopOverlay) in suppressedCases) {
-            assertFalse(
-                dispatchRootPreviewKeyEvent(
-                    key = Key.Escape,
-                    type = KeyEventType.KeyDown,
-                    isCtrlPressed = false,
-                    isShiftPressed = false,
-                    isAltPressed = false,
-                    textInputFocused = false,
-                    hasOpenModal = modalOpen,
-                    hasOpenWorldOverlay = worldOverlayOpen,
-                    isPersistentRadarMapVisible = false,
-                    floaters = floaters,
-                    isDesktopFloatersMode = false,
-                    performUiAudio = { events += "sound:$it" },
-                    onCyclePersistentPane = { events += "cycle" },
-                    onDispatchDesktopMenuAction = { events += "action:$it" },
-                    hasActiveTopOverlay = hasTopOverlay,
-                    onDismissTopOverlay = {
-                        events += "dismiss_top_overlay"
-                        true
-                    },
-                ),
-            )
-        }
-        assertFalse(
-            dispatchRootPreviewKeyEvent(
-                key = Key.Escape,
-                type = KeyEventType.KeyUp,
-                isCtrlPressed = false,
-                isShiftPressed = false,
-                isAltPressed = false,
-                textInputFocused = false,
-                hasOpenModal = false,
-                hasOpenWorldOverlay = false,
-                isPersistentRadarMapVisible = false,
-                floaters = floaters,
-                isDesktopFloatersMode = false,
-                performUiAudio = { events += "sound:$it" },
-                onCyclePersistentPane = { events += "cycle" },
-                onDispatchDesktopMenuAction = { events += "action:$it" },
-                hasActiveTopOverlay = true,
-                onDismissTopOverlay = {
-                    events += "dismiss_top_overlay"
-                    true
-                },
             ),
         )
         assertTrue(events.isEmpty())
@@ -5087,7 +4997,7 @@ class DesktopChromeModelTest {
         // Meta+Escape must not dismiss top overlays
         var overlayDismissed = false
         assertFalse(
-            dispatchRootPreviewKeyEvent(
+            dispatchRootBubbleKeyEvent(
                 key = Key.Escape,
                 type = KeyEventType.KeyDown,
                 isCtrlPressed = false,
@@ -5095,13 +5005,11 @@ class DesktopChromeModelTest {
                 isAltPressed = false,
                 isMetaPressed = true,
                 textInputFocused = false,
-                hasOpenModal = false,
-                isPersistentRadarMapVisible = false,
-                floaters = defaultDesktopFloaters(),
-                isDesktopFloatersMode = true,
+                hasOpenShellModal = false,
+                hasOpenWorldOverlay = false,
+                isDesktopModeEnabled = true,
                 performUiAudio = {},
-                onCyclePersistentPane = {},
-                onDispatchDesktopMenuAction = {},
+                onActivateMenuBar = {},
                 hasActiveTopOverlay = true,
                 onDismissTopOverlay = {
                     overlayDismissed = true

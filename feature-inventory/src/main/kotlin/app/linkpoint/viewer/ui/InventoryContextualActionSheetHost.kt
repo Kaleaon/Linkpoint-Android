@@ -219,7 +219,10 @@ fun InventoryContextualActionSheetHost(
                 onOutfitNotice = ::showOutfitNotice,
                 onOutfitError = ::showOutfitError,
                 onUnpackBox = { item ->
-                    if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    if (
+                        host.unpackProgress.value !is UnpackProgressState.Working &&
+                        itemActionController.evaluate(item = item, isBusy = mutationBusy).canRez
+                    ) {
                         activeSheetTarget = null
                         host.unpackBoxItem(item)
                     }
@@ -227,7 +230,10 @@ fun InventoryContextualActionSheetHost(
                 onUnpackAndTryOnBox = { item ->
                     if (host.crowdDietState.value.active) {
                         showOutfitError(ctx.getString(FeatureInventoryR.string.try_on_notice_crowd_diet_active))
-                    } else if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    } else if (
+                        host.unpackProgress.value !is UnpackProgressState.Working &&
+                        itemActionController.evaluate(item = item, isBusy = mutationBusy).canRez
+                    ) {
                         activeSheetTarget = null
                         host.unpackBoxItem(item, alsoTryOn = true)
                     }
@@ -784,6 +790,9 @@ private class InventoryContextualActionHandlers(
     }
 
     fun restoreToLastPosition(item: InventoryItem) {
+        if (!itemActionController.evaluate(item = item, isBusy = uiState.mutationBusy).canRez) {
+            return
+        }
         uiState.activeSheetTarget = null
         val platform = host.session.gridCapabilityProfile.value.platform
         val isSecondLifeGrid = platform != app.linkpoint.core.net.GridPlatform.OPENSIM &&

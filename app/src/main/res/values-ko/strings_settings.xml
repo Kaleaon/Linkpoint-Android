@@ -221,6 +221,33 @@
     <string name="filament_api_auto_subtitle">검증된 Vulkan 1.1+(Android 11+) GPU에서는 Vulkan을 사용하고 그 외에는 OpenGL ES를 사용합니다</string>
     <string name="filament_api_opengl_es_subtitle">Filament가 OpenGL ES 3.0+ 백엔드를 사용하도록 강제합니다</string>
     <string name="filament_api_vulkan_subtitle">Vulkan 백엔드를 명시적으로 사용하며 초기화 실패 시 자동으로 OpenGL ES로 폴백합니다</string>
+    <string name="outbound_bridge_add_package_button">패키지 추가</string>
+    <string name="outbound_bridge_add_webhook_button">웹훅 저장</string>
+    <string name="outbound_bridge_card_summary">루틴 및 규칙에서 명시적 Android 브로드캐스트(Tasker, MacroDroid)와 서명된 로컬/HTTPS 웹훅을 전송합니다. 기본적으로 비활성화되어 있습니다.</string>
+    <string name="outbound_bridge_card_title">아웃바운드 이벤트 브리지</string>
+    <string name="outbound_bridge_copy_secret">시크릿 복사</string>
+    <string name="outbound_bridge_deliveries_clear">지우기</string>
+    <string name="outbound_bridge_deliveries_title">최근 전달 내역</string>
+    <string name="outbound_bridge_delivery_test_tag">테스트</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC 서명 시크릿</string>
+    <string name="outbound_bridge_kill_switch_blocked">킬 스위치가 활성화되어 있습니다. 재설정될 때까지 아웃바운드 브로드캐스트와 웹훅이 차단됩니다.</string>
+    <string name="outbound_bridge_package_label_input">표시 라벨(선택 사항)</string>
+    <string name="outbound_bridge_package_name_label">Android 패키지 이름</string>
+    <string name="outbound_bridge_packages_empty">아직 허용된 패키지가 없습니다. 브로드캐스트는 항상 명시적 패키지를 대상으로 합니다.</string>
+    <string name="outbound_bridge_packages_title">허용된 Android 패키지</string>
+    <string name="outbound_bridge_remove_cd">대상 제거</string>
+    <string name="outbound_bridge_rotate_secret">시크릿 교체</string>
+    <string name="outbound_bridge_test_button">테스트 이벤트</string>
+    <string name="outbound_bridge_toggle_label">아웃바운드 이벤트 브리지 활성화</string>
+    <string name="outbound_bridge_webhook_allow_private_http">로컬 LAN / 루프백에서 평문 HTTP 허용</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer 토큰</string>
+    <string name="outbound_bridge_webhook_auth_label">인증</string>
+    <string name="outbound_bridge_webhook_auth_none">없음</string>
+    <string name="outbound_bridge_webhook_label_input">엔드포인트 라벨</string>
+    <string name="outbound_bridge_webhook_secret_input">서명 시크릿 / Bearer 토큰(선택 사항)</string>
+    <string name="outbound_bridge_webhook_url_input">웹훅 URL(HTTPS 또는 로컬 LAN)</string>
+    <string name="outbound_bridge_webhooks_empty">저장된 웹훅 엔드포인트가 아직 없습니다.</string>
+    <string name="outbound_bridge_webhooks_title">저장된 웹훅 엔드포인트</string>
     <string name="outfits_choose_starter_avatar">스타터 아바타 선택</string>
     <string name="quick_routine_photo_studio_name">포토 스튜디오</string>
     <string name="quick_routine_photo_studio_step_0">전면 카메라</string>
@@ -311,7 +338,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s의 모든 캐시 된 파일을 삭제합니다. 자산은 필요에 따라 다시 다운로드됩니다.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s 캐시를 지우십시오?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Android 키스토어에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
+        <item quantity="other">이 기기에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">오래된 캐시 파일 %1$d개를 정리했습니다(%2$s).</item>
@@ -342,6 +369,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">사운드 스튜디오 임시 저장소</string>
     <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
     <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
@@ -642,6 +670,8 @@
     <string name="settings_mcp_appfunctions_title">기기 내 AI 에이전트(AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">긴급 중지 스위치</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">MCP 다시 활성화</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">아웃바운드 차단됨</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">아웃바운드 이벤트</string>
     <string name="settings_mcp_audit_action_permission_profile">권한 프로필</string>
     <string name="settings_mcp_audit_action_resource_read">읽기 %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">루틴 차단됨</string>
@@ -668,6 +698,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">트리거 토큰이 없거나 잘못된 외부 루틴 인텐트를 거부했습니다</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">에이전트 작업 및 아바타 이동 중지됨</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">긴급 중지 스위치 해제됨</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s 차단됨: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">권한 프로필 적용됨: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s이(가) 긴급 중지 스위치에 의해 차단되었습니다</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s이(가) %2$d/%3$d단계에서 취소되었습니다</string>
@@ -1075,6 +1106,7 @@
     <string name="sound_ui_event_offer_received">인벤토리 제안</string>
     <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_ui_event_radar_alert">레이더 알림</string>
+    <string name="sound_ui_event_radar_watchlist_alert">감시 목록 알림</string>
     <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
     <string name="sound_ui_event_teleport">텔레포트</string>
     <string name="sound_ui_event_vip_friend_im">VIP 친구 IM</string>

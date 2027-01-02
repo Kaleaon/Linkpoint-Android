@@ -15,12 +15,11 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
@@ -88,9 +87,8 @@ fun SearchResultCard(
                                 .linkpointPoliteStatus()
                                 .testTag("grid_search_result_loading"),
                         ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
                                 contentDescription = null,
                             )
                             Spacer(Modifier.width(density.compactSpacing))
@@ -120,9 +118,8 @@ fun SearchResultCard(
                                 .linkpointPoliteStatus()
                                 .testTag("grid_search_result_loading"),
                         ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
                                 contentDescription = null,
                             )
                             Spacer(Modifier.width(density.compactSpacing))

@@ -941,6 +941,19 @@ private fun DrawScope.drawSnapGridStandardTicks(
 const val HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA: Float = 0.4f
 
 /**
+ * Resolves the opacity for [Hud2dLayoutEditBanner], keeping it fully opaque when wireframe
+ * chrome policy is active or when no active drag overlaps the banner.
+ */
+fun resolveHud2dEditBannerAlpha(
+    dimmedForDragOverlap: Boolean,
+    usesWireframeChrome: Boolean,
+): Float = if (dimmedForDragOverlap && !usesWireframeChrome) {
+    HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA
+} else {
+    1f
+}
+
+/**
  * Returns `true` when an active 2D HUD drag guide overlaps [bannerBoundsDp], signaling that
  * [Hud2dLayoutEditBanner] should dim slightly so the user can inspect the top-center slot clearly.
  */
@@ -983,7 +996,10 @@ fun Hud2dLayoutEditBanner(
         modifier = modifier
             .widthIn(max = 380.dp)
             .graphicsLayer {
-                alpha = if (dimmedForDragOverlap) HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA else 1f
+                alpha = resolveHud2dEditBannerAlpha(
+                    dimmedForDragOverlap = dimmedForDragOverlap,
+                    usesWireframeChrome = look.usesWireframeChromePolicy,
+                )
             }
             .linkpointPoliteStatus(announceText)
             .testTag("world_hud_2d_edit_bar"),

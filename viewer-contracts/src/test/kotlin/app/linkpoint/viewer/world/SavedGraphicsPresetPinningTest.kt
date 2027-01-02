@@ -160,9 +160,9 @@ class SavedGraphicsPresetPinningTest {
 
         val protectAvatars = baseSnapshot(governorDegradationPriority = GovernorDegradationPriority.PROTECT_AVATARS)
         val protectWorld = baseSnapshot(governorDegradationPriority = GovernorDegradationPriority.PROTECT_WORLD)
-        assertFalse(protectAvatars.approxEqualsWorld(protectWorld))
+        assertTrue(protectAvatars.approxEqualsWorld(protectWorld))
         assertFalse(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.ALL))
-        assertFalse(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.WORLD_ONLY))
+        assertTrue(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.WORLD_ONLY))
         assertTrue(protectAvatars.approxEqualsAvatar(protectWorld))
         assertTrue(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.AVATAR_ONLY))
     }

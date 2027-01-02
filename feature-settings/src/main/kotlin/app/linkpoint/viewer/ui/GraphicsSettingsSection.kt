@@ -127,6 +127,22 @@ fun GraphicsSettingsPanel(
             scope = GraphicsPresetApplyScope.AVATAR_ONLY,
         )
     }
+    val avatarDiffersFromWorldPreset = remember(snapshot, worldPreset) {
+        worldPreset != null && !worldPreset.toSnapshot().approxEqualsAvatar(snapshot)
+    }
+    val worldDiffersFromAvatarPreset = remember(
+        snapshot,
+        avatarPreset,
+        backendCap.isGlesActive,
+        maxAllowedTextureDimension,
+    ) {
+        avatarPreset != null &&
+            !avatarPreset.toSnapshot().approxEqualsWorld(
+                snapshot,
+                excludeAntiAliasing = backendCap.isGlesActive,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
+            )
+    }
     val presetApplyScope = state.presetApplyScope
     val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive, maxAllowedTextureDimension) {
         WorldRenderOptimization.nearestPresetLevel(
@@ -237,6 +253,8 @@ fun GraphicsSettingsPanel(
             exactPreset = exactPreset,
             worldPreset = worldPreset,
             avatarPreset = avatarPreset,
+            avatarDiffersFromWorldPreset = avatarDiffersFromWorldPreset,
+            worldDiffersFromAvatarPreset = worldDiffersFromAvatarPreset,
             sliderLevel = sliderLevel,
             presetApplyScope = presetApplyScope,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
