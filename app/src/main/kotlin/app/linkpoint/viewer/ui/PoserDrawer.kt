@@ -385,71 +385,12 @@ fun PoserDrawer(
             }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
-            val builtInPresetEntries = remember {
-                AvatarPoser.BUILT_IN_PRESETS.map { preset ->
-                    SubViewEntry(id = preset.id, label = preset.name)
-                }
-            }
-            val selectedBuiltInPresetId = AvatarPoser.BUILT_IN_PRESETS
-                .firstOrNull { it.name == poseState.activePresetName }
-                ?.id
-                .orEmpty()
-            ThemedSegmentedSubViewBar(
-                entries = builtInPresetEntries,
-                selectedId = selectedBuiltInPresetId,
-                onSelect = { id ->
-                    AvatarPoser.BUILT_IN_PRESETS.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
-                },
-                compact = true,
-                hideOnLcars = false,
-                testTagProvider = { entry -> "poser_preset_${entry.id}" },
+            PoserQuickPresetsSection(
+                host = host,
+                poseState = poseState,
+                customPresets = customPresets,
+                onRequestDeletePreset = { pendingDeletePreset = it },
             )
-
-            if (customPresets.isNotEmpty()) {
-                val customPresetEntries = remember(customPresets) {
-                    customPresets.map { preset ->
-                        SubViewEntry(id = preset.id, label = preset.name)
-                    }
-                }
-                val selectedCustomPresetId = customPresets
-                    .firstOrNull { it.name == poseState.activePresetName }
-                    ?.id
-                    .orEmpty()
-                ThemedSegmentedSubViewBar(
-                    entries = customPresetEntries,
-                    selectedId = selectedCustomPresetId,
-                    onSelect = { id ->
-                        customPresets.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
-                    },
-                    compact = true,
-                    hideOnLcars = false,
-                    testTagProvider = { entry -> "poser_preset_${entry.id}" },
-                )
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (preset in customPresets) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = preset.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            ThemedIconButton(
-                                onClick = { pendingDeletePreset = preset },
-                                modifier = Modifier.size(48.dp).testTag("poser_delete_preset_${preset.id}"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Trash,
-                                    contentDescription = stringResource(R.string.world_poser_delete_preset_cd, preset.name),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             PoserSilhouettePickerSection(
@@ -476,239 +417,41 @@ fun PoserDrawer(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.world_poser_section_body_group_joint))
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (group in PoseBoneGroup.entries) {
-                    ThemedChip(
-                        selected = selectedGroup == group,
-                        onClick = {
-                            val firstBone = group.joints.first().boneName
-                            if (onSelectGroupOverride != null) {
-                                onSelectGroupOverride(group)
-                            } else {
-                                localSelectedGroup = group
-                            }
-                            if (onSelectBoneOverride != null) {
-                                onSelectBoneOverride(firstBone)
-                            } else {
-                                localSelectedBone = firstBone
-                            }
-                        },
-                        label = { Text(stringResource(group.labelRes())) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_group_${group.name.lowercase()}"),
-                    )
-                }
-            }
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (joint in selectedGroup.joints) {
-                    ThemedChip(
-                        selected = activeJoint.boneName == joint.boneName,
-                        onClick = {
-                            if (onSelectBoneOverride != null) {
-                                onSelectBoneOverride(joint.boneName)
-                            } else {
-                                localSelectedBone = joint.boneName
-                            }
-                        },
-                        label = { Text(stringResource(joint.labelRes())) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_joint_${joint.boneName}"),
-                    )
-                }
-            }
-
-            val activeJointLabel = stringResource(activeJoint.labelRes())
-            ThemedSegmentedSelector(
-                options = listOf(
-                    ThemedSegmentedOption(
-                        value = PoserTransformMode.ROTATION,
-                        label = stringResource(R.string.world_poser_transform_rotation),
-                        testTag = "poser_transform_mode_rotation",
-                    ),
-                    ThemedSegmentedOption(
-                        value = PoserTransformMode.POSITION,
-                        label = stringResource(R.string.world_poser_transform_position),
-                        testTag = "poser_transform_mode_position",
-                    ),
-                ),
-                selectedValue = transformMode,
-                onSelect = { transformMode = it },
-                role = Role.Tab,
-                compact = true,
-                minTouchTargetHeight = 48.dp,
-                containerTestTag = "poser_transform_mode_toggle",
-                modifier = Modifier.fillMaxWidth(),
+            PoserJointControlsSection(
+                host = host,
+                ctx = ctx,
+                scope = scope,
+                snack = snack,
+                selectedGroup = selectedGroup,
+                activeJoint = activeJoint,
+                currentRot = currentRot,
+                currentPos = currentPos,
+                transformMode = transformMode,
+                onTransformModeChange = { transformMode = it },
+                poseState = poseState,
+                selfPoseState = selfPoseState,
+                multiPoseState = multiPoseState,
+                timelineState = timelineState,
+                onSelectGroupAndFirstBone = { group, firstBone ->
+                    if (onSelectGroupOverride != null) {
+                        onSelectGroupOverride(group)
+                    } else {
+                        localSelectedGroup = group
+                    }
+                    if (onSelectBoneOverride != null) {
+                        onSelectBoneOverride(firstBone)
+                    } else {
+                        localSelectedBone = firstBone
+                    }
+                },
+                onSelectBone = { boneName ->
+                    if (onSelectBoneOverride != null) {
+                        onSelectBoneOverride(boneName)
+                    } else {
+                        localSelectedBone = boneName
+                    }
+                },
             )
-            if (transformMode == PoserTransformMode.ROTATION) {
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
-                    value = currentRot.pitchDeg,
-                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -120f..120f,
-                    unit = SliderValueUnit.DEGREES,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_pitch",
-                    sliderModifier = Modifier.testTag("poser_pitch_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
-                    value = currentRot.yawDeg,
-                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -120f..120f,
-                    unit = SliderValueUnit.DEGREES,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_yaw",
-                    sliderModifier = Modifier.testTag("poser_yaw_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
-                    value = currentRot.rollDeg,
-                    onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -120f..120f,
-                    unit = SliderValueUnit.DEGREES,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_roll",
-                    sliderModifier = Modifier.testTag("poser_roll_slider"),
-                )
-            } else {
-                val maxOffsetMm = BonePositionOffset.maxOffsetMetersForBone(activeJoint.boneName) * 1000f
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_pos_x, activeJointLabel),
-                    value = currentPos.x * 1000f,
-                    onValueChange = {
-                        host.avatarPoser.setAvatarPoseBonePosition(
-                            activeJoint.boneName,
-                            currentPos.copy(x = it / 1000f),
-                        )
-                    },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -maxOffsetMm..maxOffsetMm,
-                    unit = SliderValueUnit.MILLIMETERS,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_pos_x",
-                    sliderModifier = Modifier.testTag("poser_pos_x_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_pos_y, activeJointLabel),
-                    value = currentPos.y * 1000f,
-                    onValueChange = {
-                        host.avatarPoser.setAvatarPoseBonePosition(
-                            activeJoint.boneName,
-                            currentPos.copy(y = it / 1000f),
-                        )
-                    },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -maxOffsetMm..maxOffsetMm,
-                    unit = SliderValueUnit.MILLIMETERS,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_pos_y",
-                    sliderModifier = Modifier.testTag("poser_pos_y_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_poser_joint_pos_z, activeJointLabel),
-                    value = currentPos.z * 1000f,
-                    onValueChange = {
-                        host.avatarPoser.setAvatarPoseBonePosition(
-                            activeJoint.boneName,
-                            currentPos.copy(z = it / 1000f),
-                        )
-                    },
-                    onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
-                    valueRange = -maxOffsetMm..maxOffsetMm,
-                    unit = SliderValueUnit.MILLIMETERS,
-                    precisionStep = 1f,
-                    defaultValue = 0f,
-                    allowDirectInput = true,
-                    worldInput = host.worldInput,
-                    testTagPrefix = "poser_pos_z",
-                    sliderModifier = Modifier.testTag("poser_pos_z_slider"),
-                )
-            }
-
-            ThemedFlowActionRow(
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            ) {
-                ThemedChip(
-                    label = stringResource(R.string.world_poser_reset_joint_chip),
-                    icon = LinkpointIcons.Action.Restart,
-                    onClick = {
-                        val previousMulti = multiPoseState
-                        val previousSelf = selfPoseState
-                        val previousTimeline = timelineState
-                        val previousRotations = poseState.rotations
-                        val previousPositions = poseState.positions
-                        host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName)
-                        val updatedPose = host.avatarPoser.activeTargetPoseState()
-                        val changed =
-                            updatedPose.rotations != previousRotations ||
-                                updatedPose.positions != previousPositions ||
-                                host.avatarPoseTimelineState.value != previousTimeline
-                        if (snack != null && changed) {
-                            val msg = ctx.getString(R.string.world_poser_reset_joint_undo, activeJointLabel)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreMultiAvatarPoseState(
-                                        multiState = previousMulti,
-                                        selfPose = previousSelf,
-                                        timelineState = previousTimeline,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("poser_reset_joint_button"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.world_build_studio_scripts_reset_all),
-                    icon = LinkpointIcons.Action.Restart,
-                    onClick = {
-                        val previousPose = poseState
-                        val previousTimeline = timelineState
-                        host.avatarPoser.resetAvatarPose()
-                        if (snack != null && (previousPose.activeBoneCount > 0 || previousTimeline.keyframes.isNotEmpty())) {
-                            val msg = ctx.getString(R.string.world_poser_reset_all_undo)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreAvatarPose(previousPose, previousTimeline)
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("poser_reset_all_button"),
-                )
-            }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Row(
@@ -746,198 +489,43 @@ fun PoserDrawer(
             }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            val hasPublishCaptureOverride = poseState.activeBoneCount > 0 || timelineState.hasAnyActiveBones
-            ThemedAccordionSection(
-                title = stringResource(R.string.world_poser_section_publish_capture),
-                icon = LinkpointIcons.Media.CameraSnapshot,
-                expanded = publishCaptureExpanded,
-                onToggle = { publishCaptureExpanded = !publishCaptureExpanded },
-                hasActiveOverride = hasPublishCaptureOverride,
-                activeBadgeTestTag = "poser_accordion_active_publish_capture",
-                modifier = Modifier.testTag("poser_accordion_publish_capture"),
-            ) {
-                PoserPublishAndCaptureSection(
-                    host = host,
-                    poseState = poseState,
-                    timelineState = timelineState,
-                    hasActiveBones = hasPublishCaptureOverride,
-                    suggestedName = saveName.ifBlank {
-                        poseState.activePresetName ?: stringResource(R.string.world_poser_publish_default_name)
-                    },
-                    suggestedFileBaseName = saveName.ifBlank { poseState.activePresetName ?: "custom_pose" },
-                    publishActionsOverride = publishActionsOverride,
-                    hasCameraHardwareOverride = hasCameraHardwareOverride,
-                    cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
-                    photoPoseDetectorOverride = photoPoseDetectorOverride,
-                    photoFaceDetectorOverride = photoFaceDetectorOverride,
-                    liveFaceFrameOverride = liveFaceFrameOverride,
-                    liveCameraPreviewOverride = liveCameraPreviewOverride,
-                    onLiveCaptureCallbacksReadyOverride = onLiveCaptureCallbacksReadyOverride,
-                )
-            }
-
-            ThemedAccordionSection(
-                title = stringResource(R.string.world_poser_timeline_section_title),
-                icon = LinkpointIcons.Media.Play,
-                expanded = timelineExpanded,
-                onToggle = { timelineExpanded = !timelineExpanded },
-                hasActiveOverride = timelineState.hasMultiKeyframeTrack || timelineState.isPlaying,
-                activeBadgeTestTag = "poser_accordion_active_timeline",
-                modifier = Modifier.testTag("poser_accordion_timeline"),
-            ) {
-                PoserTimelineSection(
-                    host = host,
-                    timelineState = timelineState,
-                    onDeleteKeyframe = { keyframeId ->
-                        val previousSelf = selfPoseState
-                        val previousTimeline = timelineState
-                        host.avatarPoser.deleteTimelineKeyframe(keyframeId)
-                        if (snack != null && previousTimeline.keyframes.any { it.id == keyframeId }) {
-                            val msg = ctx.getString(R.string.world_poser_timeline_delete_keyframe_undo)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreAvatarPose(
-                                        state = previousSelf,
-                                        timelineState = previousTimeline,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-
-            ThemedAccordionSection(
-                title = stringResource(R.string.world_poser_section_spatial_alignment),
-                icon = LinkpointIcons.Action.MoveObject,
-                expanded = spatialAlignmentExpanded,
-                onToggle = { spatialAlignmentExpanded = !spatialAlignmentExpanded },
-                hasActiveOverride = !activeSpatialOffset.isZero,
-                activeBadgeTestTag = "poser_accordion_active_spatial_alignment",
-                modifier = Modifier.testTag("poser_accordion_spatial_alignment"),
-            ) {
-                PoserSpatialAlignmentSection(
-                    offset = activeSpatialOffset,
-                    hasReferenceAvatar = nearbyAvatars.isNotEmpty(),
-                    hasAnyStagedState =
-                    stagedAvatarCount > 0 ||
-                        !activeSpatialOffset.isZero ||
-                        poseState.activeBoneCount > 0 ||
-                        timelineState.keyframes.isNotEmpty(),
-                    onNudge = { dx, dy, dz, dyaw ->
-                        host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
-                    },
-                    onFaceTarget = {
-                        val (sourcePos, sourceRot, targetPos) = resolveAlignmentReferenceTransforms(
-                            host = host,
-                            isSelfTarget = isSelfTarget,
-                            activeTargetId = activeTargetId,
-                            nearbyAvatars = nearbyAvatars,
-                        )
-                        host.avatarPoser.faceTargetAvatar(
-                            sourcePos = sourcePos,
-                            sourceBaseRot = sourceRot,
-                            targetPos = targetPos,
-                        )
-                    },
-                    onMatchHeight = {
-                        val (sourcePos, _, targetPos) = resolveAlignmentReferenceTransforms(
-                            host = host,
-                            isSelfTarget = isSelfTarget,
-                            activeTargetId = activeTargetId,
-                            nearbyAvatars = nearbyAvatars,
-                        )
-                        host.avatarPoser.matchTargetHeight(
-                            sourcePos = sourcePos,
-                            targetPos = targetPos,
-                        )
-                    },
-                    onResetTarget = {
-                        val previousMulti = multiPoseState
-                        val previousSelf = selfPoseState
-                        val previousTimeline = timelineState
-                        val hasTargetChanges =
-                            poseState.activeBoneCount > 0 ||
-                                !activeSpatialOffset.isZero ||
-                                (isSelfTarget && previousTimeline.keyframes.isNotEmpty())
-                        host.avatarPoser.resetTargetAvatar()
-                        if (snack != null && hasTargetChanges) {
-                            val msg = ctx.getString(R.string.world_poser_reset_target_undo)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreMultiAvatarPoseState(
-                                        multiState = previousMulti,
-                                        selfPose = previousSelf,
-                                        timelineState = previousTimeline,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    onResetAllAvatars = {
-                        val previousMulti = multiPoseState
-                        val previousSelf = selfPoseState
-                        val previousTimeline = timelineState
-                        host.avatarPoser.resetAllAvatars()
-                        if (
-                            snack != null &&
-                            (
-                                previousMulti.stagedAvatarCount > 0 ||
-                                    previousSelf.activeBoneCount > 0 ||
-                                    previousTimeline.keyframes.isNotEmpty()
-                                )
-                        ) {
-                            val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
-                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                            scope.launch {
-                                showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreMultiAvatarPoseState(
-                                        multiState = previousMulti,
-                                        selfPose = previousSelf,
-                                        timelineState = previousTimeline,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-
-            ThemedAccordionSection(
-                title = stringResource(R.string.world_poser_section_group_presets),
-                icon = LinkpointIcons.Avatar.NearbyGroup,
-                expanded = groupPresetsExpanded,
-                onToggle = { groupPresetsExpanded = !groupPresetsExpanded },
-                hasActiveOverride = stagedAvatarCount > 1 || customGroupPresets.isNotEmpty(),
-                activeBadgeTestTag = "poser_accordion_active_group_presets",
-                modifier = Modifier.testTag("poser_accordion_group_presets"),
-            ) {
-                PoserGroupPresetsSection(
-                    host = host,
-                    customGroupPresets = customGroupPresets,
-                    groupSaveName = groupSaveName,
-                    onGroupSaveNameChange = { groupSaveName = it.take(32) },
-                    canSaveGroupPreset = groupSaveName.isNotBlank() && stagedAvatarCount > 0,
-                    onApplyGroupPreset = { preset ->
-                        val slotAssignments = buildList {
-                            add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
-                            nearbyAvatars.forEach { add(it.id) }
-                        }
-                        host.avatarPoser.applyGroupPosePreset(preset, slotAssignments)
-                    },
-                    onSaveGroupPreset = {
-                        val participantOrder = buildList {
-                            add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
-                            nearbyAvatars.forEach { add(it.id) }
-                        }
-                        val _ = host.avatarPoser.saveCurrentGroupPosePreset(groupSaveName, participantOrder)
-                        groupSaveName = ""
-                    },
-                    onRequestDeleteGroupPreset = { pendingDeleteGroupPreset = it },
-                )
-            }
+            PoserAdvancedAccordionsSection(
+                host = host,
+                ctx = ctx,
+                scope = scope,
+                snack = snack,
+                saveName = saveName,
+                groupSaveName = groupSaveName,
+                onGroupSaveNameChange = { groupSaveName = it },
+                poseState = poseState,
+                selfPoseState = selfPoseState,
+                multiPoseState = multiPoseState,
+                timelineState = timelineState,
+                activeSpatialOffset = activeSpatialOffset,
+                selfAvatarId = selfAvatarId,
+                isSelfTarget = isSelfTarget,
+                activeTargetId = activeTargetId,
+                nearbyAvatars = nearbyAvatars,
+                stagedAvatarCount = stagedAvatarCount,
+                customGroupPresets = customGroupPresets,
+                publishCaptureExpanded = publishCaptureExpanded,
+                onTogglePublishCapture = { publishCaptureExpanded = !publishCaptureExpanded },
+                timelineExpanded = timelineExpanded,
+                onToggleTimeline = { timelineExpanded = !timelineExpanded },
+                spatialAlignmentExpanded = spatialAlignmentExpanded,
+                onToggleSpatialAlignment = { spatialAlignmentExpanded = !spatialAlignmentExpanded },
+                groupPresetsExpanded = groupPresetsExpanded,
+                onToggleGroupPresets = { groupPresetsExpanded = !groupPresetsExpanded },
+                onRequestDeleteGroupPreset = { pendingDeleteGroupPreset = it },
+                publishActionsOverride = publishActionsOverride,
+                hasCameraHardwareOverride = hasCameraHardwareOverride,
+                cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
+                photoPoseDetectorOverride = photoPoseDetectorOverride,
+                photoFaceDetectorOverride = photoFaceDetectorOverride,
+                liveFaceFrameOverride = liveFaceFrameOverride,
+                liveCameraPreviewOverride = liveCameraPreviewOverride,
+                onLiveCaptureCallbacksReadyOverride = onLiveCaptureCallbacksReadyOverride,
+            )
         }
     }
 
@@ -966,6 +554,557 @@ fun PoserDrawer(
             },
             onDismiss = { pendingDeleteGroupPreset = null },
             confirmTestTag = "poser_delete_group_preset_confirm",
+        )
+    }
+}
+
+@Composable
+private fun PoserQuickPresetsSection(
+    host: ViewerHost,
+    poseState: AvatarPoseState,
+    customPresets: List<PosePreset>,
+    onRequestDeletePreset: (PosePreset) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_poser_section_quick_presets))
+    val builtInPresetEntries = remember {
+        AvatarPoser.BUILT_IN_PRESETS.map { preset ->
+            SubViewEntry(id = preset.id, label = preset.name)
+        }
+    }
+    val selectedBuiltInPresetId = AvatarPoser.BUILT_IN_PRESETS
+        .firstOrNull { it.name == poseState.activePresetName }
+        ?.id
+        .orEmpty()
+    ThemedSegmentedSubViewBar(
+        entries = builtInPresetEntries,
+        selectedId = selectedBuiltInPresetId,
+        onSelect = { id ->
+            AvatarPoser.BUILT_IN_PRESETS.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
+        },
+        compact = true,
+        hideOnLcars = false,
+        testTagProvider = { entry -> "poser_preset_${entry.id}" },
+    )
+
+    if (customPresets.isNotEmpty()) {
+        val customPresetEntries = remember(customPresets) {
+            customPresets.map { preset ->
+                SubViewEntry(id = preset.id, label = preset.name)
+            }
+        }
+        val selectedCustomPresetId = customPresets
+            .firstOrNull { it.name == poseState.activePresetName }
+            ?.id
+            .orEmpty()
+        ThemedSegmentedSubViewBar(
+            entries = customPresetEntries,
+            selectedId = selectedCustomPresetId,
+            onSelect = { id ->
+                customPresets.firstOrNull { it.id == id }?.let { host.avatarPoser.applyPosePreset(it) }
+            },
+            compact = true,
+            hideOnLcars = false,
+            testTagProvider = { entry -> "poser_preset_${entry.id}" },
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            for (preset in customPresets) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = preset.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    ThemedIconButton(
+                        onClick = { onRequestDeletePreset(preset) },
+                        modifier = Modifier.size(48.dp).testTag("poser_delete_preset_${preset.id}"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Trash,
+                            contentDescription = stringResource(R.string.world_poser_delete_preset_cd, preset.name),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoserJointControlsSection(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snack: androidx.compose.material3.SnackbarHostState?,
+    selectedGroup: PoseBoneGroup,
+    activeJoint: app.linkpoint.core.scene.PoseJointSpec,
+    currentRot: BoneRotationDeg,
+    currentPos: BonePositionOffset,
+    transformMode: PoserTransformMode,
+    onTransformModeChange: (PoserTransformMode) -> Unit,
+    poseState: AvatarPoseState,
+    selfPoseState: AvatarPoseState,
+    multiPoseState: app.linkpoint.core.scene.MultiAvatarPoseState,
+    timelineState: AvatarPoseTimelineState,
+    onSelectGroupAndFirstBone: (PoseBoneGroup, String) -> Unit,
+    onSelectBone: (String) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_poser_section_body_group_joint))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (group in PoseBoneGroup.entries) {
+            ThemedChip(
+                selected = selectedGroup == group,
+                onClick = {
+                    val firstBone = group.joints.first().boneName
+                    onSelectGroupAndFirstBone(group, firstBone)
+                },
+                label = { Text(stringResource(group.labelRes())) },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_group_${group.name.lowercase()}"),
+            )
+        }
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (joint in selectedGroup.joints) {
+            ThemedChip(
+                selected = activeJoint.boneName == joint.boneName,
+                onClick = { onSelectBone(joint.boneName) },
+                label = { Text(stringResource(joint.labelRes())) },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_joint_${joint.boneName}"),
+            )
+        }
+    }
+
+    val activeJointLabel = stringResource(activeJoint.labelRes())
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = PoserTransformMode.ROTATION,
+                label = stringResource(R.string.world_poser_transform_rotation),
+                testTag = "poser_transform_mode_rotation",
+            ),
+            ThemedSegmentedOption(
+                value = PoserTransformMode.POSITION,
+                label = stringResource(R.string.world_poser_transform_position),
+                testTag = "poser_transform_mode_position",
+            ),
+        ),
+        selectedValue = transformMode,
+        onSelect = onTransformModeChange,
+        role = Role.Tab,
+        compact = true,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "poser_transform_mode_toggle",
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (transformMode == PoserTransformMode.ROTATION) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
+            value = currentRot.pitchDeg,
+            onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -120f..120f,
+            unit = SliderValueUnit.DEGREES,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_pitch",
+            sliderModifier = Modifier.testTag("poser_pitch_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
+            value = currentRot.yawDeg,
+            onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -120f..120f,
+            unit = SliderValueUnit.DEGREES,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_yaw",
+            sliderModifier = Modifier.testTag("poser_yaw_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
+            value = currentRot.rollDeg,
+            onValueChange = { host.avatarPoser.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -120f..120f,
+            unit = SliderValueUnit.DEGREES,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_roll",
+            sliderModifier = Modifier.testTag("poser_roll_slider"),
+        )
+    } else {
+        val maxOffsetMm = BonePositionOffset.maxOffsetMetersForBone(activeJoint.boneName) * 1000f
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_pos_x, activeJointLabel),
+            value = currentPos.x * 1000f,
+            onValueChange = {
+                host.avatarPoser.setAvatarPoseBonePosition(
+                    activeJoint.boneName,
+                    currentPos.copy(x = it / 1000f),
+                )
+            },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -maxOffsetMm..maxOffsetMm,
+            unit = SliderValueUnit.MILLIMETERS,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_pos_x",
+            sliderModifier = Modifier.testTag("poser_pos_x_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_pos_y, activeJointLabel),
+            value = currentPos.y * 1000f,
+            onValueChange = {
+                host.avatarPoser.setAvatarPoseBonePosition(
+                    activeJoint.boneName,
+                    currentPos.copy(y = it / 1000f),
+                )
+            },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -maxOffsetMm..maxOffsetMm,
+            unit = SliderValueUnit.MILLIMETERS,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_pos_y",
+            sliderModifier = Modifier.testTag("poser_pos_y_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_poser_joint_pos_z, activeJointLabel),
+            value = currentPos.z * 1000f,
+            onValueChange = {
+                host.avatarPoser.setAvatarPoseBonePosition(
+                    activeJoint.boneName,
+                    currentPos.copy(z = it / 1000f),
+                )
+            },
+            onValueChangeFinished = { host.avatarPoser.commitAvatarPoseEdit() },
+            valueRange = -maxOffsetMm..maxOffsetMm,
+            unit = SliderValueUnit.MILLIMETERS,
+            precisionStep = 1f,
+            defaultValue = 0f,
+            allowDirectInput = true,
+            worldInput = host.worldInput,
+            testTagPrefix = "poser_pos_z",
+            sliderModifier = Modifier.testTag("poser_pos_z_slider"),
+        )
+    }
+
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) {
+        ThemedChip(
+            label = stringResource(R.string.world_poser_reset_joint_chip),
+            icon = LinkpointIcons.Action.Restart,
+            onClick = {
+                val previousMulti = multiPoseState
+                val previousSelf = selfPoseState
+                val previousTimeline = timelineState
+                val previousRotations = poseState.rotations
+                val previousPositions = poseState.positions
+                host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName)
+                val updatedPose = host.avatarPoser.activeTargetPoseState()
+                val changed =
+                    updatedPose.rotations != previousRotations ||
+                        updatedPose.positions != previousPositions ||
+                        host.avatarPoseTimelineState.value != previousTimeline
+                if (snack != null && changed) {
+                    val msg = ctx.getString(R.string.world_poser_reset_joint_undo, activeJointLabel)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        showUndoSnackbar(snack, msg, undoLabel) {
+                            host.avatarPoser.restoreMultiAvatarPoseState(
+                                multiState = previousMulti,
+                                selfPose = previousSelf,
+                                timelineState = previousTimeline,
+                            )
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.testTag("poser_reset_joint_button"),
+        )
+        ThemedChip(
+            label = stringResource(R.string.world_build_studio_scripts_reset_all),
+            icon = LinkpointIcons.Action.Restart,
+            onClick = {
+                val previousPose = poseState
+                val previousTimeline = timelineState
+                host.avatarPoser.resetAvatarPose()
+                if (snack != null && (previousPose.activeBoneCount > 0 || previousTimeline.keyframes.isNotEmpty())) {
+                    val msg = ctx.getString(R.string.world_poser_reset_all_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        showUndoSnackbar(snack, msg, undoLabel) {
+                            host.avatarPoser.restoreAvatarPose(previousPose, previousTimeline)
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.testTag("poser_reset_all_button"),
+        )
+    }
+}
+
+@Composable
+private fun PoserAdvancedAccordionsSection(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snack: androidx.compose.material3.SnackbarHostState?,
+    saveName: String,
+    groupSaveName: String,
+    onGroupSaveNameChange: (String) -> Unit,
+    poseState: AvatarPoseState,
+    selfPoseState: AvatarPoseState,
+    multiPoseState: app.linkpoint.core.scene.MultiAvatarPoseState,
+    timelineState: AvatarPoseTimelineState,
+    activeSpatialOffset: app.linkpoint.core.scene.AvatarSpatialOffset,
+    selfAvatarId: UUID?,
+    isSelfTarget: Boolean,
+    activeTargetId: UUID?,
+    nearbyAvatars: List<NearbyAvatar>,
+    stagedAvatarCount: Int,
+    customGroupPresets: List<GroupPosePreset>,
+    publishCaptureExpanded: Boolean,
+    onTogglePublishCapture: () -> Unit,
+    timelineExpanded: Boolean,
+    onToggleTimeline: () -> Unit,
+    spatialAlignmentExpanded: Boolean,
+    onToggleSpatialAlignment: () -> Unit,
+    groupPresetsExpanded: Boolean,
+    onToggleGroupPresets: () -> Unit,
+    onRequestDeleteGroupPreset: (GroupPosePreset) -> Unit,
+    publishActionsOverride: PoserPublishActions?,
+    hasCameraHardwareOverride: Boolean?,
+    cameraPermissionGrantedOverride: Boolean?,
+    photoPoseDetectorOverride: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)?,
+    photoFaceDetectorOverride: (suspend (Uri) -> Result<FaceCaptureFrame?>)?,
+    liveFaceFrameOverride: FaceCaptureFrame?,
+    liveCameraPreviewOverride: (@Composable (app.linkpoint.viewer.ui.poser.PoseCaptureMode, Boolean) -> Unit)?,
+    onLiveCaptureCallbacksReadyOverride: (
+        (
+            onLandmarksDetected: (Map<BodyLandmarkType, BodyLandmark3D>) -> Unit,
+            onDetectionError: (Throwable) -> Unit,
+        ) -> Unit
+    )?,
+) {
+    val hasPublishCaptureOverride = poseState.activeBoneCount > 0 || timelineState.hasAnyActiveBones
+    ThemedAccordionSection(
+        title = stringResource(R.string.world_poser_section_publish_capture),
+        icon = LinkpointIcons.Media.CameraSnapshot,
+        expanded = publishCaptureExpanded,
+        onToggle = onTogglePublishCapture,
+        hasActiveOverride = hasPublishCaptureOverride,
+        activeBadgeTestTag = "poser_accordion_active_publish_capture",
+        modifier = Modifier.testTag("poser_accordion_publish_capture"),
+    ) {
+        PoserPublishAndCaptureSection(
+            host = host,
+            poseState = poseState,
+            timelineState = timelineState,
+            hasActiveBones = hasPublishCaptureOverride,
+            suggestedName = saveName.ifBlank {
+                poseState.activePresetName ?: stringResource(R.string.world_poser_publish_default_name)
+            },
+            suggestedFileBaseName = saveName.ifBlank { poseState.activePresetName ?: "custom_pose" },
+            publishActionsOverride = publishActionsOverride,
+            hasCameraHardwareOverride = hasCameraHardwareOverride,
+            cameraPermissionGrantedOverride = cameraPermissionGrantedOverride,
+            photoPoseDetectorOverride = photoPoseDetectorOverride,
+            photoFaceDetectorOverride = photoFaceDetectorOverride,
+            liveFaceFrameOverride = liveFaceFrameOverride,
+            liveCameraPreviewOverride = liveCameraPreviewOverride,
+            onLiveCaptureCallbacksReadyOverride = onLiveCaptureCallbacksReadyOverride,
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(R.string.world_poser_timeline_section_title),
+        icon = LinkpointIcons.Media.Play,
+        expanded = timelineExpanded,
+        onToggle = onToggleTimeline,
+        hasActiveOverride = timelineState.hasMultiKeyframeTrack || timelineState.isPlaying,
+        activeBadgeTestTag = "poser_accordion_active_timeline",
+        modifier = Modifier.testTag("poser_accordion_timeline"),
+    ) {
+        PoserTimelineSection(
+            host = host,
+            timelineState = timelineState,
+            onDeleteKeyframe = { keyframeId ->
+                val previousSelf = selfPoseState
+                val previousTimeline = timelineState
+                host.avatarPoser.deleteTimelineKeyframe(keyframeId)
+                if (snack != null && previousTimeline.keyframes.any { it.id == keyframeId }) {
+                    val msg = ctx.getString(R.string.world_poser_timeline_delete_keyframe_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        showUndoSnackbar(snack, msg, undoLabel) {
+                            host.avatarPoser.restoreAvatarPose(
+                                state = previousSelf,
+                                timelineState = previousTimeline,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(R.string.world_poser_section_spatial_alignment),
+        icon = LinkpointIcons.Action.MoveObject,
+        expanded = spatialAlignmentExpanded,
+        onToggle = onToggleSpatialAlignment,
+        hasActiveOverride = !activeSpatialOffset.isZero,
+        activeBadgeTestTag = "poser_accordion_active_spatial_alignment",
+        modifier = Modifier.testTag("poser_accordion_spatial_alignment"),
+    ) {
+        PoserSpatialAlignmentSection(
+            offset = activeSpatialOffset,
+            hasReferenceAvatar = nearbyAvatars.isNotEmpty(),
+            hasAnyStagedState =
+            stagedAvatarCount > 0 ||
+                !activeSpatialOffset.isZero ||
+                poseState.activeBoneCount > 0 ||
+                timelineState.keyframes.isNotEmpty(),
+            onNudge = { dx, dy, dz, dyaw ->
+                host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
+            },
+            onFaceTarget = {
+                val (sourcePos, sourceRot, targetPos) = resolveAlignmentReferenceTransforms(
+                    host = host,
+                    isSelfTarget = isSelfTarget,
+                    activeTargetId = activeTargetId,
+                    nearbyAvatars = nearbyAvatars,
+                )
+                host.avatarPoser.faceTargetAvatar(
+                    sourcePos = sourcePos,
+                    sourceBaseRot = sourceRot,
+                    targetPos = targetPos,
+                )
+            },
+            onMatchHeight = {
+                val (sourcePos, _, targetPos) = resolveAlignmentReferenceTransforms(
+                    host = host,
+                    isSelfTarget = isSelfTarget,
+                    activeTargetId = activeTargetId,
+                    nearbyAvatars = nearbyAvatars,
+                )
+                host.avatarPoser.matchTargetHeight(
+                    sourcePos = sourcePos,
+                    targetPos = targetPos,
+                )
+            },
+            onResetTarget = {
+                val previousMulti = multiPoseState
+                val previousSelf = selfPoseState
+                val previousTimeline = timelineState
+                val hasTargetChanges =
+                    poseState.activeBoneCount > 0 ||
+                        !activeSpatialOffset.isZero ||
+                        (isSelfTarget && previousTimeline.keyframes.isNotEmpty())
+                host.avatarPoser.resetTargetAvatar()
+                if (snack != null && hasTargetChanges) {
+                    val msg = ctx.getString(R.string.world_poser_reset_target_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        showUndoSnackbar(snack, msg, undoLabel) {
+                            host.avatarPoser.restoreMultiAvatarPoseState(
+                                multiState = previousMulti,
+                                selfPose = previousSelf,
+                                timelineState = previousTimeline,
+                            )
+                        }
+                    }
+                }
+            },
+            onResetAllAvatars = {
+                val previousMulti = multiPoseState
+                val previousSelf = selfPoseState
+                val previousTimeline = timelineState
+                host.avatarPoser.resetAllAvatars()
+                if (
+                    snack != null &&
+                    (
+                        previousMulti.stagedAvatarCount > 0 ||
+                            previousSelf.activeBoneCount > 0 ||
+                            previousTimeline.keyframes.isNotEmpty()
+                        )
+                ) {
+                    val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
+                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    scope.launch {
+                        showUndoSnackbar(snack, msg, undoLabel) {
+                            host.avatarPoser.restoreMultiAvatarPoseState(
+                                multiState = previousMulti,
+                                selfPose = previousSelf,
+                                timelineState = previousTimeline,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(R.string.world_poser_section_group_presets),
+        icon = LinkpointIcons.Avatar.NearbyGroup,
+        expanded = groupPresetsExpanded,
+        onToggle = onToggleGroupPresets,
+        hasActiveOverride = stagedAvatarCount > 1 || customGroupPresets.isNotEmpty(),
+        activeBadgeTestTag = "poser_accordion_active_group_presets",
+        modifier = Modifier.testTag("poser_accordion_group_presets"),
+    ) {
+        PoserGroupPresetsSection(
+            host = host,
+            customGroupPresets = customGroupPresets,
+            groupSaveName = groupSaveName,
+            onGroupSaveNameChange = { onGroupSaveNameChange(it.take(32)) },
+            canSaveGroupPreset = groupSaveName.isNotBlank() && stagedAvatarCount > 0,
+            onApplyGroupPreset = { preset ->
+                val slotAssignments = buildList {
+                    add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
+                    nearbyAvatars.forEach { add(it.id) }
+                }
+                host.avatarPoser.applyGroupPosePreset(preset, slotAssignments)
+            },
+            onSaveGroupPreset = {
+                val participantOrder = buildList {
+                    add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
+                    nearbyAvatars.forEach { add(it.id) }
+                }
+                val _ = host.avatarPoser.saveCurrentGroupPosePreset(groupSaveName, participantOrder)
+                onGroupSaveNameChange("")
+            },
+            onRequestDeleteGroupPreset = onRequestDeleteGroupPreset,
         )
     }
 }
