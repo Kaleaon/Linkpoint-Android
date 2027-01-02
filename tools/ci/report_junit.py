@@ -481,8 +481,12 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
-MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
+LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS = 50.0
+LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS = 100.0
+MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 40.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -520,6 +524,24 @@ DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
 DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
 DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
+DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS = 14.0
+
+
+def _parse_utc_timestamp(value):
+    """Parse an ISO-8601 UTC timestamp string (ending in 'Z' or '+00:00') into an aware UTC datetime."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or not (text.endswith("Z") or text.endswith("+00:00")):
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
 
 _RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -612,6 +634,15 @@ def _require_finite_number(value, label, *, non_negative=False):
     return num
 
 
+def _resolve_non_zero_noise_floor_cap(abs_base_ms):
+    """Return the tiered upper cap (ms) for non-zero absolute noise floors."""
+    if abs_base_ms < LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS:
+        return min(MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    if abs_base_ms < LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS:
+        return min(MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    return MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+
+
 def resolve_latency_noise_floor(
     base_ms,
     *,
@@ -627,10 +658,12 @@ def resolve_latency_noise_floor(
     Mirrors ``resolve_noise_floor`` in ``tools/ci/report_benchmarks.py``.
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
-    and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
-    overrides or defaults never blind regression gates while small baselines
-    tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
+    and ``allow_uncapped`` is ``False``, the absolute floor component is capped
+    by latency tier (at most 25ms for baselines < 50ms, 40ms for 50ms..100ms,
+    and ``MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS`` for >= 100ms), and the resolved
+    floor is ``min(base_floor, max(abs(base_ms) * min_delta_rel_cap, bounded_min_abs))``
+    so oversized overrides or defaults never blind regression gates while small
+    baselines tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
     (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
     tighter explicit ``metric_override`` values). Explicit
     ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
@@ -648,11 +681,13 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
+            abs_base = abs(base_val)
+            tier_cap = _resolve_non_zero_noise_floor_cap(abs_base)
             bounded_min_abs = min(
                 max(0.0, float(min_abs_floor)),
-                MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+                tier_cap,
             )
-            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
+            return min(base_floor, max(abs_base * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped and zero_baseline_max_floor is not None:
@@ -667,10 +702,23 @@ def validate_latency_baseline_document(
     require_run_provenance=False,
     expected_instrumentation_sha256=None,
     allow_pending_calibration=False,
+    enforce_outlier_guards=None,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
 ):
     """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Latency baseline file {source!r} must be a JSON object")
+
+    max_age_days = _require_finite_number(
+        max_pending_calibration_age_days,
+        "max_pending_calibration_age_days",
+        non_negative=True,
+    )
+    if max_age_days <= 0.0:
+        raise ValueError(
+            f"max_pending_calibration_age_days must be > 0 (got {max_pending_calibration_age_days!r})"
+        )
 
     schema_version = data.get("schemaVersion")
     if (
@@ -722,6 +770,62 @@ def validate_latency_baseline_document(
                 f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
                 f"({target_digest.strip()}) does not match current instrumentation digest "
                 f"({expected_instrumentation_sha256})."
+            )
+        current_time = (
+            datetime.now(timezone.utc)
+            if now_utc is None
+            else (
+                now_utc.astimezone(timezone.utc)
+                if now_utc.tzinfo is not None
+                else now_utc.replace(tzinfo=timezone.utc)
+            )
+        )
+        expires_raw = pending.get("expiresAtUtc")
+        expires_ts = _parse_utc_timestamp(expires_raw)
+        if expires_ts is None:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.expiresAtUtc "
+                f"({expires_raw!r}) must be a valid ISO-8601 UTC timestamp"
+            )
+        if current_time > expires_ts:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration expired at "
+                f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+            )
+        raw_commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        marker_raw = (
+            pending.get("createdAtUtc")
+            or pending.get("markedAtUtc")
+            or data.get("generatedAtUtc")
+            or raw_commit.get("timestampUtc")
+        )
+        marker_ts = _parse_utc_timestamp(marker_raw)
+        if marker_ts is None:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration has no valid UTC timestamp "
+                "(pendingCalibration.createdAtUtc / markedAtUtc, generatedAtUtc, or commit.timestampUtc) "
+                "to bound calibration staleness"
+            )
+        if expires_ts <= marker_ts:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.expiresAtUtc "
+                f"({expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) must be after "
+                f"{marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            )
+        window_days = (expires_ts - marker_ts).total_seconds() / 86400.0
+        if window_days > max_age_days:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration window ({window_days:.1f} days "
+                f"from {marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} to "
+                f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) exceeds {max_age_days:.1f}-day limit"
+            )
+        age_days = (current_time - marker_ts).total_seconds() / 86400.0
+        if age_days > max_age_days:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration is stale "
+                f"({age_days:.1f} days old since {marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+                f"exceeds {max_age_days:.1f}-day limit)"
             )
 
     commit_info = None
@@ -1061,6 +1165,7 @@ def validate_latency_baseline_document(
             )
             if entry_elapsed != 0.0:
                 soft_abs = abs(entry_elapsed) * (entry_soft / 100.0)
+                hard_abs = abs(entry_elapsed) * (entry_hard / 100.0)
                 if entry_min_abs_floor > MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor "
@@ -1087,6 +1192,26 @@ def validate_latency_baseline_document(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({rel_capped_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= soft_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= hard_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= hard threshold delta ({hard_abs:.6g}, {entry_hard:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
                     )
             else:
                 if entry_min_delta is not None and entry_min_delta > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:
@@ -1180,7 +1305,13 @@ def validate_latency_baseline_document(
                 )
                 seen_chat_echo_outliers.add(key)
 
-    if require_run_provenance and not has_pending_calibration and sub_ms_handshake_entries:
+    check_outliers = (
+        require_run_provenance
+        if enforce_outlier_guards is None
+        else bool(enforce_outlier_guards)
+    )
+
+    if check_outliers and sub_ms_handshake_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.3f}ms)" for k, val in sub_ms_handshake_entries[:5]
         )
@@ -1193,10 +1324,10 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} contains {len(sub_ms_handshake_entries)} "
             f"sub-millisecond (< {MIN_HANDSHAKE_BASELINE_ELAPSED_MS:.1f} ms) handshake "
             f"baseline(s) ({sample_items}{suffix}); post-connect polling artifacts cannot "
-            "pass --require-run-provenance"
+            "pass baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and login_retry_outlier_entries:
+    if check_outliers and login_retry_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms)" for k, val in login_retry_outlier_entries[:5]
         )
@@ -1209,10 +1340,10 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} contains {len(login_retry_outlier_entries)} "
             f"login retry outlier(s) (>= {MAX_PROVENANCE_LOGIN_ELAPSED_MS:.1f} ms) "
             f"({sample_items}{suffix}); retry-inflated login timings cannot pass "
-            "--require-run-provenance"
+            "baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and teleport_outlier_entries:
+    if check_outliers and teleport_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in teleport_outlier_entries[:5]
         )
@@ -1224,10 +1355,10 @@ def validate_latency_baseline_document(
         raise ValueError(
             f"Latency baseline file {source!r} contains {len(teleport_outlier_entries)} "
             f"teleport stall outlier(s) ({sample_items}{suffix}); stall-inflated teleport "
-            "timings cannot pass --require-run-provenance"
+            "timings cannot pass baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and chat_echo_outlier_entries:
+    if check_outliers and chat_echo_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in chat_echo_outlier_entries[:5]
         )
@@ -1239,7 +1370,7 @@ def validate_latency_baseline_document(
         raise ValueError(
             f"Latency baseline file {source!r} contains {len(chat_echo_outlier_entries)} "
             f"chat_echo stall outlier(s) ({sample_items}{suffix}); stall-inflated chat_echo "
-            "timings cannot pass --require-run-provenance"
+            "timings cannot pass baseline provenance outlier guards"
         )
 
     if (
@@ -1526,6 +1657,9 @@ def load_latency_baseline(
     require_run_provenance=False,
     expected_instrumentation_sha256=None,
     allow_pending_calibration=False,
+    enforce_outlier_guards=None,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
 ):
     if not baseline_path:
         return None
@@ -1538,6 +1672,9 @@ def load_latency_baseline(
         require_run_provenance=require_run_provenance,
         expected_instrumentation_sha256=expected_instrumentation_sha256,
         allow_pending_calibration=allow_pending_calibration,
+        enforce_outlier_guards=enforce_outlier_guards,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
     )
 
 
@@ -2922,6 +3059,12 @@ def build_arg_parser():
         help="When used with --validate-latency-baseline, allow a bounded pendingCalibration block targeting the current instrumentation digest.",
     )
     ap.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+        help="Maximum allowed age/window in days for pendingCalibration before validation fails (default: 14.0).",
+    )
+    ap.add_argument(
         "--write-latency-baseline",
         default="",
         help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
@@ -3066,6 +3209,7 @@ def main(argv=None):
                 require_run_provenance=args.require_run_provenance,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=args.allow_pending_calibration,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -3157,6 +3301,8 @@ def main(argv=None):
             latency_baseline = load_latency_baseline(
                 args.latency_baseline,
                 allow_pending_calibration=True,
+                enforce_outlier_guards=True,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(

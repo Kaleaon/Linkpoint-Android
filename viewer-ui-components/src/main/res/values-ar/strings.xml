@@ -1212,6 +1212,7 @@
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_gesture_restricted">تشغيل الإيماءات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">قيود RLVa نشطة: إجراءات الموقع محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">إعادة ترتيب طبقات %1$s محظورة بقيود RLVa.</string>
@@ -3100,6 +3101,7 @@
     <string name="settings_graphics_power_os_saver">موفّر طاقة النظام</string>
     <string name="settings_graphics_power_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_sky_aurora_summary">ستائر الشفق القطبي المتحركة عبر سماء الليل والشفق</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (النشط %2$s)</string>
     <string name="settings_graphics_ssao_summary">يضاف اتصال ناعم في الزوايا والعقيدات (نصف ريال على مستوى منخفض/ميد، وكاملة على مستوى عال)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
@@ -3750,6 +3752,7 @@
     <string name="social_outfits_status_discarded">تم تجاهل التغييرات غير المحفوظة</string>
     <string name="social_people_pay_l">دفع &#x2066;L$&#x2069;</string>
     <string name="social_people_profile">الملف الشخصي</string>
+    <string name="social_people_radar_legend_resident">المقيم</string>
     <string name="social_profile_display_name_cooldown_hint">الحياة الثانية تسمح بتغيير إسم عرضك مرة كل 7 أيام</string>
     <string name="social_profile_display_name_cooldown_until">التغيير التالي متاح بعد %1$s.</string>
     <string name="social_profile_display_name_dialog_title">\"إيديت\" \"اسمها\"</string>

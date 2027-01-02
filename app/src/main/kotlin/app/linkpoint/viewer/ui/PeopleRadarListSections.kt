@@ -931,7 +931,7 @@ private fun RadarAvatarCard(
         val roleLabel = when {
             blocked -> stringResource(R.string.social_people_radar_legend_blocked)
             isFriend -> stringResource(R.string.social_people_radar_legend_friend)
-            else -> stringResource(FeatureSocialR.string.social_people_radar_legend_resident)
+            else -> stringResource(UiComponentsR.string.social_people_radar_legend_resident)
         }
         val activeLocale = LocalConfiguration.current.locales.get(0)
             ?: LocaleFormatters.defaultLocale()

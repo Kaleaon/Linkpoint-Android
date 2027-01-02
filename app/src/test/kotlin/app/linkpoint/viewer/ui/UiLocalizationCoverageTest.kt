@@ -7631,8 +7631,8 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
         val pathfindingVariants = app.linkpoint.core.model.PathfindingError::class.java.declaredClasses
             .filter { app.linkpoint.core.model.PathfindingError::class.java.isAssignableFrom(it) }
         assertEquals(
-            "PathfindingError must declare all 12 sealed subtypes",
-            12,
+            "PathfindingError must declare all 14 sealed subtypes",
+            14,
             pathfindingVariants.size,
         )
         val consoleErrorVariants = app.linkpoint.core.model.RegionDebugConsoleError::class.java.declaredClasses

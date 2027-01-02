@@ -484,7 +484,7 @@ fun QuickPrefsDrawer(
                             val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
                             val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
                                 stringResource(
-                                    R.string.settings_graphics_slider_effective_value,
+                                    UiComponentsR.string.settings_graphics_slider_effective_value,
                                     "${drawDistance.roundToInt()} m",
                                     "${effectiveDrawDistance.roundToInt()} m",
                                 )
@@ -547,7 +547,7 @@ fun QuickPrefsDrawer(
                             ) {
                                 val effectiveComplexityReadout = if (maxComplexityCapped) {
                                     stringResource(
-                                        R.string.settings_graphics_slider_effective_value,
+                                        UiComponentsR.string.settings_graphics_slider_effective_value,
                                         formatMaxAvatarComplexityCompactLabel(
                                             limit = clampedMaxComplexity,
                                             unlimitedLabel = unlimitedArcLabel,

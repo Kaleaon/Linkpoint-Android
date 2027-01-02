@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,13 +23,12 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
@@ -129,16 +127,14 @@ fun DefaultCreationPermissionsDialog(
                 containerTestTag = "default_perms_category_strip",
             )
 
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(look.densityTokens.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_default_perms_section_next_owner))

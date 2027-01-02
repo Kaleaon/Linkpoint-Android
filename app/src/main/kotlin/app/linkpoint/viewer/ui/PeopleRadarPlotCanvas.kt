@@ -68,8 +68,11 @@ import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.TacticalStrokeTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -964,16 +967,11 @@ private fun RadarPlotCanvas(
             null
         }
     }
+    val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val tacticalStrokes = remember(highContrast) { resolveTacticalStrokeTokens(highContrast) }
-    val shoutRingStroke = remember(density, navChrome, tacticalStrokes, shoutRingDashEffect) {
-        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarShoutRing).toPx() }, pathEffect = shoutRingDashEffect)
-    }
-    val chatRingStroke = remember(density, navChrome, tacticalStrokes) {
-        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarChatRing).toPx() })
-    }
-    val whisperRingStroke = remember(density, navChrome, tacticalStrokes) {
-        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2.dp else tacticalStrokes.radarWhisperRing).toPx() })
+    val plotStrokes = remember(look, density, navChrome, tacticalStrokes, shoutRingDashEffect) {
+        buildRadarPlotStrokes(look, density, navChrome, tacticalStrokes, shoutRingDashEffect)
     }
     val artDecoRadarColors = remember(
         navChrome,
@@ -1305,7 +1303,7 @@ private fun RadarPlotCanvas(
             },
             radius = shoutRadius,
             center = scopeCenter,
-            style = shoutRingStroke,
+            style = plotStrokes.shoutRing,
         )
         drawCircle(
             color = when (radarProfile.ringStyle) {
@@ -1317,7 +1315,7 @@ private fun RadarPlotCanvas(
             },
             radius = chatRadius,
             center = scopeCenter,
-            style = chatRingStroke,
+            style = plotStrokes.chatRing,
         )
         drawCircle(
             color = when (radarProfile.ringStyle) {
@@ -1329,7 +1327,7 @@ private fun RadarPlotCanvas(
             },
             radius = whisperRadius,
             center = scopeCenter,
-            style = whisperRingStroke,
+            style = plotStrokes.whisperRing,
         )
 
         // Directional heading cone anchored at scope center
@@ -1389,7 +1387,7 @@ private fun RadarPlotCanvas(
                         color = blipColor,
                         radius = 14f,
                         center = p,
-                        style = Stroke(width = 2.5f),
+                        style = plotStrokes.selectionRing,
                     )
                 }
                 // Square blip for objects
@@ -1429,7 +1427,7 @@ private fun RadarPlotCanvas(
                         color = if (markerKind == RadarMarkerKind.BLOCKED) blockedMarkerColor else bandColor,
                         radius = 14f,
                         center = p,
-                        style = Stroke(width = 2.5f),
+                        style = plotStrokes.selectionRing,
                     )
                 }
                 when (markerKind) {
@@ -1459,12 +1457,13 @@ private fun RadarPlotCanvas(
 
                         drawPath(friendHaloPath, color = selfHalo)
                         drawPath(friendDiamondPath, color = tintedColor ?: bandColor)
-                        drawPath(friendDiamondPath, color = selfHalo, style = Stroke(width = 1.25f))
+                        drawPath(friendDiamondPath, color = selfHalo, style = plotStrokes.friendDiamond)
                     }
 
                     RadarMarkerKind.BLOCKED -> {
                         val haloHalf = 9f
                         val half = 7f
+                        val blockedCrossStrokePx = plotStrokes.blockedMarkerWidthPx
                         drawRect(
                             color = selfHalo,
                             topLeft = Offset(p.x - haloHalf, p.y - haloHalf),
@@ -1474,20 +1473,20 @@ private fun RadarPlotCanvas(
                             color = blockedMarkerColor,
                             topLeft = Offset(p.x - half, p.y - half),
                             size = Size(half * 2f, half * 2f),
-                            style = Stroke(width = 2f),
+                            style = plotStrokes.blockedMarker,
                         )
                         val cross = 4.5f
                         drawLine(
                             color = blockedMarkerColor,
                             start = Offset(p.x - cross, p.y - cross),
                             end = Offset(p.x + cross, p.y + cross),
-                            strokeWidth = 2f,
+                            strokeWidth = blockedCrossStrokePx,
                         )
                         drawLine(
                             color = blockedMarkerColor,
                             start = Offset(p.x + cross, p.y - cross),
                             end = Offset(p.x - cross, p.y + cross),
-                            strokeWidth = 2f,
+                            strokeWidth = blockedCrossStrokePx,
                         )
                     }
 
@@ -1638,4 +1637,50 @@ internal fun resolveRadarElevationTagColors(
         negative = ColorContrast.ensureMinContrast(error, radarSurfaceColor, textFloor),
         level = ColorContrast.ensureMinContrast(onSurfaceVariant, radarSurfaceColor, textFloor),
     )
+}
+
+private data class RadarPlotStrokes(
+    val shoutRing: Stroke,
+    val chatRing: Stroke,
+    val whisperRing: Stroke,
+    val selectionRing: Stroke,
+    val friendDiamond: Stroke,
+    val blockedMarker: Stroke,
+    val blockedMarkerWidthPx: Float,
+)
+
+private fun buildRadarPlotStrokes(
+    look: ResolvedLook,
+    density: androidx.compose.ui.unit.Density,
+    navChrome: NavChrome,
+    tacticalStrokes: TacticalStrokeTokens,
+    shoutRingDashEffect: PathEffect?,
+): RadarPlotStrokes {
+    val shoutWidth = resolveThemedCanvasStrokeWidth(
+        look = look,
+        baseWidth = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarShoutRing,
+    )
+    val chatWidth = resolveThemedCanvasStrokeWidth(
+        look = look,
+        baseWidth = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarChatRing,
+    )
+    val whisperWidth = resolveThemedCanvasStrokeWidth(
+        look = look,
+        baseWidth = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2.dp else tacticalStrokes.radarWhisperRing,
+    )
+    val selectionWidth = resolveThemedCanvasStrokeWidth(look, 2.5.dp)
+    val friendWidth = resolveThemedCanvasStrokeWidth(look, 1.25.dp)
+    val blockedWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    return with(density) {
+        val blockedPx = blockedWidth.toPx()
+        RadarPlotStrokes(
+            shoutRing = Stroke(width = shoutWidth.toPx(), pathEffect = shoutRingDashEffect),
+            chatRing = Stroke(width = chatWidth.toPx()),
+            whisperRing = Stroke(width = whisperWidth.toPx()),
+            selectionRing = Stroke(width = selectionWidth.toPx()),
+            friendDiamond = Stroke(width = friendWidth.toPx()),
+            blockedMarker = Stroke(width = blockedPx),
+            blockedMarkerWidthPx = blockedPx,
+        )
+    }
 }

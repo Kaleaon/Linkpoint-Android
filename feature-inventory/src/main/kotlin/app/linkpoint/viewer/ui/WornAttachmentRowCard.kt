@@ -60,6 +60,7 @@ fun WornAttachmentRowCard(
     )
     ThemedSurface(
         onClick = onSelect ?: onOpenActions,
+        selected = isSelected,
         role = ThemedSurfaceRole.TILE,
         containerColor = if (isSelected) cs.secondaryContainer else cs.surfaceContainerLow,
         modifier = Modifier

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -1186,15 +1187,13 @@ private fun AnimationMetadataCard(
     } else {
         stringResource(FeatureInventoryR.string.inventory_preview_anim_loop_no)
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.testTag("inventory_preview_anim_metadata"),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
             Row(
@@ -1299,15 +1298,13 @@ private fun AnimationLocalTransportCard(
             FeatureInventoryR.string.inventory_preview_anim_pause_cd
         },
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.testTag("inventory_preview_anim_transport"),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
             Box(

@@ -127,10 +127,15 @@ fun ParcelBoundsSelectorSection(
     val isConnected = sessionState == ConnectionState.CONNECTED
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
     val inspectedParcel by host.session.inspectedParcel.collectAsStateWithLifecycle()
     val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
     val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
+    val rlvaLandEditBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
+        host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled)
+    }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -166,17 +171,15 @@ fun ParcelBoundsSelectorSection(
                 host.session.joinParcel(bounds.west, bounds.south, bounds.east, bounds.north)
         }
         when (result) {
-            ParcelBoundaryOpResult.Disconnected -> {
-                onFeedback(AsyncActionFeedback.Error(ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)))
-            }
-
-            ParcelBoundaryOpResult.InvalidBounds -> {
-                onFeedback(AsyncActionFeedback.Error(ctx.getString(FeatureWorldToolsR.string.settings_parcel_bounds_invalid)))
-            }
-
-            ParcelBoundaryOpResult.NotAuthorized -> {
-                onFeedback(AsyncActionFeedback.Error(ctx.getString(FeatureWorldToolsR.string.settings_parcel_bounds_unauthorized)))
-            }
+            ParcelBoundaryOpResult.Disconnected,
+            ParcelBoundaryOpResult.InvalidBounds,
+            ParcelBoundaryOpResult.NotAuthorized,
+            is ParcelBoundaryOpResult.BlockedByRlva,
+            -> onFeedback(
+                AsyncActionFeedback.Error(
+                    parcelBoundaryOpErrorMessage(ctx, result),
+                ),
+            )
 
             is ParcelBoundaryOpResult.Sent -> {
                 inFlightAction = action
@@ -271,15 +274,12 @@ fun ParcelBoundsSelectorSection(
             color = cs.onSurfaceVariant,
         )
 
-        if (isConnected && !canDivideOrJoin) {
-            ThemedInlineStatusBanner(
-                message = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_unauthorized),
-                tone = StatusBadgeTone.NEUTRAL,
-                icon = null,
-                liveRegionMode = null,
-                modifier = Modifier.testTag("parcel_bounds_unauthorized_notice"),
-            )
-        }
+        ParcelBoundsStatusBanner(
+            ctx = ctx,
+            rlvaLandEditBlockReason = rlvaLandEditBlockReason,
+            isConnected = isConnected,
+            canDivideOrJoin = canDivideOrJoin,
+        )
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)
         AdaptiveActionButtonGroup(
@@ -792,7 +792,7 @@ fun ParcelBoundsSelectorSection(
         )
 
         // Subdivide & Join action buttons (all >= 48dp)
-        val actionsEnabled = isConnected && canDivideOrJoin && selectedBounds != null && !opInFlight
+        val actionsEnabled = isConnected && canDivideOrJoin && rlvaLandEditBlockReason == null && selectedBounds != null && !opInFlight
         ParcelBoundaryActionButtons(
             actionsEnabled = actionsEnabled,
             inFlightAction = inFlightAction,
@@ -839,6 +839,43 @@ fun ParcelBoundsSelectorSection(
             },
             onDismiss = { pendingAction = null },
             confirmTestTag = if (isSubdivide) "parcel_confirm_subdivide" else "parcel_confirm_join",
+        )
+    }
+}
+
+private fun parcelBoundaryOpErrorMessage(
+    ctx: android.content.Context,
+    result: ParcelBoundaryOpResult,
+): String = when (result) {
+    ParcelBoundaryOpResult.Disconnected -> ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
+    ParcelBoundaryOpResult.InvalidBounds -> ctx.getString(FeatureWorldToolsR.string.settings_parcel_bounds_invalid)
+    ParcelBoundaryOpResult.NotAuthorized -> ctx.getString(FeatureWorldToolsR.string.settings_parcel_bounds_unauthorized)
+    is ParcelBoundaryOpResult.BlockedByRlva -> result.reason.formatLocalized(ctx)
+    is ParcelBoundaryOpResult.Sent -> ""
+}
+
+@Composable
+private fun ParcelBoundsStatusBanner(
+    ctx: android.content.Context,
+    rlvaLandEditBlockReason: app.linkpoint.core.model.SessionNoticeReason?,
+    isConnected: Boolean,
+    canDivideOrJoin: Boolean,
+) {
+    if (rlvaLandEditBlockReason != null) {
+        ThemedInlineStatusBanner(
+            message = rlvaLandEditBlockReason.formatLocalized(ctx),
+            tone = StatusBadgeTone.WARNING,
+            icon = null,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("parcel_bounds_rlva_lock_notice"),
+        )
+    } else if (isConnected && !canDivideOrJoin) {
+        ThemedInlineStatusBanner(
+            message = stringResource(FeatureWorldToolsR.string.settings_parcel_bounds_unauthorized),
+            tone = StatusBadgeTone.NEUTRAL,
+            icon = null,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("parcel_bounds_unauthorized_notice"),
         )
     }
 }

@@ -597,7 +597,6 @@
     <string name="settings_graphics_preset_high">Hoch</string>
     <string name="settings_graphics_preset_low">Niedrig</string>
     <string name="settings_graphics_preset_mid">Mittel</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (aktiv %2$s)</string>
     <string name="settings_graphics_status_custom">Benutzerdefiniert (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Einsteiger</string>
     <string name="settings_graphics_tier_high_end">Oberklasse</string>

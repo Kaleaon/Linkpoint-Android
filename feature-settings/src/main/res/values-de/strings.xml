@@ -916,6 +916,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um doppelte GPU-Last zu vermeiden</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um doppelte GPU-Last zu vermeiden</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um doppelte GPU-Last zu vermeiden</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Laufzeit: %1$s · Aus</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
     <string name="settings_graphics_pbr_materials_title">PBR-Materialien &amp; Terrain</string>

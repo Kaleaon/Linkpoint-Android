@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -640,7 +641,13 @@ private fun VisualLensExtractedTextSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentCs.onSurface,
                     modifier = Modifier
-                        .padding(LocalLinkpointDensity.current.cardPadding)
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        )
                         .testTag("visual_lens_extracted_text"),
                 )
             }

@@ -35,10 +35,12 @@ class GlesSkyIblManager internal constructor(
     bootstrapGenerator: (() -> GlesSkyIblWorker.ReadyBootstrap)? = null,
     executorFactory: () -> ExecutorService = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
     internal val staticIblCache: GlesStaticIblCache? = null,
+    staticIblEnabled: Boolean = true,
 ) {
     constructor(
         workerExecutor: ExecutorService? = null,
         cubemapSize: Int = DynamicCubemap.BASE_SIZE,
+        staticIblEnabled: Boolean = true,
     ) : this(
         workerExecutor = workerExecutor,
         cubemapSize = cubemapSize,
@@ -47,6 +49,7 @@ class GlesSkyIblManager internal constructor(
         bootstrapGenerator = null,
         executorFactory = GlesSkyIblWorker.DEFAULT_EXECUTOR_FACTORY,
         staticIblCache = sharedStaticIblCache,
+        staticIblEnabled = staticIblEnabled,
     )
 
     private val worker = GlesSkyIblWorker(
@@ -69,6 +72,7 @@ class GlesSkyIblManager internal constructor(
     private var dynamicCubemapLevels: Int = 0
     private var dynamicCubemapReady: Boolean = false
     private var dynamicModeEnabled: Boolean = false
+    private var staticIblEnabled: Boolean = staticIblEnabled
     private var glResourcesInitialized: Boolean = false
     private var invalidated: Boolean = false
 
@@ -92,6 +96,9 @@ class GlesSkyIblManager internal constructor(
 
     val isDynamicModeEnabled: Boolean
         get() = dynamicModeEnabled
+
+    internal val isStaticIblEnabled: Boolean
+        get() = staticIblEnabled
 
     val isUsingRgba8CubemapFallback: Boolean
         get() = cubemapUseRgba8Fallback
@@ -140,7 +147,7 @@ class GlesSkyIblManager internal constructor(
         if (invalidated) return
         glResourcesInitialized = true
         val cache = staticIblCache
-        if (cache != null) {
+        if (cache != null && (staticIblEnabled || dynamicModeEnabled)) {
             val prepared = cache.getIfReady()
             if (prepared != null) {
                 val _ = uploadStaticResources(prepared)
@@ -154,10 +161,13 @@ class GlesSkyIblManager internal constructor(
     }
 
     /**
-     * Syncs the active [EnvSample], `dynamicSkyIbl` flag, and power/governor [allowRebuild] gate.
+     * Syncs the active [EnvSample], `dynamicSkyIbl` flag, power/governor [allowRebuild] gate, and
+     * [staticEnabled] flag.
      *
      * - When [dynamicEnabled] is `false`, tears down dynamic cubemap resources, clears scratch
-     *   buffers, invalidates worker state, and shuts down the idle lazy worker thread.
+     *   buffers, invalidates worker state, and shuts down the idle lazy worker thread. If
+     *   [staticEnabled] is also `false`, replaces full static BRDF LUT and neutral cubemap
+     *   textures with 1x1 `GL_RGBA8` placeholders (28 B total).
      * - When [dynamicEnabled] is `true` and [allowRebuild] is `false` (e.g. battery saver,
      *   thermal throttling, `CONSERVE` budget, or GPU overload), pauses new background rebuilds
      *   while keeping the last uploaded cubemap bound.
@@ -169,12 +179,17 @@ class GlesSkyIblManager internal constructor(
         ambient: FloatArray,
         dynamicEnabled: Boolean,
         allowRebuild: Boolean = true,
+        staticEnabled: Boolean = staticIblEnabled,
     ) {
         if (invalidated) return
         dynamicModeEnabled = dynamicEnabled
+        staticIblEnabled = staticEnabled
         if (!dynamicEnabled) {
             deleteDynamicCubemapTexture()
             rgba8ScratchBuf = null
+            if (!staticIblEnabled) {
+                resetStaticTexturesToPlaceholders()
+            }
             worker.invalidate()
             worker.shutdownIfIdle()
             return
@@ -205,7 +220,7 @@ class GlesSkyIblManager internal constructor(
         if (invalidated) return false
         var uploadedAny = false
         val cache = staticIblCache
-        if (cache != null && glResourcesInitialized && (!brdfLutReady || !neutralCubemapReady)) {
+        if (cache != null && glResourcesInitialized && (staticIblEnabled || dynamicModeEnabled) && (!brdfLutReady || !neutralCubemapReady)) {
             val prepared = cache.getIfReady()
             if (prepared != null) {
                 if (uploadStaticResources(prepared)) {
@@ -263,14 +278,17 @@ class GlesSkyIblManager internal constructor(
     /**
      * Releases CPU scratch buffers (`rgba8ScratchBuf` and worker `DynamicCubemap.Scratch`) and
      * drops queued worker results on any memory trim. When [aggressive] is `true`, also deletes
-     * the dynamic cubemap GL texture and shuts down the idle lazy worker thread while keeping
-     * placeholder/neutral textures valid.
+     * the dynamic cubemap GL texture, evicts process-wide static IBL buffers ([staticIblCache],
+     * [GlesBrdfLutGenerator], and [cachedNeutralPackedCubemapRef]), and shuts down the idle lazy
+     * worker thread while keeping bound placeholder/neutral textures valid.
      */
     fun trimMemory(aggressive: Boolean) {
         rgba8ScratchBuf = null
         DynamicCubemap.trimMemory(aggressive)
         if (aggressive) {
             deleteDynamicCubemapTexture()
+            staticIblCache?.clear()
+            trimStaticCaches()
             worker.invalidate()
             worker.shutdownIfIdle()
         } else {
@@ -282,8 +300,9 @@ class GlesSkyIblManager internal constructor(
      * Applies a runtime [DeviceTier] transition on the GL thread: releases CPU scratch buffers,
      * cancels pending worker builds, drops oversized [DynamicCubemap] static lookup tables,
      * updates the target cubemap resolution from [RenderTierPolicy.forTier], deletes the dynamic
-     * cubemap texture on tier downgrade, and clears the installed fingerprint so subsequent syncs
-     * rebuild at the new resolution.
+     * cubemap texture on tier downgrade, replaces full static textures with 1x1 placeholders on
+     * [DeviceTier.CONSTRAINED] when dynamic IBL is disabled, and clears the installed fingerprint
+     * so subsequent syncs rebuild at the new resolution.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         val nextSize = RenderTierPolicy.forTier(tier).skyCubemapSize
@@ -302,6 +321,10 @@ class GlesSkyIblManager internal constructor(
             }
         } else if (sizeChanged) {
             worker.clearInstalledFingerprint()
+        }
+        if (tier == DeviceTier.CONSTRAINED && !dynamicModeEnabled) {
+            staticIblEnabled = false
+            resetStaticTexturesToPlaceholders()
         }
     }
 
@@ -502,6 +525,36 @@ class GlesSkyIblManager internal constructor(
         dynamicCubemapLevels = 0
         dynamicCubemapReady = false
         dynamicCubemapEstimatedBytes = 0L
+    }
+
+    private fun resetStaticTexturesToPlaceholders() {
+        if (!glResourcesInitialized || invalidated) return
+        var resetAny = false
+        if (brdfLutReady || brdfLutEstimatedBytes > PLACEHOLDER_2D_BYTES) {
+            if (brdfLutTexId != 0) {
+                glOps.deleteTextures(1, intArrayOf(brdfLutTexId))
+                brdfLutTexId = 0
+            }
+            brdfLutReady = false
+            brdfLutEstimatedBytes = 0L
+            createBrdfLutPlaceholderTexture()
+            resetAny = true
+        }
+        if (neutralCubemapReady || neutralCubemapEstimatedBytes > PLACEHOLDER_CUBEMAP_BYTES) {
+            if (neutralCubemapTexId != 0) {
+                glOps.deleteTextures(1, intArrayOf(neutralCubemapTexId))
+                neutralCubemapTexId = 0
+            }
+            neutralCubemapReady = false
+            neutralCubemapLevels = 1
+            neutralCubemapEstimatedBytes = 0L
+            createNeutralCubemapPlaceholderTexture()
+            resetAny = true
+        }
+        if (resetAny) {
+            worker.resetBootstrap()
+            glOps.activeTexture(GLES20.GL_TEXTURE0)
+        }
     }
 
     private fun uploadStaticResources(prepared: PreparedStaticIblAssets): Boolean {
@@ -859,10 +912,19 @@ class GlesSkyIblManager internal constructor(
         }
 
         /** Cached static neutral packed cubemap (computed lazily on the background worker once per process). */
-        private val cachedNeutralPackedCubemap: GlesCubemapPacker.PackedCubemap by lazy {
-            GlesCubemapPacker.packR11G11B10F(
-                DynamicCubemap.generate(neutralSky, neutralState, size = NEUTRAL_CUBEMAP_SIZE),
-            )
+        private val cachedNeutralPackedCubemapLock = Any()
+
+        @Volatile
+        private var cachedNeutralPackedCubemapRef: GlesCubemapPacker.PackedCubemap? = null
+
+        internal val hasCachedNeutralPackedCubemap: Boolean
+            get() = cachedNeutralPackedCubemapRef != null
+
+        internal fun trimStaticCaches() {
+            synchronized(cachedNeutralPackedCubemapLock) {
+                cachedNeutralPackedCubemapRef = null
+            }
+            GlesBrdfLutGenerator.trimMemory()
         }
 
         internal fun prepareDefaultStaticIblAssets(): PreparedStaticIblAssets {
@@ -870,14 +932,18 @@ class GlesSkyIblManager internal constructor(
             return PreparedStaticIblAssets(
                 rg16fBrdfBufferProvider = GlesBrdfLutGenerator::cachedRg16fBuffer,
                 rgba8BrdfBufferProvider = GlesBrdfLutGenerator::cachedRgba8Buffer,
-                neutralCubemap = cachedNeutralPackedCubemap,
+                neutralCubemap = getOrCreateCachedNeutralPackedCubemap(),
             )
         }
 
         /** Process-wide static IBL cache shared across GL contexts and [GlesSkyIblManager] instances. */
         internal val sharedStaticIblCache: GlesStaticIblCache = GlesStaticIblCache()
 
-        internal fun getOrCreateCachedNeutralPackedCubemap(): GlesCubemapPacker.PackedCubemap = cachedNeutralPackedCubemap
+        internal fun getOrCreateCachedNeutralPackedCubemap(): GlesCubemapPacker.PackedCubemap = cachedNeutralPackedCubemapRef ?: synchronized(cachedNeutralPackedCubemapLock) {
+            cachedNeutralPackedCubemapRef ?: GlesCubemapPacker.packR11G11B10F(
+                DynamicCubemap.generate(neutralSky, neutralState, size = NEUTRAL_CUBEMAP_SIZE),
+            ).also { cachedNeutralPackedCubemapRef = it }
+        }
 
         /**
          * Disables sky IBL for [program] by zeroing `uIblParams`, binding texture `0` on

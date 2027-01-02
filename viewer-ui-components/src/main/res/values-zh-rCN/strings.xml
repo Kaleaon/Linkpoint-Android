@@ -1127,6 +1127,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_gesture_restricted">播放手势已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 限制生效中：位置操作已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">重新排列 %1$s 图层已被 RLVa 限制阻止。</string>
@@ -2580,6 +2581,7 @@
     <string name="settings_graphics_power_os_saver">系统省电模式</string>
     <string name="settings_graphics_power_thermal_limit">温度限制</string>
     <string name="settings_graphics_sky_aurora_summary">在夜空与暮色天空中呈现动态极光幕布</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (当前 %2$s)</string>
     <string name="settings_graphics_ssao_summary">在角和裂缝中添加软接触阴影(低/中半分,高半分)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
@@ -3115,6 +3117,7 @@
     <string name="social_outfits_status_discarded">已放弃未保存的更改</string>
     <string name="social_people_pay_l">给 L$ 付款</string>
     <string name="social_people_profile">简介</string>
+    <string name="social_people_radar_legend_resident">居民</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life允许每7天更改一次显示名.</string>
     <string name="social_profile_display_name_cooldown_until">%1$s之后的下一次更改可以使用.</string>
     <string name="social_profile_display_name_dialog_title">编辑显示名称</string>

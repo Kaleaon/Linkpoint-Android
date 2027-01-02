@@ -1161,6 +1161,7 @@
     <string name="core_notice_rlva_flying_restricted">Restricción de RLVa activa: volar está desactivado</string>
     <string name="core_notice_rlva_gesture_restricted">Reproducir gestos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentarse en el suelo está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restricción de RLVa activa: las acciones de ubicación están bloqueadas</string>
     <string name="core_notice_rlva_outfit_restricted">Cambiar de atuendo está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restricción de RLVa activa: el chat público está bloqueado</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordenar las capas de %1$s está bloqueado por restricciones de RLVa.</string>
@@ -2788,6 +2789,7 @@
     <string name="settings_graphics_power_os_saver">Ahorro de energía del sistema</string>
     <string name="settings_graphics_power_thermal_limit">Límite térmico</string>
     <string name="settings_graphics_sky_aurora_summary">Cortinas animadas de auroras boreales en cielos nocturnos y crepusculares</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (activo %2$s)</string>
     <string name="settings_graphics_ssao_summary">Agrega el contacto suave afeitado en esquinas y grietas (half-res en Low/Med, rejillas completas en High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssao_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
@@ -3369,6 +3371,7 @@
     <string name="social_outfits_status_discarded">Cambios sin guardar descartados</string>
     <string name="social_people_pay_l">Paga L$</string>
     <string name="social_people_profile">Perfil</string>
+    <string name="social_people_radar_legend_resident">Residente</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permite cambiar su nombre de pantalla una vez cada 7 días.</string>
     <string name="social_profile_display_name_cooldown_until">Siguiente cambio disponible después de %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Editar nombre de pantalla</string>

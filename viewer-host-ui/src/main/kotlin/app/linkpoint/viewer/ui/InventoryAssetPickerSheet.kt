@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -366,7 +367,13 @@ fun InventoryAssetPickerSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -406,7 +413,13 @@ fun InventoryAssetPickerSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    .padding(
+                                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                            look = LocalLinkpointLook.current,
+                                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                        ),
+                                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {

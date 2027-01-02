@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -122,7 +123,10 @@ fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(FeatureWorldToolsR.string.settings_land_experiences_read_only_notice)))
+                val msg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    ?.formatLocalized(ctx)
+                    ?: ctx.getString(FeatureWorldToolsR.string.settings_land_experiences_read_only_notice)
+                Result.failure(IllegalStateException(msg))
             }
         },
         onRemoveExperience = { category, expId ->
@@ -137,7 +141,10 @@ fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             if (ok) {
                 Result.success(Unit)
             } else {
-                Result.failure(IllegalStateException(ctx.getString(FeatureWorldToolsR.string.settings_land_experiences_read_only_notice)))
+                val msg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    ?.formatLocalized(ctx)
+                    ?: ctx.getString(FeatureWorldToolsR.string.settings_land_experiences_read_only_notice)
+                Result.failure(IllegalStateException(msg))
             }
         },
         onRefresh = {
@@ -195,8 +202,7 @@ fun ParcelAdminScreenState.MediaTabContent(
             p.media != null ||
             audioState.media != null
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
@@ -209,8 +215,7 @@ fun ParcelAdminScreenState.MediaTabContent(
         Column(
             modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -1162,7 +1167,7 @@ fun ParcelAdminScreenState.AccessTabContent(
                             retryAction = null
                             actionFeedback =
                                 AsyncActionFeedback.Error(
-                                    ctx.getString(FeatureWorldToolsR.string.settings_parcel_admin_not_authorized),
+                                    parcelMutationErrorMessage(),
                                 )
                         }
                     }
@@ -1230,13 +1235,17 @@ fun ParcelAdminScreenState.AccessTabContent(
                     icon = LinkpointIcons.Action.Trash,
                     enabled = canManage,
                     onClick = {
-                        host.session.updateParcelAccessList(
-                            false,
-                            allowedList.filterNot {
-                                it.agentId ==
-                                    entry.agentId
-                            },
-                        )
+                        if (!host.session.updateParcelAccessList(
+                                false,
+                                allowedList.filterNot {
+                                    it.agentId ==
+                                        entry.agentId
+                                },
+                            )
+                        ) {
+                            retryAction = null
+                            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
+                        }
                     },
                 )
             }
@@ -1274,13 +1283,17 @@ fun ParcelAdminScreenState.AccessTabContent(
                     icon = LinkpointIcons.Action.Trash,
                     enabled = canManage,
                     onClick = {
-                        host.session.updateParcelAccessList(
-                            true,
-                            bannedList.filterNot {
-                                it.agentId ==
-                                    entry.agentId
-                            },
-                        )
+                        if (!host.session.updateParcelAccessList(
+                                true,
+                                bannedList.filterNot {
+                                    it.agentId ==
+                                        entry.agentId
+                                },
+                            )
+                        ) {
+                            retryAction = null
+                            actionFeedback = AsyncActionFeedback.Error(parcelMutationErrorMessage())
+                        }
                     },
                 )
             }
@@ -1384,7 +1397,7 @@ fun ParcelAdminScreenState.TerraformTabContent(
                 valueRange = 2f..12f,
                 unit = SliderValueUnit.METERS,
             )
-            val canTerraform = host.session.canTerraformCurrentParcel(parcel = p, region = region)
+            val canTerraform = rlvaLandEditBlockReason == null && host.session.canTerraformCurrentParcel(parcel = p, region = region)
             val terraformActionLabel = stringResource(terraformAction.labelRes())
             ThemedButton(
                 onClick = {
@@ -1399,8 +1412,10 @@ fun ParcelAdminScreenState.TerraformTabContent(
                             "Applied $terraformActionLabel brush around avatar.",
                         )
                     } else {
+                        val rlvaBlockMsg = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                            ?.formatLocalized(ctx)
                         AsyncActionFeedback.Error(
-                            ctx.getString(
+                            rlvaBlockMsg ?: ctx.getString(
                                 if (region?.blockTerraform == true) {
                                     FeatureWorldToolsR.string.world_terrain_sculpt_blocked_region
                                 } else {
@@ -1423,20 +1438,25 @@ fun ParcelAdminScreenState.TerraformTabContent(
             ThemedButton(
                 onClick = {
                     retryAction = null
-                    actionFeedback = runCatching {
-                        host.session.undoTerraform()
-                    }.fold(
-                        onSuccess = {
-                            AsyncActionFeedback.Success(
-                                ctx.getString(FeatureWorldToolsR.string.settings_parcel_admin_undo_terrain_requested),
-                            )
-                        },
-                        onFailure = {
-                            AsyncActionFeedback.Error(
-                                ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
-                            )
-                        },
-                    )
+                    val rlvaBlock = host.session.rlvaLandEditBlockReason(rlvaEnabled = host.rlvaEnabled.value)
+                    actionFeedback = if (rlvaBlock != null) {
+                        AsyncActionFeedback.Error(rlvaBlock.formatLocalized(ctx))
+                    } else {
+                        runCatching {
+                            host.session.undoTerraform()
+                        }.fold(
+                            onSuccess = {
+                                AsyncActionFeedback.Success(
+                                    ctx.getString(FeatureWorldToolsR.string.settings_parcel_admin_undo_terrain_requested),
+                                )
+                            },
+                            onFailure = {
+                                AsyncActionFeedback.Error(
+                                    ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable),
+                                )
+                            },
+                        )
+                    }
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 enabled = canTerraform && isConnected,

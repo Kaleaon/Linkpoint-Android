@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -97,14 +98,13 @@ fun ParcelObjectsSection(
     val look = LocalLinkpointLook.current
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedAdaptiveKeyValueRow(

@@ -737,7 +737,6 @@
     <string name="settings_graphics_preset_high">عالٍ</string>
     <string name="settings_graphics_preset_low">منخفض</string>
     <string name="settings_graphics_preset_mid">متوسط</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (النشط %2$s)</string>
     <string name="settings_graphics_status_custom">مخصص (~%1$s)</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>
     <string name="settings_graphics_tier_high_end">عالٍ</string>

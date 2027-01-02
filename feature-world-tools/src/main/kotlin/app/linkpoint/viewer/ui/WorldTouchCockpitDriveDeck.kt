@@ -104,6 +104,7 @@ fun TouchCockpitDrivePadColumn(
             leftSteerInteraction = driveInteractions.left,
             rightSteerInteraction = driveInteractions.right,
             onPulseSteerStep = driveCallbacks.onPulseTurnStep,
+            scale = driveState.movementPadScale,
             modifier = modifier.testTag("world_touch_cockpit_drive_deck"),
         )
         return
@@ -352,6 +353,7 @@ fun TouchCockpitPostureRow(
                 autoSlowEnabled = driveState.vehicleCockpitState.autoSlowEnabled,
                 autoSlowTriggered = driveState.vehicleCockpitState.autoSlowTriggered,
                 onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
+                scale = driveState.movementPadScale,
             )
         }
         if (driveState.isSeated && driveState.scriptControls.hasCapturedControls && driveState.vehicleCockpitState.preferStandardPad) {

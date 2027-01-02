@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -189,8 +191,7 @@ fun ProfileExtrasDialogState.AboutTabContent(
                     ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedCard(
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -199,8 +200,7 @@ fun ProfileExtrasDialogState.AboutTabContent(
                         val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(LocalLinkpointDensity.current.cardPadding),
+                                .fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             AdaptiveCompactEntityHeader(
@@ -578,7 +578,13 @@ fun ProfileExtrasDialogState.GroupsTabContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                                .padding(
+                                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

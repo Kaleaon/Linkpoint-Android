@@ -1164,7 +1164,6 @@
     <string name="social_people_permissions_received_from">Read-only permissions from %1$s</string>
     <string name="social_people_permissions_received_state_granted">%1$s: granted to you</string>
     <string name="social_people_permissions_received_state_not_granted">%1$s: not granted to you</string>
-    <string name="social_people_radar_legend_resident">Resident</string>
     <string name="social_people_radar_legend_you">You</string>
     <string name="social_people_this_resident_fallback">this resident</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.</string>

@@ -1308,7 +1308,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.COMPACT, 6, 10, 14, NavIndicatorRadius(6.dp), 10, 1.0, 0.2f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.STARGATE, 4, 6, 10, NavIndicatorRadius(4.dp), 10, 1.0, 1.2f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.WINAMP, 0, 1, 2, NavIndicatorRadius(0.dp), 8, 1.5, 0.9f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.PSP_XMB, 8, 12, 16, NavIndicatorRadius(8.dp), 12, 0.0, 0.4f, 10, false, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.PSP_XMB, 8, 12, 16, NavIndicatorRadius(8.dp), 12, 1.0, 0.4f, 10, false, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.MAC_AQUA, 8, 12, 16, NavIndicatorRadius(10.dp), 12, 1.0, 0.1f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
         )
 
@@ -3250,7 +3250,7 @@ class ThemeAndLayoutTest {
                         assertEquals("$stateTag shadow", DesktopShadowSpec.NONE, chrome.shadow)
                         assertEquals("$stateTag actionButtonStyle", FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                         assertEquals("$stateTag actionButtonSize", 24.dp, chrome.actionButtonSize)
-                        assertEquals("$stateTag actionButtonBorderWidth", 1.dp, chrome.actionButtonBorderWidth)
+                        assertEquals("$stateTag actionButtonBorderWidth", if (highContrast) 2.dp else 1.dp, chrome.actionButtonBorderWidth)
                         assertFalse("$stateTag actionButtonUseBevel", chrome.actionButtonUseBevel)
                         assertTrue("$stateTag actionButtonAlpha >= 0.92f", chrome.actionButtonAlpha >= 0.92f)
                         val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)

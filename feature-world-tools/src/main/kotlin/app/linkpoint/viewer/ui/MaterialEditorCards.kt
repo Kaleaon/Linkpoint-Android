@@ -45,6 +45,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -59,7 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
-import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -255,7 +257,13 @@ fun MaterialSurfacePropertiesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -396,7 +404,13 @@ fun MaterialAlphaRenderingCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -473,7 +487,13 @@ fun MaterialTexturesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.screenPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
+                    vertical = density.screenPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
             Text(
@@ -598,246 +618,227 @@ fun MaterialUvTransformsCard(
         mutableStateOf(radiansToDegrees(currentTransform.rotation).roundToInt().toString())
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainer,
-        shape = look.cardShape,
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.material_editor_uv_transforms),
+        expanded = expanded,
+        onToggle = onToggleExpanded,
         enabled = enabled,
-        modifier = modifier
+        toggleEnabled = true,
+        containerModifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
+        modifier = Modifier.testTag("material_editor_uv_toggle"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainer,
+            shape = look.cardShape,
+            enabled = enabled,
+        ) { bodyPadding ->
+            val contentCs = MaterialTheme.colorScheme
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp)
-                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
-                    .testTag("material_editor_uv_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    .padding(bodyPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.material_editor_uv_transforms),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                )
-            }
-            if (expanded) {
-                ThemedHorizontalDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.screenPadding),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                // Per-slot selector chips
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = density.itemSpacing,
+                    verticalSpacing = density.itemSpacing,
                 ) {
-                    // Per-slot selector chips
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = density.itemSpacing,
-                        verticalSpacing = density.itemSpacing,
-                    ) {
-                        MaterialEditorTextureSlot.entries.forEach { slot ->
-                            ThemedChip(
-                                selected = selectedSlot == slot,
-                                onClick = { onSelectSlot(slot) },
-                                label = { Text(stringResource(slot.shortLabelRes())) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("material_editor_uv_slot_${slot.tagKey}"),
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = repeatUText,
-                            onValueChange = { raw ->
-                                repeatUText = raw
-                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = v)))
-                                }
-                            },
-                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_u", "Repeat U"))) },
-                            enabled = enabled,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(textInputModifier)
-                                .testTag("material_editor_uv_repeat_u"),
-                        )
-                        ThemedTextField(
-                            value = repeatVText,
-                            onValueChange = { raw ->
-                                repeatVText = raw
-                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = v)))
-                                }
-                            },
-                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_v", "Repeat V"))) },
-                            enabled = enabled,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(textInputModifier)
-                                .testTag("material_editor_uv_repeat_v"),
-                        )
-                    }
-
-                    val isFlippedH = (LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale) ?: currentTransform.scaleU) < 0f
-                    val isFlippedV = (LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale) ?: currentTransform.scaleV) < 0f
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
+                    MaterialEditorTextureSlot.entries.forEach { slot ->
                         ThemedChip(
-                            selected = isFlippedH,
-                            enabled = enabled,
-                            onClick = {
-                                val current = LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale)
-                                    ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
-                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
-                                repeatUText = formatUvNumber(flipped, locale = activeLocale)
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = flipped)))
-                            },
-                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h_cd", "Flip texture horizontally")),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.SwapVertical,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .rotate(90f),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h", "Flip H")),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
+                            selected = selectedSlot == slot,
+                            onClick = { onSelectSlot(slot) },
+                            label = { Text(stringResource(slot.shortLabelRes())) },
                             modifier = Modifier
-                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("material_editor_uv_flip_h"),
-                        )
-                        ThemedChip(
-                            selected = isFlippedV,
-                            enabled = enabled,
-                            onClick = {
-                                val current = LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale)
-                                    ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
-                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
-                                repeatVText = formatUvNumber(flipped, locale = activeLocale)
-                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = flipped)))
-                            },
-                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v_cd", "Flip texture vertically")),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.SwapVertical,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v", "Flip V")),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("material_editor_uv_flip_v"),
+                                .testTag("material_editor_uv_slot_${slot.tagKey}"),
                         )
                     }
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = offsetUText,
-                            onValueChange = { raw ->
-                                offsetUText = raw
-                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetU = v)))
-                                }
-                            },
-                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_u", "Offset U"))) },
-                            enabled = enabled,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(textInputModifier)
-                                .testTag("material_editor_uv_offset_u"),
-                        )
-                        ThemedTextField(
-                            value = offsetVText,
-                            onValueChange = { raw ->
-                                offsetVText = raw
-                                LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
-                                    onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetV = v)))
-                                }
-                            },
-                            label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_v", "Offset V"))) },
-                            enabled = enabled,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(textInputModifier)
-                                .testTag("material_editor_uv_offset_v"),
-                        )
-                    }
-
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
                     ThemedTextField(
-                        value = rotationText,
+                        value = repeatUText,
                         onValueChange = { raw ->
-                            rotationText = raw
-                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { deg ->
-                                onDraftChange(
-                                    draft.withTransform(
-                                        selectedSlot.slot,
-                                        currentTransform.copy(rotation = degreesToRadians(deg)),
-                                    ),
-                                )
+                            repeatUText = raw
+                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = v)))
                             }
                         },
-                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_rotation", "Rotation"))) },
-                        trailingIcon = {
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.material_editor_uv_deg_suffix),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                                modifier = Modifier.padding(end = density.itemSpacing),
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_u", "Repeat U"))) },
+                        enabled = enabled,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(textInputModifier)
+                            .testTag("material_editor_uv_repeat_u"),
+                    )
+                    ThemedTextField(
+                        value = repeatVText,
+                        onValueChange = { raw ->
+                            repeatVText = raw
+                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = v)))
+                            }
+                        },
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_v", "Repeat V"))) },
+                        enabled = enabled,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(textInputModifier)
+                            .testTag("material_editor_uv_repeat_v"),
+                    )
+                }
+
+                val isFlippedH = (LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale) ?: currentTransform.scaleU) < 0f
+                val isFlippedV = (LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale) ?: currentTransform.scaleV) < 0f
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedChip(
+                        selected = isFlippedH,
+                        enabled = enabled,
+                        onClick = {
+                            val current = LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale)
+                                ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                            val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                            repeatUText = formatUvNumber(flipped, locale = activeLocale)
+                            onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = flipped)))
+                        },
+                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h_cd", "Flip texture horizontally")),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.SwapVertical,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(90f),
                             )
                         },
+                        label = {
+                            Text(
+                                text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h", "Flip H")),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("material_editor_uv_flip_h"),
+                    )
+                    ThemedChip(
+                        selected = isFlippedV,
+                        enabled = enabled,
+                        onClick = {
+                            val current = LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale)
+                                ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                            val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                            repeatVText = formatUvNumber(flipped, locale = activeLocale)
+                            onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = flipped)))
+                        },
+                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v_cd", "Flip texture vertically")),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.SwapVertical,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v", "Flip V")),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("material_editor_uv_flip_v"),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedTextField(
+                        value = offsetUText,
+                        onValueChange = { raw ->
+                            offsetUText = raw
+                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetU = v)))
+                            }
+                        },
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_u", "Offset U"))) },
                         enabled = enabled,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .then(textInputModifier)
-                            .testTag("material_editor_uv_rotation"),
+                            .testTag("material_editor_uv_offset_u"),
+                    )
+                    ThemedTextField(
+                        value = offsetVText,
+                        onValueChange = { raw ->
+                            offsetVText = raw
+                            LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { v ->
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(offsetV = v)))
+                            }
+                        },
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_offset_v", "Offset V"))) },
+                        enabled = enabled,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(textInputModifier)
+                            .testTag("material_editor_uv_offset_v"),
                     )
                 }
+
+                ThemedTextField(
+                    value = rotationText,
+                    onValueChange = { raw ->
+                        rotationText = raw
+                        LocaleFormatters.parseDecimalFloat(raw, activeLocale)?.let { deg ->
+                            onDraftChange(
+                                draft.withTransform(
+                                    selectedSlot.slot,
+                                    currentTransform.copy(rotation = degreesToRadians(deg)),
+                                ),
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_rotation", "Rotation"))) },
+                    trailingIcon = {
+                        Text(
+                            text = stringResource(FeatureWorldToolsR.string.material_editor_uv_deg_suffix),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.padding(end = density.itemSpacing),
+                        )
+                    },
+                    enabled = enabled,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(textInputModifier)
+                        .testTag("material_editor_uv_rotation"),
+                )
             }
         }
     }

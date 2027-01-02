@@ -14,7 +14,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_sky_aurora_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_constrained
     "settings_graphics_sky_aurora_summary_governor_conserve" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_governor_conserve
     "settings_graphics_sky_aurora_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_thermal
-    "settings_graphics_slider_effective_value" -> R.string.settings_graphics_slider_effective_value
+    "settings_graphics_slider_effective_value" -> UiComponentsR.string.settings_graphics_slider_effective_value
     "settings_graphics_soft_shadow_pcss_summary" -> R.string.settings_graphics_soft_shadow_pcss_summary
     "settings_graphics_soft_shadow_pcss_summary_gles" -> R.string.settings_graphics_soft_shadow_pcss_summary_gles
     "settings_graphics_soft_shadow_pcss_title" -> R.string.settings_graphics_soft_shadow_pcss_title

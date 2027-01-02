@@ -632,7 +632,6 @@
     <string name="settings_graphics_preset_high">Alta</string>
     <string name="settings_graphics_preset_low">Bassa</string>
     <string name="settings_graphics_preset_mid">Media</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (attivo %2$s)</string>
     <string name="settings_graphics_status_custom">Personalizzato (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Economico</string>
     <string name="settings_graphics_tier_high_end">Fascia alta</string>

@@ -445,7 +445,7 @@ class PspXmbFrostedContrastTest {
     fun pspXmbHighContrastShellRuleWidthAndOpaqueHeaderDivider_meet45To1ContrastAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         assertEquals(
-            0.75.dp,
+            1.dp,
             resolveShellRuleWidth(LayoutPacks.PSP_XMB.borderWidth, fallback = 0.75.dp),
         )
 
@@ -488,8 +488,8 @@ class PspXmbFrostedContrastTest {
             )
 
             assertEquals(
-                "${palette.key} PSP_XMB standard rule width must stay 0.75.dp",
-                0.75.dp,
+                "${palette.key} PSP_XMB standard rule width must stay 1.dp",
+                1.dp,
                 resolveShellRuleWidth(LayoutPacks.PSP_XMB.borderWidth, fallback = 0.75.dp),
             )
             assertEquals(

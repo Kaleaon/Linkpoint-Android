@@ -667,7 +667,6 @@
     <string name="settings_graphics_preset_high">Высокое</string>
     <string name="settings_graphics_preset_low">Низкое</string>
     <string name="settings_graphics_preset_mid">Среднее</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (активно %2$s)</string>
     <string name="settings_graphics_status_custom">Свои (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Бюджетный</string>
     <string name="settings_graphics_tier_high_end">Высокий</string>

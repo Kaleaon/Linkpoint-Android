@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -238,8 +239,7 @@ fun PreTeleportReadinessSheetContent(
         )
 
         // Safe Arrival protections summary card
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedCard(
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier
@@ -249,8 +249,7 @@ fun PreTeleportReadinessSheetContent(
             val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(

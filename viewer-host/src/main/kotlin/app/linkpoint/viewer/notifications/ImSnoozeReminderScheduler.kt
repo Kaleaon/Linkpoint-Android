@@ -43,9 +43,17 @@ object ImSnoozeReminderScheduler {
     @Volatile
     internal var foregroundChimeInvokerForTest: ((ViewerHost?) -> Unit)? = null
 
-    fun defaultStore(context: Context): ImInboxTriageStore {
+    fun defaultStore(
+        context: Context,
+        maxBookmarksPerAccount: Int = ImInboxTriageStore.DEFAULT_MAX_BOOKMARKS_PER_ACCOUNT,
+        maxTotalBytes: Long = ImInboxTriageStore.DEFAULT_MAX_TOTAL_BYTES,
+    ): ImInboxTriageStore {
         val appContext = context.applicationContext ?: context
-        return ImInboxTriageStore(File(appContext.filesDir, STORE_DIR_NAME))
+        return ImInboxTriageStore(
+            rootDir = File(appContext.filesDir, STORE_DIR_NAME),
+            maxBookmarksPerAccount = maxBookmarksPerAccount,
+            maxTotalBytes = maxTotalBytes,
+        )
     }
 
     fun alarmIntentUri(accountScope: String, peerId: UUID): Uri = "linkpoint://im-snooze/${Uri.encode(accountScope)}/$peerId".toUri()

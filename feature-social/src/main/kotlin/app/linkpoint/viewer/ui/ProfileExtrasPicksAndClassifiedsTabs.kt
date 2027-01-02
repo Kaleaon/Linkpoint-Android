@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.RegionInfo
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun ProfileExtrasDialogState.PicksTabContent(
@@ -53,6 +55,11 @@ fun ProfileExtrasDialogState.PicksTabContent(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     if (isOwnProfile) {
         ThemedButton(
             onClick = {
@@ -72,6 +79,7 @@ fun ProfileExtrasDialogState.PicksTabContent(
                 }
                 statusText = null
             },
+            enabled = showPickForm || !locationRestrictedByRlva,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -90,8 +98,19 @@ fun ProfileExtrasDialogState.PicksTabContent(
                 ),
             )
         }
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_picks_rlva_location_restricted"),
+            )
+        }
         if (showPickForm) {
             val isEditingPick = editingPickId != null
+            val effectivePickUseCurrentLoc = pickUseCurrentLoc && !locationRestrictedByRlva
             ThemedSectionTitle(
                 stringResource(
                     if (isEditingPick) {
@@ -124,11 +143,16 @@ fun ProfileExtrasDialogState.PicksTabContent(
             if (isEditingPick) {
                 ThemedSwitchRow(
                     title = stringResource(FeatureSocialR.string.social_profile_extras_set_current_location),
-                    summary = currentRegion?.name?.let {
-                        stringResource(FeatureSocialR.string.social_profile_current_region, it)
+                    summary = if (locationRestrictedByRlva) {
+                        stringResource(UiComponentsR.string.core_notice_rlva_location_restricted)
+                    } else {
+                        currentRegion?.name?.let {
+                            stringResource(FeatureSocialR.string.social_profile_current_region, it)
+                        }
                     },
-                    checked = pickUseCurrentLoc,
+                    checked = effectivePickUseCurrentLoc,
                     onCheckedChange = { pickUseCurrentLoc = it },
+                    enabled = !locationRestrictedByRlva,
                     modifier = Modifier.testTag("profile_pick_relocate_switch"),
                 )
             }
@@ -146,10 +170,11 @@ fun ProfileExtrasDialogState.PicksTabContent(
                                 FeatureSocialR.string.social_profile_save_pick
                             },
                         ),
+                        enabled = isEditingPick || !locationRestrictedByRlva,
                         onClick = {
                             val targetPickId = editingPickId ?: UUID.randomUUID()
                             val existing = selectedPick?.takeIf { it.pickId == targetPickId }
-                            val preservedPos = if (isEditingPick && !pickUseCurrentLoc && existing != null) {
+                            val preservedPos = if (isEditingPick && !effectivePickUseCurrentLoc && existing != null) {
                                 Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
                             } else {
                                 null
@@ -300,6 +325,11 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     if (isOwnProfile) {
         ThemedButton(
             onClick = {
@@ -326,6 +356,7 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 }
                 statusText = null
             },
+            enabled = showAdForm || !locationRestrictedByRlva,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -342,8 +373,19 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 ),
             )
         }
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_classifieds_rlva_location_restricted"),
+            )
+        }
         if (showAdForm) {
             val isEditingAd = editingAdId != null
+            val effectiveAdUseCurrentLoc = adUseCurrentLoc && !locationRestrictedByRlva
             ThemedSectionTitle(
                 stringResource(
                     if (isEditingAd) {
@@ -421,11 +463,16 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
             if (isEditingAd) {
                 ThemedSwitchRow(
                     title = stringResource(FeatureSocialR.string.social_profile_extras_set_current_location),
-                    summary = currentRegion?.name?.let {
-                        stringResource(FeatureSocialR.string.social_profile_current_region, it)
+                    summary = if (locationRestrictedByRlva) {
+                        stringResource(UiComponentsR.string.core_notice_rlva_location_restricted)
+                    } else {
+                        currentRegion?.name?.let {
+                            stringResource(FeatureSocialR.string.social_profile_current_region, it)
+                        }
                     },
-                    checked = adUseCurrentLoc,
+                    checked = effectiveAdUseCurrentLoc,
                     onCheckedChange = { adUseCurrentLoc = it },
+                    enabled = !locationRestrictedByRlva,
                     modifier = Modifier.testTag("profile_classified_relocate_switch"),
                 )
             }
@@ -443,6 +490,7 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
                                 FeatureSocialR.string.social_profile_publish_classified
                             },
                         ),
+                        enabled = isEditingAd || !locationRestrictedByRlva,
                         onClick = {
                             val parsedFee = adFeeInput.toIntOrNull()
                             if (parsedFee == null || parsedFee < 0) {
@@ -452,7 +500,7 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
                             adFeeError = null
                             val targetAdId = editingAdId ?: UUID.randomUUID()
                             val existing = selectedClassified?.takeIf { it.classifiedId == targetAdId }
-                            val preservedPos = if (isEditingAd && !adUseCurrentLoc && existing != null) {
+                            val preservedPos = if (isEditingAd && !effectiveAdUseCurrentLoc && existing != null) {
                                 Triple(existing.posGlobalX, existing.posGlobalY, existing.posGlobalZ)
                             } else {
                                 null

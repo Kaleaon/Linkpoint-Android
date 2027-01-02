@@ -1144,6 +1144,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa-Einschränkung aktiv: Fliegen ist deaktiviert</string>
     <string name="core_notice_rlva_gesture_restricted">Das Abspielen von Gesten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Das Sitzen auf dem Boden ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa-Einschränkung aktiv: Standortaktionen sind blockiert</string>
     <string name="core_notice_rlva_outfit_restricted">Das Wechseln von Outfits ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa-Einschränkung aktiv: Öffentlicher Chat ist blockiert</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Das Neuordnen von %1$s-Schichten ist durch RLVa-Einschränkungen blockiert.</string>
@@ -2684,6 +2685,7 @@
     <string name="settings_graphics_power_os_saver">System-Energiesparmodus</string>
     <string name="settings_graphics_power_thermal_limit">Thermisches Limit</string>
     <string name="settings_graphics_sky_aurora_summary">Animierte Nordlicht-Vorhänge am Nacht- und Dämmerungshimmel</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (aktiv %2$s)</string>
     <string name="settings_graphics_ssao_summary">Fügt weiche Kontaktschattierungen in Ecken und Spalten hinzu (Halb-Res auf Low/Med, Voll-Res auf High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Angehalten, während Battery Saver aktiv ist, um das Frame Pacing zu schützen</string>
     <string name="settings_graphics_ssao_summary_constrained">Auf eingeschränkten Geräten deaktiviert, um die GPU-Framezeiten im Rahmen zu halten</string>
@@ -3242,6 +3244,7 @@
     <string name="social_outfits_status_discarded">Ungespeicherte Änderungen verworfen</string>
     <string name="social_people_pay_l">L$ zahlen</string>
     <string name="social_people_profile">Profil</string>
+    <string name="social_people_radar_legend_resident">Wohngebiet</string>
     <string name="social_profile_display_name_cooldown_hint">Mit Second Life können Sie Ihren Anzeigenamen einmal alle 7 Tage ändern.</string>
     <string name="social_profile_display_name_cooldown_until">Nächste Änderung verfügbar nach %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Bearbeiten des Anzeigenamens</string>

@@ -101,6 +101,26 @@ internal class LegacyBakeCache {
     }
 
     /**
+     * Release all locally cached uncompressed baked RGBA8 buffers under memory pressure while
+     * keeping [bakedTextures], [bakeCacheHashes], [regionGeneration], [cacheEpoch], and
+     * [hasCommittedBake] intact so appearance snapshots and in-flight commits keep working.
+     */
+    internal fun trimMemory() {
+        val evictedIds = synchronized(lock) {
+            if (pendingEvictions.isEmpty() && localBakedRgba.isEmpty()) {
+                return@synchronized emptyList<UUID>()
+            }
+            val cleared = ArrayList<UUID>(localBakedRgba.size + pendingEvictions.size)
+            val _ = cleared.addAll(pendingEvictions)
+            pendingEvictions.clear()
+            val _ = cleared.addAll(localBakedRgba.keys)
+            localBakedRgba.clear()
+            cleared
+        }
+        notifyEvicted(evictedIds)
+    }
+
+    /**
      * Invalidate all cached legacy bake textures and hashes and advance the cache epoch.
      * Monotonically advances [regionGeneration] so an out-of-order invalidation for an
      * older region generation can never rewind the active epoch.

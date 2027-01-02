@@ -133,7 +133,7 @@ fun GroupsChat(
     }
 
     val chatAnnounceLabels = chatAnnouncementLabels()
-    val residentFallback = stringResource(FeatureSocialR.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {

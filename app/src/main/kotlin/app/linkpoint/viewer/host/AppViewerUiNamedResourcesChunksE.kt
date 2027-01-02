@@ -1073,7 +1073,7 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_people_profile" -> UiComponentsR.string.social_people_profile
     "social_people_radar_legend_blocked" -> R.string.social_people_radar_legend_blocked
     "social_people_radar_legend_friend" -> R.string.social_people_radar_legend_friend
-    "social_people_radar_legend_resident" -> FeatureSocialR.string.social_people_radar_legend_resident
+    "social_people_radar_legend_resident" -> UiComponentsR.string.social_people_radar_legend_resident
     "social_people_remove" -> R.string.social_people_remove
     "social_people_remove_friend" -> R.string.social_people_remove_friend
     "social_people_remove_from_your_friends_list" -> R.string.social_people_remove_from_your_friends_list

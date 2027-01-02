@@ -91,7 +91,7 @@ fun LocalChat(
     val canShowLocalName: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
         { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
     }
-    val hiddenSenderFallback = stringResource(FeatureSocialR.string.social_people_radar_legend_resident)
+    val hiddenSenderFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val chatAnnounceLabels = chatAnnouncementLabels()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()

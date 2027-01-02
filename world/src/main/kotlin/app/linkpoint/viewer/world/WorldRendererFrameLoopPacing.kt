@@ -15,17 +15,14 @@ internal fun WorldRenderer.applyPostFrameGovernorResult(
         onQualityPostDirty = { qualityPostDirty = true },
         onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
             lastBudgetAllowSecondaryMaps = allowSecondaryMaps
-            staticInstancePool.destroyAll()
+            staticInstancePool.invalidateSecondaryMaterialBatches()
             forceSync = true
-            hudRenderer.invalidateTextures()
         },
         onAvatarSecondaryMaterialMapsChanged = { allowAvatarSecondaryMaps ->
             lastBudgetAllowAvatarSecondaryMaps = allowAvatarSecondaryMaps
             forceSync = true
-            hudRenderer.invalidateTextures()
         },
         onBudgetTierChanged = {
-            hudRenderer.invalidateTextures()
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
                 userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,

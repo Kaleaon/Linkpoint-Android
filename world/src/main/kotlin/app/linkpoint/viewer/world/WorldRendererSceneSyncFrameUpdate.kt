@@ -4,6 +4,7 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.env.UnderwaterCaustics
 import app.linkpoint.core.env.UnderwaterCausticsConfig
 import app.linkpoint.core.env.UnderwaterCausticsPolicy
@@ -513,27 +514,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
         val waterEffectsTier = effectsBudgetTier.toCoreQualityTier()
-        val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
-            WaterRipplePolicy.resolve(
-                deviceTier = deviceTier,
-                effectsBudgetTier = waterEffectsTier,
-                batterySaverEnabled = effectiveBatterySaver,
-                thermalThrottling = waterPowerPolicy.thermalThrottling,
-                conserveMode = waterPowerPolicy.conserveMode,
-            )
-        } else {
-            WaterRippleTierConfig.DISABLED
-        }
-        if (!frozen) {
-            environmentRenderer.updateWaterRipples(
-                avatarX = avatarPos.x,
-                avatarY = avatarPos.y,
-                avatarZ = avatarPos.z,
-                waterHeight = waterH,
-                dtSeconds = simDt,
-                config = rippleConfig,
-            )
-        }
+        syncRegionWaterMeshAndRipples(
+            waterPowerPolicy = waterPowerPolicy,
+            waterEffectsTier = waterEffectsTier,
+            avatarPos = avatarPos,
+            waterH = waterH,
+            simDt = simDt,
+            frozen = frozen,
+        )
         val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             UnderwaterCausticsPolicy.resolve(
                 deviceTier = deviceTier,
@@ -683,6 +671,46 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
     }
 }
 
+private fun WorldRenderer.syncRegionWaterMeshAndRipples(
+    waterPowerPolicy: FilamentPowerLoadPolicy,
+    waterEffectsTier: app.linkpoint.core.EffectsQualityTier,
+    avatarPos: Vec3,
+    waterH: Float,
+    simDt: Float,
+    frozen: Boolean,
+) {
+    val waterMeshConfig = RegionWaterMeshPolicy.resolve(
+        deviceTier = deviceTier,
+        effectsBudgetTier = waterEffectsTier,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = waterPowerPolicy.thermalThrottling,
+        conserveMode = waterPowerPolicy.conserveMode,
+        gpuOverloaded = waterPowerPolicy.gpuOverloaded,
+    )
+    val _ = environmentRenderer.updateWaterMeshPolicy(waterMeshConfig)
+    val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
+        WaterRipplePolicy.resolve(
+            deviceTier = deviceTier,
+            effectsBudgetTier = waterEffectsTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = waterPowerPolicy.thermalThrottling,
+            conserveMode = waterPowerPolicy.conserveMode,
+        )
+    } else {
+        WaterRippleTierConfig.DISABLED
+    }
+    if (!frozen) {
+        environmentRenderer.updateWaterRipples(
+            avatarX = avatarPos.x,
+            avatarY = avatarPos.y,
+            avatarZ = avatarPos.z,
+            waterHeight = waterH,
+            dtSeconds = simDt,
+            config = rippleConfig,
+        )
+    }
+}
+
 private fun WorldRenderer.updateProjectedLabelsAndGizmo(
     pose: CameraPose,
     now: Long,
@@ -826,9 +854,11 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             cascades = sunCascades,
         )
         if (sunShadowsActive) {
-            val sunShadowRange = resolveSunShadowFar(
+            val sunShadowRange = WorldRenderOptimization.resolveFilamentSunShadowFar(
                 drawDistanceMeters = effectiveDrawDist,
-                casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
                 cameraFar = CAMERA_FAR,
             )
             volumes.setSunShadow(

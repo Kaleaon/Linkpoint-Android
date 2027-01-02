@@ -562,7 +562,6 @@
     <string name="settings_graphics_preset_high">높음</string>
     <string name="settings_graphics_preset_low">낮음</string>
     <string name="settings_graphics_preset_mid">보통</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (활성 %2$s)</string>
     <string name="settings_graphics_status_custom">사용자 지정 (~%1$s)</string>
     <string name="settings_graphics_tier_budget">보급형</string>
     <string name="settings_graphics_tier_high_end">고급형</string>

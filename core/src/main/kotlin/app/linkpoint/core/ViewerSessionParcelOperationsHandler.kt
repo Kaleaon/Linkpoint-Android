@@ -171,6 +171,7 @@ internal fun ViewerSession.buyParcelPassImpl(): ParcelPurchaseSubmissionResult {
 }
 
 internal fun ViewerSession.reclaimCurrentParcelImpl() {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     requireConnected()
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
@@ -180,6 +181,7 @@ internal fun ViewerSession.reclaimCurrentParcelImpl() {
 
 /** Permanently abandon/release the current owned parcel via `ParcelRelease` (Low 212). */
 internal fun ViewerSession.abandonCurrentParcelImpl(): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canReleaseParcel(cur)) return false
@@ -189,6 +191,7 @@ internal fun ViewerSession.abandonCurrentParcelImpl(): Boolean {
 }
 
 internal fun ViewerSession.deedCurrentParcelToGroupImpl(groupId: UUID) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     requireConnected()
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
@@ -235,6 +238,10 @@ internal fun ViewerSession.divideParcelImpl(
     east: Float,
     north: Float,
 ): ParcelBoundaryOpResult {
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandEditAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return ParcelBoundaryOpResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val activeCircuit = circuit
     if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) {
         return ParcelBoundaryOpResult.Disconnected
@@ -291,6 +298,10 @@ internal fun ViewerSession.joinParcelImpl(
     east: Float,
     north: Float,
 ): ParcelBoundaryOpResult {
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandEditAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return ParcelBoundaryOpResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val activeCircuit = circuit
     if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) {
         return ParcelBoundaryOpResult.Disconnected

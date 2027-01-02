@@ -280,4 +280,48 @@ class GridHealthAndHypergridPassportTest {
         snapshot = HypergridPassportReducer.clearAll()
         assertTrue(snapshot.entries.isEmpty())
     }
+
+    @Test
+    fun isSecondLifeGridDetectsTrustedLindenLabHostsAndIgnoresMalformedOrSpoofedUrls() {
+        val lindenHosts = listOf(
+            "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            "https://login.aditi.lindenlab.com/cgi-bin/login.cgi",
+            "https://simhost-123.agni.secondlife.io:12043/cap/abc",
+            "https://secondlife.com/login",
+            "https://status.secondlifegrid.net/api/v2/summary.json",
+            "http://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            "login.agni.lindenlab.com/cgi-bin/login.cgi",
+        )
+        for ((idx, url) in lindenHosts.withIndex()) {
+            val customSl = Grid(
+                key = "custom-sl-$idx",
+                label = "Custom SL $idx",
+                loginUrl = url,
+                allowCleartextCaps = true,
+                allowInsecureTls = true,
+            )
+            assertTrue("Expected Linden Lab host to be classified as Second Life: $url", GridInfoClient.isSecondLifeGrid(customSl))
+            assertFalse("Expected cleartext to be forced off for Linden Lab host: $url", GridInfoClient.effectiveAllowCleartext(customSl))
+        }
+
+        val nonLindenUrls = listOf(
+            "",
+            "   ",
+            "not a valid uri :::://bad",
+            "mailto:resident@secondlife.com",
+            "https://evilsecondlife.io/login",
+            "https://simhost.agni.secondlife.io.evil.example/login",
+            "http://grid.opensim.example:8002/",
+        )
+        for ((idx, url) in nonLindenUrls.withIndex()) {
+            val grid = Grid(
+                key = "custom-other-$idx",
+                label = "Other $idx",
+                loginUrl = url,
+                allowCleartextCaps = true,
+            )
+            assertFalse("Expected non-Linden/malformed URL not to match Second Life: '$url'", GridInfoClient.isSecondLifeGrid(grid))
+            assertTrue("Expected OpenSim/non-Linden opt-in to remain respected: '$url'", GridInfoClient.effectiveAllowCleartext(grid))
+        }
+    }
 }

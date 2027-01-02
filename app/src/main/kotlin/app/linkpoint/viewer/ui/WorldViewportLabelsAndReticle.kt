@@ -179,6 +179,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
             horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
+            hudScale = hudOverlayLayout.topEssentialsScale,
         )
 
         if (shouldShowTerrainSculptTopStatusPill(

@@ -315,7 +315,7 @@ fun Messages(
     val canShowNameFor: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
         { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
     }
-    val residentFallback = stringResource(FeatureSocialR.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val imCoalescer = remember(id, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var imLiveAnnouncement by remember(id) { mutableStateOf("") }
     var imPendingVersion by remember(id) { mutableIntStateOf(0) }

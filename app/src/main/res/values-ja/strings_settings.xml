@@ -562,7 +562,6 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (有効 %2$s)</string>
     <string name="settings_graphics_status_custom">カスタム (~%1$s)</string>
     <string name="settings_graphics_tier_budget">エントリー</string>
     <string name="settings_graphics_tier_high_end">ハイエンド</string>

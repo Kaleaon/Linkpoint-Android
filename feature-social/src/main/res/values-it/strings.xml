@@ -1207,7 +1207,6 @@
     <string name="social_people_permissions_received_from">Permessi di sola lettura da %1$s</string>
     <string name="social_people_permissions_received_state_granted">%1$s: concesso a te</string>
     <string name="social_people_permissions_received_state_not_granted">%1$s: non concesso a te</string>
-    <string name="social_people_radar_legend_resident">Residente</string>
     <string name="social_people_radar_legend_you">Tu</string>
     <string name="social_people_this_resident_fallback">questo residente</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Assente e Occupato attivano le animazioni di presenza sul simulatore e la risposta automatica al massimo una volta ogni 10 minuti per residente.</string>

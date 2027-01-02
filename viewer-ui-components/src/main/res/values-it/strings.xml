@@ -1161,6 +1161,7 @@
     <string name="core_notice_rlva_flying_restricted">Restrizione RLVa attiva: il volo è disabilitato</string>
     <string name="core_notice_rlva_gesture_restricted">La riproduzione delle gesture è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restrizione RLVa attiva: le azioni sulla posizione sono bloccate</string>
     <string name="core_notice_rlva_outfit_restricted">Il cambio di outfit è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrizione RLVa attiva: la chat pubblica è bloccata</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Il riordino dei livelli di %1$s è bloccato dalle restrizioni RLVa.</string>
@@ -2788,6 +2789,7 @@
     <string name="settings_graphics_power_os_saver">Risparmio energetico di sistema</string>
     <string name="settings_graphics_power_thermal_limit">Limite termico</string>
     <string name="settings_graphics_sky_aurora_summary">Tende animate di aurora boreale nei cieli notturni e crepuscolari</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (attivo %2$s)</string>
     <string name="settings_graphics_ssao_summary">Aggiunge ombreggiatura morbida di contatto in angoli e fessure (mezza ris. su Basso/Medio, piena su Alto)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">In pausa mentre Risparmio energetico è attivo per mantenere stabile il framerate</string>
     <string name="settings_graphics_ssao_summary_constrained">Disattivato sui dispositivi limitati per mantenere i tempi di frame GPU entro il budget</string>
@@ -3369,6 +3371,7 @@
     <string name="social_outfits_status_discarded">Modifiche non salvate annullate</string>
     <string name="social_people_pay_l">Paga L$</string>
     <string name="social_people_profile">Profilo</string>
+    <string name="social_people_radar_legend_resident">Residente</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life consente di cambiare il nome visualizzato una volta ogni 7 giorni.</string>
     <string name="social_profile_display_name_cooldown_until">Prossima modifica disponibile dopo il %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifica nome visualizzato</string>

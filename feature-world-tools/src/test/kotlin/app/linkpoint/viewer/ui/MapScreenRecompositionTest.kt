@@ -457,8 +457,10 @@ class MapScreenRecompositionTest {
         val canvasIdx = liveOverlayBody.indexOf("Canvas(")
         val surfaceIdx = liveOverlayBody.indexOf("Surface(")
         val offsetIdx = liveOverlayBody.indexOf(".offset {")
+            .takeIf { it >= 0 }
+            ?: liveOverlayBody.indexOf(".absoluteOffset {")
         assertTrue("Canvas must precede YOU badge Surface", canvasIdx in 0 until surfaceIdx)
-        assertTrue("YOU badge must use Modifier.offset lambda", offsetIdx > surfaceIdx)
+        assertTrue("YOU badge must use Modifier.offset or Modifier.absoluteOffset lambda", offsetIdx > surfaceIdx)
         val betweenCanvasAndSurface = liveOverlayBody.substring(0, canvasIdx)
         assertFalse(
             "WorldMapLiveOverlayContent must not read agentPosState.value before Canvas draw lambda",

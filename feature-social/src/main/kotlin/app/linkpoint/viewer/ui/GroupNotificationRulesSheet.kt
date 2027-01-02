@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,7 +45,6 @@ import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -62,11 +61,13 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedRemovableTagChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
@@ -545,10 +546,17 @@ private fun DeliveryModeOptionCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val bevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrActive = selected,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = if (selected) cs.secondaryContainer else cs.surfaceContainer,
+        bevelRaised = bevelRaised,
         modifier = Modifier.fillMaxWidth(),
     ) {
         ThemedRadioRow(
@@ -556,6 +564,7 @@ private fun DeliveryModeOptionCard(
             summary = subtitle,
             selected = selected,
             onClick = onClick,
+            interactionSource = interactionSource,
             modifier = Modifier.testTag(testTag),
         )
     }
@@ -624,37 +633,12 @@ private fun KeywordChipEditorSection(
             ) {
                 for (word in chips) {
                     val removeCd = stringResource(FeatureSocialR.string.group_notif_keyword_remove_cd, word)
-                    ThemedSurface(
-                        onClick = { onRemoveChip(word) },
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = look.badgeShape,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = removeCd }
-                            .testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
-                    ) {
-                        val contentCs = MaterialTheme.colorScheme
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = density.controlHorizontalPadding,
-                                vertical = density.compactSpacing,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                        ) {
-                            Text(
-                                text = word,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = contentCs.onSurface,
-                            )
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = null,
-                                tint = contentCs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    ThemedRemovableTagChip(
+                        label = word,
+                        removeContentDescription = removeCd,
+                        onRemove = { onRemoveChip(word) },
+                        modifier = Modifier.testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
+                    )
                 }
             }
         }

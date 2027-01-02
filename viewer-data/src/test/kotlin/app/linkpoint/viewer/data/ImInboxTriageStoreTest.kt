@@ -146,4 +146,60 @@ class ImInboxTriageStoreTest {
         val expectedTomorrow = ZonedDateTime.of(2027, 1, 2, 9, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals(expectedTomorrow, computeImSnoozeUntilMs(ImSnoozePreset.TOMORROW, noon, zone))
     }
+
+    @Test
+    fun diskMetricsUpdateLimitsAndReclaimBytesWorkAcrossGrids() {
+        val root = tempFolder.newFolder("triage_caps")
+        val store = ImInboxTriageStore(root)
+        val oldScope = "agni_${"a".repeat(64)}"
+        val activeScope = "aditi_${"b".repeat(64)}"
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+
+        val _ = store.setPinned(oldScope, peerA, pinned = true, nowMs = 1_000L)
+        assertTrue(store.indexFile(oldScope).setLastModified(1_000L))
+        val _ = store.setPinned(activeScope, peerB, pinned = true, nowMs = 5_000L)
+        assertTrue(store.indexFile(activeScope).setLastModified(50_000L))
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertTrue((perGrid["agni"] ?: 0L) > 0L)
+        assertTrue((perGrid["aditi"] ?: 0L) > 0L)
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(perGrid.values.sum(), store.totalBytesOnDisk())
+
+        // updateLimits() tightens bookmark cap and immediately enforces global byte cap.
+        val activeBytes = store.indexFile(activeScope).length()
+        store.updateLimits(maxBookmarksPerAccount = 2, maxTotalBytes = activeBytes)
+        assertEquals(2, store.maxBookmarksPerAccount)
+        assertEquals(activeBytes, store.maxTotalBytes)
+        assertTrue(store.load(oldScope).isEmpty)
+        assertTrue(store.load(activeScope).isPinned(peerB))
+
+        // Updated bookmark cap trims newly added bookmarks to 2.
+        store.updateLimits(maxBookmarksPerAccount = 2, maxTotalBytes = ImInboxTriageStore.DEFAULT_MAX_TOTAL_BYTES)
+        for (i in 1..4) {
+            val _ = store.toggleBookmark(
+                activeScope,
+                ImMessageBookmark(
+                    id = "bm-$i",
+                    peerId = peerB,
+                    peerName = "Bob",
+                    senderId = peerB,
+                    senderName = "Bob",
+                    bodyText = "Message $i",
+                    timestampMs = i * 1_000L,
+                    savedAtMs = i * 1_000L,
+                ),
+            )
+        }
+        assertEquals(2, store.load(activeScope).bookmarks.size)
+
+        // reclaimBytes prioritizes inactive scopes before activeAccountScope.
+        val _ = store.setPinned(oldScope, peerA, pinned = true, nowMs = 2_000L)
+        assertTrue(store.indexFile(oldScope).setLastModified(2_000L))
+        val reclaimed = store.reclaimBytes(bytesToFree = 1L, activeAccountScope = activeScope)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertTrue(store.load(oldScope).isEmpty)
+        assertTrue(store.load(activeScope).isPinned(peerB))
+    }
 }

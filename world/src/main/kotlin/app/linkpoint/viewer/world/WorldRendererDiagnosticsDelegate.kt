@@ -288,6 +288,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 powerConstrained = tierResult.workerConcurrencyConstrained,
                 sharedPool = sharedPool,
                 geometryWorker = geometryWorker,
+                textureFetcher = textureFetcherRef,
+                thermalTier = tierResult.thermalTier,
+                effectiveBatterySaver = tierResult.effectiveBatterySaver,
             )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,

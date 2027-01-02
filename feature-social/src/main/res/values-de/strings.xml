@@ -1159,7 +1159,6 @@
     <string name="social_people_permissions_received_from">Schreibgeschützte Berechtigungen von %1$s</string>
     <string name="social_people_permissions_received_state_granted">%1$s: dir erteilt</string>
     <string name="social_people_permissions_received_state_not_granted">%1$s: dir nicht erteilt</string>
-    <string name="social_people_radar_legend_resident">Wohngebiet</string>
     <string name="social_people_radar_legend_you">Sie</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>

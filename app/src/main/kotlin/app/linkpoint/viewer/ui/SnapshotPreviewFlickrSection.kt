@@ -218,6 +218,7 @@ internal fun SnapshotPreviewFlickrSection(
     snapshotMetadata: SnapshotMetadata,
     includeLocation: Boolean,
     onIncludeLocationChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean = false,
     posting: Boolean,
     onPostingChange: (Boolean) -> Unit,
     onActiveJobChange: (Job?) -> Unit,
@@ -739,16 +740,12 @@ internal fun SnapshotPreviewFlickrSection(
         }
 
         // 6. Include location & SLURL Switch Row
-        ThemedSwitchRow(
-            title = stringResource(R.string.snapshot_preview_include_location_label),
-            checked = includeLocation,
-            onCheckedChange = { checked ->
-                onIncludeLocationChange(checked)
-                FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
-            },
-            modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
-            summary = stringResource(R.string.snapshot_preview_flickr_include_location_summary),
-            enabled = controlsEnabled,
+        FlickrIncludeLocationSwitchRow(
+            host = host,
+            includeLocation = includeLocation,
+            locationRestrictedByRlva = locationRestrictedByRlva,
+            controlsEnabled = controlsEnabled,
+            onIncludeLocationChange = onIncludeLocationChange,
         )
 
         // 6b. Outfit Credits & Creator Tags
@@ -1005,6 +1002,33 @@ internal fun SnapshotPreviewFlickrSection(
             )
         }
     }
+}
+
+@Composable
+private fun FlickrIncludeLocationSwitchRow(
+    host: ViewerHost,
+    includeLocation: Boolean,
+    locationRestrictedByRlva: Boolean,
+    controlsEnabled: Boolean,
+    onIncludeLocationChange: (Boolean) -> Unit,
+) {
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_location_label),
+        checked = includeLocation && !locationRestrictedByRlva,
+        onCheckedChange = { checked ->
+            onIncludeLocationChange(checked)
+            FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
+        },
+        modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
+        summary = stringResource(
+            if (locationRestrictedByRlva) {
+                UiComponentsR.string.core_notice_rlva_location_restricted
+            } else {
+                R.string.snapshot_preview_flickr_include_location_summary
+            },
+        ),
+        enabled = controlsEnabled && !locationRestrictedByRlva,
+    )
 }
 
 @Composable

@@ -55,6 +55,7 @@ internal fun GraphicsLightingTabSection(
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
     val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -204,7 +205,11 @@ internal fun GraphicsLightingTabSection(
         )
     }
 
-    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
+    val spatialUpscalingActive = controlCap.isFilamentSpatialUpscalingActive(dynamicResolution)
+    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
+        rawMode = antiAliasingMode,
+        spatialUpscalingActive = spatialUpscalingActive,
+    )
     val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
     val effectiveSsr = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl)
     val aaSsaoSsrOverrideCount = (if (effectiveAaMode != AntiAliasingMode.NONE) 1 else 0) +
@@ -234,7 +239,10 @@ internal fun GraphicsLightingTabSection(
                     ThemedSegmentedOption(
                         value = mode,
                         label = stringResource(mode.shortLabelRes),
-                        enabled = controlCap.isAntiAliasingModeEnabled(mode),
+                        enabled = controlCap.isAntiAliasingModeEnabled(
+                            mode = mode,
+                            spatialUpscalingActive = spatialUpscalingActive,
+                        ),
                         testTag = "settings_aa_${mode.key}",
                     )
                 },

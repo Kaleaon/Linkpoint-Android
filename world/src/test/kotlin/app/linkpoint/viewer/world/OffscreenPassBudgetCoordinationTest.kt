@@ -529,4 +529,140 @@ class OffscreenPassBudgetCoordinationTest {
         assertTrue(compositedPlan.usesAtlas)
         assertSame(atlas, compositedPlan.boundTexture)
     }
+
+    @Test
+    fun coordinatorBudgetsGodRaysWithAllOtherEightPassesAndKeepsDirectFallbackSuppressedWhenDeferred() {
+        val coordinator = OffscreenPassFrameCoordinator()
+
+        // 1. Under gpuBackpressure (cap = 0), GOD_RAYS is deferred and direct full-res fallback stays suppressed.
+        var directFallbackSuppressed = false
+        var compositeDetached = false
+        var targetReleased = false
+        val backpressurePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                godRaysEligible = true,
+            ),
+        )
+        assertEquals(0, backpressurePlan.budgetCapUnits)
+        assertEquals(0, backpressurePlan.usedCostUnits)
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+        assertEquals(
+            FilamentGodRaysFrameAction.DEFER_SUPPRESS_DIRECT_FALLBACK,
+            resolveFilamentGodRaysFrameAction(
+                runHalfResGodRays = true,
+                executeGodRaysInPlan = backpressurePlan.shouldExecute(OffscreenPassKind.GOD_RAYS),
+            ),
+        )
+        when (
+            resolveFilamentGodRaysFrameAction(
+                runHalfResGodRays = true,
+                executeGodRaysInPlan = backpressurePlan.shouldExecute(OffscreenPassKind.GOD_RAYS),
+            )
+        ) {
+            FilamentGodRaysFrameAction.DEFER_SUPPRESS_DIRECT_FALLBACK -> {
+                compositeDetached = true
+                directFallbackSuppressed = true
+            }
+
+            FilamentGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET -> {
+                targetReleased = true
+            }
+
+            FilamentGodRaysFrameAction.EXECUTE_HALF_RES -> {
+                error("Expected DEFER_SUPPRESS_DIRECT_FALLBACK under gpuBackpressure")
+            }
+        }
+        assertTrue("Deferred god rays must detach half-res composite", compositeDetached)
+        assertTrue("Deferred god rays must keep direct full-res fallback suppressed", directFallbackSuppressed)
+        assertFalse("Transient deferral must not release/thrash offscreen target", targetReleased)
+
+        // 2. Under CONSERVE (cap = 0), GOD_RAYS is deferred and direct fallback stays suppressed.
+        coordinator.reset()
+        val conservePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = true,
+                gpuBackpressure = false,
+                godRaysEligible = true,
+            ),
+        )
+        assertEquals(0, conservePlan.budgetCapUnits)
+        assertTrue(conservePlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+        assertEquals(
+            FilamentGodRaysFrameAction.DEFER_SUPPRESS_DIRECT_FALLBACK,
+            resolveFilamentGodRaysFrameAction(
+                runHalfResGodRays = true,
+                executeGodRaysInPlan = conservePlan.shouldExecute(OffscreenPassKind.GOD_RAYS),
+            ),
+        )
+
+        // 3. Under FULL (cap = 2) with all 9 Filament passes eligible, total cost never exceeds cap
+        // and all 9 passes (including GOD_RAYS) drain across frames.
+        coordinator.reset()
+        val remaining = linkedSetOf(
+            OffscreenPassKind.SKY_GGX_PREFILTER,
+            OffscreenPassKind.PROJECTOR_SHADOW,
+            OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
+            OffscreenPassKind.WATER_REFRACTION,
+            OffscreenPassKind.PLANAR_MIRROR,
+            OffscreenPassKind.WATER_PLANAR_REFLECTION,
+            OffscreenPassKind.SCENE_DEPTH,
+            OffscreenPassKind.LOCAL_PROBE,
+            OffscreenPassKind.GOD_RAYS,
+        )
+        var godRaysExecuted = false
+        var frames = 0
+        while (remaining.isNotEmpty() && frames < 12) {
+            val plan = coordinator.planFrame(
+                OffscreenFramePassCandidates(
+                    deviceTier = DeviceTier.HIGH_END,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    powerPolicy = FilamentPowerLoadPolicy(),
+                    moderateLoad = false,
+                    gpuBackpressure = false,
+                    skyGgxPrefilterEligible = OffscreenPassKind.SKY_GGX_PREFILTER in remaining,
+                    projectorShadowEligible = OffscreenPassKind.PROJECTOR_SHADOW in remaining,
+                    projectorShadowSlotCount = 2,
+                    projectorGoboAtlasEligible = OffscreenPassKind.PROJECTOR_GOBO_ATLAS in remaining,
+                    waterRefractionEligible = OffscreenPassKind.WATER_REFRACTION in remaining,
+                    planarMirrorEligible = OffscreenPassKind.PLANAR_MIRROR in remaining,
+                    waterPlanarReflectionEligible = OffscreenPassKind.WATER_PLANAR_REFLECTION in remaining,
+                    sceneDepthEligible = OffscreenPassKind.SCENE_DEPTH in remaining,
+                    localProbeEligible = OffscreenPassKind.LOCAL_PROBE in remaining,
+                    localProbePrefiltering = false,
+                    godRaysEligible = OffscreenPassKind.GOD_RAYS in remaining,
+                ),
+            )
+            assertEquals(2, plan.budgetCapUnits)
+            assertTrue("Frame $frames exceeded 2-unit cap: ${plan.usedCostUnits}", plan.usedCostUnits <= 2)
+            if (frameActionForGodRays(OffscreenPassKind.GOD_RAYS in remaining, plan) == FilamentGodRaysFrameAction.EXECUTE_HALF_RES) {
+                godRaysExecuted = true
+            }
+            remaining.removeAll(plan.executedPasses)
+            frames++
+        }
+        assertTrue("All 9 Filament offscreen passes must drain across frames", remaining.isEmpty())
+        assertTrue("GOD_RAYS must execute once headroom permits under FULL budget", godRaysExecuted)
+
+        // 4. Feature disable / hardware unsupported releases target and clears suppression.
+        assertEquals(
+            FilamentGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET,
+            resolveFilamentGodRaysFrameAction(runHalfResGodRays = false, executeGodRaysInPlan = false),
+        )
+    }
+
+    private fun frameActionForGodRays(
+        eligible: Boolean,
+        plan: app.linkpoint.core.scene.OffscreenPassFramePlan,
+    ): FilamentGodRaysFrameAction = resolveFilamentGodRaysFrameAction(
+        runHalfResGodRays = eligible,
+        executeGodRaysInPlan = eligible && plan.shouldExecute(OffscreenPassKind.GOD_RAYS),
+    )
 }

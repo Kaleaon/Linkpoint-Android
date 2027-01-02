@@ -1161,6 +1161,7 @@
     <string name="core_notice_rlva_flying_restricted">Restriction RLVa active : le vol est désactivé</string>
     <string name="core_notice_rlva_gesture_restricted">La lecture des gestes est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">S\'asseoir au sol est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restriction RLVa active : les actions de localisation sont bloquées</string>
     <string name="core_notice_rlva_outfit_restricted">Le changement de tenue est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restriction RLVa active : le chat public est bloqué</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">La réorganisation des couches de %1$s est bloquée par les restrictions RLVa.</string>
@@ -2788,6 +2789,7 @@
     <string name="settings_graphics_power_os_saver">Économie d’énergie du système</string>
     <string name="settings_graphics_power_thermal_limit">Limite thermique</string>
     <string name="settings_graphics_sky_aurora_summary">Voiles animés d’aurores boréales dans les ciels nocturnes et crépusculaires</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (actif %2$s)</string>
     <string name="settings_graphics_ssao_summary">Ajoute des ombrages de contact doux dans les coins et les crevasses (demi-rés sur Low/Med, pleine-res sur High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver la fluidité</string>
     <string name="settings_graphics_ssao_summary_constrained">Désactivé sur les appareils limités pour maintenir les temps d’image GPU dans le budget</string>
@@ -3369,6 +3371,7 @@
     <string name="social_outfits_status_discarded">Modifications non enregistrées ignorées</string>
     <string name="social_people_pay_l">Payer L$</string>
     <string name="social_people_profile">Profil</string>
+    <string name="social_people_radar_legend_resident">Résident</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life permet de changer votre nom d\'affichage une fois tous les 7 jours.</string>
     <string name="social_profile_display_name_cooldown_until">Changement suivant disponible après %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifier le nom de l\'affichage</string>

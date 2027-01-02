@@ -600,7 +600,6 @@
     <string name="settings_graphics_preset_high">High</string>
     <string name="settings_graphics_preset_low">Low</string>
     <string name="settings_graphics_preset_mid">Mid</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
     <string name="settings_graphics_status_custom">Custom (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Budget</string>
     <string name="settings_graphics_tier_high_end">High-End</string>

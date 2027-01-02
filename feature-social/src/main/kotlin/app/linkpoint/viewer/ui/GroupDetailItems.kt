@@ -613,6 +613,7 @@ fun LazyListScope.groupDetailNoticesItems(
                         }
                     },
                     role = ThemedSurfaceRole.CARD,
+                    selected = isExpanded,
                     shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {

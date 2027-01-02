@@ -138,6 +138,19 @@ object ThermalSoakExecutionConfig {
         )
     }
 
+    /**
+     * Returns whether soak suites should proactively evict departed-region Filament textures and
+     * meshes after region transitions.
+     *
+     * Restricted to software emulators (`!useGles && isSoftwareEmulator`) so SwiftShader CI runs
+     * do not retain multiple regions' native allocations across 10+ transitions, while physical
+     * devices exercise real automatic Filament LRU eviction and match GLES soak parity.
+     */
+    fun shouldProactivelyEvictDepartedFilamentAssets(
+        useGles: Boolean,
+        isSoftwareEmulator: Boolean,
+    ): Boolean = !useGles && isSoftwareEmulator
+
     fun resolve(
         isSoftwareEmulator: Boolean,
         detectedDeviceTier: DeviceTier,

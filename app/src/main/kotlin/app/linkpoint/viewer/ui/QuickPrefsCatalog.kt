@@ -227,7 +227,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 "${LocaleFormatters.formatInteger(target.roundToInt(), locale)} m",
                                 "${LocaleFormatters.formatInteger(effective.roundToInt(), locale)} m",
                             )
@@ -287,7 +287,7 @@ object QuickPrefsCatalog {
                             R.string.settings_graphics_max_non_impostor_avatars_unlimited,
                         )
                         stringResource(
-                            R.string.settings_graphics_slider_effective_value,
+                            UiComponentsR.string.settings_graphics_slider_effective_value,
                             formatMaxAvatarComplexityCompactLabel(
                                 limit = rawArc,
                                 unlimitedLabel = unlimitedLabel,
@@ -351,7 +351,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
@@ -407,7 +407,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = if (lodScaledOrClamped) {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatMultiplier(
                                     resolution.effectiveAvatarLodFactor,
@@ -505,7 +505,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = activeAvatarDrawMeters?.let { activeDist ->
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 "${LocaleFormatters.formatInteger(activeDist.roundToInt(), locale)} m",
                             )
@@ -561,7 +561,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = if (lightsState.isCapped) {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(lightsState.effectiveMaxLocalLights, locale),
                             )
@@ -628,7 +628,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = cappedActiveAttachments?.let { activeCap ->
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 LocaleFormatters.formatInteger(activeCap, locale),
                             )
@@ -715,7 +715,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 LocaleFormatters.formatMultiplier(target, locale = locale),
                                 LocaleFormatters.formatMultiplier(effective, locale = locale),
                             )
@@ -754,7 +754,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 LocaleFormatters.formatInteger(target, locale),
                                 LocaleFormatters.formatInteger(effective, locale),
                             )
@@ -812,7 +812,7 @@ object QuickPrefsCatalog {
                     QuickPrefsControlPolicyState(
                         effectiveValueLabel = badgeLabel?.let {
                             stringResource(
-                                R.string.settings_graphics_slider_effective_value,
+                                UiComponentsR.string.settings_graphics_slider_effective_value,
                                 targetLabel,
                                 effectiveLabel,
                             )
@@ -1831,7 +1831,7 @@ private fun readAvatarPbrQuickPrefsChoiceState(host: ViewerHost): QuickPrefsChoi
 
         AvatarPbrSummaryKey.SAFETY_CEILING -> if (avatarPbrState.isSecondaryMapsClamped) {
             val effectiveReadout = stringResource(
-                R.string.settings_graphics_slider_effective_value,
+                UiComponentsR.string.settings_graphics_slider_effective_value,
                 stringResource(mode.shortLabelRes),
                 stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
             )

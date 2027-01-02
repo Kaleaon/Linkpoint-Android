@@ -1178,6 +1178,7 @@
     <string name="core_notice_rlva_flying_restricted">Активно ограничение RLVa: полёт отключён</string>
     <string name="core_notice_rlva_gesture_restricted">Воспроизведение жестов заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Посадка на землю заблокирована ограничениями RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Активно ограничение RLVa: действия с местоположением заблокированы</string>
     <string name="core_notice_rlva_outfit_restricted">Смена наряда заблокирована ограничениями RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Активно ограничение RLVa: общий чат заблокирован</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Изменение порядка слоёв «%1$s» заблокировано ограничениями RLVa.</string>
@@ -2892,6 +2893,7 @@
     <string name="settings_graphics_power_os_saver">Энергосбережение ОС</string>
     <string name="settings_graphics_power_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_sky_aurora_summary">Анимированные завесы северного сияния в ночном и сумеречном небе</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (активно %2$s)</string>
     <string name="settings_graphics_ssao_summary">Добавляет мягкие контактные тени в углах и стыках (половинное разр. на Низк./Сред., полное на Выс.)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Приостановлено в режиме экономии заряда для стабильности кадров</string>
     <string name="settings_graphics_ssao_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета времени кадра GPU</string>
@@ -3496,6 +3498,7 @@
     <string name="social_outfits_status_discarded">Несохранённые изменения отменены</string>
     <string name="social_people_pay_l">Заплатить L$</string>
     <string name="social_people_profile">Профиль</string>
+    <string name="social_people_radar_legend_resident">Житель</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life позволяет менять отображаемое имя раз в 7 дней.</string>
     <string name="social_profile_display_name_cooldown_until">Следующая смена доступна после %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Изменить отображаемое имя</string>

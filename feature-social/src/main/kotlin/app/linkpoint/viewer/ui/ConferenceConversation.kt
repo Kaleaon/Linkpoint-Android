@@ -181,7 +181,7 @@ fun ConferenceConversationView(
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
-    val residentFallback = stringResource(FeatureSocialR.string.social_people_radar_legend_resident)
+    val residentFallback = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED

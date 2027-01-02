@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -65,6 +66,34 @@ class TerrainPbrCompressionBenchmarkTest {
                 composited.size.toLong() +
                 (resampled[0].toLong() and 0xFFL) +
                 (composited[composited.size - 1].toLong() and 0xFFL)
+        }
+
+        fun runResampleSrgbColor(): Long {
+            val resampled = resampleRgba8Slice(
+                srcRgba = detailSrc,
+                srcWidth = srcDim,
+                srcHeight = srcDim,
+                dstDim = dstDim,
+                flipVertical = true,
+                usage = TextureUsage.SRGB_COLOR,
+            )
+            return resampled.size.toLong() +
+                (resampled[0].toLong() and 0xFFL) +
+                (resampled[resampled.size - 4].toLong() and 0xFFL)
+        }
+
+        fun runResampleTangentNormal(): Long {
+            val resampled = resampleRgba8Slice(
+                srcRgba = detailSrc,
+                srcWidth = srcDim,
+                srcHeight = srcDim,
+                dstDim = dstDim,
+                flipVertical = true,
+                usage = TextureUsage.TANGENT_NORMAL,
+            )
+            return resampled.size.toLong() +
+                (resampled[0].toLong() and 0xFFL) +
+                (resampled[resampled.size - 2].toLong() and 0xFFL)
         }
 
         val astcProfile = selectTerrainPbrArrayFormatProfile(
@@ -162,17 +191,25 @@ class TerrainPbrCompressionBenchmarkTest {
         }
 
         val sanityResample = runResampleAndComposite()
+        val sanitySrgb = runResampleSrgbColor()
+        val sanityNormal = runResampleTangentNormal()
         val sanityUpload = runProfileAndPooledUpload()
         assertNotEquals("Expected non-zero resample/composite checksum", 0L, sanityResample)
+        assertNotEquals("Expected non-zero sRGB resample checksum", 0L, sanitySrgb)
+        assertNotEquals("Expected non-zero tangent-normal resample checksum", 0L, sanityNormal)
         assertNotEquals("Expected non-zero terrain upload checksum", 0L, sanityUpload)
 
         repeat(20) {
             blackhole.consume(runResampleAndComposite())
+            blackhole.consume(runResampleSrgbColor())
+            blackhole.consume(runResampleTangentNormal())
             blackhole.consume(runProfileAndPooledUpload())
         }
 
         val samples = 40
         val resampleSamplesNs = LongArray(samples)
+        val srgbResampleSamplesNs = LongArray(samples)
+        val tangentNormalResampleSamplesNs = LongArray(samples)
         val uploadSamplesNs = LongArray(samples)
         val uploadBatchesPerSample = 4
         for (s in 0 until samples) {
@@ -180,6 +217,16 @@ class TerrainPbrCompressionBenchmarkTest {
             val acc0 = runResampleAndComposite()
             resampleSamplesNs[s] = System.nanoTime() - t0
             blackhole.consume(acc0)
+
+            val tSrgb = System.nanoTime()
+            val accSrgb = runResampleSrgbColor()
+            srgbResampleSamplesNs[s] = System.nanoTime() - tSrgb
+            blackhole.consume(accSrgb)
+
+            val tNormal = System.nanoTime()
+            val accNormal = runResampleTangentNormal()
+            tangentNormalResampleSamplesNs[s] = System.nanoTime() - tNormal
+            blackhole.consume(accNormal)
 
             val t1 = System.nanoTime()
             var acc1 = 0L
@@ -191,13 +238,25 @@ class TerrainPbrCompressionBenchmarkTest {
         }
 
         val flushed = blackhole.flush()
-        assertTrue("Expected blackhole consumption", blackhole.consumedCount >= (samples * 2).toLong())
+        assertTrue("Expected blackhole consumption", blackhole.consumedCount >= (samples * 4).toLong())
         assertNotEquals("Blackhole accumulator should advance", initialState, flushed)
 
         BenchmarkReporter.recordNanos(
             suite = "TerrainPbrCompressionBenchmarkTest",
             metric = "resample_512_to_256_and_composite_mr_occ",
             samplesNanos = resampleSamplesNs,
+            scaleDivisor = 1_000_000.0,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "TerrainPbrCompressionBenchmarkTest",
+            metric = "resample_512_to_256_srgb_color",
+            samplesNanos = srgbResampleSamplesNs,
+            scaleDivisor = 1_000_000.0,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "TerrainPbrCompressionBenchmarkTest",
+            metric = "resample_512_to_256_tangent_normal",
+            samplesNanos = tangentNormalResampleSamplesNs,
             scaleDivisor = 1_000_000.0,
         )
         BenchmarkReporter.recordNanos(

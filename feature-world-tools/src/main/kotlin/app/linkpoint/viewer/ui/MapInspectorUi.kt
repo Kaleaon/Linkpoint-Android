@@ -427,13 +427,18 @@ fun MapBookmarkDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     ThemedDialog(
         title = stringResource(FeatureWorldToolsR.string.world_map_bookmark_dialog_title),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("map_bookmark_dialog"),
         confirmButton = {
             ThemedButton(
-                enabled = isConnected,
+                enabled = isConnected && !locationRestrictedByRlva,
                 onClick = {
                     val pinned = bookmarkPinToFavorites
                     val cleanName = PlacesUiLogic.sanitizeLandmarkName(bookmarkNameInput).ifEmpty { null }
@@ -453,8 +458,13 @@ fun MapBookmarkDialog(
                         scope.launch {
                             snack.showSnackbar(
                                 when {
+                                    id == null && host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+                                        context.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
+
                                     id == null -> context.getString(FeatureWorldToolsR.string.world_map_landmark_create_failed)
+
                                     pinned -> context.getString(FeatureWorldToolsR.string.world_map_landmark_saved_pinned)
+
                                     else -> context.getString(FeatureWorldToolsR.string.world_map_landmark_created_inventory)
                                 },
                             )
@@ -494,6 +504,16 @@ fun MapBookmarkDialog(
             onCheckedChange = { onBookmarkPinToFavoritesChange(it) },
             modifier = Modifier.testTag("map_bookmark_pin_switch"),
         )
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_bookmark_rlva_restricted_note"),
+            )
+        }
     }
 }
 

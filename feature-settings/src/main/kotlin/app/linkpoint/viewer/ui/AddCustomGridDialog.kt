@@ -60,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -695,7 +694,7 @@ fun AddCustomGridDialog(
             modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
         )
         if (!isEditMode && (scanningNearby || discoveredGrids.isNotEmpty())) {
-            ThemedSurface(
+            ThemedCard(
                 shape = look.panelShape,
                 containerColor = contentCs.surfaceContainer,
                 modifier = Modifier
@@ -703,7 +702,6 @@ fun AddCustomGridDialog(
                     .testTag("custom_grid_nearby_section"),
             ) {
                 Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Row(

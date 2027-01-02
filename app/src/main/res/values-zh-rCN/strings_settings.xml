@@ -562,7 +562,6 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
-    <string name="settings_graphics_slider_effective_value">%1$s (当前 %2$s)</string>
     <string name="settings_graphics_status_custom">自定义 (~%1$s)</string>
     <string name="settings_graphics_tier_budget">入门级</string>
     <string name="settings_graphics_tier_high_end">高端</string>

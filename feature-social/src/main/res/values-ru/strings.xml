@@ -1255,7 +1255,6 @@
     <string name="social_people_permissions_received_from">Права только для чтения от %1$s</string>
     <string name="social_people_permissions_received_state_granted">%1$s: предоставлено вам</string>
     <string name="social_people_permissions_received_state_not_granted">%1$s: не предоставлено вам</string>
-    <string name="social_people_radar_legend_resident">Житель</string>
     <string name="social_people_radar_legend_you">Вы</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Статусы «Отошёл» и «Занят» запускают анимации присутствия и автоответ не чаще одного раза в 10 минут на жителя.</string>

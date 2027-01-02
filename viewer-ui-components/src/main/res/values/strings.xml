@@ -1147,6 +1147,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa restriction active: flying is disabled</string>
     <string name="core_notice_rlva_gesture_restricted">Playing gestures is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa restriction active: location actions are blocked</string>
     <string name="core_notice_rlva_outfit_restricted">Changing outfits is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa restriction active: public chat is blocked</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordering %1$s layers is blocked by RLVa restrictions.</string>
@@ -2690,6 +2691,7 @@
     <string name="settings_graphics_power_os_saver">OS Power Saver</string>
     <string name="settings_graphics_power_thermal_limit">Thermal limit</string>
     <string name="settings_graphics_sky_aurora_summary">Animated northern lights curtains across night and twilight skies</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
     <string name="settings_graphics_ssao_summary">Adds soft contact shading in corners and crevices (half-res on Low/Med, full-res on High)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
@@ -3248,6 +3250,7 @@
     <string name="social_outfits_status_discarded">Discarded unsaved changes</string>
     <string name="social_people_pay_l">Pay L$</string>
     <string name="social_people_profile">Profile</string>
+    <string name="social_people_radar_legend_resident">Resident</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life allows changing your display name once every 7 days.</string>
     <string name="social_profile_display_name_cooldown_until">Next change available after %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Edit Display Name</string>

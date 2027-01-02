@@ -285,6 +285,45 @@ class IncidentEvidenceLockerComposeTest {
     }
 
     @Test
+    fun submittedDossierLocksTargetChipsAtSurfaceLayerAndRejectsClicks() {
+        var selectedTargetCalls = 0
+        val submittedDossier = sampleDossier(submitted = true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(submittedDossier),
+                    activeDossier = submittedDossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> selectedTargetCalls++ },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val targetChipA = composeRule.onNodeWithTag("evidence_locker_target_chip_target-a")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val targetChipB = composeRule.onNodeWithTag("evidence_locker_target_chip_target-b")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = targetChipA.performClick()
+        val _ = targetChipB.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Locked target chips must not fire onSelectTarget", 0, selectedTargetCalls)
+    }
+
+    @Test
     fun chatMessageActionSheetShowsClipToEvidenceLockerWithAccessibleHeight() {
         val peerId = UUID.randomUUID()
         var clippedTarget: ChatMessageActionTarget? = null

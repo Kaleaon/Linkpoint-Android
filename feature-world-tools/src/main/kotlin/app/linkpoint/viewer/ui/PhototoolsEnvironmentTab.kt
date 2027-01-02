@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlin.math.abs
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -629,7 +630,10 @@ private fun PhototoolsWaterPresetSection(
                 .weight(1f)
                 .defaultMinSize(minHeight = 40.dp),
             contentPadding = PaddingValues(
-                horizontal = densityTokens.cardPadding,
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = densityTokens.cardPadding,
+                ),
                 vertical = densityTokens.compactSpacing,
             ),
             enabled = !envLockedByRlva,
