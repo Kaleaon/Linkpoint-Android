@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveVoicePttHoldButtonBorder(
     look: ResolvedLook,
@@ -948,7 +949,7 @@ private fun VoiceParticipantMixerSection(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
-            val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+            val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
             sortedParticipants.forEach { p ->
                 key(p.agentId) {
                     val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
