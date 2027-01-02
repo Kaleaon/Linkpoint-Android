@@ -25,7 +25,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButton
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 892
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 668
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
@@ -45,7 +45,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyIn
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt::PlacesDrawer 848
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtrasDialog 525
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 798
@@ -60,7 +59,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControls
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 774
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 881
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 724
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 705
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
@@ -79,15 +78,15 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticle
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 802
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTab.kt::BuildStudioShapeTab 674
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetState.kt::rememberBuildStudioSheetState 647
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas.kt::BuildStudioUvCanvasCard 696
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas.kt::BuildStudioUvCanvasCard 686
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt::CameraTextureCaptureDialog 921
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 845
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 643
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 512
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 857
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 947
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 830
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 903
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 589
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 533
@@ -161,5 +160,5 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBo
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 545
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 881
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 639
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 631
 wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 689
