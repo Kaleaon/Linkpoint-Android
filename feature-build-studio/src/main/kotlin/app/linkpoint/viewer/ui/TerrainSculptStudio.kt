@@ -43,8 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelSpineContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,6 +75,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.stepPrecisionSliderValue
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -501,287 +505,300 @@ fun TerrainSculptDockedPanel(
     val look = LocalLinkpointLook.current
     val densitySpacing = LocalLinkpointDensity.current
     val isKeypadActive = LocalKeypadMode.current.isKeypadActive
+    val panelStyle = panelChromeStyle(
+        pack = LocalLinkpointLayout.current,
+        accentColor = cs.primary,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        extra = lp,
+        resolvedLook = look,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = densitySpacing.listSpacing, vertical = densitySpacing.itemSpacing)
-            .testTag("terrain_sculpt_docked_panel"),
-    ) {
-        if (!canTerraform) {
-            val blockedMsg = if (regionBlocksTerraform) {
-                stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_region_detail)
-            } else {
-                stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_parcel_detail)
-            }
-            ThemedInlineStatusBanner(
-                message = blockedMsg,
-                tone = StatusBadgeTone.ERROR,
-                textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.testTag("terrain_sculpt_dock_blocked_banner"),
-            )
-        }
-
-        // Top Row: Scrollable horizontal strip of all 6 TerraformAction pill chips
-        val orderedActions = listOf(
-            TerraformAction.RAISE,
-            TerraformAction.LOWER,
-            TerraformAction.FLATTEN,
-            TerraformAction.SMOOTH,
-            TerraformAction.NOISE,
-            TerraformAction.REVERT,
-        )
-        LinkpointHorizontalScrollStrip(
-            horizontalArrangement = Arrangement.spacedBy(densitySpacing.itemSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("terrain_sculpt_action_strip"),
+    PanelSpineContainer(
+        spine = panelStyle.spine,
+        accentColor = cs.primary,
+        modifier = modifier.testTag("terrain_sculpt_docked_panel"),
+    ) { spineContentModifier ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
+            modifier = spineContentModifier
+                .padding(horizontal = densitySpacing.listSpacing, vertical = densitySpacing.itemSpacing),
         ) {
-            for (item in orderedActions) {
-                val isSelected = action == item
-                ThemedChip(
-                    selected = isSelected,
-                    onClick = {
-                        onSelectAction(item)
-                        onHaptic(HapticEffect.CHIP_TAP)
-                    },
-                    label = { Text(stringResource(item.labelRes())) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = item.sculptIcon(),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("terrain_sculpt_action_${item.name.lowercase()}"),
+            if (!canTerraform) {
+                val blockedMsg = if (regionBlocksTerraform) {
+                    stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_region_detail)
+                } else {
+                    stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_parcel_detail)
+                }
+                ThemedInlineStatusBanner(
+                    message = blockedMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("terrain_sculpt_dock_blocked_banner"),
                 )
             }
-        }
 
-        // Middle Row: Compact Radius (2..12 m) and Strength (5..100%) sliders side by side
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            TerrainCompactSliderCard(
-                label = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_label),
-                valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_value, LocaleFormatters.formatDecimal(radiusMeters, decimals = 1)),
-                value = radiusMeters,
-                valueRange = 2f..12f,
-                stepSize = 0.5f,
-                onValueChange = onRadiusChange,
-                sliderTestTag = "terrain_sculpt_radius_slider",
-                modifier = Modifier.weight(1f),
+            // Top Row: Scrollable horizontal strip of all 6 TerraformAction pill chips
+            val orderedActions = listOf(
+                TerraformAction.RAISE,
+                TerraformAction.LOWER,
+                TerraformAction.FLATTEN,
+                TerraformAction.SMOOTH,
+                TerraformAction.NOISE,
+                TerraformAction.REVERT,
             )
-            TerrainCompactSliderCard(
-                label = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_label),
-                valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_value, (strengthFraction * 100f).roundToInt().coerceIn(5, 100)),
-                value = strengthFraction,
-                valueRange = 0.05f..1.0f,
-                stepSize = 0.05f,
-                onValueChange = onStrengthChange,
-                sliderTestTag = "terrain_sculpt_strength_slider",
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        if (isKeypadActive) {
-            AdaptiveCardActionBar(
-                actions = listOf(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_apply_dab),
-                        onClick = {
-                            onApplyCenterDab()
-                            onHaptic(HapticEffect.CHIP_TAP)
-                        },
-                        enabled = canTerraform,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        testTag = "terrain_sculpt_keypad_apply_dab",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_sample_center_z),
-                        onClick = {
-                            onSampleCenterHeight()
-                            onHaptic(HapticEffect.CHIP_TAP)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "terrain_sculpt_keypad_sample_center_z",
-                    ),
-                ),
-                modifier = Modifier.testTag("terrain_sculpt_keypad_actions_row"),
-                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                horizontalSpacing = densitySpacing.itemSpacing,
-                verticalSpacing = densitySpacing.itemSpacing,
-            )
-        }
-
-        // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
-        LinkpointHorizontalScrollStrip(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("terrain_sculpt_utility_row"),
-        ) {
-            // Segmented Toggle: Sculpt | Camera
-            ThemedSegmentedSelector(
-                options = listOf(
-                    ThemedSegmentedOption(
-                        value = false,
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_sculpt),
-                        testTag = "terrain_sculpt_mode_sculpt",
-                    ),
-                    ThemedSegmentedOption(
-                        value = true,
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_camera),
-                        testTag = "terrain_sculpt_mode_camera",
-                    ),
-                ),
-                selectedValue = cameraMode,
-                onSelect = { isCamera ->
-                    onCameraModeChange(isCamera)
-                    onHaptic(HapticEffect.CHIP_TAP)
-                },
-                role = Role.Tab,
-                fillMaxWidth = false,
-                compact = true,
-                useHudScrim = true,
-                hapticEffect = null,
-                sound = UiInteractionSound.SELECTION_TICK,
-            )
-
-            Spacer(Modifier.width(densitySpacing.itemSpacing))
-
-            // Eyedropper Button: Sample Z (or locked elevation badge)
-            val sampleLabel = when {
-                sampleMode -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_picking)
-                lockedHeightMeters != null -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_locked, LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1))
-                else -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z)
-            }
-            val sampleBg = when {
-                sampleMode -> cs.hudOverlaySurface(look, cs.primaryContainer)
-                lockedHeightMeters != null -> cs.hudOverlaySurface(look, cs.secondaryContainer)
-                else -> cs.hudOverlaySurface(look, cs.surfaceContainerHigh)
-            }
-            val sampleBorderColor = when {
-                sampleMode -> cs.hudOverlayBorderColor(
-                    look = look,
-                    baseColor = cs.primary,
-                    surfaceBackground = sampleBg,
-                )
-
-                lockedHeightMeters != null -> cs.hudOverlayBorderColor(
-                    look = look,
-                    baseColor = lp.warn,
-                    surfaceBackground = sampleBg,
-                )
-
-                else -> cs.hudOverlayBorderColor(
-                    look = look,
-                    baseColor = cs.outlineVariant,
-                    surfaceBackground = sampleBg,
-                )
-            }
-            val sampleContentColor = when {
-                sampleMode -> cs.onPrimaryContainer
-                lockedHeightMeters != null -> cs.onSecondaryContainer
-                else -> cs.onSurface
-            }
-            val sampleInteractionSource = remember { MutableInteractionSource() }
-            ThemedSurface(
-                onClick = {
-                    if (lockedHeightMeters != null && !sampleMode) {
-                        onClearLockedHeight()
-                    } else {
-                        onToggleSampleMode()
-                    }
-                    onHaptic(HapticEffect.CHIP_TAP)
-                },
-                role = ThemedSurfaceRole.BADGE,
-                shape = look.buttonShape,
-                containerColor = sampleBg,
-                contentColor = sampleContentColor,
-                border = look.borderStroke(
-                    color = sampleBorderColor,
-                    width = look.controlBorderWidth,
-                ),
-                interactionSource = sampleInteractionSource,
+            LinkpointHorizontalScrollStrip(
+                horizontalArrangement = Arrangement.spacedBy(densitySpacing.itemSpacing),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.buttonShape)
-                    .linkpointBringIntoViewOnFocus()
-                    .semantics { role = Role.Button }
-                    .testTag("terrain_sculpt_sample_z"),
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .testTag("terrain_sculpt_action_strip"),
             ) {
-                val contentCs = MaterialTheme.colorScheme
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = densitySpacing.listSpacing),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.World.TargetCrosshair,
-                            contentDescription = null,
-                            tint = when {
-                                sampleMode -> contentCs.onPrimaryContainer
-                                lockedHeightMeters != null -> lp.warn
-                                else -> contentCs.primary
-                            },
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = sampleLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = sampleContentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                for (item in orderedActions) {
+                    val isSelected = action == item
+                    ThemedChip(
+                        selected = isSelected,
+                        onClick = {
+                            onSelectAction(item)
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                        label = { Text(stringResource(item.labelRes())) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = item.sculptIcon(),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("terrain_sculpt_action_${item.name.lowercase()}"),
+                    )
                 }
             }
 
-            Spacer(Modifier.width(densitySpacing.itemSpacing))
+            // Middle Row: Compact Radius (2..12 m) and Strength (5..100%) sliders side by side
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(densitySpacing.listSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TerrainCompactSliderCard(
+                    label = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_label),
+                    valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_radius_value, LocaleFormatters.formatDecimal(radiusMeters, decimals = 1)),
+                    value = radiusMeters,
+                    valueRange = 2f..12f,
+                    stepSize = 0.5f,
+                    onValueChange = onRadiusChange,
+                    sliderTestTag = "terrain_sculpt_radius_slider",
+                    modifier = Modifier.weight(1f),
+                )
+                TerrainCompactSliderCard(
+                    label = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_label),
+                    valueText = stringResource(BuildStudioR.string.world_terrain_sculpt_strength_value, (strengthFraction * 100f).roundToInt().coerceIn(5, 100)),
+                    value = strengthFraction,
+                    valueRange = 0.05f..1.0f,
+                    stepSize = 0.05f,
+                    onValueChange = onStrengthChange,
+                    sliderTestTag = "terrain_sculpt_strength_slider",
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
-            // Brush Size Selector: S / M / L
-            ThemedSegmentedSelector(
-                options = listOf(
-                    ThemedSegmentedOption(
-                        value = 0,
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_small_short),
-                        testTag = "terrain_sculpt_size_0",
+            if (isKeypadActive) {
+                AdaptiveCardActionBar(
+                    actions = listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_apply_dab),
+                            onClick = {
+                                onApplyCenterDab()
+                                onHaptic(HapticEffect.CHIP_TAP)
+                            },
+                            enabled = canTerraform,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            testTag = "terrain_sculpt_keypad_apply_dab",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_keypad_sample_center_z),
+                            onClick = {
+                                onSampleCenterHeight()
+                                onHaptic(HapticEffect.CHIP_TAP)
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            testTag = "terrain_sculpt_keypad_sample_center_z",
+                        ),
                     ),
-                    ThemedSegmentedOption(
-                        value = 1,
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_medium_short),
-                        testTag = "terrain_sculpt_size_1",
+                    modifier = Modifier.testTag("terrain_sculpt_keypad_actions_row"),
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densitySpacing.itemSpacing,
+                    verticalSpacing = densitySpacing.itemSpacing,
+                )
+            }
+
+            // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
+            LinkpointHorizontalScrollStrip(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("terrain_sculpt_utility_row"),
+            ) {
+                // Segmented Toggle: Sculpt | Camera
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = false,
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_sculpt),
+                            testTag = "terrain_sculpt_mode_sculpt",
+                        ),
+                        ThemedSegmentedOption(
+                            value = true,
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_mode_camera),
+                            testTag = "terrain_sculpt_mode_camera",
+                        ),
                     ),
-                    ThemedSegmentedOption(
-                        value = 2,
-                        label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_large_short),
-                        testTag = "terrain_sculpt_size_2",
+                    selectedValue = cameraMode,
+                    onSelect = { isCamera ->
+                        onCameraModeChange(isCamera)
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    role = Role.Tab,
+                    fillMaxWidth = false,
+                    compact = true,
+                    useHudScrim = true,
+                    hapticEffect = null,
+                    sound = UiInteractionSound.SELECTION_TICK,
+                )
+
+                Spacer(Modifier.width(densitySpacing.itemSpacing))
+
+                // Eyedropper Button: Sample Z (or locked elevation badge)
+                val sampleLabel = when {
+                    sampleMode -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_picking)
+                    lockedHeightMeters != null -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z_locked, LocaleFormatters.formatDecimal(lockedHeightMeters, decimals = 1))
+                    else -> stringResource(BuildStudioR.string.world_terrain_sculpt_sample_z)
+                }
+                val sampleBg = when {
+                    sampleMode -> cs.hudOverlaySurface(look, cs.primaryContainer)
+                    lockedHeightMeters != null -> cs.hudOverlaySurface(look, cs.secondaryContainer)
+                    else -> cs.hudOverlaySurface(look, cs.surfaceContainerHigh)
+                }
+                val sampleBorderColor = when {
+                    sampleMode -> cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.primary,
+                        surfaceBackground = sampleBg,
+                    )
+
+                    lockedHeightMeters != null -> cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = lp.warn,
+                        surfaceBackground = sampleBg,
+                    )
+
+                    else -> cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.outlineVariant,
+                        surfaceBackground = sampleBg,
+                    )
+                }
+                val sampleContentColor = when {
+                    sampleMode -> cs.onPrimaryContainer
+                    lockedHeightMeters != null -> cs.onSecondaryContainer
+                    else -> cs.onSurface
+                }
+                val sampleInteractionSource = remember { MutableInteractionSource() }
+                ThemedSurface(
+                    onClick = {
+                        if (lockedHeightMeters != null && !sampleMode) {
+                            onClearLockedHeight()
+                        } else {
+                            onToggleSampleMode()
+                        }
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.buttonShape,
+                    containerColor = sampleBg,
+                    contentColor = sampleContentColor,
+                    border = look.borderStroke(
+                        color = sampleBorderColor,
+                        width = look.controlBorderWidth,
                     ),
-                ),
-                selectedValue = brushSize,
-                onSelect = { sizeCode ->
-                    onSelectBrushSize(sizeCode)
-                    onHaptic(HapticEffect.CHIP_TAP)
-                },
-                role = Role.Tab,
-                fillMaxWidth = false,
-                compact = true,
-                useHudScrim = true,
-                hapticEffect = null,
-                sound = UiInteractionSound.SELECTION_TICK,
-            )
+                    interactionSource = sampleInteractionSource,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.buttonShape)
+                        .linkpointBringIntoViewOnFocus()
+                        .semantics { role = Role.Button }
+                        .testTag("terrain_sculpt_sample_z"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = densitySpacing.listSpacing),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.World.TargetCrosshair,
+                                contentDescription = null,
+                                tint = when {
+                                    sampleMode -> contentCs.onPrimaryContainer
+                                    lockedHeightMeters != null -> lp.warn
+                                    else -> contentCs.primary
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = sampleLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = sampleContentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(densitySpacing.itemSpacing))
+
+                // Brush Size Selector: S / M / L
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = 0,
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_small_short),
+                            testTag = "terrain_sculpt_size_0",
+                        ),
+                        ThemedSegmentedOption(
+                            value = 1,
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_medium_short),
+                            testTag = "terrain_sculpt_size_1",
+                        ),
+                        ThemedSegmentedOption(
+                            value = 2,
+                            label = stringResource(BuildStudioR.string.world_terrain_sculpt_size_large_short),
+                            testTag = "terrain_sculpt_size_2",
+                        ),
+                    ),
+                    selectedValue = brushSize,
+                    onSelect = { sizeCode ->
+                        onSelectBrushSize(sizeCode)
+                        onHaptic(HapticEffect.CHIP_TAP)
+                    },
+                    role = Role.Tab,
+                    fillMaxWidth = false,
+                    compact = true,
+                    useHudScrim = true,
+                    hapticEffect = null,
+                    sound = UiInteractionSound.SELECTION_TICK,
+                )
+            }
         }
     }
 }
