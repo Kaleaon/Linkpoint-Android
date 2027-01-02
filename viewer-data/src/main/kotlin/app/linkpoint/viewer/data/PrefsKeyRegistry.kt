@@ -360,6 +360,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_TEXTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_BY_SURROUNDING, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SHOW_LIGHT_RADIUS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -495,6 +496,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_PLAY_TYPING_ANIMATION, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SEND_LOCAL_TYPING_INDICATORS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SEND_IM_TYPING_INDICATORS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_TYPING_SOUND_ON, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_bar_command_line_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_ALLOW_MU_POSE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -584,6 +586,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("auto_reconnect", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_MAX_BANDWIDTH_KBPS, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_KEEP_WIFI_ON, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_PREFERRED_BROWSER_BEHAVIOR, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_ANDROID_HANDOFF_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOCAL_HANDOFF_RELEASE_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
@@ -874,6 +877,7 @@ fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     stretchTextures = sp.getBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, false),
     selectOwnedOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, false),
     selectMovableOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, false),
+    selectBySurrounding = sp.getBoolean(Prefs.KEY_BUILD_SELECT_BY_SURROUNDING, false),
     limitSelectDistance = sp.getBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, true),
     maxSelectDistanceMeters = sp.getFloat(
         Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS,
@@ -897,6 +901,7 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
         putBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, clean.selectOwnedOnly)
         putBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, clean.selectMovableOnly)
+        putBoolean(Prefs.KEY_BUILD_SELECT_BY_SURROUNDING, clean.selectBySurrounding)
         putBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, clean.limitSelectDistance)
         putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
         putBoolean(Prefs.KEY_BUILD_SHOW_LIGHT_RADIUS, clean.showLightRadius)

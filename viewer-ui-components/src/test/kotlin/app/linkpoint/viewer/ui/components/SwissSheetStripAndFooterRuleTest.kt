@@ -90,7 +90,7 @@ class SwissSheetStripAndFooterRuleTest {
             resolvePanelDividerFor(LayoutPacks.CYBERPUNK),
         )
         assertEquals(
-            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            ToolChromeFooterDivider.StargateRule,
             resolvePanelDividerFor(LayoutPacks.STARGATE),
         )
     }
@@ -138,7 +138,7 @@ class SwissSheetStripAndFooterRuleTest {
             resolveSheetDividerFor(LayoutPacks.CYBERPUNK),
         )
         assertEquals(
-            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            ToolChromeFooterDivider.StargateRule,
             resolveSheetDividerFor(LayoutPacks.STARGATE),
         )
     }
@@ -177,6 +177,37 @@ class SwissSheetStripAndFooterRuleTest {
             "Expected High Contrast Swiss footer divider contrast >= 4.5:1, got $ratio",
             ratio >= 4.5 - 0.01,
         )
+    }
+
+    @Test
+    fun stargateFooterRuleMeetsHighContrastStrokeAndContrastInLightAndDarkPalettes() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val pack = LayoutPacks.STARGATE
+
+        val hcStrokeWidth = resolveStargateTacticalStrokeWidth(highContrast = true, baseWidth = 1.5.dp)
+        assertTrue(
+            "Expected High Contrast Stargate footer rule stroke >= 2.dp, got $hcStrokeWidth",
+            hcStrokeWidth >= 2.dp,
+        )
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = true)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+            val panelSurface = look.panelSurface.copy(alpha = 1f)
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = panelSurface,
+                highContrast = true,
+            )
+            val dividerRatio = ColorContrast.contrastRatio(tactical.divider, panelSurface)
+            assertTrue(
+                "Expected High Contrast Stargate footer rule (${palette.key}) contrast >= 4.5:1, got $dividerRatio",
+                dividerRatio >= 4.5 - 0.01,
+            )
+        }
     }
 
     @Test

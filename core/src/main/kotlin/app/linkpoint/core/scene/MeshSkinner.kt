@@ -935,6 +935,10 @@ object MeshSkinner {
             private set
         var normals: FloatArray = FloatArray(0)
             private set
+        var tangents: FloatArray = FloatArray(0)
+            private set
+        var bitangents: FloatArray = FloatArray(0)
+            private set
         var normalMatrices: FloatArray = FloatArray(0)
             private set
         val fallbackMatrix: FloatArray = FloatArray(16)
@@ -954,6 +958,8 @@ object MeshSkinner {
             if (positions.size < needed) {
                 positions = FloatArray(needed)
                 normals = FloatArray(needed)
+                tangents = FloatArray(needed)
+                bitangents = FloatArray(needed)
             }
         }
 
@@ -968,6 +974,8 @@ object MeshSkinner {
         fun clear() {
             positions = FloatArray(0)
             normals = FloatArray(0)
+            tangents = FloatArray(0)
+            bitangents = FloatArray(0)
             normalMatrices = FloatArray(0)
         }
     }

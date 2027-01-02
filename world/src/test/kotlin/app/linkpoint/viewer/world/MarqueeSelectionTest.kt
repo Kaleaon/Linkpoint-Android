@@ -251,4 +251,94 @@ class MarqueeSelectionTest {
         )
         assertEquals(MarqueeSelectionProjector.MAX_WIRE_SELECTION_COUNT, capped.size)
     }
+
+    @Test
+    fun selectBySurroundingRequiresAllObbCornersInsideMarqueeAndRejectsPartialOverlap() {
+        val scene = SceneStore()
+        // Small prim centered at origin: projects near (500, 500) with small screen footprint.
+        val enclosedPrim = SimObject(
+            localId = 100L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        // Large prim centered at origin: center is inside the small marquee, but corners extend outside.
+        val partialOverlapPrim = SimObject(
+            localId = 200L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(6f, 0.5f, 0.5f),
+        )
+        // Prim whose front corners are in front of the camera, but back corners are behind the camera eye (y = -10).
+        val behindCameraCornerPrim = SimObject(
+            localId = 300L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, -9.5f, 0f),
+            scale = Vec3(0.2f, 2f, 0.2f),
+        )
+        listOf(enclosedPrim, partialOverlapPrim, behindCameraCornerPrim).forEach { scene.putForTest(it) }
+
+        val pose = CameraPose(
+            eye = Vec3(0f, -10f, 0f),
+            center = Vec3(0f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        // Tight box around screen center (500, 500): encloses 0.5m prim at distance 10m, but not 6m-wide prim.
+        val centerBox = MarqueeSelectionRect(startX = 400f, startY = 400f, endX = 600f, endY = 600f)
+
+        // Default overlap mode selects all three (all touch/center inside centerBox).
+        val overlapIds = MarqueeSelectionProjector.selectRootsInMarquee(
+            rect = centerBox,
+            viewWidth = 1000,
+            viewHeight = 1000,
+            pose = pose,
+            fovDegrees = 60f,
+            scene = scene,
+            selectBySurrounding = false,
+        )
+        assertTrue(100L in overlapIds)
+        assertTrue(200L in overlapIds)
+        assertTrue(300L in overlapIds)
+
+        // Enclosed-only mode selects only enclosedPrim (100L); rejects partial overlap (200L) and behind-camera corner (300L).
+        val surroundedIds = MarqueeSelectionProjector.selectRootsInMarquee(
+            rect = centerBox,
+            viewWidth = 1000,
+            viewHeight = 1000,
+            pose = pose,
+            fovDegrees = 60f,
+            scene = scene,
+            selectBySurrounding = true,
+        )
+        assertEquals(listOf(100L), surroundedIds)
+
+        // Full-screen marquee still rejects behindCameraCornerPrim (300L) because its back corners fail projection.
+        val fullScreenRect = MarqueeSelectionRect(startX = 0f, startY = 0f, endX = 1000f, endY = 1000f)
+        val fullSurroundedIds = MarqueeSelectionProjector.selectRootsInMarquee(
+            rect = fullScreenRect,
+            viewWidth = 1000,
+            viewHeight = 1000,
+            pose = pose,
+            fovDegrees = 60f,
+            scene = scene,
+            selectBySurrounding = true,
+        )
+        assertEquals(listOf(100L, 200L), fullSurroundedIds)
+
+        // Zero-area marquee rectangle rejects everything in enclosed-only mode.
+        val zeroAreaRect = MarqueeSelectionRect(startX = 500f, startY = 500f, endX = 500f, endY = 500f)
+        val zeroAreaIds = MarqueeSelectionProjector.selectRootsInMarquee(
+            rect = zeroAreaRect,
+            viewWidth = 1000,
+            viewHeight = 1000,
+            pose = pose,
+            fovDegrees = 60f,
+            scene = scene,
+            selectBySurrounding = true,
+        )
+        assertTrue(zeroAreaIds.isEmpty())
+    }
 }

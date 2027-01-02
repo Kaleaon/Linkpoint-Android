@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_chat_typing_sound_customize">Customize</string>
+    <string name="settings_chat_typing_sound_preview">Preview</string>
+    <string name="settings_chat_typing_sound_status_custom">Typing sound: Custom sound</string>
+    <string name="settings_chat_typing_sound_status_default">Typing sound: Default chime</string>
+    <string name="settings_chat_typing_sound_summary_off">Off — stay silent when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_summary_on">Enabled — play a soft cue when nearby residents start typing in local chat</string>
+    <string name="settings_chat_typing_sound_title">Play nearby chat typing sound</string>
     <string name="settings_clear_history_cancel">Cancel</string>
     <string name="settings_clear_history_cat_chat_logs">Chat &amp; IM Logs</string>
     <string name="settings_clear_history_cat_linden_tx">Linden Transaction History</string>
@@ -718,6 +725,13 @@
     <string name="settings_connection_open_cache_manager">Open advanced cache manager</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_connection_web_browser_in_app_all">In-app (all links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-app (SL links)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Opens web links in an in-app browser tab so the 3D viewer stays active.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Opens Second Life and grid links in an in-app browser tab; other links use your external browser.</string>
+    <string name="settings_connection_web_browser_summary_system">Opens all web links in your default external browser app.</string>
+    <string name="settings_connection_web_browser_system">External browser</string>
+    <string name="settings_connection_web_browser_title">Web browser</string>
     <string name="settings_controller_action_short_crouch_fly_down">Crouch / Dn</string>
     <string name="settings_controller_action_short_focus_chat">Local Chat</string>
     <string name="settings_controller_action_short_interact_reticle">Interact</string>
@@ -1270,7 +1284,7 @@
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
     <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc colors colour text colors timestamps anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
-    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders</string>
+    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders browser web links custom tabs external</string>
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>

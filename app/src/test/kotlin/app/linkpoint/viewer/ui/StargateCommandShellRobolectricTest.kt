@@ -479,6 +479,61 @@ class StargateCommandShellRobolectricTest {
         assertEquals(20.dp, coercedUnmerged.minHeaderHeight)
         assertEquals(0.dp, coercedUnmerged.extraFixedHeight)
 
+        // Large Type (24.dp labelLarge line height) scales the SGC header at 1.0x, 1.5x, and 2.0x.
+        for ((scale, expectedUnmergedBase, expectedUnmergedMin) in listOf(
+            Triple(1.0f, 44.dp, 24.dp),
+            Triple(1.5f, 44.dp, 36.dp),
+            Triple(2.0f, 48.dp, 48.dp),
+        )) {
+            val largeUnmerged = resolveStargateRailChromeBudget(
+                baseGap = 6.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = scale,
+                headerLabelLineHeight = 24.dp,
+            )
+            assertEquals(expectedUnmergedBase, largeUnmerged.baseHeaderHeight)
+            assertEquals(expectedUnmergedMin, largeUnmerged.minHeaderHeight)
+            assertEquals(7.dp, largeUnmerged.extraFixedHeight)
+
+            val largeMerged = resolveStargateRailChromeBudget(
+                baseGap = 6.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.dp,
+                fontScale = scale,
+                headerLabelLineHeight = 24.dp,
+            )
+            val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                STARGATE_RAIL_CHEVRON_STRIP_HEIGHT +
+                expectedUnmergedMin
+            assertEquals(expectedMergedHeader, largeMerged.baseHeaderHeight)
+            assertEquals(expectedMergedHeader, largeMerged.minHeaderHeight)
+            assertEquals(26.dp, largeMerged.extraFixedHeight)
+        }
+
+        // Invalid headerLabelLineHeight inputs must fall back to the 20.dp baseline.
+        for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+            val fallbackUnmerged = resolveStargateRailChromeBudget(
+                baseGap = 6.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                headerLabelLineHeight = invalidLineHeight,
+            )
+            assertEquals(44.dp, fallbackUnmerged.baseHeaderHeight)
+            assertEquals(30.dp, fallbackUnmerged.minHeaderHeight)
+
+            val fallbackMerged = resolveStargateRailChromeBudget(
+                baseGap = 6.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                headerLabelLineHeight = invalidLineHeight,
+            )
+            assertEquals(88.dp, fallbackMerged.baseHeaderHeight)
+            assertEquals(88.dp, fallbackMerged.minHeaderHeight)
+        }
+
         // Compact-landscape height (360dp viewport with 12dp vertical padding -> 348dp available)
         // must lock headerHeight at 78dp and never model a minimum height below the rendered 688dp
         // (12 items * 48dp + 48dp trigger + 20dp SGC label + 10dp chevron strip + 2 * 1dp dividers + 16 * 2dp gaps = 688dp).

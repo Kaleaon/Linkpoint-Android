@@ -657,6 +657,13 @@
     <string name="settings_chat_translation_title">设备端聊天翻译</string>
     <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
     <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_chat_typing_sound_customize">自定义</string>
+    <string name="settings_chat_typing_sound_preview">试听</string>
+    <string name="settings_chat_typing_sound_status_custom">输入提示音：自定义音效</string>
+    <string name="settings_chat_typing_sound_status_default">输入提示音：默认提示音</string>
+    <string name="settings_chat_typing_sound_summary_off">已关闭 — 当附近居民在本地聊天开始输入时保持静音</string>
+    <string name="settings_chat_typing_sound_summary_on">已开启 — 当附近居民在本地聊天开始输入时播放轻柔提示音</string>
+    <string name="settings_chat_typing_sound_title">播放附近聊天输入提示音</string>
     <string name="settings_clear_history_cancel">取消</string>
     <string name="settings_clear_history_cat_chat_logs">聊天与私信记录</string>
     <string name="settings_clear_history_cat_linden_tx">Linden 交易记录</string>
@@ -711,6 +718,13 @@
     <string name="settings_connection_open_cache_manager">打开高级缓存管理器</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_connection_web_browser_in_app_all">应用内（所有链接）</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">应用内（SL 链接）</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">在应用内浏览器标签页中打开网页链接，以保持 3D 视图活跃。</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">在应用内标签页中打开 Second Life 和网格链接；其他链接使用外部浏览器。</string>
+    <string name="settings_connection_web_browser_summary_system">在默认外部浏览器应用中打开所有网页链接。</string>
+    <string name="settings_connection_web_browser_system">外部浏览器</string>
+    <string name="settings_connection_web_browser_title">网页浏览器</string>
     <string name="settings_controller_action_short_crouch_fly_down">蹲下 / 下降</string>
     <string name="settings_controller_action_short_focus_chat">本地聊天</string>
     <string name="settings_controller_action_short_interact_reticle">互动</string>
@@ -1258,7 +1272,7 @@
     <string name="settings_search_keywords_chat_ai">聊天 ai 摘要 智能回复 aicore 设备端</string>
     <string name="settings_search_keywords_chat_behavior">聊天 行为 输入 语音听写 打字 动画 指示器 气泡 头顶 自动替换 命令 动作 ooc 颜色 文字颜色 时间戳 反垃圾信息 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
-    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络 带宽 缓存 闹钟 提醒 bandwidth cache alarms 浏览器 网页 链接 外部</string>
     <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动</string>
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_accessibility">显示 无障碍 密度 紧凑 大字体 浮动窗口 桌面 减少动态效果 字体大小</string>

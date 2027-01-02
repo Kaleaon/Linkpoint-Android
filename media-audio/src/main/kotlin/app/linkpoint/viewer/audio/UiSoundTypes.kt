@@ -14,6 +14,7 @@ enum class UiSoundEffect(val category: UiSoundCategory) {
     GROUP_CHAT_MESSAGE(UiSoundCategory.IM_AND_GROUPS),
     CONFERENCE_CHAT_MESSAGE(UiSoundCategory.IM_AND_GROUPS),
     CHAT_MESSAGE(UiSoundCategory.CHAT),
+    CHAT_TYPING(UiSoundCategory.CHAT),
     GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
     OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
     MONEY_INCREASE(UiSoundCategory.INVENTORY_AND_COMMERCE),
